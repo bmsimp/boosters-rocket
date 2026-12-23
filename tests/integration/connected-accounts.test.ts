@@ -355,12 +355,12 @@ describe("disconnecting", () => {
 
 describe("the card's lines", () => {
   it("are the providers that are on and readable, and whatever is connected, with nothing on in a release", async () => {
-    expect(await myAccounts(ana.id)).toEqual([{ provider: "google", connected: null }, { provider: "microsoft", connected: null }]);
+    expect(await myAccounts(ana.id)).toEqual([{ provider: "google", on: true, works: true, connected: null }, { provider: "microsoft", on: true, works: true, connected: null }]);
     await db.delete(setting).where(eq(setting.key, "parents.outside_accounts"));
     expect(await myAccounts(ana.id)).toEqual([]);
     expect(await clubUsesAccounts()).toBe(false);
     await seedConnectedAccount(ana.id, { provider: "microsoft", shownEmail: "ana@work.example" });
-    expect(await myAccounts(ana.id)).toEqual([{ provider: "microsoft", connected: { since: expect.any(String), shownEmail: "ana@work.example" } }]);
+    expect(await myAccounts(ana.id)).toEqual([{ provider: "microsoft", on: false, works: false, connected: { since: expect.any(String), shownEmail: "ana@work.example" } }]);
     expect(await myAccounts(ben.id)).toEqual([]);
     expect(await clubUsesAccounts()).toBe(true);
   });

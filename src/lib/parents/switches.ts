@@ -188,13 +188,13 @@ export async function signinCounts(): Promise<SigninCounts> {
 export type FactorCounts = { people: number; passkey: number; app: number; neither: number };
 
 /** hasPasskey()'s condition (passkeys.ts) on a query of `parent`. */
-const holdsPasskey = (): SQL => exists(db.select({ id: parentAuthPasskey.id }).from(parentAuthPasskey)
+export const holdsPasskey = (): SQL => exists(db.select({ id: parentAuthPasskey.id }).from(parentAuthPasskey)
   .innerJoin(parentAuthUser, eq(parentAuthUser.id, parentAuthPasskey.userId)).where(eq(parentAuthUser.parentId, parent.id)));
 /** hasAuthenticator()'s condition (authenticator.ts) on a query of `parent`. */
 const holdsApp = (): SQL => exists(db.select({ id: parentAuthenticator.id }).from(parentAuthenticator)
   .where(and(eq(parentAuthenticator.parentId, parent.id), isNotNull(parentAuthenticator.confirmedAt))));
 /** The people signinCounts() counts, as a condition on a query of `parent`. */
-const canSignIn = (studentsRule: boolean): SQL => and(eq(parent.blocked, false), hasRowThatCounts(studentsRule))!;
+export const canSignIn = (studentsRule: boolean): SQL => and(eq(parent.blocked, false), hasRowThatCounts(studentsRule))!;
 
 /** FactorCounts now, in one query, read in `tx` when given (the switch reads it under the parents' settings lock). */
 export async function factorCounts(tx?: Tx): Promise<FactorCounts> {

@@ -10,7 +10,7 @@ import { AskAgain, Said, SetupLinkForm, WhenDrawn } from "./signin-forms";
 
 type Result = { ok: true; message: string } | { ok: false; errors: string[] };
 /** One line as the page gives it (MyAccount, src/lib/parents/connected-accounts.ts). */
-type ShownAccount = { provider: AccountProvider; connected: { since: string; shownEmail: string | null } | null };
+type ShownAccount = { provider: AccountProvider; on: boolean; works: boolean; connected: { since: string; shownEmail: string | null } | null };
 type StartAnswer = { ok: true; url: string } | { ok: false; error: string };
 
 /** Asks the door for the address to go to, which sets the round trip's cookie (/portal-account/google/start). */
@@ -41,6 +41,7 @@ export function AccountsBox({ email, accounts, said, proved, hasPassword, passke
     return () => window.removeEventListener("pageshow", shown);
   }, []);
   const names = accounts.map((a) => ACCOUNT_NAMES[a.provider]);
+  const usable = accounts.filter((a) => a.works).map((a) => ACCOUNT_NAMES[a.provider]);
   const canChange = hasPassword && (proved || provedHere);
 
   const connect = async (provider: AccountProvider) => {
@@ -61,17 +62,17 @@ export function AccountsBox({ email, accounts, said, proved, hasPassword, passke
 
   return (
     <div className="stack">
-      <p>{WORDS.what(names)}</p>
+      {usable.length > 0 && <p>{WORDS.what(usable)}</p>}
       <ActionOutcome ref={line} state={answer} />
       <List>
-        {accounts.map(({ provider, connected }) => {
+        {accounts.map(({ provider, on, works, connected }) => {
           const name = ACCOUNT_NAMES[provider], pressed = busy === provider;
           return (
             // A small static SVG served as it is: next/image has nothing to optimize in it.
             // eslint-disable-next-line @next/next/no-img-element
             <ListRow key={provider} logo={<span className="logo-tile" aria-hidden="true"><img src={`/integrations/${provider}.svg`} alt="" width={20} height={20} /></span>}
               title={name}
-              meta={connected ? <>{WORDS.connectedSince} <LocalTime iso={connected.since} dateOnly />{connected.shownEmail && ` (${connected.shownEmail})`}</> : WORDS.notConnected}
+              meta={connected ? <>{WORDS.connectedSince} <LocalTime iso={connected.since} dateOnly />{connected.shownEmail && ` (${connected.shownEmail})`}{!works && <>. {on ? WORDS.notWorking(name) : WORDS.offForNow(name)}</>}</> : WORDS.notConnected}
               action={canChange && (connected
                 ? <Button size="sm" variant="outlined" busy={pressed} aria-disabled={busy !== null || undefined} onClick={() => void disconnect(provider)}>{pressed ? WORDS.disconnectBusy : WORDS.disconnect(name)}</Button>
                 : <Button size="sm" variant="tonal" busy={pressed} aria-disabled={busy !== null || undefined} onClick={() => void connect(provider)}>{pressed ? WORDS.connectBusy(name) : WORDS.connect(name)}</Button>)} />

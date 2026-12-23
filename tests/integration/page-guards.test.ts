@@ -340,6 +340,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   ...["staff-passkey-check", "staff-passkey-plugin", "staff-signin-finish", "staff-signin-step"].map((m) => (
     { module: `@/lib/auth/${m}`, names: "all" as const, why: "the staff door's own checks, waiting step and finish, never the parents' (issues #312 and #405)" })),
   { module: "@/lib/parents/signin-reset", names: "all", why: "an Admin's reset of a parent's sign-in reads and removes any person's sign-in, and the staff home's line reads every recent reset (the sign-in release, slice SI-9a)" },
+  { module: "@/lib/parents/account-switch", names: "all", why: "the club's switch for parents' Google and Microsoft sign-in: its count is of every parent (issue #423)" },
   { module: "@/lib/parents/staff-email-change", names: "all", why: "staff change any parent's sign-in email, and are told who else holds an address (issue #192)" },
   { module: "@/plugins/quickbooks/links/mapping", names: "all", why: "the accounting links screen reads every family's guardians' sign-in addresses and every customer of the roster cache (stage 4's slice M1)" },
   { module: "@/plugins/quickbooks/links/link-writes", names: "all", why: "the accounting links screen's presses link any family to any customer, reading every family's guardians and every customer of the roster cache to check it (stage 4's slice M3a)" },
@@ -747,6 +748,9 @@ const PARENT_CODE_ELSEWHERE = [
   // round trip, the provider's side of it, and the rows, each for the session's own person alone.
   "src/lib/parents/connected-accounts.ts",
   "src/lib/parents/account-providers.ts",
+  // Signing in with one (issue #423): the session's own person is who the account is, and which providers are on.
+  "src/lib/parents/account-signin.ts",
+  "src/lib/parents/accounts-on.ts",
   "src/lib/auth/parent-account-trip.ts",
   "src/lib/auth/parent-account-provider.ts",
   "src/lib/auth/parent-provider-address.ts",

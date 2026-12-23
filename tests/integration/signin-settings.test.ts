@@ -1339,6 +1339,14 @@ describe("Sign-in settings at Strict (slice SI-10b)", () => {
     expect(howYouSignIn({ app: true, passkey: false, strict: false })).toEqual(WITH_APP);
   });
 
+  it("says a connected account works too, in place of the password where a factor is asked for", () => {
+    const plain = howYouSignIn({ app: false, passkey: false, strict: false }), app = howYouSignIn({ app: true, passkey: false, strict: true });
+    expect(howYouSignIn({ app: false, passkey: false, strict: false, accounts: ["Google"] })).toEqual({ ...plain, how: "You sign in with this address and your password, or with your Google account. With your password on a new device, we also email a code to this address." });
+    expect(howYouSignIn({ app: true, passkey: false, strict: true, accounts: ["Google", "Microsoft"] }))
+      .toEqual({ ...app, how: `${app.how} You can use your Google or Microsoft account in place of your password.` });
+    expect(howYouSignIn({ app: false, passkey: false, strict: false, accounts: [] })).toEqual(plain);
+  });
+
   it("says Strict's words of the last factor and of what an app is, word for word", () => {
     expect(COPY.turnOffStrict).toBe("The club asks everyone for a second step, so you can't turn off your app while it's your only one. Add a passkey first.");
     expect(COPY.passkeyRemoveStrict).toBe("The club asks everyone for a second step, so you can't remove your only one. Add another passkey or an authenticator app first.");

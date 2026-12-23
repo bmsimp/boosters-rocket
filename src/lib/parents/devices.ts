@@ -77,9 +77,11 @@ export type DeviceCookie = { token: string; expiresAt: Date };
  * cookie, if any (`token`), or the remembered one it used, by its row and its cookie's token. With `remember`, a cookie
  * naming a live remembered device of this same person renews that row (as a remembered device's sign-in does), so a
  * browser asked for the second step again (under Strict, where no remembered device stands in for it) stays one
- * device; any other cookie, or none, makes a new one.
+ * device; any other cookie, or none, makes a new one. `account`: the first step was a connected Google or Microsoft
+ * account, so the device is remembered but `strong_at` is not set (a change still asks for the password or a passkey).
+ * `none`: an account alone, which proved no second step: no device is remembered and nothing is stamped.
  */
-export type StrongDevice = { remember: true; token?: string | null } | { deviceId: string; token: string | null };
+export type StrongDevice = { remember: true; token?: string | null; account?: boolean } | { deviceId: string; token: string | null } | { none: true };
 
 class Undone extends Error {}
 
@@ -103,7 +105,7 @@ class Undone extends Error {}
  * token is returned for the cookie alone.
  */
 export async function recordStrongSignin(o: { parentId: string; email: string; sessionId: string; device: StrongDevice; ip: string | null; now?: Date }):
-  Promise<{ ok: true; cookie: DeviceCookie } | { ok: false }> {
+  Promise<{ ok: true; cookie: DeviceCookie | null } | { ok: false }> {
   const now = o.now ?? new Date();
   const expiresAt = new Date(now.getTime() + DEVICE_LIFE_MS);
   const actor = { door: "parent" as const, id: o.parentId, label: o.email };
@@ -114,8 +116,8 @@ export async function recordStrongSignin(o: { parentId: string; email: string; s
       if (!live || live.blocked) { refused = "blocked"; throw new Undone(); }
       const [session] = await tx.select({ id: parentAuthSession.id }).from(parentAuthSession).where(eq(parentAuthSession.id, o.sessionId));
       if (!session) { refused = "session_ended"; throw new Undone(); }
-      let made: DeviceCookie;
-      let deviceId: string;
+      let made: DeviceCookie | null;
+      let deviceId: string | null;
       // A sign-in that proved a second step on a browser whose cookie names a live device of this person: that row,
       // renewed by use, and no copy of it (the second step asked for on a remembered device: under Strict).
       const known = "remember" in o.device && isDeviceToken(o.device.token) ? o.device.token : null;
@@ -129,6 +131,9 @@ export async function recordStrongSignin(o: { parentId: string; email: string; s
           after: { deviceId: renewed.id, expiresAt: expiresAt.toISOString() }, ip: o.ip }, tx);
         made = { token: known, expiresAt };
         deviceId = renewed.id;
+      } else if ("none" in o.device) {
+        made = null;
+        deviceId = null;
       } else if ("remember" in o.device) {
         const token = randomBytes(DEVICE_TOKEN_BYTES).toString("base64url");
         const [row] = await tx.insert(parentDevice).values({ parentId: o.parentId, tokenHash: hashDeviceToken(token), createdAt: now, lastUsedAt: now, expiresAt })
@@ -154,11 +159,12 @@ export async function recordStrongSignin(o: { parentId: string; email: string; s
       // `strong_at` is set only for a sign-in that proved the password and a second step itself (`remember`: the emailed
       // code, the app, a backup code or a set-up link), on a new device or on the one its cookie named and the branch
       // above renewed. A password-only sign-in on a remembered device proved only the password at that moment, so its
-      // session keeps `strong_at` as it is (null, being new) and opens no window for a change (asking-again.ts).
+      // session keeps `strong_at` as it is (null, being new) and opens no window for a change (asking-again.ts). Nor does
+      // a connected account's sign-in, whatever second step followed it: it proved no password.
       // `device_id` (since SI-5b) names the device the session was made on, whichever the proof: the session's renewal
       // renews it while the session is used (renewParentSession(), ./sessions.ts), and the sign-in settings mark it.
       const stamped = await tx.update(parentAuthSession)
-        .set({ strongAt: "remember" in o.device ? now : sql`${parentAuthSession.strongAt}`, deviceId })
+        .set({ strongAt: "remember" in o.device && !o.device.account ? now : sql`${parentAuthSession.strongAt}`, deviceId })
         .where(eq(parentAuthSession.id, o.sessionId)).returning({ id: parentAuthSession.id });
       if (stamped.length === 0) { refused = "session_ended"; throw new Undone(); }
       return made;

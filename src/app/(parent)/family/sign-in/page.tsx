@@ -46,7 +46,7 @@ export default async function SignInSettingsPage({ searchParams }: { searchParam
   const ctx = await requireParentPage("/family/sign-in");
   const me = await loadMySignin(ctx);
   // The sentences of how the parent signs in on a new device: the code from their authenticator app, or the code we email.
-  const factors = { app: me.app !== null, passkey: me.hasPasskey, strict: me.strict };
+  const factors = { app: me.app !== null, passkey: me.hasPasskey, strict: me.strict, accounts: me.accountsInUse };
   const words = howYouSignIn(factors);
   const accountSaid = backFrom(me.accounts, (await searchParams) ?? {});
   const portalOrigin = new URL(env.APP_URL).origin;

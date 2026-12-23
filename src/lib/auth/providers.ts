@@ -11,6 +11,7 @@ import {
 import type { AssertionKey } from "./client-assertion";
 import { adminCount, lockAdmins } from "./bootstrap";
 import { holdSwitch } from "@/lib/staff/signin/state";
+import { accountsOn } from "@/lib/parents/accounts-on";
 import { anAdminCouldGetIn, type OutsideAccount } from "@/lib/staff/signin/ways-in";
 import {
   certificateRows, activatePendingCertificate, retireCertificates, openCertificateKey, isCertificateProvider, toCertificateView,
@@ -408,6 +409,12 @@ export async function removeProvider(key: AnyProviderKey, opts: { actor: Actor; 
         return { ok: false, errors: [reason === "last_staff_sign_in" ? "This would leave no way for staff to sign in."
           : "No Admin could sign in after this. An Admin who signs in another way has to be added, and sign in once, first."] };
       }
+    }
+    // Parents sign in with it while it is on (switchAccounts(), under this same lock): turned off first, with what that means said.
+    if (isParentProviderKey(key) && (await accountsOn(tx))[key === "parent-google" ? "google" : "microsoft"]) {
+      await writeAudit({ actor: opts.actor, action: "setup.provider.remove.refused", permission: opts.permission, targetType: "auth_provider",
+        targetId: key, after: { reason: "on_for_parents" }, ip: opts.ip }, tx);
+      return { ok: false, errors: [`Turn off ${key === "parent-google" ? "Google" : "Microsoft"} for parents first.`] };
     }
     if (isCertificateProvider(key)) await retireCertificates(tx, key, { actor: opts.actor, ip: opts.ip, permission: opts.permission });
     await tx.delete(authProvider).where(eq(authProvider.key, key));

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { signinFailure, TOO_MANY_TRIES, SIGNIN_NETWORK_FAILED, SIGNIN_LEDE, PASSWORD_REJECTED, CODE_SENT, CODE_REJECTED, CODE_STEP_ENDED, APP_STEP_ENDED,
+import { ACCOUNT_APP_REJECTED, ACCOUNT_BACKUP_REJECTED, ACCOUNT_CANCELLED, ACCOUNT_REFUSED, ACCOUNT_STEP_ENDED, ACCOUNT_STEP_OVER, SIGNIN_LEDE_ACCOUNTS, accountButton,
+  signinFailure, TOO_MANY_TRIES, SIGNIN_NETWORK_FAILED, SIGNIN_LEDE, PASSWORD_REJECTED, CODE_SENT, CODE_REJECTED, CODE_STEP_ENDED, APP_STEP_ENDED,
   PASSKEY_ASKED, PASSKEY_BUTTON, PASSKEY_CANCELLED, PASSKEY_EXPLAINED, PASSKEY_ONLY, PASSKEY_OR_APP, PASSKEY_OR_BACKUP, BACKUP_CODE_LABEL, BACKUP_REJECTED, PASSKEY_REJECTED, PASSKEY_STEP_ENDED, PASSKEY_UNSUPPORTED, passkeyElsewhere,
   PASSKEY_STEP_CANCELLED, PASSKEY_STEP_FAILED, PASSKEY_STEP_REJECTED, PASSKEY_STEP_UNSUPPORTED, passkeyStepElsewhere } from "@/lib/parents/signin-copy";
 
@@ -19,6 +20,19 @@ describe("the sign-in page's words (the sign-in release, slice SI-3b)", () => {
     // Said before anyone is known: true for a guardian with an authenticator app or a passkey too (slice SI-7a), so it
     // never says what the step is.
     expect(SIGNIN_LEDE).not.toMatch(/code|authenticator|passkey/i);
+  });
+  it("with Google or Microsoft on, says an account works too and only that the portal may ask one more thing", () => {
+    expect(SIGNIN_LEDE_ACCOUNTS).toBe("Sign in with your email and password, or an account you've connected. On a new device, we may ask for one more thing to be sure it's you.");
+    expect(accountButton("Google")).toBe("Sign in with Google");
+  });
+  it("refuses an account in one sentence that never says whether anyone has it connected, and says a Cancel is no harm", () => {
+    expect(ACCOUNT_REFUSED).toBe("We couldn't sign you in with that account. Use your email and password, or set up a password below.");
+    expect(ACCOUNT_REFUSED).not.toMatch(/connected|blocked|on file|turned off/i);
+    expect(ACCOUNT_CANCELLED).toBe("You're not signed in yet. You can try again.");
+  });
+  it("at a second step an account began, never asks for the password again", () => {
+    for (const words of [ACCOUNT_STEP_OVER, ACCOUNT_STEP_ENDED, ACCOUNT_APP_REJECTED, ACCOUNT_BACKUP_REJECTED]) expect(words).not.toMatch(/email|password/i);
+    expect(ACCOUNT_STEP_OVER).toBe("Please sign in again to start over.");
   });
   it("offers a passkey to every visitor in words that ask for no address and promise no way to add one", () => {
     expect(PASSKEY_BUTTON).toBe("Sign in with a passkey");

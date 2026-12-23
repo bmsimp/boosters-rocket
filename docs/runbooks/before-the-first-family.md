@@ -525,14 +525,17 @@ it to Strict and check 43 back; where a check says what happens at Strict too, i
     after the add and can sign in; and the paper now opens "This link isn't working now".
     **If not:** note the phone, the step and a screenshot. Make the made-up family inactive when you are done.
 
-50. **Connecting a Google and a Microsoft account from the installed app.** Skip it until the portal has a switch that lets
-    parents use them: no release does yet. With the club's two apps saved and on, on a real iPhone and a real Android
+50. **Connecting a Google and a Microsoft account from the installed app, and signing in with them.** Skip it unless the
+    club wants them. With the club's two apps saved and turned on (**Settings**, **Integrations**), on a real iPhone and a real Android
     phone, open the portal from the Home Screen as a test parent: Family, **Sign-in settings**, show it's you, then
     **Connect Google**, and choose an account. Do the same with **Connect Microsoft**. On Android do it again with the
     portal also open in Chrome. Then open the portal's address from inside another app's own browser (a link in a
-    social app) and press **Connect Google** there.
+    social app) and press **Connect Google** there. Then sign out in the installed app and press **Sign in with Google**,
+    and again with Microsoft; on Android once more with the portal open in Chrome; and once inside the other app's
+    browser.
     **Pass:** each comes back to the app it began in, still signed in, and says the account is connected; the email about
-    it arrives. Inside another app's browser Google is expected to refuse: write down what the parent sees.
+    it arrives. Signing in comes back to the app it began in and opens Home, or asks for the test parent's passkey or
+    authenticator app if they have one, and never emails a code. Inside another app's browser Google is expected to refuse: write down what the parent sees.
     **If not:** note the phone, its version, where it came back to, what the screen said and a screenshot.
 
 Checks 23 to 34, 42 and 45 are what Playwright's own authenticator can't show (`tests/e2e/passkey-signin.spec.ts`,

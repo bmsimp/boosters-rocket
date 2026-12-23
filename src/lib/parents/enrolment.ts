@@ -1,6 +1,6 @@
 // Strict's enrolment, as the presses read and finish it (the sign-in release, slice SI-10a; section 6 of the app-owned
 // families spec, "Signing in", and open questions 21, 22 and 25). An enrolling session (parent_auth_session.enrol_until,
-// set by the one finish for a password alone under Strict, src/lib/auth/parent-signin-finish.ts) may do exactly two
+// set by the one finish for a password or a connected account alone under Strict, src/lib/auth/parent-signin-finish.ts) may do exactly two
 // things: add a passkey (passkey-settings.ts) or set up and confirm an authenticator app (authenticator-settings.ts).
 // Each of those asks sessionMayAddFactor() where it asked for a proof within the window, and the transaction that puts
 // the person's first factor in force makes the session whole (completeEnrolment()). Every other press that asks for a
@@ -8,8 +8,8 @@
 // there; renaming a passkey (renameMyPasskey()) and signing out everywhere (signOutEverywhere()) ask for none, by SI-7b's
 // and SI-5a's design, and are kept from an enrolling session only by their actions being parentActions, which the gate
 // refuses it (src/lib/guards.ts): a new path to either from the enrolment's door must refuse it itself. Said plainly: the
-// enrolment is reached by the password alone, so until a guardian adds a factor a stolen password lets a stranger add
-// theirs; the emailed code takes no part, and no remembered device does. Server only; parent code.
+// enrolment is reached by the password or a connected account alone, so until a guardian adds a factor a stolen one lets
+// a stranger add theirs; the emailed code takes no part, and no remembered device does. Server only; parent code.
 import "server-only";
 import { and, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";

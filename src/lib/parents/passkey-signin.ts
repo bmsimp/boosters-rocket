@@ -12,7 +12,7 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { normalizeEmail } from "@/lib/setup/state";
 import { enterableGuardianRows, lockedPerson, parentActor } from "./sessions";
 import { getParentSettings, parentDoorClosed } from "./settings";
-import { credentialNow, newestSignOutEverywhere, samePassword, takeIpLimit, type PasskeyProof, type PasswordProof } from "./signin-codes";
+import { firstProofGone, newestSignOutEverywhere, takeIpLimit, type FirstProof, type PasskeyProof } from "./signin-codes";
 import { passkeyNamed, usePasskey } from "./passkeys";
 
 /** The most an assertion may be as sent, as JSON: a browser's is under 2 KiB. */
@@ -69,8 +69,8 @@ export function presentAndVerified(authenticatorData: string): boolean {
 export type VerifyAssertion = (assertion: Assertion) => Promise<{ ok: true; passkey: { passkeyId: string; parentId: string } }
   | { ok: false; reason: "challenge_used" | "passkey_unknown" | "passkey_failed" }>;
 
-/** The pending step a passkey may finish (src/lib/auth/parent-signin-step.ts): its person, address and password. */
-export type PasskeyStep = { parentId: string; email: string; password: PasswordProof } | null;
+/** The pending step a passkey may finish (src/lib/auth/parent-signin-step.ts): its person, address, and password or connected account. */
+export type PasskeyStep = ({ parentId: string; email: string } & FirstProof) | null;
 
 /**
  * A passkey that went through: the person and their address as the check read it under their row, the proof for the
@@ -85,7 +85,7 @@ const ANON: Actor = { door: "parent", id: null, label: null };
 
 /** Why a passkey signed nobody in, for its audit row only. */
 type Refusal = "not_an_assertion" | "not_verified" | "passkey_unreadable" | "challenge_used" | "passkey_unknown" | "passkey_failed"
-  | "other_person" | "address_changed" | "password_changed" | "signins_off" | "blocked" | "no_enabled_guardian" | "passkey_gone";
+  | "other_person" | "address_changed" | "password_changed" | "account_gone" | "provider_off" | "signed_out_everywhere" | "signins_off" | "blocked" | "no_enabled_guardian" | "passkey_gone";
 
 /** A refusal of the passkey itself: `signin.second_step_wrong` against the person its credential id names, else `signin.refused` naming nobody. No `try`: a passkey takes no place. */
 async function wrongPasskey(reason: Refusal, who: { id: string; email: string } | null, ip: string | null) {
@@ -119,7 +119,8 @@ async function personOf(parentId: string): Promise<{ id: string; email: string; 
  *     verified once: `challenge_used`), checks the origin and the relying party id the instance names, user
  *     verification, the signature and the counter (`passkey_failed`, `passkey_unknown`), and writes the new counter;
  * (e) the door's own checks for the passkey's person: with a pending step their address and `credential` row still the
- *     step's (`address_changed`, `password_changed`, each ending the step); sign-ins on, not blocked, a row that counts
+ *     step's (`address_changed`, `password_changed`), or its connected account still standing (firstProofGone(); each
+ *     ends the step); sign-ins on, not blocked, a row that counts
  *     (each ending a pending step); a passkey stands at both levels (open question 35);
  * (f) in one transaction under the person's row (lockedPerson()): not blocked, their address (the step's, with one),
  *     the passkey still theirs with its `last_used_at` set (usePasskey(): `passkey_gone`), their newest "Sign out
@@ -158,7 +159,8 @@ export async function checkPasskeySignin(raw: unknown, step: PasskeyStep, verify
   const ends = step ? REJECTED_ENDED : REJECTED;
   if (step) {
     if (p.email !== normalizeEmail(step.email)) { await refused("address_changed", { id: p.id, email: step.email }, ip); return ends; }
-    if (!samePassword(await credentialNow(db, p.id, step.password.credentialId), step.password)) { await refused("password_changed", p, ip); return ends; }
+    const gone = await firstProofGone(db, p.id, step);
+    if (gone) { await refused(gone, p, ip); return ends; }
   }
   const reason: Refusal | null = parentDoorClosed(await getParentSettings()) ? "signins_off"
     : p.blocked ? "blocked" : (await enterableGuardianRows(p.id)).length === 0 ? "no_enabled_guardian" : null;
