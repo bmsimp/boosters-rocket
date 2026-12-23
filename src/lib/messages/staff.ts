@@ -1,7 +1,7 @@
-import { and, asc, count, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, type Tx } from "@/lib/db/client";
-import { clubGroup, clubMessage, family, messageFile, messageGroup, messageMail, messageRead, messageVersion, messageVersionFile, staffUser } from "@/lib/db/schema";
+import { clubGroup, clubMessage, family, messageFile, messageGroup, messageMail, messageRead, messageScheduled, messageVersion, messageVersionFile, staffUser } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { checkAudience, type Audience } from "@/lib/calendar/rules";
 import { groupsStand } from "@/lib/groups/groups";
@@ -34,24 +34,26 @@ export const FAMILY_PERMISSION = "Messages.Family.ReadWrite" as const;
 export const DELETE_PERMISSION = "Messages.Delete.ReadWrite" as const;
 export const TITLE_MAX = 120;
 
-type Fail = { ok: false; errors: string[] };
+export type Fail = { ok: false; errors: string[] };
 /** `oneFamily`: whether this person may message one family, and so see those messages (seesOneFamily()). */
-type Who = { staffUserId: string; actor: Actor; ip: string | null; oneFamily: boolean };
+export type Who = { staffUserId: string; actor: Actor; ip: string | null; oneFamily: boolean };
 
 /** Whether this person sends and reads messages to one family: both permissions, since the pages are the messages' own. */
 export const seesOneFamily = (e: Effective): boolean => can(e, POST_PERMISSION) && can(e, FAMILY_PERMISSION);
 /** The messages this person may see, deleted or not: every one, or every one but those to one family. */
 const visible = (oneFamily: boolean) => (oneFamily ? undefined : ne(clubMessage.audience, "family"));
 
-const NOT_FROM_PAGE: Fail = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
-const FILE_GONE: Fail = { ok: false, errors: ["One of the files is no longer here: a file not posted within a day is removed. Add it again, then save."] };
+export const NOT_FROM_PAGE: Fail = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
+export const FILE_GONE: Fail = { ok: false, errors: ["One of the files is no longer here: a file not posted or scheduled within a day is removed. Add it again, then save."] };
 const TOO_MANY: Fail = { ok: false, errors: [`A message can hold at most ${MESSAGE_FILES_MAX} files, its pictures included. Remove one to add another.`] };
-const HELD_TOO_MUCH: Fail = { ok: false, errors: ["Your files not yet posted come to more than 100 MB. Post your message, or remove some files, then add this one. Files not posted within a day are removed."] };
+const HELD_TOO_MUCH: Fail = { ok: false, errors: ["Your files not yet posted, those in scheduled messages among them, come to more than 100 MB. Post your message, or remove some files, then add this one."] };
 const NOT_POSTER: Fail = { ok: false, errors: ["Only the person who posted a message can edit it."] };
+export const NOT_WRITER: Fail = { ok: false, errors: ["Only the person who wrote a scheduled message can edit it."] };
+export const ALREADY_POSTED: Fail = { ok: false, errors: ["This message has already posted or was deleted, so nothing was saved."] };
 /** Never "reload the page": that would lose the message written. The form keeps it, and the group can be unticked there. */
 const groupsGone = (inactive: string[]): Fail => ({ ok: false, errors: [inactive.length === 0
-  ? "One of the groups ticked isn't there any more. Untick it, then post again."
-  : `${groupsWords(inactive.map((name) => ({ name, active: true })))} ${inactive.length === 1 ? "is inactive now. Untick it" : "are inactive now. Untick them"}, then post again.`] });
+  ? "One of the groups ticked isn't there any more. Untick it, then try again."
+  : `${groupsWords(inactive.map((name) => ({ name, active: true })))} ${inactive.length === 1 ? "is inactive now. Untick it" : "are inactive now. Untick them"}, then try again.`] });
 const familyInactive = (name: string | null): Fail => ({ ok: false, errors: [`${theFamily(name)?.replace(/^t/, "T") ?? "This family"} is inactive now, so this message can't be posted.`] });
 const DELETED: Fail = { ok: false, errors: ["This message was deleted, so it can't be changed."] };
 
@@ -72,7 +74,7 @@ export type StaffMessageRow = {
   deleted: { at: Date; by: string | null } | null;
 };
 
-const fileOf = (f: { id: string; name: string; type: MessageFileType; size: number }): StaffFile =>
+export const fileOf = (f: { id: string; name: string; type: MessageFileType; size: number }): StaffFile =>
   ({ id: f.id, name: f.name, type: f.type, size: f.size, picture: isPicture(f.type) });
 
 /** Who each of these messages is for, by its id. */
@@ -158,15 +160,18 @@ export async function messageCounts(oneFamily: boolean): Promise<{ posted: numbe
 
 /**
  * A file for the staff file route: a posted file of a message that isn't deleted, for anyone who may see messages, or
- * a held one for the staff member whose form holds it alone. Null for anything else, a file of a message to one family
+ * a held one for the staff member whose form holds it alone, or, once saved with a scheduled message, for anyone who may
+ * open that one. Null for anything else, a file of a message to one family
  * this person may not see among them, held for its edit or posted.
  */
 export async function staffFile(id: unknown, staffUserId: string, oneFamily: boolean): Promise<{ type: MessageFileType; bytes: Uint8Array } | null> {
   if (!isUuid(id)) return null;
-  const [f] = await db.select({ type: messageFile.type, bytes: messageFile.bytes, heldBy: messageFile.heldBy, messageId: messageFile.messageId, deletedAt: clubMessage.deletedAt })
-    .from(messageFile).leftJoin(clubMessage, eq(clubMessage.id, messageFile.messageId))
+  const [f] = await db.select({ type: messageFile.type, bytes: messageFile.bytes, heldBy: messageFile.heldBy, messageId: messageFile.messageId, deletedAt: clubMessage.deletedAt,
+    scheduledFor: messageScheduled.audience, scheduledFiles: messageScheduled.fileIds })
+    .from(messageFile).leftJoin(clubMessage, eq(clubMessage.id, messageFile.messageId)).leftJoin(messageScheduled, eq(messageScheduled.id, messageFile.scheduledId))
     .where(and(eq(messageFile.id, id), oneFamily ? undefined : or(isNull(messageFile.messageId), visible(false)))); // a new message's held file has no message yet
-  if (!f || f.deletedAt) return null;
+  if (!f || f.deletedAt || (f.scheduledFor === "family" && !oneFamily)) return null;
+  if (f.scheduledFiles?.includes(id.toLowerCase())) return { type: f.type, bytes: f.bytes };
   if (f.heldBy !== null ? f.heldBy !== staffUserId : f.messageId === null) return null;
   return { type: f.type, bytes: f.bytes };
 }
@@ -190,7 +195,7 @@ function checkFileList(raw: unknown): { ok: true; ids: string[] } | Fail {
 }
 
 /** Who a message is stored as being for. */
-type For = { audience: "everyone" | "groups" | "family"; groupIds: string[]; familyId: string | null };
+export type For = { audience: "everyone" | "groups" | "family"; groupIds: string[]; familyId: string | null };
 
 /**
  * Who the form says a message is for: everyone, at least one group, or one family. Never taken as everyone when it
@@ -214,6 +219,14 @@ async function ownMessage(tx: Tx, messageId: string, { staffUserId, oneFamily }:
   return { ok: true, toFamily: m.audience === "family", familyId: m.familyId === null ? null : String(m.familyId) };
 }
 
+/** The writer's scheduled message, its row locked, for an edit or a file held for one; or why it can't be: one that has posted, was deleted or isn't theirs to see is simply gone. */
+export async function ownScheduled(tx: Tx, scheduledId: string, { staffUserId, oneFamily }: Who): Promise<{ ok: true; row: typeof messageScheduled.$inferSelect } | Fail> {
+  const [row] = await tx.select().from(messageScheduled)
+    .where(and(eq(messageScheduled.id, scheduledId), oneFamily ? undefined : ne(messageScheduled.audience, "family"))).for("update");
+  if (!row) return ALREADY_POSTED;
+  return row.writtenBy === staffUserId ? { ok: true, row } : NOT_WRITER;
+}
+
 /** The current (highest) version of a message, with its files. */
 async function currentVersion(tx: Tx, messageId: string) {
   const [cur] = await tx.select().from(messageVersion).where(eq(messageVersion.messageId, messageId)).orderBy(desc(messageVersion.n)).limit(1);
@@ -226,30 +239,35 @@ async function currentVersion(tx: Tx, messageId: string) {
  * Keeps an uploaded file, held against the staff member until their post or edit saves it (spec section 7): at most
  * 10 MB, of an allowed type by its bytes. The limits are counted here, from what the database holds, never from what
  * the browser says its form lists: fewer than MESSAGE_FILES_MAX files held by this staff member for this message (for
- * a new message, every file they hold for no message yet), and at most MESSAGE_HELD_MAX_BYTES held by them in all,
+ * a new message, every file they hold for no message yet, those of their scheduled messages left out; for a scheduled
+ * one's edit, those not saved with it), and at most MESSAGE_HELD_MAX_BYTES held by them in all,
  * counted under a lock of theirs so two uploads at once can't both pass. For an edit (`messageId`), only the message's
- * poster may upload, to a message that isn't deleted. Audited `message.file.upload` with its type and size, never its
+ * poster may upload, to a message that isn't deleted, and for a scheduled message's (`scheduledId`) only its writer. Audited `message.file.upload` with its type and size, never its
  * name.
  */
-export async function uploadFile(o: Who & { messageId: string | null; name: string; bytes: Uint8Array }):
+export async function uploadFile(o: Who & { messageId: string | null; scheduledId?: string | null; name: string; bytes: Uint8Array }):
   Promise<{ ok: true; message: string; file: StaffFile } | Fail> {
   const checked = checkUpload(o.name, o.bytes);
   if (!checked.ok) return { ok: false, errors: [checked.error] };
+  const scheduledId = o.scheduledId ?? null;
   return db.transaction(async (tx) => {
     if (o.messageId !== null) {
       const own = await ownMessage(tx, o.messageId, o);
       if (!own.ok) return own;
     }
+    const saved = scheduledId === null ? null : await ownScheduled(tx, scheduledId, o);
+    if (saved && !saved.ok) return saved;
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`booster.message_held:${o.staffUserId}`}))`);
     const [forThis] = await tx.select({ n: count() }).from(messageFile).where(and(eq(messageFile.heldBy, o.staffUserId),
-      o.messageId === null ? isNull(messageFile.messageId) : eq(messageFile.messageId, o.messageId)));
+      o.messageId === null ? isNull(messageFile.messageId) : eq(messageFile.messageId, o.messageId),
+      scheduledId === null ? isNull(messageFile.scheduledId) : and(eq(messageFile.scheduledId, scheduledId), saved?.ok ? notInArray(messageFile.id, saved.row.fileIds) : undefined)));
     if ((forThis?.n ?? 0) >= MESSAGE_FILES_MAX) return TOO_MANY;
     const [inAll] = await tx.select({ bytes: sql<string>`coalesce(sum(${messageFile.size}), 0)` }).from(messageFile).where(eq(messageFile.heldBy, o.staffUserId));
     if (Number(inAll?.bytes ?? 0) + o.bytes.byteLength > MESSAGE_HELD_MAX_BYTES) return HELD_TOO_MUCH;
-    const [f] = await tx.insert(messageFile).values({ messageId: o.messageId, heldBy: o.staffUserId, name: checked.name, type: checked.type, size: o.bytes.byteLength, bytes: Buffer.from(o.bytes) })
+    const [f] = await tx.insert(messageFile).values({ messageId: o.messageId, scheduledId, heldBy: o.staffUserId, name: checked.name, type: checked.type, size: o.bytes.byteLength, bytes: Buffer.from(o.bytes) })
       .returning({ id: messageFile.id, name: messageFile.name, type: messageFile.type, size: messageFile.size });
     await writeAudit({ actor: o.actor, action: "message.file.upload", permission: POST_PERMISSION, targetType: "message_file", targetId: f!.id,
-      after: { type: checked.type, size: o.bytes.byteLength, messageId: o.messageId }, ip: o.ip }, tx);
+      after: { type: checked.type, size: o.bytes.byteLength, messageId: o.messageId, ...(scheduledId ? { scheduledId } : {}) }, ip: o.ip }, tx);
     return { ok: true as const, message: `Added ${checked.name}.`, file: fileOf(f!) };
   });
 }
@@ -257,18 +275,21 @@ export async function uploadFile(o: Who & { messageId: string | null; name: stri
 /**
  * Removes a file the staff member's form holds and no version lists (they took it out before saving), audited
  * `message.file.remove`. A file that isn't theirs, or is posted, is left as it is: a posted file stays with the versions
- * that have it, and an edit simply leaves it out of the next one. So is one held for a message to one family this
+ * that have it, and an edit simply leaves it out of the next one. A file saved with a scheduled message stays too, until
+ * its edit is saved without it. So is one held for a message to one family this
  * person may no longer see: the daily clean-up takes it.
  */
 export async function removeHeldFile(o: Who & { fileId: unknown }): Promise<{ ok: true; message: string } | Fail> {
   if (!isUuid(o.fileId)) return NOT_FROM_PAGE;
   const fileId = o.fileId;
   return db.transaction(async (tx) => {
-    const [f] = await tx.select({ id: messageFile.id, messageId: messageFile.messageId, type: messageFile.type, size: messageFile.size, audience: clubMessage.audience }).from(messageFile)
+    const [f] = await tx.select({ id: messageFile.id, messageId: messageFile.messageId, scheduledId: messageFile.scheduledId, type: messageFile.type, size: messageFile.size, audience: clubMessage.audience }).from(messageFile)
       .leftJoin(clubMessage, eq(clubMessage.id, messageFile.messageId))
       .where(and(eq(messageFile.id, fileId), eq(messageFile.heldBy, o.staffUserId))).for("update", { of: messageFile });
     const listed = f ? await tx.select({ id: messageVersionFile.id }).from(messageVersionFile).where(eq(messageVersionFile.fileId, fileId)).limit(1) : [];
-    if (f && listed.length === 0 && (f.audience !== "family" || o.oneFamily)) {
+    // Read after the file's lock, so a save that listed it a moment ago is seen.
+    const [scheduled] = f?.scheduledId ? await tx.select({ audience: messageScheduled.audience, fileIds: messageScheduled.fileIds }).from(messageScheduled).where(eq(messageScheduled.id, f.scheduledId)) : [];
+    if (f && listed.length === 0 && !scheduled?.fileIds.includes(f.id) && ((f.audience !== "family" && scheduled?.audience !== "family") || o.oneFamily)) {
       await tx.delete(messageFile).where(eq(messageFile.id, fileId));
       await writeAudit({ actor: o.actor, action: "message.file.remove", permission: POST_PERMISSION, targetType: "message_file", targetId: fileId,
         before: { type: f.type, size: f.size, messageId: f.messageId }, ip: o.ip }, tx);
@@ -284,65 +305,115 @@ const canonical = (v: unknown): string => JSON.stringify(v, (_, x) => (x && type
 /** Saves a version's files: clears the hold on those still held and lists them all, in the form's order. */
 async function saveFiles(tx: Tx, versionId: string, messageId: string, ids: string[]): Promise<void> {
   if (!ids.length) return;
-  await tx.update(messageFile).set({ heldBy: null, messageId }).where(inArray(messageFile.id, ids));
+  await tx.update(messageFile).set({ heldBy: null, messageId, scheduledId: null }).where(inArray(messageFile.id, ids));
   await tx.insert(messageVersionFile).values(ids.map((fileId, position) => ({ versionId, fileId, position })));
 }
 
+export type Draft = { title: unknown; body: unknown; files: unknown; audience: unknown; groupIds: unknown; familyId?: unknown };
 /**
- * Posts a message to everyone or to the groups ticked, each one of the club's active groups, read again in the
- * transaction (groupsStand()): one gone refuses the whole post. Who it is for is never changed after
- * (docs/superpowers/specs/2026-12-21-groups-everywhere-design.md, section 5). It has (spec section 4): version 1 with its title, its body as checkBody() rebuilt it (some
- * words or a picture: a body with neither is refused, NO_BODY, however many files it has), and the files the form
- * holds, each held by the poster for a new message. Audited `message.post` with its version, who it is for (the audience and
- * the groups' ids), how many files it has and how many addresses it is emailed to, never its title. With `email` true, and only while the club allows it (read in this
- * transaction, whatever the form sent), its email is queued in the same transaction (./mail.ts). An edit's body is
- * held to the same.
- *
- * Or to one family, from its page alone (`familyId`, untrusted): only for staff who may message one family, asked here
- * whatever the caller asked, and refused, audited, before the id is looked at. The family is read again in the
- * transaction, its row held until the post commits: one that isn't there is refused as a bad request is, an inactive
- * one in words, and the form keeps what was written.
+ * What a new or scheduled message's form sent, checked before any transaction: its title, its files' ids and who it is
+ * for. One family only for staff who may message one, asked here whatever the caller asked, and refused, audited, before
+ * the id is looked at.
  */
-export async function postMessage(o: Who & { title: unknown; body: unknown; files: unknown; audience: unknown; groupIds: unknown; familyId?: unknown; email?: unknown }): Promise<{ ok: true; message: string; id: string } | Fail> {
+export async function readDraft(o: Who & Draft): Promise<{ ok: true; title: string; files: string[]; who: For } | Fail> {
   const title = checkTitle(o.title);
   if (!title.ok) return title;
   const list = checkFileList(o.files);
   if (!list.ok) return list;
-  const whoFor = checkFor(o.audience, o.groupIds, o.familyId);
-  if (!whoFor.ok) return whoFor;
-  const { audience, groupIds } = whoFor.value;
-  const familyId = whoFor.value.familyId === null ? null : asAppFamilyId(whoFor.value.familyId);
-  if (familyId !== null && !o.oneFamily) {
+  const who = checkFor(o.audience, o.groupIds, o.familyId);
+  if (!who.ok) return who;
+  if (who.value.familyId !== null && !o.oneFamily) {
     await writeAudit({ actor: o.actor, action: "access.refused", permission: FAMILY_PERMISSION, ip: o.ip });
     return NOT_FROM_PAGE;
   }
+  return { ok: true, title: title.title, files: list.ids, who: who.value };
+}
+
+/**
+ * Whether who a message is for still stands, read in the caller's transaction and held until it commits: each group one
+ * of the club's active groups (groupsStand()), the family there and active. Null when it does, else why not, in words.
+ */
+export async function whoForStands(tx: Tx, { audience, groupIds, familyId }: For): Promise<Fail | null> {
+  if (audience === "groups" && !(await groupsStand(tx, groupIds))) {
+    const off = await tx.select({ name: clubGroup.name }).from(clubGroup).where(and(inArray(clubGroup.id, groupIds), eq(clubGroup.active, false))).orderBy(asc(clubGroup.name));
+    return groupsGone(off.map((g) => g.name));
+  }
+  if (familyId !== null) {
+    const [f] = await tx.select({ name: family.name, active: family.active }).from(family).where(eq(family.id, asAppFamilyId(familyId))).for("share");
+    if (!f) return NOT_FROM_PAGE;
+    if (!f.active) return familyInactive(f.name);
+  }
+  return null;
+}
+
+/** The files a new message's form holds, locked: held by this person, for no message and no scheduled one. Null when one isn't there. */
+export async function newlyHeld(tx: Tx, ids: string[], staffUserId: string): Promise<{ id: string; type: MessageFileType }[] | null> {
+  const files = ids.length ? await tx.select({ id: messageFile.id, type: messageFile.type }).from(messageFile)
+    .where(and(inArray(messageFile.id, ids), eq(messageFile.heldBy, staffUserId), isNull(messageFile.messageId), isNull(messageFile.scheduledId))).for("update") : [];
+  return files.length === ids.length ? files : null;
+}
+
+/** A form's body as checkBody() rebuilds it, its pictures among these files: one with no words and no picture is refused. */
+export function readBody(raw: unknown, files: readonly { id: string; type: MessageFileType }[]): { ok: true; body: MessageBody } | Fail {
+  const body = checkBody(raw, new Set(files.filter((f) => isPicture(f.type)).map((f) => f.id)));
+  if (!body.ok) return { ok: false, errors: [body.error] };
+  return hasContent(body.body) ? body : { ok: false, errors: [NO_BODY] };
+}
+
+/**
+ * Writes a new message in the caller's transaction, once everything about it has been checked there: a press of Post
+ * and the worker's post of a scheduled one (./scheduled.ts) both come here, so its version, its files, its email queue,
+ * its push queue and its audit row are written together or not at all. With `email`, and only while the club allows it
+ * (read in this transaction), its email is queued (./mail.ts). `scheduledId`: the scheduled message it was, named in the
+ * audit row with who wrote it, since the worker is then the one who posts.
+ */
+export async function writePost(tx: Tx, o: { writtenBy: string; actor: Actor; ip: string | null; title: string; body: unknown; files: string[]; who: For; email: boolean; scheduledId?: string }):
+  Promise<{ id: string; emailed: boolean; addresses: number }> {
+  const { audience, groupIds } = o.who;
+  const familyId = o.who.familyId === null ? null : asAppFamilyId(o.who.familyId);
+  const emailed = o.email && (await messagesEmailAllowed(tx));
+  const [m] = await tx.insert(clubMessage).values({ postedBy: o.writtenBy, audience, familyId }).returning({ id: clubMessage.id });
+  if (groupIds.length) await tx.insert(messageGroup).values(groupIds.map((groupId) => ({ messageId: m!.id, groupId })));
+  const [v] = await tx.insert(messageVersion).values({ messageId: m!.id, n: 1, title: o.title, body: o.body, emailed }).returning({ id: messageVersion.id });
+  await saveFiles(tx, v!.id, m!.id, o.files);
+  const addresses = emailed ? await queueMail(tx, m!.id, v!.id) : 0;
+  // Every new message is pushed to the devices of those it is for that chose messages, emailed or not (docs/agents/push.md).
+  await queueMessagePush(tx, m!.id, false);
+  await writeAudit({ actor: o.actor, action: "message.post", permission: POST_PERMISSION, targetType: "message", targetId: m!.id,
+    after: { version: 1, audience, groupIds, ...(familyId ? { familyId } : {}), files: o.files.length, emailed, ...(emailed ? { addresses } : {}),
+      ...(o.scheduledId ? { scheduledId: o.scheduledId, writtenBy: o.writtenBy } : {}) }, ip: o.ip }, tx);
+  return { id: m!.id, emailed, addresses };
+}
+
+/** What a press that posted answers. */
+export const postedWords = (audience: For["audience"], p: { emailed: boolean; addresses: number }): string =>
+  `Posted. ${audience === "everyone" ? "Every family" : audience === "family" ? "This family" : "Families in the groups you chose"} can read it in the portal${p.emailed ? `, and it is being emailed to ${addressWords(p.addresses)}` : ""}.`;
+
+/**
+ * Posts a message to everyone or to the groups ticked, each one of the club's active groups, read again in the
+ * transaction (whoForStands()): one gone refuses the whole post. Who it is for is never changed after
+ * (docs/superpowers/specs/2026-12-21-groups-everywhere-design.md, section 5). It has (spec section 4): version 1 with
+ * its title, its body as checkBody() rebuilt it (some words or a picture: a body with neither is refused, NO_BODY,
+ * however many files it has), and the files the form holds, each held by the poster for a new message. Audited
+ * `message.post` with its version, who it is for (the audience and the groups' ids), how many files it has and how many
+ * addresses it is emailed to, never its title. An edit's body is held to the same.
+ *
+ * Or to one family, from its page alone (`familyId`, untrusted): the family is read again in the transaction, its row
+ * held until the post commits: one that isn't there is refused as a bad request is, an inactive one in words, and the
+ * form keeps what was written.
+ */
+export async function postMessage(o: Who & Draft & { email?: unknown }): Promise<{ ok: true; message: string; id: string } | Fail> {
+  const draft = await readDraft(o);
+  if (!draft.ok) return draft;
   return db.transaction(async (tx) => {
-    if (audience === "groups" && !(await groupsStand(tx, groupIds))) {
-      const off = await tx.select({ name: clubGroup.name }).from(clubGroup).where(and(inArray(clubGroup.id, groupIds), eq(clubGroup.active, false))).orderBy(asc(clubGroup.name));
-      return groupsGone(off.map((g) => g.name));
-    }
-    if (familyId !== null) {
-      const [f] = await tx.select({ name: family.name, active: family.active }).from(family).where(eq(family.id, familyId)).for("share");
-      if (!f) return NOT_FROM_PAGE;
-      if (!f.active) return familyInactive(f.name);
-    }
-    const files = list.ids.length ? await tx.select({ id: messageFile.id, type: messageFile.type }).from(messageFile)
-      .where(and(inArray(messageFile.id, list.ids), eq(messageFile.heldBy, o.staffUserId), isNull(messageFile.messageId))).for("update") : [];
-    if (files.length !== list.ids.length) return FILE_GONE;
-    const body = checkBody(o.body, new Set(files.filter((f) => isPicture(f.type)).map((f) => f.id)));
-    if (!body.ok) return { ok: false as const, errors: [body.error] };
-    if (!hasContent(body.body)) return { ok: false as const, errors: [NO_BODY] };
-    const emailed = o.email === true && (await messagesEmailAllowed(tx));
-    const [m] = await tx.insert(clubMessage).values({ postedBy: o.staffUserId, audience, familyId }).returning({ id: clubMessage.id });
-    if (groupIds.length) await tx.insert(messageGroup).values(groupIds.map((groupId) => ({ messageId: m!.id, groupId })));
-    const [v] = await tx.insert(messageVersion).values({ messageId: m!.id, n: 1, title: title.title, body: body.body, emailed }).returning({ id: messageVersion.id });
-    await saveFiles(tx, v!.id, m!.id, list.ids);
-    const addresses = emailed ? await queueMail(tx, m!.id, v!.id) : 0;
-    // Every new message is pushed to the devices of those it is for that chose messages, emailed or not (docs/agents/push.md).
-    await queueMessagePush(tx, m!.id, false);
-    await writeAudit({ actor: o.actor, action: "message.post", permission: POST_PERMISSION, targetType: "message", targetId: m!.id,
-      after: { version: 1, audience, groupIds, ...(familyId ? { familyId } : {}), files: list.ids.length, emailed, ...(emailed ? { addresses } : {}) }, ip: o.ip }, tx);
-    return { ok: true as const, message: `Posted. ${audience === "everyone" ? "Every family" : audience === "family" ? "This family" : "Families in the groups you chose"} can read it in the portal${emailed ? `, and it is being emailed to ${addressWords(addresses)}` : ""}.`, id: m!.id };
+    const gone = await whoForStands(tx, draft.who);
+    if (gone) return gone;
+    const files = await newlyHeld(tx, draft.files, o.staffUserId);
+    if (!files) return FILE_GONE;
+    const body = readBody(o.body, files);
+    if (!body.ok) return body;
+    const p = await writePost(tx, { writtenBy: o.staffUserId, actor: o.actor, ip: o.ip, title: draft.title, body: body.body, files: draft.files, who: draft.who, email: o.email === true });
+    return { ok: true as const, message: postedWords(draft.who.audience, p), id: p.id };
   });
 }
 

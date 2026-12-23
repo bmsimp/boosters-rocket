@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { clubMessage, messageFile, messageGroup, messageMail, messageRead, messageVersion, messageVersionFile } from "@/lib/db/schema";
+import { clubMessage, messageFile, messageGroup, messageMail, messageRead, messageScheduled, messageScheduledGroup, messageVersion, messageVersionFile } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { seedStaff } from "./db";
 import { PDF } from "./message-files";
@@ -28,6 +28,35 @@ export async function seedMessageFile(messageId: string, name: string, n = 1): P
   const [f] = await db.insert(messageFile).values({ messageId, heldBy: null, name, type: "pdf", size: PDF.byteLength, bytes: Buffer.from(PDF) }).returning({ id: messageFile.id });
   await db.insert(messageVersionFile).values({ versionId: v!.id, fileId: f!.id, position: 0 });
   return f!.id;
+}
+
+/**
+ * A scheduled message as staff's form leaves it (src/lib/messages/scheduled.ts writes the same rows): waiting, for an
+ * hour from now unless told, with a PDF held for it when `file` names one.
+ */
+export async function seedScheduled(o: { writtenBy: string; title: string; text?: string; postAt?: Date; email?: boolean; groups?: string[]; family?: AppFamilyId; file?: string }): Promise<{ id: string; fileId: string | null }> {
+  const [s] = await db.insert(messageScheduled).values({ writtenBy: o.writtenBy, title: o.title, email: o.email ?? false, fileIds: [], postAt: o.postAt ?? new Date(Date.now() + 3_600_000),
+    audience: o.family ? "family" : o.groups ? "groups" : "everyone", familyId: o.family ?? null,
+    body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: o.text ?? "Not posted yet" }] }] } }).returning({ id: messageScheduled.id });
+  if (o.groups?.length) await db.insert(messageScheduledGroup).values(o.groups.map((groupId) => ({ scheduledId: s!.id, groupId })));
+  if (!o.file) return { id: s!.id, fileId: null };
+  const [f] = await db.insert(messageFile).values({ scheduledId: s!.id, heldBy: o.writtenBy, name: o.file, type: "pdf", size: PDF.byteLength, bytes: Buffer.from(PDF) }).returning({ id: messageFile.id });
+  await db.update(messageScheduled).set({ fileIds: [f!.id] }).where(eq(messageScheduled.id, s!.id));
+  return { id: s!.id, fileId: f!.id };
+}
+
+/** A family's scheduled messages, one for its student's own group and one to it alone: what no parent page may show, its own family's among them. */
+export type FamilyScheduled = { ids: string[]; staffIds: string[]; fileIds: string[]; markers: string[] };
+
+/** For seedTwoFamilies(): two messages not posted yet for each family (issue #278), each with a file, by a writer who posted nothing. */
+export async function seedTwoFamilyScheduled(a: { groupId: string; familyId: AppFamilyId }, b: { groupId: string; familyId: AppFamilyId }): Promise<{ a: FamilyScheduled; b: FamilyScheduled }> {
+  const own = async (word: string, f: { groupId: string; familyId: AppFamilyId }): Promise<FamilyScheduled> => {
+    const writer = await seedStaff({ email: `${word.toLowerCase()}.writer@club.example`, name: `${word} Planner` });
+    const group = await seedScheduled({ writtenBy: writer.id, title: `${word} sectional next month`, text: `${word} sectional details`, groups: [f.groupId], file: `${word} sectional.pdf` });
+    const alone = await seedScheduled({ writtenBy: writer.id, title: `${word} balance question`, text: `${word} balance details`, family: f.familyId, file: `${word} balance.pdf` });
+    return { ids: [group.id, alone.id], staffIds: [writer.id], fileIds: [group.fileId!, alone.fileId!], markers: [word, writer.id, group.id, alone.id, group.fileId!, alone.fileId!] };
+  };
+  return { a: await own("Thistledown", a), b: await own("Marigoldton", b) };
 }
 
 /** A family's own message, for a group only its student is in: the ids that open it, its poster's profile and its file, and what its page shows. */

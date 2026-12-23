@@ -157,7 +157,7 @@ describe("who may see a message for groups", () => {
     expect(await renderPage(MessagePage, { params: { id } })).toContain("For Drumline · ");
     expect((await groupChoices()).map((g) => g.name)).toEqual(["Tubas"]);
     expect([...(await groupAddresses()).keys()]).toEqual([tubas]);
-    expect(await post({ audience: "groups", groupIds: [drumline] })).toEqual({ ok: false, errors: ["Drumline is inactive now. Untick it, then post again."] });
+    expect(await post({ audience: "groups", groupIds: [drumline] })).toEqual({ ok: false, errors: ["Drumline is inactive now. Untick it, then try again."] });
     asStaff(admin);
     expect(await renderPage(StaffMessagesPage)).toContain("Drumline (inactive)");
   });
@@ -178,7 +178,7 @@ describe("posting to groups", () => {
     expect(await post({ audience: "groups", groupIds: [] })).toEqual({ ok: false, errors: ["Tick at least one group, or choose Everyone."] });
     expect(await post({ audience: "groups", groupIds: [drumline, crypto.randomUUID()] })).toMatchObject({ ok: false, errors: [expect.stringContaining("isn't there any more")] });
     await db.update(clubGroup).set({ active: false, inactiveSince: "2026-12-01" }).where(eq(clubGroup.id, tubas));
-    expect(await post({ audience: "groups", groupIds: [drumline, tubas] })).toEqual({ ok: false, errors: ["Tubas is inactive now. Untick it, then post again."] });
+    expect(await post({ audience: "groups", groupIds: [drumline, tubas] })).toEqual({ ok: false, errors: ["Tubas is inactive now. Untick it, then try again."] });
     for (const [audience, groupIds] of [[undefined, undefined], ["groups", "x"], ["groups", ["x"]], ["all", []], [null, []]] as const) expect(await post({ audience, groupIds }), String(audience)).toMatchObject({ ok: false });
     expect(await db.select().from(clubMessage)).toEqual([]);
     expect(await db.select().from(pushSend)).toEqual([]);

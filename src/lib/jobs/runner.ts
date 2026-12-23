@@ -14,6 +14,7 @@ import { REMINDERS_JOB, sendVolunteerReminders } from "@/lib/volunteer/reminders
 import { WAITLIST_JOB, runWaitlist } from "@/lib/volunteer/waitlist";
 import { DUE_REMINDERS_JOB, sendDueReminders } from "@/lib/seasons/due-reminders";
 import { MESSAGES_MAIL_JOB, sendMessageMail } from "@/lib/messages/mail";
+import { SCHEDULED_JOB, postScheduled } from "@/lib/messages/scheduled";
 import { CALENDAR_MAIL_JOB, sendCalendarMail } from "@/lib/calendar/mail";
 import { ABSENCE_MAIL_JOB, sendAbsenceMail } from "@/lib/calendar/absence-mail";
 import { sendOffsiteCopies } from "@/lib/backups/offsite";
@@ -125,6 +126,14 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
     if (due.sent + due.failed > 0) ran.push({ job: DUE_REMINDERS_JOB, ok: due.failed === 0 });
   } catch {
     ran.push({ job: DUE_REMINDERS_JOB, ok: false });
+  }
+  // Scheduled messages whose time has come (src/lib/messages/scheduled.ts), posted before the steps that send their email
+  // and their pushes, so both can go at this wake. Guarded the same way; in this wake's answer only when it did something.
+  try {
+    const s = await postScheduled(now);
+    if (s.posted + s.stopped + s.failed > 0) ran.push({ job: SCHEDULED_JOB, ok: s.failed === 0 });
+  } catch {
+    ran.push({ job: SCHEDULED_JOB, ok: false });
   }
   // Club messages emailed to families (src/lib/messages/mail.ts): a batch of what a post or an edit queued, at each wake,
   // while outgoing mail works. Guarded the same way; in this wake's answer only when it sent or tried something.

@@ -80,6 +80,18 @@ export function instantWords(at: Date, zone: string): string {
   return `${day}, ${clockWords(`${String(w.h).padStart(2, "0")}:${String(w.mi).padStart(2, "0")}`)}`;
 }
 
+/** The same with the year when it isn't this year's, for a time that may be months away: "Saturday, January 8, 2028, 8:00 am". */
+export function instantWordsWithYear(at: Date, zone: string, now: Date): string {
+  const year = wallParts(zone, at.getTime()).y, words = instantWords(at, zone);
+  return year === wallParts(zone, now.getTime()).y ? words : words.replace(/^([^,]+,[^,]+),/, `$1, ${year},`);
+}
+
+/** An instant as the club's clocks show it, for a form's day and time: `{ day: "2027-08-07", clock: "08:00" }`. */
+export function wallClockAt(at: Date, zone: string): { day: string; clock: string } {
+  const w = wallParts(zone, at.getTime());
+  return { day: dayIn(zone, at), clock: `${String(w.h).padStart(2, "0")}:${String(w.mi).padStart(2, "0")}` };
+}
+
 /** Hours from minutes, in words a parent reads: 180 is "3", 150 is "2.5", 100 is "1.67". */
 export const hoursWords = (minutes: number): string => String(Math.round((minutes / 60) * 100) / 100);
 

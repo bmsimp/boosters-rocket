@@ -16,7 +16,7 @@ import { seedTwoFamilyEmailChanges, type FamilyEmailChange } from "./email-chang
 import { seedTwoFamilyBuyouts, type FamilyBuyout } from "./buyouts";
 import { recordOfCustomer, syncAppRecords } from "./app-records";
 import { seedDevice, seedPassword } from "./signin-links";
-import { seedTwoFamilyGroupMessages, seedTwoFamilyMessages, type FamilyGroupMessage, type FamilyMessages, seedTwoFamilyOwnMessages, type FamilyOwnMessage } from "./messages";
+import { seedTwoFamilyGroupMessages, seedTwoFamilyMessages, type FamilyGroupMessage, type FamilyMessages, seedTwoFamilyOwnMessages, type FamilyOwnMessage, seedTwoFamilyScheduled, type FamilyScheduled } from "./messages";
 import { seedFeed, seedTwoFamilyCalendar, type FamilyCalendar } from "./calendar";
 import { seedClubFile } from "./club-files";
 import { askGroups } from "./groups";
@@ -76,6 +76,8 @@ export type SeededParent = {
   groupMessage?: FamilyGroupMessage;
   /** With seedTwoFamilies(): the message to this family alone (issue #277). */
   familyMessage?: FamilyOwnMessage;
+  /** Its messages not posted yet (issue #278): in no parent page, this family's own among them. */
+  scheduled?: FamilyScheduled;
   /** With seedTwoFamilies(): the club calendar, an Everyone event and an event for a group only this family is in (tests/helpers/calendar.ts). */
   calendar?: FamilyCalendar & { everyoneId: string };
   /** With seedTwoFamilies(): the club store, open, with this family's paid order and bag (tests/helpers/store.ts). */
@@ -306,6 +308,10 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   const toOne = await seedTwoFamilyOwnMessages({ familyId: a.identity.familyId }, { familyId: b.identity.familyId, parentId: b.identity.parentId });
   a.familyMessage = toOne.a; a.markers.push(...toOne.a.markers); a.messages.home.push(toOne.a.title);
   b.familyMessage = toOne.b; b.markers.push(...toOne.b.markers);
+  // Scheduled ones, whose markers no page may show to either (parent-isolation.test.ts looks for both families' on each).
+  const later = await seedTwoFamilyScheduled({ groupId: a.calendar.groupId, familyId: a.identity.familyId }, { groupId: b.calendar.groupId, familyId: b.identity.familyId });
+  a.scheduled = later.a; a.markers.push(...later.a.markers);
+  b.scheduled = later.b; b.markers.push(...later.b.markers);
   // A requirement asked of each family's own group (requirements for groups, issue #309): its title and id are its
   // family's alone, and its Season page shows it. Optional and in the last step, so it holds no step open.
   for (const [p, title] of [[a, "Quillfeather music stand returned QA78"], [b, "Wrenhallow music stand returned QB88"]] as const) {
