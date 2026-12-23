@@ -10,17 +10,19 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 
 /**
  * The form's save: a title, the editor's document, the ids of the files the form lists, in order, and whether to email
- * families (only `true` asks, and only while the club allows it). Whose message comes from the session alone; staff.ts
+ * families (only `true` asks, and only while the club allows it); a new message's also who it is for, which an edit can't
+ * change. Whose message comes from the session alone; staff.ts
  * checks every value again, whatever the browser sent.
  */
 type Draft = { title: unknown; body: unknown; files: unknown; email: boolean };
+const whoFor = (v: unknown) => (isObject(v) ? { audience: v.audience, groupIds: v.groupIds } : { audience: null, groupIds: null });
 const draftOf = (v: unknown): Draft | null => (isObject(v) ? { title: v.title, body: v.body, files: v.files, email: v.email === true } : null);
 
-/** Posts a message to every family. */
+/** Posts a message to everyone, or to chosen groups. */
 export const postMessageAction = staffAction("Messages.Post.ReadWrite", async (ctx, input: unknown): Promise<{ ok: true; message: string; id: string } | Fail> => {
   const draft = draftOf(input);
   if (!draft) return NOT_FROM_PAGE;
-  const r = await postMessage({ staffUserId: ctx.staffUserId, actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, ...draft });
+  const r = await postMessage({ staffUserId: ctx.staffUserId, actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, ...draft, ...whoFor(input) });
   if (r.ok) revalidatePath("/staff/messages");
   return r;
 });

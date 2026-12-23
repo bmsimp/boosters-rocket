@@ -30,6 +30,16 @@ export const GROUPS_MAX = 50;
 /** Who an event is for: every family, or the families with an active student in one of these groups (src/lib/calendar/audience.ts). */
 export type Audience = { audience: "everyone"; groupIds: string[] } | { audience: "groups"; groupIds: string[] };
 
+/** The Who it's for choice of an event's or a message's form: Everyone, or at least one group; else why not, in words. */
+export function checkAudience(audience: string, ticked: readonly string[]): { ok: true; value: Audience } | { ok: false; error: string } {
+  if (audience === "everyone") return { ok: true, value: { audience: "everyone", groupIds: [] } };
+  if (audience !== "groups") return { ok: false, error: "Choose who it's for." };
+  const groupIds = [...new Set(ticked)];
+  if (groupIds.length === 0) return { ok: false, error: "Tick at least one group, or choose Everyone." };
+  if (groupIds.length > GROUPS_MAX) return { ok: false, error: `Choose ${GROUPS_MAX} groups at most.` };
+  return { ok: true, value: { audience: "groups", groupIds } };
+}
+
 /** What the Add an event and Change this event form sends: every field a string or a tick, as typed. */
 export type EventInput = {
   title: string; kind: string; startsOn: string;
@@ -109,13 +119,9 @@ export function checkEvent(input: EventInput, today: string, o: { repeats: boole
       if (repeats.length + 1 > REPEATS_MAX) errors.push("Make the last one within a year of the first.");
     }
   }
-  let audience: Audience = { audience: "everyone", groupIds: [] };
-  if (input.audience === "groups") {
-    const groupIds = [...new Set(input.groupIds)];
-    if (groupIds.length === 0) errors.push("Tick at least one group, or choose Everyone.");
-    else if (groupIds.length > GROUPS_MAX) errors.push(`Choose ${GROUPS_MAX} groups at most.`);
-    else audience = { audience: "groups", groupIds };
-  } else if (input.audience !== "everyone") errors.push("Choose who it's for.");
+  const whoFor = checkAudience(input.audience, input.groupIds);
+  const audience: Audience = whoFor.ok ? whoFor.value : { audience: "everyone", groupIds: [] };
+  if (!whoFor.ok) errors.push(whoFor.error);
 
   // The person is read again in the write (./absence-told.ts); an event that doesn't ask emails nobody.
   const asks: Asks = { asksAbsence: input.asksAbsence === true, absenceToldTo: (input.asksAbsence === true && input.absenceToldTo) || null };

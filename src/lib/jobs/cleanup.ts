@@ -136,6 +136,7 @@ export const KEPT_TABLES: Record<string, string> = {
   accounting_link_ended: "the links an unlink or a change of company ended, kept for good for the audit page's record filter",
   audit_log: "append-only",
   message: "club messages: what staff posted, kept, a deleted one's row too (its content erased) so the staff list says who deleted it",
+  message_group: "club messages: the groups a message is for, kept with it",
   message_version: "club messages: every saved state of a message, never changed; an Admin's delete erases them",
   club_file: "the club files every family can open: kept until staff replace or remove one",
   message_version_file: "club messages: which files each version has",

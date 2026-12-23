@@ -44,7 +44,7 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Calendar.Groups.ReadWrite": "Keep the groups of students: make and rename them, and add or remove students",
   "Calendar.Attendance.Read": "See who can't make an event, with their families and any reason given",
   "Calendar.Attendance.ReadWrite": "Mark who came to an event, and download the list",
-  "Messages.Post.ReadWrite": "Post messages to every family, edit your own, and see every message with who it was emailed to",
+  "Messages.Post.ReadWrite": "Post messages to every family or to chosen groups, edit your own, and see every message with who it was emailed to",
   "Files.Club.ReadWrite": "Add, replace, rename, reorder and remove the files every family can open",
   "Messages.Delete.ReadWrite": "Delete any message for good, with every earlier version and its files",
   "Settings.Messages.ReadWrite": "Allow messages to be emailed to families, or stop it",

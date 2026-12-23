@@ -1,4 +1,4 @@
-// Staff only: the groups of students staff keep, for calendar events and for requirements
+// Staff only: the groups of students staff keep, for calendar events, requirements and club messages
 // (docs/superpowers/specs/2026-12-21-groups-everywhere-design.md; first the calendar's alone, 2026-11-29-calendar-design.md,
 // sections 3 and 6). What a group means for requirements is in ./requirements.ts and ./rule.ts. A group lists students of every family, with their families' names, as the roster does: parent
 // code never imports it (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts), and a parent reads of a group only
@@ -78,7 +78,17 @@ export async function groupUses(): Promise<(groupId: string) => GroupUse> {
 }
 
 /**
- * The groups an event or a requirement can be for, as their forms offer them: each one's name, its count of active
+ * A number for each of these (families, students, addresses), dealt out at random at each call: a form can count them
+ * without being sent what they stand for, and their order says nothing.
+ */
+export function dealtOut(all: readonly string[]): Map<string, number> {
+  const dealt = [...new Set(all)];
+  for (let i = dealt.length - 1; i > 0; i--) { const j = randomInt(i + 1); [dealt[i], dealt[j]] = [dealt[j]!, dealt[i]!]; }
+  return new Map(dealt.map((one, i) => [one, i]));
+}
+
+/**
+ * The groups an event, a requirement or a message can be for, as their forms offer them: each one's name, its count of active
  * students, and whom it reaches (its families, or its students for a requirement asked of each student), as numbers
  * that stand for nothing outside this answer (the same number for the same family or student in every group of it), so
  * the form can say how many the groups ticked reach without being sent an id or a name. They are dealt out at random
@@ -96,9 +106,7 @@ export async function groupChoices(o: { reach?: "family" | "student"; alsoOn?: s
     db.selectDistinct({ groupId: clubGroupMember.groupId, whom: sql<string>`${whom}`.as("whom") }).from(clubGroupMember)
       .innerJoin(student, and(eq(student.id, clubGroupMember.studentId), eq(student.active, true)))
       .innerJoin(family, and(eq(family.id, student.familyId), eq(family.active, true)))]);
-  const dealt = [...new Set(reach.map((r) => String(r.whom)))];
-  for (let i = dealt.length - 1; i > 0; i--) { const j = randomInt(i + 1); [dealt[i], dealt[j]] = [dealt[j]!, dealt[i]!]; }
-  const number = new Map(dealt.map((whom, i) => [whom, i]));
+  const number = dealtOut(reach.map((r) => String(r.whom)));
   const of = new Map<string, number[]>();
   for (const r of reach) {
     of.set(r.groupId, [...(of.get(r.groupId) ?? []), number.get(String(r.whom))!]);
@@ -209,7 +217,7 @@ export async function createGroup(raw: string, o: GroupOp): Promise<Done<{ group
   });
 }
 
-/** Renames a group. Families see the new name on its events at once. */
+/** Renames a group. Families see the new name on its events and messages at once. */
 export async function renameGroup(id: string, raw: string, o: GroupOp): Promise<Done> {
   if (!isUuid(id)) return refuse(GROUP_GONE);
   return db.transaction(async (tx) => {
@@ -220,7 +228,7 @@ export async function renameGroup(id: string, raw: string, o: GroupOp): Promise<
     if (checked.name === g.name) return { ok: true as const, message: "That's its name already, so nothing changed." };
     const [after] = await tx.update(clubGroup).set({ name: checked.name, updatedAt: new Date() }).where(eq(clubGroup.id, g.id)).returning();
     await writeAudit({ actor: o.actor, action: "calendar.group.rename", permission: o.permission, targetType: "club_group", targetId: g.id, ip: o.ip, before: audited(g), after: audited(after!) }, tx);
-    return { ok: true as const, message: `Renamed to ${after!.name}. Families see the new name on its events.` };
+    return { ok: true as const, message: `Renamed to ${after!.name}. Families see the new name on its events and messages.` };
   });
 }
 
@@ -250,7 +258,7 @@ export async function makeGroupInactive(id: string, o: GroupOp): Promise<Done> {
   });
 }
 
-/** Makes an inactive group active again: offered for new events and requirements, and its events still to come reach its families again. */
+/** Makes an inactive group active again: offered for new events, requirements and messages, and its events still to come reach its families again. */
 export async function makeGroupActive(id: string, o: GroupOp): Promise<Done> {
   if (!isUuid(id)) return refuse(GROUP_GONE);
   const today = await clubToday();
@@ -317,7 +325,7 @@ export async function removeGroupStudent(groupId: string, studentId: string, o: 
 }
 
 /**
- * The groups an event or a requirement is to be for, checked again in its own write: every id one of the club's active
+ * The groups an event, a requirement or a message is to be for, checked again in its own write: every id one of the club's active
  * groups, or one of `had`, the groups a requirement is on already, which it may keep once inactive. Locked so a group
  * can't change under the write. False when one isn't there.
  */
