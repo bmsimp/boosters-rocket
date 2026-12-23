@@ -54,6 +54,16 @@ test("a student joins two groups at once, and leaving one that asks for somethin
     await expect(drawer).toBeHidden();
     await expect(row).toContainText(guard);
     await expect(row).not.toContainText(brass);
+
+    // A choice left unsaved is gone once the Drawer is closed, and so is the old answer.
+    const button = row.getByRole("link", { name: "Choose groups: Juniper Fernwood" });
+    await button.click();
+    await expect(drawer.locator(".notice")).toHaveCount(0);
+    await box(guard).uncheck();
+    await drawer.getByRole("link", { name: "Close" }).click();
+    await expect(drawer).toBeHidden();
+    await button.click();
+    await expect(box(guard)).toBeChecked();
   } finally {
     await sql`DELETE FROM club_group_member WHERE student_id = ${ids.student}`;
     await sql`DELETE FROM requirement WHERE id = ${ids.asked}`;

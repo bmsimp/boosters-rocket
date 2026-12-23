@@ -21,7 +21,7 @@ export type StudentGroups = {
 /** Reads one family's groups for its page, which has checked Roster.Read and audited the read already. */
 export async function studentGroups({ ctx, familyId }: { ctx: StaffCtx; familyId: AppFamilyId }): Promise<StudentGroups> {
   const groups = await familyGroups(familyId);
-  const [offered, lose] = can(ctx.effective, "Calendar.Groups.ReadWrite") ? await Promise.all([listGroups(), asksToLose(groups)]) : [[], new Map<string, never>()];
+  const [offered, lose] = can(ctx.effective, "Calendar.Groups.ReadWrite") ? await Promise.all([listGroups(), asksToLose(familyId, groups)]) : [[], new Map<string, never>()];
   return {
     names: (s) => (s.active ? (groups.get(s.id) ?? []).map((g) => (g.active ? g.name : `${g.name} (inactive)`)).join(", ") || "None" : null),
     choose: (s) => {

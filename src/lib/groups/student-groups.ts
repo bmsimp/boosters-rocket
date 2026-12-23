@@ -35,12 +35,14 @@ export async function familyGroups(familyId: AppFamilyId): Promise<Map<string, S
  * For each student in `groups` (familyGroups()), the requirements they could stop being asked for by leaving active
  * groups: each as whom it asks and the active groups it is on, so the form can say what a save stops before it is
  * pressed. One that keeps asking whatever is unticked isn't there: through an inactive group of theirs, or, for a
- * per-family one, through a brother or sister. The seasons are those the Groups pages speak of.
+ * per-family one, through a brother or sister. An inactive family is asked for nothing, so it has none. The seasons are those the Groups pages speak of.
  */
-export async function asksToLose(groups: ReadonlyMap<string, readonly StudentGroup[]>): Promise<Map<string, GroupAsk[]>> {
+export async function asksToLose(familyId: AppFamilyId, groups: ReadonlyMap<string, readonly StudentGroup[]>): Promise<Map<string, GroupAsk[]>> {
   const out = new Map<string, GroupAsk[]>();
   const mine = [...new Set([...groups.values()].flat().map((g) => g.id))];
   if (mine.length === 0) return out;
+  const [asks] = await db.select({ id: family.id }).from(family).where(and(eq(family.id, familyId), eq(family.active, true)));
+  if (!asks) return out;
   const on = db.select({ id: requirementCoverGroup.requirementId }).from(requirementCoverGroup).where(inArray(requirementCoverGroup.groupId, mine));
   const rows = await db.select({ id: requirement.id, to: requirement.appliesTo, groupId: clubGroup.id, active: clubGroup.active }).from(requirementCoverGroup)
     .innerJoin(clubGroup, eq(clubGroup.id, requirementCoverGroup.groupId))

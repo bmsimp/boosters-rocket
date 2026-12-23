@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { useSearchParams } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome, Button, ConfirmDialog, Drawer } from "@/app/components/ui";
 import { firstName } from "@/lib/parents/first-name";
@@ -25,6 +26,10 @@ export function ChooseGroups({ id, name, groups, on, inactive, asks, save }: { i
   const stored = on.join();
   const [from, setFrom] = useState(stored);
   if (from !== stored) { setFrom(stored); setTicked(on); }
+  // Opened or closed: a choice left unsaved, and an old answer, never wait there for the next save.
+  const open = useSearchParams()?.get("groups") === id;
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) { setWasOpen(open); setTicked(on); setAnswer(null); }
   // The answer takes the focus, after the dialog that asked first has given it back.
   useEffect(() => {
     if (!answer) return;
@@ -48,7 +53,7 @@ export function ChooseGroups({ id, name, groups, on, inactive, asks, save }: { i
           act={async () => { const r = await send(); if (r.ok) setAnswer(r); return r; }} />
         : <Button size="lg" busy={pending} onClick={() => { if (!pending) start(async () => { const r = await send(); setAnswer(r); }); }}>{pending ? "Saving…" : label}</Button>}>
       <div className="stack">
-        <GroupTicks id={`choose-${id}`} groups={groups.map((g) => ({ ...g, active: true }))} ticked={ticked} onChange={(t) => { setTicked(t); setAnswer(null); }} />
+        <GroupTicks id={`choose-${id}`} groups={groups.map((g) => ({ ...g, active: true }))} ticked={ticked} onChange={(t) => { if (pending) return; setTicked(t); setAnswer(null); }} />
         {inactive.length > 0 && <p className="hint">{first} is also in {groupsWords(inactive.map((n) => ({ name: n, active: false })))}, which can&apos;t be changed here.</p>}
         <p className="hint">{first} is asked for what these groups are asked for.</p>
         {answer && <ActionOutcome state={answer} ref={said} />}

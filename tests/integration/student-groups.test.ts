@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { asStaff, renderPage } from "../helpers/signed-in";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, calendarMail, clubGroupMember, requirement, requirementProgress, role, roleAssignment, roleRule, season, seasonStep, student, writeQueue } from "@/lib/db/schema";
+import { auditLog, calendarMail, clubGroupMember, family, requirement, requirementCoverGroup, requirementProgress, role, roleAssignment, roleRule, season, seasonStep, student, writeQueue } from "@/lib/db/schema";
 import { AccessDenied } from "@/lib/guards";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { asksToLose, familyGroups, STUDENT_GROUPS_COPY } from "@/lib/groups/student-groups";
@@ -97,13 +97,16 @@ describe.each([["with QuickBooks on", false], ["with no books", true]])("a famil
 
 describe("Choose groups", () => {
   it("joins and leaves several at once, each with its audit row, and says what is asked now and no longer, each once", async () => {
+    const ofOwn = (await db.select().from(requirementCoverGroup).where(eq(requirementCoverGroup.groupId, own))).length;
+    expect(ofOwn).toBeGreaterThan(0);
     await ask([brass, drumline]); // on two of the groups joined: counted once
     await ask([own, brass]);      // still asked through Brass: neither
     const kept = (await db.select({ id: requirement.id }).from(requirementProgress).innerJoin(requirement, eq(requirement.id, requirementProgress.requirementId))).length;
     const queued = [(await db.select().from(writeQueue)).length, (await db.select().from(calendarMail)).length];
     const r = await chooseGroupsAction(aurelio, [drumline, brass], [own]);
     expect(r).toMatchObject({ ok: true });
-    expect((r as { message: string }).message).toMatch(/^Aurelio Alderquist added to Brass and Drumline and removed from Quillfeather ensemble\. 1 requirement is now asked of Aurelio\. Aurelio stops being asked for \d requirements?\.$/);
+    expect((r as { message: string }).message).toBe("Aurelio Alderquist added to Brass and Drumline and removed from Quillfeather ensemble. 1 requirement is now asked of Aurelio. "
+      + `Aurelio stops being asked for ${ofOwn} ${ofOwn === 1 ? "requirement" : "requirements"}.`);
     expect(await groupsOf(aurelio)).toEqual([brass, drumline].sort());
     expect((await audits()).map((x) => [x.action, x.targetId, x.permission, x.actorId])).toEqual([
       ["calendar.group.member.add", brass, "Calendar.Groups.ReadWrite", keeper.id],
@@ -127,13 +130,19 @@ describe("Choose groups", () => {
   it("says before the press what the save then says it did", async () => {
     await ask([brass, drumline]); await ask([brass]); await ask([brass], "family"); await ask([brass, jazz]);
     await chooseGroupsAction(azalea, [brass, drumline], []);
-    const first = async (ticked: string[]) => stopsWords(AZALEA.name, stoppedBy((await asksToLose(await familyGroups(familyId))).get(azalea)!, ticked));
+    const first = async (ticked: string[]) => stopsWords(AZALEA.name, stoppedBy((await asksToLose(familyId, await familyGroups(familyId))).get(azalea)!, ticked));
     expect(await first([brass, drumline])).toBeNull();
     // The one Drumline is on too goes on, and so does the one her inactive group is on.
     expect(await first([drumline])).toBe("Azalea and their family stop being asked for 2 requirements.");
     const words = await first([]);
     expect(words).toBe("Azalea and their family stop being asked for 3 requirements.");
     expect(await chooseGroupsAction(azalea, [], [brass, drumline])).toEqual({ ok: true, message: `Azalea Alderquist removed from Brass and Drumline. ${words}` });
+  });
+
+  it("warns of nothing for an inactive family, which is asked for nothing", async () => {
+    await db.update(family).set({ active: false }).where(eq(family.id, familyId));
+    expect((await asksToLose(familyId, await familyGroups(familyId))).size).toBe(0);
+    expect(await chooseGroupsAction(aurelio, [], [own])).toEqual({ ok: true, message: "Aurelio Alderquist removed from Quillfeather ensemble." });
   });
 
   it("changes nothing at all when one group is unknown or inactive, or the student is unknown or inactive", async () => {
