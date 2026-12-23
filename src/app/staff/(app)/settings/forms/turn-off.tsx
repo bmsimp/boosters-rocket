@@ -8,15 +8,15 @@ type Blocker = { key: string; words: string; fix: { href: string; label: string 
 const TURN_OFF_WORDS = {
   label: "Turn off Documenso",
   title: "Turn off Documenso?",
-  kept: "Signed forms stay in the portal and still count. Documenso's address and API token are kept, so you can turn it on again.",
+  kept: "Signed forms and Documenso's settings are kept.",
   keep: "Keep it on",
   notYet: "Not yet",
 } as const;
 
 /** What turning it off means for the forms that use it, by how many they are. */
 const formsWords = (n: number): string => n === 0 ? "No form uses Documenso now."
-  : n === 1 ? "1 form uses Documenso. Families will see \"Not ready yet\" on it until staff choose \"Signed in the portal\" for it."
-  : `${n} forms use Documenso. Families will see "Not ready yet" on them until staff choose "Signed in the portal" for each one.`;
+  : n === 1 ? "1 form uses Documenso. Families will see \"Not ready yet\" on it until staff write it in the portal, under Seasons."
+  : `${n} forms use Documenso. Families will see "Not ready yet" on them until staff write them in the portal, under Seasons.`;
 
 /**
  * "Turn off Documenso" (the signing spec, section 5), on its own page. While anything is half done the button isn't

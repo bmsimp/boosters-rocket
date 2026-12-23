@@ -33,7 +33,10 @@ test("Documenso is refused off while a form waits there, then turned off, and on
     await page.goto("/staff/settings/forms");
     const notYet = page.getByRole("region", { name: /Not yet/ });
     await expect(notYet).toContainText("waiting for a signature in Documenso.");
-    await expect(notYet.getByRole("link", { name: "Open Signed forms" })).toHaveAttribute("href", "/staff/forms");
+    // One form leads to itself, more to the list.
+    const [n] = await sql`SELECT count(*)::int AS n FROM signature_request WHERE signed_in = 'documenso' AND document_id IS NOT NULL AND state = 'waiting'`;
+    if (n!.n === 1) await expect(notYet.getByRole("link", { name: "Open the form" })).toHaveAttribute("href", /^\/staff\/forms\/requests\/[0-9a-f-]{36}$/);
+    else await expect(notYet.getByRole("link", { name: "Open Signed forms" })).toHaveAttribute("href", "/staff/forms");
     await expect(page.getByRole("button", { name: "Turn off Documenso" })).toHaveCount(0);
     await look(page, "refused", info.project.name);
 
@@ -43,14 +46,14 @@ test("Documenso is refused off while a form waits there, then turned off, and on
     await page.getByRole("button", { name: "Turn off Documenso" }).click();
     const dialog = page.getByRole("dialog", { name: "Turn off Documenso?" });
     await expect(dialog).toContainText(/\d+ forms? uses? Documenso\. Families will see "Not ready yet"/);
-    await expect(dialog).toContainText("Signed forms stay in the portal and still count.");
+    await expect(dialog).toContainText("Signed forms and Documenso's settings are kept.");
     await expect(dialog.getByRole("button", { name: "Keep it on" })).toBeFocused();
     await look(page, "dialog", info.project.name);
     await dialog.getByRole("button", { name: "Turn off Documenso" }).click();
 
     await expect(page).toHaveURL(/\/staff\/settings\/integrations\?was=documenso$/);
     const signing = page.getByRole("region", { name: "Signing", exact: true });
-    await expect(signing).toContainText("Documenso is off. Families can still sign forms in the portal.");
+    await expect(page.getByText("Documenso is off. Families can still sign forms in the portal.")).toBeVisible();
     await expect(signing).toContainText("If a form needs its own PDF, turn on one signing service.");
     await look(page, "integrations-off", info.project.name);
     expect((await page.goto("/staff/settings/forms"))?.status()).toBe(404);

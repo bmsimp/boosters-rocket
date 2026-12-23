@@ -5,7 +5,9 @@ import { db } from "@/lib/db/client";
 import { auditLog, formWithdrawal, season as seasonTable, setting, signatureRequest, signedFormFile } from "@/lib/db/schema";
 import { healthReport } from "@/lib/health/report";
 import { runDueJobs } from "@/lib/jobs/runner";
+import { loadMatrix } from "@/lib/signed-forms/matrix";
 import { attachTemplate, SETUP_FIRST } from "@/lib/forms/attach";
+import { checkOpenForms } from "@/lib/forms/job";
 import { findMyForm } from "@/lib/forms/my-forms";
 import { signingReady, stillOn } from "@/lib/forms/service";
 import { openMyForm } from "@/lib/forms/signing";
@@ -14,6 +16,8 @@ import { getFormsConfig } from "@/plugins/documenso/settings";
 import { INSTALLED, PLUGINS_ON_KEY, settingsOff } from "@/plugins";
 import { turnOffSigningAction, turnOnSigningAction } from "@/app/staff/(app)/settings/integrations/actions";
 import IntegrationsPage from "@/app/staff/(app)/settings/integrations/page";
+import FormRequestPage from "@/app/staff/(app)/forms/requests/[id]/page";
+import { startAgainAction } from "@/app/staff/(app)/forms/actions";
 import FormsSettingsPage from "@/app/staff/(app)/settings/forms/page";
 import FormsSetupPage from "@/app/staff/(app)/settings/forms/setup/page";
 import { resetDb, seedStaff, untilALockIsAwaited } from "../helpers/db";
@@ -53,25 +57,25 @@ const another = (title: string) => seedFormRequirement({ stepId: season.stepIds.
 
 describe("refused while something is half done", () => {
   it("says each kind once, with where to settle it, on the page and at the press, and changes nothing", async () => {
-    await request({ state: "waiting" });
+    const waits = await request({ state: "waiting" });
     await request({ state: "signed" }, await another("Trip consent"));
     await request({ state: "complete" }, await another("Photo release"));
     await db.insert(formWithdrawal).values({ signedIn: "documenso", documentId: "envelope_left", anySigned: false });
     const before = await stored();
     const words = [
-      "1 form is waiting for a signature in Documenso. Wait for it to be signed, or start it again on Signed forms, then try again.",
+      "1 form is waiting for a signature in Documenso. Wait for it to be signed, or start it again, then try again.",
       "1 signed form is still being sealed by Documenso. Wait for it, then try again.",
       "1 signed form's copy isn't kept in the portal yet. Wait for it, then try again.",
       "1 document is still to be withdrawn from Documenso. Wait for it, then try again.",
     ];
     expect((await signingBlockers("documenso")).map((b) => [b.words, b.fix.href])).toEqual([
-      [words[0], "/staff/forms"], [words[1], "/staff/settings/health"], [words[2], "/staff/settings/health"], [words[3], "/staff/settings/health"]]);
+      [words[0], `/staff/forms/requests/${waits}`], [words[1], "/staff/settings/health"], [words[2], "/staff/settings/health"], [words[3], "/staff/settings/health"]]);
     expect(await turnOffSigningAction("documenso")).toEqual({ ok: false, errors: words });
     expect(await stored()).toEqual(before);
     expect(await audits("plugins.signing.off")).toEqual([]);
     const html = await renderPage(FormsSettingsPage as Page);
     expect(html).toContain("Not yet");
-    expect(html).toContain("Open Signed forms");
+    expect(html).toContain("Open the form");
     expect(html).not.toContain("Turn off Documenso</button>");
   });
 
@@ -125,6 +129,32 @@ describe("refused while something is half done", () => {
   });
 });
 
+describe("a form the club no longer asks for", () => {
+  const nextSeason = async () => { await db.update(seasonTable).set({ isCurrent: false }); await seedSeason({ name: "Next", steps: [{ name: "Forms" }] }); };
+
+  it("is withdrawn by the press when nobody has signed it, so it can't hold turning off up for good", async () => {
+    const id = await request({ state: "waiting", documentId: "envelope_lastyear" });
+    await nextSeason();
+    expect(await signingBlockers("documenso")).toEqual([]); // the button is drawn
+    expect(await turnOffSigning("documenso", op())).toMatchObject({ ok: false, blockers: [{ key: "withdrawing" }] });
+    expect(await requestNow(id)).toMatchObject({ state: "not_opened", documentId: null });
+    expect(await db.select().from(formWithdrawal)).toMatchObject([{ documentId: "envelope_lastyear", anySigned: false }]);
+    expect(await audits("form.document.withdraw")).toMatchObject([{ targetId: id }]);
+    await db.delete(formWithdrawal); // the worker has withdrawn it
+    expect((await turnOffSigning("documenso", op())).ok).toBe(true);
+  });
+
+  it("is refused with a link of its own when a guardian has signed it, and never withdrawn", async () => {
+    const id = await request({ state: "waiting", documentId: "envelope_half", signers: [{ ...guardianOfA(), signedAt: "2026-11-10T12:00:00.000Z" }, { ...guardianOfA(), recipientId: "2" }] });
+    await nextSeason();
+    const left = [{ key: "left", fix: { href: `/staff/forms/requests/${id}`, label: "Open the form" },
+      words: "1 form the club no longer asks for is waiting for another guardian's signature in Documenso. Start it again, then try again." }];
+    expect(await signingBlockers("documenso")).toEqual(left);
+    expect(await turnOffSigning("documenso", op())).toMatchObject({ ok: false, blockers: left });
+    expect(await requestNow(id)).toMatchObject({ state: "waiting", documentId: "envelope_half" });
+  });
+});
+
 describe("off", () => {
   const off = async () => { const r = await turnOffSigningAction("documenso"); expect(r).toEqual({ ok: true, message: "Documenso is off.", next: "/staff/settings/integrations?was=documenso" }); };
 
@@ -147,12 +177,20 @@ describe("off", () => {
     expect((await healthReport()).map((l) => l.key)).toContain("forms");
     expect(await settingsOff()).not.toContain("forms");
     await off();
+    // Work the worker would have, had it been on.
+    await request({ state: "waiting", checkedAt: null });
+    await request({ state: "complete" }, await another("Photo release"));
+    await db.insert(formWithdrawal).values({ signedIn: "documenso", documentId: "envelope_left", anySigned: false });
     stub.calls.length = 0;
     for (const [path, page] of pages) expect(await pageOutcome(page), path).toEqual({ notFound: true });
     expect((await healthReport()).map((l) => l.key)).not.toContain("forms");
     expect(await settingsOff()).toContain("forms");
     await runDueJobs();
     expect(stub.calls).toEqual([]);
+    // The same work is done once it is on again: the silence above was the plugin's.
+    await turnOnSigning("documenso", op());
+    await checkOpenForms();
+    expect(stub.calls.length).toBeGreaterThan(0);
   });
 
   it("reads \"Not ready yet\" to a family whose form uses it, attaches no template, and stores no document", async () => {
@@ -164,6 +202,30 @@ describe("off", () => {
     expect(await attachTemplate(release, { template: "envelope_t2", signers: "any" }, op())).toEqual({ ok: false, errors: [SETUP_FIRST] });
     await db.transaction(async (tx) => { expect(await stillOn(tx, "documenso")).toBe(false); });
     expect(stub.calls).toEqual([]);
+  });
+
+  it("reads the same to staff, and offers no reminder that could reach nobody", async () => {
+    const all = { formId: null, state: null, search: "" };
+    const familyA = async () => (await loadMatrix(all))!.families.find((f) => f.rows.some((r) => r.cells.some((c) => c.state !== "not_asked")))!;
+    expect(await familyA()).toMatchObject({ remindable: true, rows: [{ cells: [{ state: "not_opened" }] }] });
+    await off();
+    expect(await familyA()).toMatchObject({ remindable: false, rows: [{ cells: [{ state: "not_ready" }] }] });
+  });
+
+  it("lets staff start a declined form again without asking the service, and says so", async () => {
+    const id = await request({ state: "declined", documentId: "envelope_no" });
+    const page = async () => (await renderPage(FormRequestPage as Page, { params: { id } })).replaceAll("&#x27;", "'");
+    expect(await page()).toContain("The document in Documenso is withdrawn");
+    expect(await page()).toContain("Remind now");
+    await off();
+    stub.calls.length = 0;
+    expect(await page()).toContain("The declined document stays in Documenso.");
+    expect(await page()).not.toContain("Remind now");
+    expect(await startAgainAction(id, "declined", "Staff-only note")).toEqual({ ok: true, message: "Started again. The family can sign it once the form is ready to sign." });
+    expect(await requestNow(id)).toMatchObject({ state: "not_opened", documentId: null, signedIn: null });
+    expect(await audits("forms.request.restart")).toMatchObject([{ targetId: id, before: { state: "declined", documentId: "envelope_no" }, after: { withdrawn: "left_there", note: "Staff-only note" } }]);
+    expect(stub.calls).toEqual([]);
+    expect(await db.select().from(formWithdrawal)).toEqual([]);
   });
 
   it("is refused for one that isn't on, or isn't a signing service", async () => {

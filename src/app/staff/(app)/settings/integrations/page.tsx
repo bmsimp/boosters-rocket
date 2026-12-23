@@ -67,12 +67,11 @@ function signingOffWords(was: unknown): string | null {
 }
 
 /** The Signing kind while no service is on: the portal signs by itself, and each installed service can be turned on. */
-function SigningOffers({ said }: { said: string | null }): ReactNode {
+function SigningOffers(): ReactNode {
   return (
     <section className="integration-kind" aria-labelledby="kind-forms-h" data-kind="forms">
       <h2 id="kind-forms-h">Signing</h2>
       <p className="kind-lede">Families can sign forms in the portal with nothing to set up. <span className="kind-rule">If a form needs its own PDF, turn on one signing service.</span></p>
-      {said && <Notice tone="done">{said}</Notice>}
       <List label="Signing services">
         {signingPlugins().map((p) => (
           <ListRow key={p.key} data-turn-on={p.key} logo={<IntegrationLogo of={p.key as "documenso"} />} title={p.name} meta={p.signing.turnOnHint}
@@ -87,7 +86,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams?
   const ctx = await requireStaffPage("Settings.Integrations.ReadWrite");
   const asked = await searchParams;
   const turnedOff = turnedOffWords(asked?.was, asked?.off);
-  const signingOn = (await signingProvider()) !== null;
+  const signingOn = (await signingProvider()) !== null, signingOff = signingOn ? null : signingOffWords(asked?.was);
   const rows = await integrationRows(integrationItems(ctx.effective, await settingsOff()));
   // With no accounting system on, the payments choice (stage 5's slice P5b; the spec's section 2a, mock screen 2b).
   const payments = (await accountingOn()) ? null : (await paymentsByHand()) ? "byHand" as const : "none" as const;
@@ -95,6 +94,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams?
     <main className="wrap single integrations-page">
       <SettingsHeader effective={ctx.effective} title="Integrations" lede="The accounting system, forms service, mail service and sign-in providers the portal works with. Open one to set it up, change it or check it." />
       {payments && turnedOff && <Notice tone="done">{turnedOff}</Notice>}
+      {signingOff && <Notice tone="done">{signingOff}</Notice>}
       {payments && (
         // No accounting system is on: its kind holds the payments choice alone (mock, screen 2b), first, where the Accounting kind is when one is on.
         <section className="integration-kind" aria-labelledby="kind-accounting-h" data-kind="accounting">
@@ -112,7 +112,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams?
         </section>
       )}
       {KINDS.map((k) => {
-        if (k.id === "forms" && !signingOn) return <SigningOffers key={k.id} said={signingOffWords(asked?.was)} />;
+        if (k.id === "forms" && !signingOn) return <SigningOffers key={k.id} />;
         const mine = rows.filter((r) => k.items.includes(r.item));
         if (mine.length === 0) return null;
         return (

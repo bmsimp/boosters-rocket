@@ -182,7 +182,10 @@ to withdraw. Signed forms stay readable and still count, because the core holds 
 forms that is before the press.
 
 As built (slice 7): a document an open began and never finished, which no guardian was given, is handed to the worker to
-withdraw by the press, and turning off waits for that as for any other withdrawal.
+withdraw by the press, and so is one nobody has signed for a form the club no longer asks for (an earlier season's);
+turning off waits for that as for any other withdrawal. One of those that somebody has signed is refused with its own link.
+A declined form is not half done: once the service is off, staff start it again without asking the service, and the declined
+document stays there.
 
 ## 6. The second service: DocuSeal
 
