@@ -196,7 +196,7 @@ export const passwordReset = linkEmail({
 });
 
 export const staffSetup: EmailDef<LinkData> = {
-  key: "staff_setup", group: "Sign-in", title: "Set up your staff sign-in", sentWhen: "When an Admin adds someone who will sign in with a passkey, or emails them a new link.",
+  key: "staff_setup", group: "Sign-in", title: "Set up your staff sign-in", sentWhen: "When an Admin adds someone who will sign in with a passkey or a password, or emails them a new link.",
   fields: COMMON,
   values: (_d, b) => common(b),
   fixed: [

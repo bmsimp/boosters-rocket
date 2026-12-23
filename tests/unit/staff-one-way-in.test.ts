@@ -22,7 +22,18 @@ describe("one way in for staff", () => {
     expect(callers("finishStaffSignin")).toEqual([PLUGIN]);
     expect(code(PLUGIN).match(/\bfinishStaffSignin\s*\(/g)).toHaveLength(1);
     expect(callers("staffSigninStands")).toEqual([FINISH]);
-    expect(callers("checkStaffPasskey")).toEqual([PLUGIN]);
+    for (const check of ["checkStaffPasskey", "checkStaffPassword", "checkStaffSecondStep"]) expect(callers(check), check).toEqual([PLUGIN]);
+  });
+
+  it("a right password only sets the waiting step: the finish follows a passkey or a second step alone", () => {
+    const s = code(PLUGIN);
+    const password = s.slice(s.indexOf("staffPortalPasswordCheck:"), s.indexOf("staffPortalCodeCheck:"));
+    expect(password).toContain("setStaffStep(");
+    expect(password).not.toMatch(/finish/i);
+    expect(callers("setStaffStep")).toEqual([PLUGIN]);
+    expect(s.match(/\bfinishWith\s*\(\s*ctx,\s*r\.proof/g)).toHaveLength(2);
+    // No code is ever emailed to staff, and no device is remembered.
+    for (const f of files.filter((x) => x.startsWith("src/lib/staff/signin/") && !x.endsWith("/links.ts"))) expect(code(f), f).not.toMatch(/sendMail|mail\/messages|[Dd]evice_?[Tt]oken/);
   });
 
   it("nothing else writes a staff session", () => {
@@ -57,7 +68,11 @@ describe("one way in for staff", () => {
     const staffSide = files.filter((f) => f.startsWith("src/lib/staff/signin/") || f.startsWith("src/app/staff/sign-in/") || /^src\/lib\/auth\/staff-/.test(f));
     expect(staffSide.length).toBeGreaterThan(10);
     const shared = [...new Set(staffSide.flatMap(imports).filter((m) => m.includes("/parents/") || /\/(parent-|finish-scope|passkey-check)/.test(m) || m === "./passkey-check"))];
-    expect(shared).toEqual(["@/lib/parents/rate-limit"]);
+    // The password rule, the breach check, the app's code matching, backup codes' making, the rate limiter, and the QR
+    // code's drawing, which takes a string and answers a picture (issue #405).
+    expect(shared.sort()).toEqual(["authenticator-qr", "backup-codes", "breach-check", "password-rule", "rate-limit", "totp"].map((m) => `@/lib/parents/${m}`));
+    // The parents' own hash of a backup code is theirs: a staff code is hashed under the staff door's purpose.
+    for (const f of staffSide) expect(code(f), f).not.toMatch(/\bhashBackupCode\b/);
     const parentSide = files.filter((f) => f.startsWith("src/lib/parents/") || f.startsWith("src/app/sign-in/") || f.startsWith("src/app/(parent)/") || /^src\/lib\/auth\/parent-/.test(f));
     expect(parentSide.filter((f) => imports(f).some((m) => /staff\/signin\/|\/staff-(auth|passkey|signin)/.test(m)))).toEqual([]);
   });

@@ -102,6 +102,8 @@ export const CLEANED_TABLES = ["staff_auth_session", "parent_auth_session", "sig
 export const KEPT_TABLES: Record<string, string> = {
   staff_auth_user: "Better Auth's staff accounts", staff_auth_account: "Better Auth's staff accounts",
   staff_auth_passkey: "a staff member's passkeys, gone with their sign-in account when portal sign-in is turned off; the passkey library's challenges live in staff_auth_verification, deleted when expired",
+  staff_authenticator: "a staff member's authenticator app, made only once it is set up, and gone with their sign-in account when portal sign-in is turned off",
+  staff_backup_code: "a staff member's ten backup codes as keyed hashes, spent ones among them, gone with their sign-in account as their app is",
   parent_auth_user: "Better Auth's parent accounts", parent_auth_account: "Better Auth's parent accounts",
   parent_auth_passkey: "a guardian's own passkeys, kept until they remove one (SI-7b), a staff reset removes them (SI-9a) or an Admin removes those made at an earlier address of the portal (SI-9b), and gone with the person; the passkey library's challenges live in parent_auth_verification, deleted when expired",
   parent_connected_account: "a guardian's own connected Google and Microsoft accounts, kept until they disconnect one, their sign-in email changes or a staff reset removes them, and gone with the person",

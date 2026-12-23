@@ -6,7 +6,7 @@ import { turnOffPortalSigninAction, turnOnPortalSigninAction } from "./actions";
 export function PortalSwitch({ on, people }: { on: boolean; people: number }) {
   if (!on) {
     return <ConfirmDialog label="Turn on portal sign-in" variant="outlined" act={turnOnPortalSigninAction}
-      consequence="You can then add staff who sign in with a passkey. Microsoft and Google keep working." />;
+      consequence="You can then add staff who sign in with a passkey or a password. Microsoft and Google keep working." />;
   }
   return <ConfirmDialog label="Turn off portal sign-in" act={turnOffPortalSigninAction}
     consequence={people === 0 ? "Nobody signs in this way yet. Set-up links already emailed will stop working."

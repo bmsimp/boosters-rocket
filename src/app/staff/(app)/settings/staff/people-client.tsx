@@ -25,7 +25,7 @@ export function InviteForm({ roles, ways }: { roles: RoleOption[]; ways: Ways })
       <label className="field"><span>Name</span><input name="name" required maxLength={100} autoComplete="off" /></label>
       <label className="field"><span>Email</span><input name="email" type="email" required autoComplete="off" /></label>
       {asked && <ChoiceGroup name="way" legend="How will they sign in?" value={way} onChange={setWay} cols={2}
-        options={[{ value: "outside", label: outsideWords(ways.outside) }, { value: "portal", label: "With a passkey" }]} />}
+        options={[{ value: "outside", label: outsideWords(ways.outside) }, { value: "portal", label: "With a passkey or a password" }]} />}
       <RoleChecklist key={state?.ok ? `done-${state.id}` : "new"} roles={roles} initial={[]} legend="Roles" idPrefix="invite" />
       {state && !state.ok && <ActionOutcome state={state} />}
       {state?.ok && <Notice tone="done">{state.message}</Notice>}
@@ -72,12 +72,12 @@ export function NameEdit({ id, name }: { id?: string; name: string }) {
   );
 }
 
-type Signin = { passkey: boolean; noSignIn: boolean; linkSentAt: string | null };
+type Signin = { passkey: boolean; password: boolean; noSignIn: boolean; linkSentAt: string | null };
 
 /** Their sign-in in words. `signin` is null while portal sign-in is off. */
 function Standing({ status, signin }: { status: string; signin: Signin | null }) {
   if (signin?.noSignIn && signin.linkSentAt && status !== "disabled") return <span>Hasn&apos;t set up yet. Link emailed <LocalTime iso={signin.linkSentAt} dateOnly />.</span>;
-  return <span>{STATUS_WORDS[status] ?? status}{signin?.passkey && status === "active" && ". Signs in with a passkey."}</span>;
+  return <span>{STATUS_WORDS[status] ?? status}{signin?.passkey && status === "active" && ". Signs in with a passkey."}{signin?.password && status === "active" && ". Signs in with a password and an authenticator app."}</span>;
 }
 
 type Person = { id: string; name: string; email: string; status: string; roles: { id: string; name: string }[] };

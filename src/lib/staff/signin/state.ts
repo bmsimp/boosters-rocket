@@ -1,9 +1,9 @@
 // Whether portal sign-in is on, and the lock everything that depends on it takes. The switch itself is ./switch.ts.
 // Server only.
 import "server-only";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { setting } from "@/lib/db/schema";
+import { setting, staffAuthAccount, staffAuthPasskey } from "@/lib/db/schema";
 
 /** The setting: `{ on: true }` while it is on. Nothing stored, or anything else, is off, as every club starts. */
 export const PORTAL_SIGNIN_SETTING = "staff.portal_signin";
@@ -23,3 +23,10 @@ export async function holdSwitch(tx: Tx, how: "share" | "alone"): Promise<boolea
     : sql`SELECT pg_advisory_xact_lock_shared(hashtext('booster.staff_portal_signin'))`);
   return portalSigninOn(tx);
 }
+
+/**
+ * Whether a sign-in account is portal sign-in's: it holds a passkey, or a password (which is only ever made with an
+ * authenticator app, ./setup-password.ts). `userId` is a `staff_auth_user` id, such as `staff_user.auth_user_id`.
+ */
+export const isPortalAccount = (userId: SQLWrapper | string): SQL<boolean> => sql<boolean>`(${userId} IN (SELECT ${staffAuthPasskey.userId} FROM ${staffAuthPasskey})
+  OR ${userId} IN (SELECT ${staffAuthAccount.userId} FROM ${staffAuthAccount} WHERE ${staffAuthAccount.providerId} = 'credential'))`;

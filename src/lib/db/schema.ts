@@ -1914,6 +1914,35 @@ export const staffSigninToken = pgTable("staff_signin_token", {
   uniqueIndex("staff_signin_token_hash_uq").on(t.tokenHash),
 ]);
 
+/**
+ * A staff member's authenticator app (staff portal sign-in, slice 2, issue #405): one to a sign-in account, made only
+ * once its first code was right, in the transaction that made the account and its password (a `credential` row of
+ * `staff_auth_account`). The secret is sealed under SETTINGS_ENCRYPTION_KEY, bound to this row and account, so a copy
+ * moved to another doesn't open. `last_used_step` is the newest 30-second step a code was taken for: a code is taken
+ * only for a newer one, so it works once. Read and written only in src/lib/staff/signin/. Gone with the sign-in account.
+ */
+export const staffAuthenticator = pgTable("staff_authenticator", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").notNull().references(() => staffAuthUser.id, { onDelete: "cascade" }),
+  secretCiphertext: text("secret_ciphertext").notNull(),
+  secretKeyId: text("secret_key_id").notNull(),
+  lastUsedStep: bigint("last_used_step", { mode: "number" }).notNull(),
+  createdAt: created(),
+}, (t) => [uniqueIndex("staff_authenticator_user_uq").on(t.userId)]);
+
+/**
+ * A staff member's backup codes (the same slice): each works once in place of the app's code, after the password. Only
+ * a keyed hash is stored, under the staff door's own purpose (src/lib/staff/signin/authenticator.ts); a code is spent by
+ * setting `used_at`. Ten to an account, made with its app. Gone with the sign-in account.
+ */
+export const staffBackupCode = pgTable("staff_backup_code", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").notNull().references(() => staffAuthUser.id, { onDelete: "cascade" }),
+  codeHash: text("code_hash").notNull(),
+  createdAt: created(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+}, (t) => [uniqueIndex("staff_backup_code_hash_uq").on(t.codeHash), index("staff_backup_code_user_ix").on(t.userId)]);
+
 // A parent session's family (Better Auth's additional field `familyId`, src/lib/auth/parent-auth.ts): the app's own
 // family record the session chose, null until it chooses one. The gate matches it to the person's own open guardian
 // rows by their `family_id` on every request (src/lib/auth/resolve.ts); it is never a QuickBooks id. Migration 0037

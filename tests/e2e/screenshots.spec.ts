@@ -26,7 +26,7 @@ import { QUESTIONS, removeQuestions, seedQuestions } from "./questions-seed";
 import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
 import { e2ePort } from "./run-config";
 import { NO_SUCH_LINK } from "./signin-links";
-import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin } from "./staff-signin-seed";
+import { holderOfAPasskey, NEWCOMER, NEWCOMER_PASSWORD, newcomerWithLink, portalSigninOn, removeStaffSignin, staffAppCode } from "./staff-signin-seed";
 
 /**
  * Pictures for the owner to look at, not a check of pixels: the QuickBooks settings page and its Disconnect asking first, a
@@ -2558,8 +2558,8 @@ test("the staff sign-in page after a sign-in that didn't finish, for the owner t
 });
 
 test("staff portal sign-in, for the owner to look at", async ({ page, browser, baseURL }, info) => {
-  // Issue #312, at both widths, light and dark, with portal sign-in on: the sign-in page's passkey button; a set-up
-  // link's page, live, done and refused; Settings, Staff's people and Add someone; Staff sign-in's card.
+  // Issues #312 and #405, at both widths, light and dark, with portal sign-in on: the sign-in page's ways and its code step; a set-up
+  // link's page, live, done and refused, and each step of its password way; Settings, Staff's people and Add someone; Staff sign-in's card.
   test.setTimeout(120_000);
   await removeStaffSignin(sql);
   await portalSigninOn(sql);
@@ -2585,7 +2585,7 @@ test("staff portal sign-in, for the owner to look at", async ({ page, browser, b
       await expect(page.getByRole("button", { name: /^Email a new link/ })).toBeVisible();
       await look(page, "people");
       await page.goto("/staff/settings/sign-in");
-      await expect(page.locator("#staff-portal")).toContainText("On. 1 person uses a passkey.");
+      await expect(page.locator("#staff-portal")).toContainText("On. 1 person signs in this way.");
       await look(page, "settings");
       // The seed has no Microsoft or Google set up, so the card says to set one up first and has no button to turn it off.
       await expect(page.locator("#staff-portal")).toContainText("Set up Microsoft or Google before turning this off.");
@@ -2593,8 +2593,47 @@ test("staff portal sign-in, for the owner to look at", async ({ page, browser, b
       await expect(page.locator("main")).toContainText("Portal sign-in");
       await look(page, "integrations");
     }
-    await visitor.credentials.install();
+    // The password way, each step in both schemes on the one page, since a reload starts it over.
+    const both = async (name: string) => {
+      for (const scheme of SCHEMES) { await out.emulateMedia({ colorScheme: scheme }); await settle(out); await out.screenshot(shot(`staff-portal-${name}-${scheme}`, info.project.name)); }
+    };
+    const press = (name: string) => out.getByRole("button", { name, exact: true }).click();
+    const heading = (name: string) => expect(out.getByRole("heading", { level: 1 })).toHaveText(name);
     await out.goto(`/staff/sign-in/set-up/${token}`);
+    await press("Use a password instead");
+    await heading("Choose a password");
+    await both("password-choose");
+    await out.getByLabel("Password", { exact: true }).fill(NEWCOMER_PASSWORD);
+    await out.getByLabel("Type it again").fill(NEWCOMER_PASSWORD);
+    await press("Set up my authenticator app");
+    await heading("Set up your authenticator app");
+    await both("password-app");
+    const key = (await out.locator(".app-key").textContent())!;
+    await out.getByLabel("Code from your authenticator app").fill(staffAppCode(key));
+    await press("Finish setting up");
+    await heading("Your backup codes");
+    await both("password-codes");
+    await out.getByLabel("I've saved my backup codes somewhere safe").check();
+    await press("Finish my set-up");
+    await expect(out.locator("main")).toContainText("Your password and authenticator app are set up.");
+    await both("password-done");
+    await out.goto("/staff/sign-in");
+    const signIn = async (password: string) => {
+      await out.getByLabel("Email").fill(NEWCOMER);
+      await out.getByLabel("Password", { exact: true }).fill(password);
+      await press("Sign in");
+    };
+    await signIn("not the password at all");
+    await expect(out.locator("main").getByRole("alert")).toBeVisible();
+    await both("password-refused");
+    await signIn(NEWCOMER_PASSWORD);
+    await heading("One more step");
+    await both("password-code-step");
+    await removeStaffSignin(sql);
+    await portalSigninOn(sql);
+    const another = await newcomerWithLink(sql);
+    await visitor.credentials.install();
+    await out.goto(`/staff/sign-in/set-up/${another}`);
     await out.getByRole("button", { name: "Add a passkey" }).click();
     await expect(out.locator("main")).toContainText("Your passkey is added.");
     await settle(out);

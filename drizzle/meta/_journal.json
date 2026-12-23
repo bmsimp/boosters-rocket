@@ -750,6 +750,13 @@
       "when": 1798046641643,
       "tag": "0106_parent_connected_account",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1798046669012,
+      "tag": "0107_staff_password_authenticator",
+      "breakpoints": true
     }
   ]
 }
