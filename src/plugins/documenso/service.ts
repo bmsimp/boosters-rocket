@@ -1,6 +1,6 @@
 // Documenso as the portal's signing service: the slot `signing.service` (src/plugins/types.ts), by the recipe verified
-// by hand in docs/superpowers/specs/2026-11-15-documenso-verification.md, section 6. Parent code: a guardian's page
-// reaches it through the slot, and what it hands back for one is that guardian's alone. Every call takes the address and
+// by hand in docs/superpowers/specs/2026-11-15-documenso-verification.md, section 6. No parent code
+// imports it: a guardian's page reaches it through the slot, and what it hands back for one is that guardian's alone. Every call takes the address and
 // the token as they are saved at that moment, and notes its outcome for the Health page.
 import "server-only";
 import { createElement } from "react";

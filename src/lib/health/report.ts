@@ -14,7 +14,6 @@ import { readBreachMark, type BreachMark } from "@/lib/parents/breach-mark";
 import { oldAddressPasskeys } from "@/lib/parents/signin-reset";
 import { OLD_PASSKEYS_COPY } from "@/lib/parents/old-passkeys-copy";
 import { BREACH_TIMEOUT_MS, type BreachNotChecked } from "@/lib/parents/breach-check";
-import { signingReady } from "@/lib/forms/service";
 import { lastDueReminders } from "@/lib/seasons/due-reminders";
 import { partInUse } from "@/lib/settings/parts";
 import { dateWords } from "@/lib/volunteer/clock";
@@ -171,7 +170,7 @@ const bytesWords = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n
 export async function healthReport(now: Date = new Date()): Promise<HealthLine[]> {
   // The database first, on its own: if it can't answer, nothing below can be read, and the page says so.
   await db.execute(sql`select 1`);
-  const [wake, [cleanup], mail, parents, backup, signins, signing] = await Promise.all([
+  const [wake, [cleanup], mail, parents, backup, signins] = await Promise.all([
     lastWake(),
     db.select().from(jobRun).where(eq(jobRun.job, CLEANUP_JOB)).orderBy(desc(jobRun.id)).limit(1),
     mailSummary(), getParentSettings(), lastBackup(),
@@ -179,7 +178,6 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
     db.select({ ip: auditLog.ip }).from(auditLog)
       .where(and(inArray(auditLog.action, ["signin.code_sent", "signin"]), gte(auditLog.at, new Date(now.getTime() - SIGNIN_ADDRESS_LOOKBACK_MS))))
       .orderBy(desc(auditLog.id)).limit(20),
-    signingReady(),
   ]);
   const lines: HealthLine[] = [];
 
@@ -303,7 +301,7 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
   // Whether Documenso's database was in it, as scripts/backup.sh recorded (a record from before it did says nothing).
   const documensoNote = !backup || backup.documenso === "unknown" ? []
     : backup.documenso === "none"
-      ? [signing?.key === "documenso"
+      ? [lines.some((l) => l.key === "forms" && l.state !== "off")
         ? "Documenso's database wasn't part of this backup, though forms are signed in Documenso. Its templates and unfinished forms are only in its own database: back that up too."
         : "Documenso's database wasn't part of this backup."]
       : [`Documenso's database too: ${backup.documenso.file}${backup.documenso.bytes !== null ? `, ${bytesWords(backup.documenso.bytes)}` : ""}`];

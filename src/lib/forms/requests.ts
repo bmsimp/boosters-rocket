@@ -92,7 +92,8 @@ export async function readAndStore(row: RequestRow, signing: Signing, o: { actor
   const stored = await storeReading(row, reading, o);
   const unstored = stored.documentId !== null && stored.documentId === row.documentId && stored.state !== "complete" && stored.state !== "declined" && (reading.state === "gone" || isHeld(stored));
   if (unstored) return { ok: false, code: reading.state === "gone" ? "not_found" : "unexpected", row: stored };
-  return { ok: true, row: stored, reading };
+  // Another open has made a new document meanwhile: what was read is not the request's any more, nor its signing places.
+  return { ok: true, row: stored, reading: stored.documentId === row.documentId ? reading : null };
 }
 
 /**
