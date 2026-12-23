@@ -159,6 +159,10 @@ describe("writing a message to post later", () => {
     expect(checkWhen({ day: "2027-03-14", time: "12:00" }, "America/Chicago", now)).toEqual({ ok: true, at: new Date("2027-03-14T17:00:00Z") });
     expect(checkWhen({ day: "2028-03-13", time: "12:00" }, "America/Chicago", now)).toMatchObject({ ok: true });
     expect(checkWhen({ day: "2028-03-13", time: "12:01" }, "America/Chicago", now)).toMatchObject({ ok: false, errors: [expect.stringContaining("over a year away")] });
+    // From 29 February, a year away is 1 March: the next year has no 29th.
+    const leap = new Date("2028-02-29T12:00:00Z");
+    expect(checkWhen({ day: "2029-03-01", time: "12:00" }, "UTC", leap)).toMatchObject({ ok: true });
+    expect(checkWhen({ day: "2029-03-01", time: "12:01" }, "UTC", leap)).toMatchObject({ ok: false });
     expect(await saveClubSettings({ name: "Test Club", shortName: "TC", color: "#1e1b4b", treasurerEmail: null, timeZone: "Asia/Kolkata" }, { door: "staff", id: admin.id, label: admin.email }, null)).toEqual({ ok: true });
     const day = new Date(Date.now() + 72 * HOUR).toISOString().slice(0, 10), id = await schedule(casey, { day, time: "09:30" });
     expect((await scheduledRow(id))!.postAt).toEqual(new Date(`${day}T04:00:00Z`));
@@ -389,6 +393,30 @@ describe("changing one before it posts", () => {
   });
 });
 
+describe("an edit that comes too late, or whose groups or family are gone", () => {
+  it("says it has posted, though the time it still holds has passed too", async () => {
+    const postAt = inHours(-1), { id } = await seedScheduled({ writtenBy: casey.id, title: "Out", postAt });
+    expect(await postScheduled()).toEqual({ ...NONE, posted: 1 });
+    asStaff(casey);
+    expect(await saveScheduledAction(id, draft(at(postAt)))).toEqual(GONE);
+  });
+
+  it("refuses an inactive group or family in words, saving nothing", async () => {
+    const toGroup = await schedule(casey, { audience: "groups", groupIds: [tubas], title: "To tubas" });
+    const toFamily = await schedule(dana, { audience: "family", familyId: String(famA), title: "To them" });
+    await db.update(clubGroup).set({ active: false, inactiveSince: "2026-01-01" }).where(eq(clubGroup.id, tubas));
+    await db.update(family).set({ active: false }).where(eq(family.id, famA));
+    const inactive = { ok: false, errors: ["The Rivera family is inactive now, so this message can't be posted."] };
+    asStaff(casey);
+    expect(await saveScheduledAction(toGroup, draft({ audience: "groups", groupIds: [tubas] }))).toEqual({ ok: false, errors: ["Tubas is inactive now. Untick it, then try again."] });
+    asStaff(dana);
+    for (const postNow of [false, true]) expect(await saveScheduledAction(toFamily, draft({ audience: "family", familyId: String(famA), postNow }))).toEqual(inactive);
+    expect(await scheduleMessageAction(draft({ audience: "family", familyId: String(famA) }))).toEqual(inactive);
+    expect((await db.select().from(messageScheduled)).map((s) => s.title).sort()).toEqual(["To them", "To tubas"]);
+    expect(await db.select().from(clubMessage)).toEqual([]);
+  });
+});
+
 describe("a scheduled message's files", () => {
   it("are no other form's to take or remove, go only when an edit is saved without them, and open for staff who may see it", async () => {
     asStaff(casey);
@@ -403,6 +431,7 @@ describe("a scheduled message's files", () => {
     asStaff(casey);
     expect((await askFile(unsaved)).status).toBe(200);
     expect(await removeHeldFileAction(unsaved)).toMatchObject({ ok: true });
+    expect((await audits("message.file.remove"))[0]).toMatchObject({ targetId: unsaved, before: { scheduledId: id } });
     expect(await saveScheduledAction(id, draft({ files: [] }))).toMatchObject({ ok: true });
     expect(await db.select().from(messageFile)).toEqual([]);
   });
@@ -416,7 +445,7 @@ describe("a scheduled message's files", () => {
     expect(await upload("more.pdf", PDF)).toMatchObject({ ok: true });
     expect(await saveScheduledAction(id, draft({ files: [...files, await uploaded("eleven.pdf", PDF, id)] }))).toMatchObject({ ok: false });
     await db.update(messageFile).set({ size: 10_485_760 }).where(eq(messageFile.scheduledId, id));
-    expect(await upload("over.pdf", PDF)).toEqual({ ok: false, errors: ["Your files not yet posted, those in scheduled messages among them, come to more than 100 MB. Post your message, or remove some files, then add this one."] });
+    expect(await upload("over.pdf", PDF)).toEqual({ ok: false, errors: ["Your files waiting to post, scheduled messages' included, come to more than 100 MB. Remove some, or delete a scheduled message, then add this one."] });
   });
 
   it("outlive the daily clean-up, even one that was waiting as the message was scheduled, but not an upload its edit never saved", async () => {
@@ -485,8 +514,12 @@ describe("the staff pages", () => {
     await seedScheduled({ writtenBy: casey.id, title: "Missed", postAt: inHours(-30) });
     await postScheduled();
     const list = await page(MessagesPage);
-    expect(["Missed", "First week", "Second week"].map((t) => list.indexOf(t))).toEqual(["Missed", "First week", "Second week"].map((t) => list.indexOf(t)).sort((x, y) => x - y));
     for (const said of ["Scheduled", "Written by Dana Reyes", "For Drumline", "New message", "No messages yet"]) expect(list).toContain(said);
+    asStaff(casey);
+    expect(await postMessageAction(draft({ title: "Already out" }))).toMatchObject({ ok: true });
+    const both = await page(MessagesPage), places = ["Missed", "First week", "Second week", "Already out"].map((t) => both.indexOf(t));
+    expect(Math.min(...places)).toBeGreaterThan(-1);
+    expect(places).toEqual([...places].sort((x, y) => x - y));
   });
 
   it("offers when to post on a new message and fills in the edit, but never on a posted message's edit", async () => {

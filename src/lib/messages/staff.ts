@@ -46,7 +46,7 @@ const visible = (oneFamily: boolean) => (oneFamily ? undefined : ne(clubMessage.
 export const NOT_FROM_PAGE: Fail = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
 export const FILE_GONE: Fail = { ok: false, errors: ["One of the files is no longer here: a file not posted or scheduled within a day is removed. Add it again, then save."] };
 const TOO_MANY: Fail = { ok: false, errors: [`A message can hold at most ${MESSAGE_FILES_MAX} files, its pictures included. Remove one to add another.`] };
-const HELD_TOO_MUCH: Fail = { ok: false, errors: ["Your files not yet posted, those in scheduled messages among them, come to more than 100 MB. Post your message, or remove some files, then add this one."] };
+const HELD_TOO_MUCH: Fail = { ok: false, errors: ["Your files waiting to post, scheduled messages' included, come to more than 100 MB. Remove some, or delete a scheduled message, then add this one."] };
 const NOT_POSTER: Fail = { ok: false, errors: ["Only the person who posted a message can edit it."] };
 export const NOT_WRITER: Fail = { ok: false, errors: ["Only the person who wrote a scheduled message can edit it."] };
 export const ALREADY_POSTED: Fail = { ok: false, errors: ["This message has already posted or was deleted, so nothing was saved."] };
@@ -292,7 +292,7 @@ export async function removeHeldFile(o: Who & { fileId: unknown }): Promise<{ ok
     if (f && listed.length === 0 && !scheduled?.fileIds.includes(f.id) && ((f.audience !== "family" && scheduled?.audience !== "family") || o.oneFamily)) {
       await tx.delete(messageFile).where(eq(messageFile.id, fileId));
       await writeAudit({ actor: o.actor, action: "message.file.remove", permission: POST_PERMISSION, targetType: "message_file", targetId: fileId,
-        before: { type: f.type, size: f.size, messageId: f.messageId }, ip: o.ip }, tx);
+        before: { type: f.type, size: f.size, messageId: f.messageId, ...(f.scheduledId ? { scheduledId: f.scheduledId } : {}) }, ip: o.ip }, tx);
     }
     return { ok: true as const, message: "Removed." };
   });

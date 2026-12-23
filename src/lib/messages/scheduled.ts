@@ -184,7 +184,6 @@ export async function saveScheduled(o: Who & Draft & When & { scheduledId: unkno
   const draft = await readDraft(o);
   if (!draft.ok) return draft;
   const zone = (await getClubSettings()).timeZone, when = o.postNow ? null : checkWhen(o, zone, now);
-  if (when && !when.ok) return when;
   const { audience, groupIds, familyId } = draft.who;
   return db.transaction(async (tx) => {
     const own = await ownScheduled(tx, id, o);
@@ -194,6 +193,8 @@ export async function saveScheduled(o: Who & Draft & When & { scheduledId: unkno
       }
       return own;
     }
+    // Only now, or an edit saved after its message posted would hear that the time has passed, not that it is out.
+    if (when && !when.ok) return when;
     const was = own.row;
     if ((was.familyId === null ? null : String(was.familyId)) !== familyId) return NOT_FROM_PAGE;
     const gone = await whoForStands(tx, draft.who);
