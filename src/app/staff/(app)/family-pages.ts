@@ -11,6 +11,8 @@ const at = (id: AppFamilyId) => encodeURIComponent(String(id));
 export const familyPage = (id: AppFamilyId) => `/staff/roster/${at(id)}`;
 /** A parent's request for another guardian, by the request's own id. */
 export const guardianRequestPage = (id: string) => `/staff/roster/requests/${encodeURIComponent(id)}`;
+/** A new family's registration, by its own id: it may be no family yet. */
+export const registrationPage = (id: string) => `/staff/roster/requests/new-family/${encodeURIComponent(id)}`;
 /** The family's volunteer buy-outs. */
 export const familyBuyoutsPage = (id: AppFamilyId) => `/staff/roster/${at(id)}/buyouts`;
 /** What the family owes. */

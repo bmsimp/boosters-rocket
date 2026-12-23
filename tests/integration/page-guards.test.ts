@@ -162,6 +162,8 @@ const OTHER_PAGES: Record<string, string> = {
   "src/app/sign-in/password/page.tsx": "No session and no token: its guard is its limits and its one answer. The page asks for an email address and its action (askPasswordLinkAction, a beforeSignInAction in src/app/sign-in/password-actions.ts) answers the same words for every address and every outcome, limited per address (counted under a keyed hash) and per IP address, and mails a set-up or reset link only to a person the portal may mail; opening the page writes nothing, and it shows nothing of a person or family (tests/integration/password-request.test.ts).",
   "src/app/sign-in/reset/[token]/page.tsx": "No session: the reset link in its address is the guard, as the set-up page's (linkVerdict(), src/lib/parents/signin-links.ts). Opening it writes nothing; it shows the form or one message, the same for every refusal, and nothing of a person or family (tests/integration/password-links.test.ts).",
   "src/app/sign-in/email/[token]/page.tsx": "No session: the link of a staff change of a sign-in email is the guard (emailLinkVerdict(), src/lib/parents/email-link.ts). Opening it writes nothing; it shows one question or one message, the same for every refusal, and nothing of a person or a family; its action (confirmEmailLinkAction, a beforeSignInAction in src/app/sign-in/password-actions.ts) checks the link again under the person's lock (tests/integration/staff-email-change.test.ts, tests/integration/doors.test.ts, tests/e2e/public-pages.spec.ts).",
+  "src/app/sign-in/register/[token]/page.tsx": "No session: the club's registration link in its address is the guard (clubLinkWorks(), src/lib/registration/link.ts). Opening it writes nothing; it asks for an email address, or gives one of two messages, each the same for everyone, and reads no family, student or person. Its action (askToRegisterAction, a beforeSignInAction in src/app/sign-in/password-actions.ts) answers the same words for every address, limited per IP address, per address and per day (tests/integration/family-registration.test.ts).",
+  "src/app/sign-in/register/continue/[token]/page.tsx": "No session: the link mailed to an address someone typed is the guard (askedAddress(), src/lib/registration/send.ts). Opening it writes nothing; it shows the form with the one address the link was mailed to, or one message, the same for every refusal. Its action (sendRegistrationAction, there too) keeps what was typed for staff and makes and reads no family, student or person (tests/integration/family-registration.test.ts).",
   "src/app/staff/sign-in/page.tsx": "Public: the staff sign-in buttons. Shows no family data (tests/e2e/public-pages.spec.ts).",
   "src/app/staff/sign-in/set-up/[token]/page.tsx": "No session: the staff set-up link in its address is the guard (staffLinkVerdict(), src/lib/staff/signin/links.ts). Opening it writes nothing; it shows the one way to set up or one message, the same for every refusal, and names nobody. Its action (addStaffPasskeyAction, a beforeSignInAction in src/app/staff/sign-in/actions.ts) checks the link again under the person's row (tests/integration/staff-passkey.test.ts).",
   "src/app/refused/page.tsx": "Public: one fixed message, the same whoever is refused and whatever the reason.",
@@ -300,6 +302,8 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/parents/guardians", names: "all", why: "staff add, remove and reinstate guardians: it gives any address a sign-in for any family" },
   { module: "@/lib/families/guardian-events", names: "all", why: "a guardian's save's event (records.events, slice P6): its handler queues writes to the books for any guardian row of any family" },
   { module: "@/lib/parents/guardian-request-answers", names: "all", why: "staff answer a parent's request for another guardian: it reads every family's requests, whoever has the address asked for and the staff note, and its add gives an address a family's sign-in" },
+  { module: "@/lib/registration/staff", names: "all", why: "staff answer a new family's registration (issue #284): it compares what was typed with every family, student and guardian, and its add makes a family and gives addresses its sign-in" },
+  { module: "@/lib/registration/link-settings", names: "all", why: "staff turn registration on and off (issue #284): it opens the club's sealed registration link" },
   { module: "@/lib/parents/people", names: "all", why: "staff block and rename people: a rename starts sends to QuickBooks for each membership's Parent customer (stage 3's slice 9h)" },
   ...["links", "setup", "passkey-signin", "state", "switch", "ways-in", "last-admin", "list", "release", "copy", "webauthn-input"].map((m) => (
     { module: `@/lib/staff/signin/${m}`, names: "all" as const, why: "staff portal sign-in: the staff door's own, never the parents' (issue #312)" })),
@@ -582,6 +586,12 @@ const PARENT_CODE_ELSEWHERE = [
   // A parent's own requests for another guardian of the session's family, and the words of an answered one (issue #275).
   "src/lib/parents/guardian-requests.ts",
   "src/lib/parents/guardian-request-words.ts",
+  // A new family registers itself, with no session (issue #284): the club's link, the ask, the form's press and their words.
+  "src/lib/registration/link.ts",
+  "src/lib/registration/ask.ts",
+  "src/lib/registration/send.ts",
+  "src/lib/registration/copy.ts",
+  "src/lib/registration/rules.ts",
   "src/lib/parents/contact-edits.ts",
   // Club files (issue #342): the session family's read of them, a file's answer, and the pure rules both doors share.
   "src/lib/files/club-parent.ts",
