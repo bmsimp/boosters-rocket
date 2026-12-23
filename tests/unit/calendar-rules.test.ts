@@ -68,6 +68,12 @@ describe("an event's time in words", () => {
     expect(timeWords({ ...one, allDay: true, startsAt: null, endsAt: null })).toBe("All day");
     expect(whenWords({ ...one, endsOn: "2026-11-30", allDay: true, startsAt: null, endsAt: null })).toBe("Saturday, November 28, 2026 to Monday, November 30, 2026");
   });
+  it("says the start alone when there is no end, as an outside calendar's event may have none", () => {
+    expect(whenWords({ ...one, endsAt: null })).toBe("Saturday, November 28, 2026, 7:00 pm");
+    expect(timeWords({ ...one, endsAt: null })).toBe("7:00 pm");
+    expect(whenWords({ ...one, startsAt: "12:00", endsAt: null })).toBe("Saturday, November 28, 2026, noon");
+    expect(timeWords({ ...one, startsAt: "00:00", endsAt: null })).toBe("midnight");
+  });
   it("counts a new day, time or place as a change a calendar must take again, and nothing else", () => {
     const e = { ...one, place: "Gym" };
     expect(whenOrWhereChanged(e, { ...e })).toBe(false);

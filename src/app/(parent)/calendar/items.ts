@@ -1,6 +1,7 @@
 import type { CalendarItem } from "@/lib/calendar/my-calendar";
 import { timeWords } from "@/lib/calendar/rules";
 import { clockWords, nextDay } from "@/lib/volunteer/clock";
+import type { OutsideEvent } from "@/plugins/types";
 import type { AgendaItem, MonthItem } from "./views";
 
 /**
@@ -16,10 +17,13 @@ const STATE_TONE = { done: "done", waived: "neutral", todo: "due" } as const;
 export const hrefOf = (i: CalendarItem): string => (i.type === "club" ? `/calendar/${i.id}` : i.type === "signup" ? "/volunteer" : i.href);
 const keyOf = (i: CalendarItem): string => (i.type === "club" ? `club-${i.id}` : i.key);
 
-/** When an item is, as the calendar reads it: the club's wall clock with no zone, an all-day item's end the day after its last. */
-function whenOf(i: CalendarItem) {
+/**
+ * When an item is, as the calendar reads it: the club's wall clock with no zone, an all-day item's end the day after its
+ * last. The end is null for an outside event that gives none.
+ */
+function whenOf(i: Pick<CalendarItem, "startsOn" | "endsOn" | "allDay" | "startsAt" | "endsAt">) {
   const at = (day: string, clock: string | null) => (clock ? `${day}T${clock}:00` : day);
-  return { start: at(i.startsOn, i.startsAt), end: i.allDay ? nextDay(i.endsOn) : at(i.endsOn, i.endsAt), allDay: i.allDay };
+  return { start: at(i.startsOn, i.startsAt), end: i.allDay ? nextDay(i.endsOn) : i.endsAt === null ? null : at(i.endsOn, i.endsAt), allDay: i.allDay };
 }
 
 /** What an item is, in a line of facts: a club event's kind, place and who it's for; a sign-up's event and place; a due date's kind. */
@@ -51,6 +55,21 @@ export function monthItem(i: CalendarItem): MonthItem {
   // A due date already done or waived takes the neutral fill, as a cancelled event does: nothing is due.
   const look: MonthItem["look"] = cancelled || (i.type === "due" && i.state !== "todo") ? "settled" : i.type === "club" ? "club" : i.type === "signup" ? "own" : "due";
   return { key: keyOf(i), lead, leadIsTime: !cancelled && i.type !== "due", title: i.title, href: hrefOf(i), look, cancelled, ...whenOf(i) };
+}
+
+/** Where an outside event opens: its own page, the same for every family. */
+const outsideHref = (e: OutsideEvent) => `/calendar/outside/${encodeURIComponent(e.key)}`;
+
+/** An outside event's row of the Agenda (outsideEvents()): where it is from first on its second line, then its place. */
+export function outsideAgendaItem(e: OutsideEvent): AgendaItem {
+  return { key: `outside-${e.key}`, title: e.title, meta: [`From ${e.calendar}`, e.place].filter(Boolean).join(" · "), href: outsideHref(e),
+    cancelled: e.cancelled, badge: e.cancelled ? { tone: "neutral", words: "Cancelled" } : null, timeWords: timeWords(e), ...whenOf(e) };
+}
+
+/** An outside event in a day of the Month, its calendar's name last: "3:30 pm Sectionals: brass · Mr. Ortiz's band calendar". */
+export function outsideMonthItem(e: OutsideEvent): MonthItem {
+  return { key: `outside-${e.key}`, lead: e.cancelled ? "Cancelled:" : e.allDay ? "All day:" : clockWords(e.startsAt!), leadIsTime: !e.cancelled,
+    title: `${e.title} · ${e.calendar}`, href: outsideHref(e), look: e.cancelled ? "settled" : "outside", cancelled: e.cancelled, outside: true, ...whenOf(e) };
 }
 
 /**

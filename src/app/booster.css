@@ -754,7 +754,7 @@ main.wrap.single > [data-step-focus] { display: grid; gap: var(--s3); margin-top
 /* --- Page header: the page's title in headline-large (display-small from 840px), emphasized; one quiet line under it in
    body-medium; its actions (Medium buttons) and the way back, a 48px label-large link with a chevron. --- */
 .page-title { font: var(--headline-l); letter-spacing: -0.02em; margin-top: var(--s5); overflow-wrap: anywhere; }
-.lede { color: var(--on-surface-variant); font: var(--body-m); margin-top: var(--s1); max-width: 65ch; }
+.lede { color: var(--on-surface-variant); font: var(--body-m); margin-top: var(--s1); max-width: 65ch; overflow-wrap: anywhere; }
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s3) var(--s4); }
 .page-head > div:first-child { min-width: 0; flex: 1 1 20rem; }
 .page-head .page-title { margin-top: 0; }
@@ -1162,7 +1162,9 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 
 /* ---- Calendar: the parent's calendar and an event's page, and the staff calendar pages. FullCalendar's own look on our
    tokens is src/app/(parent)/calendar/calendar.scss. Keep new rules for them inside this block. ---- */
-.calendar-details { white-space: pre-line; margin-top: var(--s4); max-width: 70ch; }
+.calendar-details { white-space: pre-line; margin-top: var(--s4); max-width: 70ch; overflow-wrap: anywhere; }
+/* An outside event's foot: when its calendar was last read. */
+.calendar-read { margin-top: var(--s4); overflow-wrap: anywhere; }
 /* A button that holds a student's name goes under the row on a phone, where it can wrap. */
 @media (max-width: 599.98px) { .absence-row { flex-wrap: wrap; } .absence-row > .list-trail { flex: 1 0 100%; align-items: flex-start; } .absence-row .btn { padding-block: var(--s2); } }
 /* Mark who came, on a phone in a full room: large names, each row its own target, and the save kept in reach above the tab bar. */

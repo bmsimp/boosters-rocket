@@ -284,6 +284,22 @@ export type PluginCalendarItem = {
 };
 
 /**
+ * An event of a calendar outside the portal (slot `calendar.sources`, docs/superpowers/specs/2026-12-21-outside-calendars-design.md,
+ * section 2), the same for every family. Its words are someone else's: plain text, drawn as text alone.
+ */
+export type OutsideEvent = {
+  /** Stable from one read to the next; the last part of its page's address. */
+  key: string;
+  /** The name staff gave the calendar. */
+  calendar: string;
+  /** Empty when the calendar gives none. */
+  title: string; place: string; details: string;
+  /** On the club's clock: days as YYYY-MM-DD, times as "HH:MM". A timed event may have no end, and is then on one day. */
+  startsOn: string; endsOn: string; allDay: boolean; startsAt: string | null; endsAt: string | null;
+  cancelled: boolean; readAt: Date;
+};
+
+/**
  * One item of a store's catalog, as its plugin reads it (slot `store.catalog`): the source's own id, its words as text
  * (stored and drawn as text only, never as HTML, a URL or CSS), and its sizes. A price is whole cents; `stock` null is
  * not counted by the source.
@@ -609,6 +625,15 @@ export type Slots = {
    * runs for the family's pages and its feed alike, and never asks an outside system (a feed is fetched every few minutes).
    */
   "calendar.items": (ask: { familyId: AppFamilyId; from: string; to: string }) => Promise<PluginCalendarItem[]>;
+  /**
+   * Events from calendars outside the portal, the same for every family. It is never told who is asking, and asks the
+   * outside nothing: it answers from what the plugin has stored. `items` are those that touch the days from `from` to
+   * `to`, both included; `one` is null for a key it doesn't know. Read by src/lib/calendar/outside.ts alone. Parent code.
+   */
+  "calendar.sources": {
+    items(ask: { from: string; to: string }): Promise<OutsideEvent[]>;
+    one(key: string): Promise<OutsideEvent | null>;
+  };
   /** The parent bar's tabs it brings (slice P4): Payments, after Forms. None while it is off. */
   "parent.tabs": readonly PluginParentTab[];
   /**

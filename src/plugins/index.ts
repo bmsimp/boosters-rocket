@@ -10,7 +10,7 @@ import type { AppFamilyId } from "@/lib/families/ids";
 import type { Permission } from "@/lib/permissions/registry";
 import { DUES_SERVICE_KEY } from "@/lib/dues/rules";
 import { STORE_WHERE_KEY } from "@/lib/store/rules";
-import { LAST_ACCOUNTING_KEY, PLUGINS_ON_KEY, type AccountingOffer, type BooksNouns, type ConnectHolds, type IntegrationOffer, type Plugin, type PluginCalendarItem, type PluginMenuEntry, type RecordLinks, type RecordSends, type SigningOffer } from "./types";
+import { LAST_ACCOUNTING_KEY, PLUGINS_ON_KEY, type AccountingOffer, type BooksNouns, type ConnectHolds, type IntegrationOffer, type Plugin, type PluginCalendarItem, type PluginMenuEntry, type RecordLinks, type RecordSends, type SigningOffer, type Slots } from "./types";
 import { documenso } from "./documenso/plugin";
 import { outsideCalendars } from "./outside-calendars/plugin";
 import { quickbooks } from "./quickbooks/plugin";
@@ -129,6 +129,14 @@ export async function pluginMenu(tx?: Tx): Promise<PluginMenuEntry[]> {
 export async function pluginCalendarItems(ask: { familyId: AppFamilyId; from: string; to: string }, tx?: Tx): Promise<PluginCalendarItem[]> {
   const fills = (await pluginsOn(tx)).flatMap((p) => { const items = p.slots["calendar.items"]; return items ? [{ key: p.key, items }] : []; });
   return (await Promise.all(fills.map(async (f) => (await f.items(ask)).map((i) => ({ ...i, key: `${f.key}-${i.key}` }))))).flat();
+}
+
+/**
+ * Where events from calendars outside the portal come from (the slot `calendar.sources`): each plugin that is on and
+ * fills it, by its key. A plugin that is off isn't asked. src/lib/calendar/outside.ts alone reads them.
+ */
+export async function calendarSources(tx?: Tx): Promise<{ plugin: string; source: Slots["calendar.sources"] }[]> {
+  return (await pluginsOn(tx)).flatMap((p) => { const source = p.slots["calendar.sources"]; return source ? [{ plugin: p.key, source }] : []; });
 }
 
 /**
