@@ -5,6 +5,7 @@ import { E2E_BUYOUT } from "./buyout-seed";
 import { E2E_MESSAGE } from "./messages-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
 import { E2E_STORE } from "./store-seed";
+import { E2E_DUES } from "./dues-seed";
 import { E2E_PORTAL_FORM } from "./portal-form-seed";
 import { E2E_HEALTH } from "./health-seed";
 
@@ -39,5 +40,7 @@ export const PARAMS: Record<string, DynamicRouteParams> = {
   // one, and the Rivera family's, which it can't open (404).
   "/store/[itemId]": { own: { itemId: E2E_STORE.shirt }, other: { itemId: E2E_STORE.hidden } },
   "/store/orders/[orderId]": { own: { orderId: E2E_STORE.ownPaid }, other: { orderId: E2E_STORE.otherPaid } },
+  // A dues payment: the Quetzalcoatl family's, and the Rivera family's, which it can't open (404).
+  "/season/pay/[paymentId]": { own: { paymentId: E2E_DUES.own }, other: { paymentId: E2E_DUES.other } },
   "/messages/from/[staffId]": { own: { staffId: E2E_MESSAGE.posterId }, other: { staffId: "7c1d2f0e-5e2e-4000-8000-00000000e2af" } },
 };

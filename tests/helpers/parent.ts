@@ -20,6 +20,7 @@ import { seedFeed, seedTwoFamilyCalendar, type FamilyCalendar } from "./calendar
 import { seedClubFile } from "./club-files";
 import { askGroups } from "./groups";
 import { seedTwoFamilyStore, type FamilyStore } from "./store";
+import { seedTwoFamilyDues, type FamilyDues } from "./dues";
 import { seedTwoFamilyGuardianRequests, type FamilyGuardianRequests } from "./guardian-requests";
 import { detailsOf, healthSwitchedOn, seedHealth } from "./student-health";
 
@@ -74,6 +75,8 @@ export type SeededParent = {
   calendar?: FamilyCalendar & { everyoneId: string };
   /** With seedTwoFamilies(): the club store, open, with this family's paid order and bag (tests/helpers/store.ts). */
   store?: FamilyStore;
+  /** With seedTwoFamilies(): this family's own fee, part of it paid online, and that payment (tests/helpers/dues.ts). */
+  dues?: FamilyDues;
   /** With seedTwoFamilies(): this parent's requests for another guardian, one waiting and one declined with a note for staff (tests/helpers/guardian-requests.ts). */
   requests?: FamilyGuardianRequests;
   /** With seedTwoFamilies(): the club keeps health details, and this family has added every student's: the first one's id and what its page shows, and every string of the family's, which no other page may show. */
@@ -304,6 +307,11 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   const store = await seedTwoFamilyStore({ familyId: a.identity.familyId, parentId: a.identity.parentId }, { familyId: b.identity.familyId, parentId: b.identity.parentId });
   a.store = store.a; a.markers.push(...store.a.markers); a.season.staffOnly.push(...store.a.staffOnly);
   b.store = store.b; b.markers.push(...store.b.markers); b.season.staffOnly.push(...store.b.staffOnly);
+  // Dues paid online: a fee of each family's own, part of it paid. Its title, its payment and the amounts are its family's.
+  const duesOf = (p: SeededParent) => ({ familyId: p.identity.familyId, parentId: p.identity.parentId, groupId: p.calendar!.groupId, student: p.spec.students[0]! });
+  const dues = await seedTwoFamilyDues(seasons.season.stepIds["Wrap-up"]!, duesOf(a), duesOf(b));
+  a.dues = dues.a; a.markers.push(...dues.a.markers); a.season.page.push(dues.a.title);
+  b.dues = dues.b; b.markers.push(...dues.b.markers); b.season.page.push(dues.b.title);
   // Each parent has asked the club to add another guardian: one ask waits, one was declined with a note for staff.
   const requests = await seedTwoFamilyGuardianRequests(a.identity, b.identity, messages.staffId);
   a.requests = requests.a; a.markers.push(...requests.a.markers); a.season.staffOnly.push(...requests.a.staffOnly);

@@ -55,7 +55,9 @@ function LineAction({ line, who, today }: { line: Line; who: string | null; toda
  * has no invoice and is listed as owed). The plugin's note for figures that are
  * not current stands over it, where the paused Pays are.
  */
-export function HomeToDo({ money, season, students, health = [], paymentsByHand = false }: { money: HomeCards | null; season: MySeason | null; students: MyStudent[] | null; paymentsByHand?: boolean;
+export function HomeToDo({ money, season, students, health = [], paymentsByHand = false, payDues = false }: { money: HomeCards | null; season: MySeason | null; students: MyStudent[] | null; paymentsByHand?: boolean;
+  /** Something the family owes can be paid online: one button for all of it, under the list. */
+  payDues?: boolean;
   /** The students whose health details aren't added yet, while the club keeps them. */
   health?: { studentId: string; call: string; again: boolean }[] }) {
   const today = season?.today ?? "";
@@ -76,6 +78,7 @@ export function HomeToDo({ money, season, students, health = [], paymentsByHand 
         {health.map((s) => <ListRow key={s.studentId} href={`/family/health/${s.studentId}`} status={{ tone: "due", words: s.again ? "Please write these again" : "Not added yet" }} title={`Add ${s.call}'s health details`} meta="For trips" />)}
         {empty && <ListRow status={{ tone: "done" }} title={money?.figures ? "Nothing to do right now" : "Nothing to sign or do right now"} />}
       </List>
+      {payDues && <div className="box-foot"><LinkButton size="lg" href="/season/pay">Pay your dues</LinkButton></div>}
     </section>
   );
 }

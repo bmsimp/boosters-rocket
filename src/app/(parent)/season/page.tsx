@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireParentPage } from "@/lib/guards";
 import { loadMyFamily } from "@/lib/parents/my-family";
 import { loadMySeason } from "@/lib/seasons/my-season";
+import { duesToPay } from "@/lib/dues/my-dues";
 import { linesLeft } from "@/lib/seasons/progress";
 import { isClosed } from "@/lib/seasons/question";
 import { getClubSettings } from "@/lib/settings/club";
@@ -33,6 +34,9 @@ export default async function SeasonPage() {
   // Home's To do is the current step's alone, so this is also the way to answer a question of another step.
   const questions = (season?.steps ?? []).flatMap((step) => [step.family, ...step.students.map((s) => s.lines)].flat()).filter((line) => line.kind === "question");
   const canAnswer = questions.some((line) => line.state === "todo" && !isClosed(line.dueOn, season!.today));
+  // One button for the family's dues, in the first step that asks for something it can pay online.
+  const payable = season ? await duesToPay(ctx.familyId) : new Set<string>();
+  const payIn = season?.steps.findIndex((step) => [step.family, ...step.students.map((s) => s.lines)].flat().some((line) => line.state === "todo" && payable.has(line.requirementId))) ?? -1;
   return (
     <main className="wrap single season-page">
       <h1 className="page-title">{season ? season.name : "Season"}</h1>
@@ -61,6 +65,7 @@ export default async function SeasonPage() {
                   {students.map((s) => (
                     <div className="family-reqs" key={String(s.id)}><h3>{s.name}</h3><RequirementLines lines={s.lines} today={season.today} /></div>
                   ))}
+                  {i === payIn && <div className="box-foot"><LinkButton size="lg" href="/season/pay">Pay your dues</LinkButton></div>}
                 </section>
               );
             })}

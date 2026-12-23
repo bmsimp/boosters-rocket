@@ -1,4 +1,13 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+
+// A payment service for tests (tests/helpers/dues.ts), handed to the core from outside: no installed plugin takes dues
+// yet, and /season/pay is Not found without one. It is there only while a test turns it on (duesOnTestService()).
+const held = vi.hoisted(() => ({ dues: null as null | import("../helpers/dues").TestDues }));
+vi.mock("@/plugins/index", async (original) => {
+  const real = await original<typeof import("@/plugins/index")>();
+  return { ...real, duesProvider: async () => (await import("../helpers/dues")).testDuesProvider(held.dues) };
+});
+
 import { asParent, asParentChoosing, asParentEnrolling, asRefusedParent, pageOutcome, type Page, type PageOutcome } from "../helpers/signed-in";
 import { readdirSync } from "node:fs";
 import path from "node:path";
@@ -20,6 +29,8 @@ import { moneyMarkers, seedTwoFamilies, type SeededParent } from "../helpers/par
 import { familyRecord, studentRecord } from "../helpers/volunteer";
 import { relinkFamily, unlinkThroughThePress } from "../helpers/links";
 import { staffWith } from "../helpers/roster-writes";
+import { duesOnTestService, makeTestDues } from "../helpers/dues";
+import { DUES_SERVICE_KEY } from "@/lib/dues/rules";
 
 /**
  * The gate every parent page passes through: one family never sees another's data.
@@ -61,6 +72,8 @@ const PARAMS: Record<string, (family: SeededParent) => Record<string, string | s
   "/store/[itemId]": (family) => ({ itemId: family.store!.itemId }),
   // The family's own paid order: asked for by the other family, it is Not found.
   "/store/orders/[orderId]": (family) => ({ orderId: family.store!.orderId }),
+  // The family's own dues payment: asked for by the other family, it is Not found.
+  "/season/pay/[paymentId]": (family) => ({ paymentId: family.dues!.paymentId }),
   // The shift both families are signed up for: the page shows its count and the viewer's own sign-up, never the other's.
   "/volunteer/shifts/[id]": (family) => ({ id: family.volunteer!.shiftId }),
   // The check-in code of the shift both families are on: the page shows the family's own people on it, never the other's.
@@ -93,6 +106,15 @@ const NO_FAMILY_DATA: Record<string, string> = {
   "/messages/from/[staffId]": "A staff member's name, contact email and messages, the same for every family.",
 };
 
+/** Pages that are there only while families pay their dues online: rendered with no books on and the test's payment service. */
+const WITH_DUES_ONLINE = new Set(["/season/pay"]);
+const duesOnline = async () => { held.dues = makeTestDues(); await duesOnTestService(); };
+const duesBack = async () => {
+  held.dues = null;
+  await db.delete(setting).where(eq(setting.key, DUES_SERVICE_KEY));
+  await db.update(setting).set({ value: ["quickbooks"] }).where(eq(setting.key, PLUGINS_ON_KEY));
+};
+
 /** What a page must show its own family, beyond "something": the exact words. */
 const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   // The greeting, the roster, and what the family owes now (what it has paid is on the Payments page).
@@ -116,6 +138,9 @@ const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   "/payments": (family) => [family.spec.family.name, ...moneyMarkers(family.spec)],
   // Every step of the current season, the family's own requirements among them, and its students by name.
   "/season": (family) => [family.spec.family.name, ...family.spec.students.map((s) => s.name), ...family.season!.page],
+  // What is left on the family's own fee, by name; and what its own payment was for, with what is left after it.
+  "/season/pay": (family) => family.dues!.payPage,
+  "/season/pay/[paymentId]": (family) => family.dues!.paymentPage,
   // The question asked of the family's own student alone, with its answer.
   "/season/questions": (family) => family.season!.questions,
   // The event both families signed up for, the one count every family sees, and the family's own sign-up.
@@ -189,6 +214,7 @@ describe("one family never sees another's data on a parent page", () => {
   });
 
   describe.each(pages)("$route ($file)", ({ file, route }) => {
+    if (WITH_DUES_ONLINE.has(route)) { beforeAll(duesOnline); afterAll(duesBack); }
     it.each([["family A's parent sees nothing of family B", "a"], ["family B's parent sees nothing of family A", "b"]] as const)("%s, and sees their own family", async (_name, who) => {
       const [viewer, other] = who === "a" ? [a, b] : [b, a];
       const page = await load(file);
@@ -282,6 +308,25 @@ describe("one family never sees another's data on a parent page", () => {
     } finally {
       await db.delete(setting).where(eq(setting.key, PAYMENTS_SETTING));
       await db.update(setting).set({ value: ["quickbooks"] }).where(eq(setting.key, PLUGINS_ON_KEY));
+    }
+  });
+
+  // Dues paid online (docs/superpowers/specs/2026-12-21-online-dues-payment-design.md): with a payment service taking
+  // them, every parent page still shows nothing of the other family, and Home and Season have the one way to pay.
+  it("shows nothing of the other family while dues are paid online, with one button to pay on Home and on Season", async () => {
+    await duesOnline();
+    try {
+      for (const [viewer, other] of [[a, b], [b, a]] as const) {
+        asParent(viewer.identity);
+        for (const { file, route } of pages) {
+          const outcome = await pageOutcome(await load(file), { params: paramsFor(route, viewer) });
+          if (!("html" in outcome)) continue;
+          expect(markersIn(outcome.html, other.markers), `${file} with dues paid online, for ${viewer.spec.family.name}`).toEqual([]);
+          expect(outcome.html.split('href="/season/pay"').length - 1, `${file}: ways to pay`).toBe(["/", "/season"].includes(route) ? 1 : 0);
+        }
+      }
+    } finally {
+      await duesBack();
     }
   });
 
@@ -402,7 +447,7 @@ describe("a relinked family never sees another family's data, nor its own figure
       asParent(viewer.identity);
       const outcome = await pageOutcome(page, { params: paramsFor(route, viewer) });
       if (!("html" in outcome)) {
-        if (!isDynamic(route)) expect.fail(`${file} ${describeOutcome(outcome)} for ${viewer.spec.family.name}'s parent after B's relink; it must render.`);
+        if (!isDynamic(route) && !WITH_DUES_ONLINE.has(route)) expect.fail(`${file} ${describeOutcome(outcome)} for ${viewer.spec.family.name}'s parent after B's relink; it must render.`);
         continue;
       }
       expect(markersIn(outcome.html, other.markers), `${file} for ${viewer.spec.family.name} after B's relink`).toEqual([]);
@@ -477,8 +522,8 @@ describe("with no accounting system on, a parent sees no money and nothing of an
     for (const [viewer, other] of [[a, b], [b, a]] as const) {
       asParent(viewer.identity);
       const outcome = await pageOutcome(page, { params: paramsFor(route, viewer) });
-      if (route === "/payments" || route === BUYOUT_PAGE) {
-        expect(outcome, `${route} while no accounting system is on`).toEqual({ notFound: true });
+      if (route === "/payments" || route === BUYOUT_PAGE || WITH_DUES_ONLINE.has(route)) {
+        expect(outcome, `${route} while no accounting system is on, and no service takes dues`).toEqual({ notFound: true });
         continue;
       }
       if (!("html" in outcome)) expect.fail(`${file} ${describeOutcome(outcome)} for ${viewer.spec.family.name}'s parent with no accounting system on; it must render.`);
