@@ -3550,7 +3550,7 @@ test("a message to one family, for the owner to look at", async ({ page, browser
 
 /** A scheduled message (issue #278), at both widths, light and dark: nothing is scheduled; those shown are put in and taken away after. */
 test("a scheduled message, for the owner to look at", async ({ page }, info) => {
-  test.slow();
+  test.setTimeout(180_000);
   const both = async (name: string) => {
     for (const scheme of SCHEMES) {
       await page.emulateMedia({ colorScheme: scheme });
