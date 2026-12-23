@@ -1,5 +1,6 @@
 import { Card, Drawer } from "@/app/components/ui";
 import { HealthNote } from "./health-note";
+import { LentNote } from "./lent-note";
 import { ActivateFamilyForm, DeactivateForm, NameForm } from "./write-forms";
 import { activateFamilyAction, addStudentHereAction, deactivateHereAction, renameHereAction } from "./write-actions";
 
@@ -31,7 +32,7 @@ export function PortalChanges({ familyId, name, noun, unlinked, addStudents, stu
       {unlinked && (
         <Drawer param="change-here" label={byHand ? `Rename or make ${name} inactive` : `Change the ${noun} ${name}`} description={only}>
           <NameForm field="New name" label="Rename" pendingLabel="Renaming…" initial={name} act={renameHereAction.bind(null, rosterTag, "family", familyId)} />
-          <DeactivateForm answerOnPage label={`Make ${name} inactive`} note={<HealthNote of="its students" />}
+          <DeactivateForm answerOnPage label={`Make ${name} inactive`} note={<><LentNote of={{ kind: "family", id: familyId }} /><HealthNote of="its students" /></>}
             warning={byHand ? `Its students go inactive too, and its guardians can no longer sign in. Its season, forms and volunteer credit are kept. Its places on shifts that haven't started are freed.`
               : `This makes ${name} inactive${noun === "family" ? ", with its students" : ""}, and its guardians can no longer sign in. Its season, forms and volunteer credit are kept. Its places on shifts that haven't started are freed. Nothing is sent to QuickBooks.`}
             act={deactivateHereAction.bind(null, rosterTag, "family", familyId)} />
@@ -45,7 +46,7 @@ export function PortalChanges({ familyId, name, noun, unlinked, addStudents, stu
       {students.map((s) => (
         <Drawer key={s.id} param="change-student-here" value={s.id} label={`Change the student ${s.name}`} description={only}>
           <NameForm field="New name" label="Rename" pendingLabel="Renaming…" initial={s.name} act={renameHereAction.bind(null, rosterTag, "student", s.id)} />
-          <DeactivateForm answerOnPage label={`Make ${s.name} inactive`} note={<HealthNote />} warning={byHand ? `${s.name} is no longer counted in the family's season. Their places on volunteer shifts that haven't started are freed.`
+          <DeactivateForm answerOnPage label={`Make ${s.name} inactive`} note={<><LentNote of={{ kind: "student", id: s.id }} /><HealthNote /></>} warning={byHand ? `${s.name} is no longer counted in the family's season. Their places on volunteer shifts that haven't started are freed.`
             : `${s.name} is no longer counted in the family's season. Their places on volunteer shifts that haven't started are freed. Nothing is sent to QuickBooks: they aren't linked to a customer there.`}
             act={deactivateHereAction.bind(null, rosterTag, "student", s.id)} />
         </Drawer>

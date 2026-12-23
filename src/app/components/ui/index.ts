@@ -14,7 +14,7 @@ export { PageHeader } from "./page-header";
 export { SectionLabel } from "./section-label";
 export { EmptyState } from "./empty-state";
 export { Stat } from "./stat";
-export { Field, TextInput, TextArea, Select, Checkbox, type ControlAria } from "./field";
+export { Field, TextInput, TextArea, Select, Checkbox, FieldError, type ControlAria } from "./field";
 export { Avatar } from "./avatar";
 export { StepIndicator, type Step } from "./step-indicator";
 export { KeyValue, type KeyValueItem } from "./key-value";

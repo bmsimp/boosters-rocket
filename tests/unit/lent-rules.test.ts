@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ADD_MAX, byNumber, countsWords, numbersFrom, numbersWords, type LentCounts } from "@/lib/lent/rules";
+import { ADD_MAX, byNumber, countsWords, itemMidWords, numbersFrom, numbersWords, piecesListed, stillLentWords, stillNoneWords, studentsMatching, swapWords, type LentCounts } from "@/lib/lent/rules";
 
 const counts = (over: Partial<LentCounts>): LentCounts => ({ pieces: 0, lent: 0, late: 0, ready: 0, setAside: 0, lost: 0, retired: 0, ...over });
 
@@ -41,5 +41,48 @@ describe("the lent items' words", () => {
     expect(numbersWords(["1", "2"])).toBe("1 and 2");
     expect(numbersWords(["1", "2", "3", "4", "5", "6", "7"])).toBe("1, 2, 3, 4, 5 and 2 more");
     expect(["T-7", "101", "9", "10"].map((number) => ({ number })).sort(byNumber).map((x) => x.number)).toEqual(["9", "10", "101", "T-7"]);
+  });
+});
+
+describe("Hand out's words", () => {
+  it("say an item's name small inside a sentence, but for one its club wrote with more capitals", () => {
+    expect(["Marching jacket", "Bib pants", "French horn", "Bb clarinet", "Marching Jacket", "Shako 2024", "shako", "Écharpe"].map(itemMidWords))
+      .toEqual(["marching jacket", "bib pants", "French horn", "Bb clarinet", "Marching Jacket", "Shako 2024", "shako", "écharpe"]);
+    expect(piecesListed([{ item: "Marching jacket", number: "114" }, { item: "Bib pants", number: "208" }, { item: "Shako", number: "31" }], true)).toBe("Marching jacket 114, bib pants 208 and shako 31");
+  });
+  it("count who still has none", () => {
+    expect([14, 1, 0].map((n) => stillNoneWords("Marching jacket", n))).toEqual(["14 students still have no marching jacket.", "1 student still has no marching jacket.", "Every student has their marching jacket."]);
+  });
+  it("ask about a swap in the spec's words", () => {
+    const q = { item: "Marching jacket", from: "114", to: "123", who: "Maya" };
+    expect(swapWords({ ...q, rest: true })).toEqual({ title: "Swap marching jacket 114 for 123?", body: "Number 114 is taken back, and Maya gets 123.", swap: "Swap for 123", keep: "Keep 114 and lend the rest" });
+    expect(swapWords({ ...q, rest: false }).keep).toBe("Keep 114");
+  });
+  it("say what someone about to be inactive still has", () => {
+    expect(stillLentWords("Maya", 2, ["Marching jacket"])).toBe("Maya still has 2 lent pieces (marching jacket), which stay on the list until you take them back.");
+  });
+});
+
+describe("finding a student by part of a name", () => {
+  const all = [{ name: "Maya Chen" }, { name: "Chen Mayfield" }, { name: "José Núñez" }, { name: "Mary-Jane O'Neil" }, { name: "Sam Lee", family: "Lee Family" }, { name: "Sam Lee", family: "Lee-Okafor" }];
+  const names = (typed: string) => studentsMatching(all, typed).map((s) => s.name);
+  it("starts any word of it, in any case and with no accents, those whose first name it starts first", () => {
+    expect(names("may")).toEqual(["Maya Chen", "Chen Mayfield"]);
+    expect(names("CHEN")).toEqual(["Chen Mayfield", "Maya Chen"]);
+    expect(names("jose nu")).toEqual(["José Núñez"]);
+    expect(names("jane")).toEqual(["Mary-Jane O'Neil"]);
+    expect(names("mary-ja")).toEqual(["Mary-Jane O'Neil"]);
+    expect(names("chen, maya")).toEqual(["Maya Chen"]);
+    expect(names("aya")).toEqual([]);
+    expect(names("  ")).toEqual([]);
+  });
+  it("finds a name with a mark in it typed without one, and nobody by a mark alone", () => {
+    expect(names("oneil")).toEqual(["Mary-Jane O'Neil"]);
+    expect(names("maryjane")).toEqual(["Mary-Jane O'Neil"]);
+    expect(names("o'neil")).toEqual(["Mary-Jane O'Neil"]);
+    expect(names("-")).toEqual([]);
+  });
+  it("takes the family's name too, for two of one name", () => {
+    expect(studentsMatching(all, "sam okafor")).toEqual([all[5]]);
   });
 });

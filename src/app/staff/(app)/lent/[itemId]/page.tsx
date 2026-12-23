@@ -69,7 +69,7 @@ export default async function LentItemPage({ params, searchParams }: { params: P
               { key: "number", header: "Number", rowHeader: true, sorted: "ascending", cell: (p) => <Link href={`/staff/lent/pieces/${p.id}`}>{p.number}</Link> },
               ...(shown.some((p) => p.size !== null) ? [{ key: "size", header: "Size", cell: (p: PieceRow) => p.size }] : []),
               { key: "where", header: "Where it is", cell: (p) => <WhereItIs piece={p} /> },
-              ...(shown.some((p) => p.lentTo?.backBy) ? [{ key: "back", header: "Back by", cell: (p: PieceRow) => <BackBy piece={p} /> }] : []),
+              ...(shown.some((p) => p.lentTo?.backBy) ? [{ key: "back", header: "Back by", cell: (p: PieceRow) => p.lentTo && <BackBy backBy={p.lentTo.backBy} late={p.lentTo.late} /> }] : []),
             ]} />
           )}
         </Card>

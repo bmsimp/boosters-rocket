@@ -9,6 +9,7 @@ import { LocalTime } from "@/app/components/local-time";
 import { Card, DataTable, Drawer, Notice } from "@/app/components/ui";
 import type { Covered } from "@/plugins/quickbooks/writes/writes";
 import { HealthNote } from "@/app/staff/(app)/roster/health-note";
+import { LentNote } from "@/app/staff/(app)/roster/lent-note";
 import { CreateAndLinkForm, DeactivateForm, FamilyInactiveForm, MemberForm, MoveForm, NameForm } from "@/app/staff/(app)/roster/write-forms";
 // The portal's own changes are the core's (src/app/staff/(app)/roster/portal-changes.tsx); the family page draws them beside these.
 export { PortalChanges, type HereStudent } from "@/app/staff/(app)/roster/portal-changes";
@@ -178,9 +179,9 @@ function RecordChanges({ who, c, rename, deactivate, warning, edit, extra, follo
         : <NameForm field="New name" label="Rename" pendingLabel="Renaming in QuickBooks…" initial={c.displayName} act={renameParentAction.bind(null, edit.rosterTag, c.qboId, version)} />)}
       {extra}
       {deactivate && record?.kind === "student" && edit.keptMoves?.has(c.qboId) ? <Notice tone="info" live="none">A move of {c.displayName} that QuickBooks didn&apos;t take is kept on the Reconciliation page, so they can&apos;t be made inactive until it is sent or given up there.</Notice>
-        : deactivate && c.active && <DeactivateForm label={`Make ${c.displayName} inactive`} warning={warning} note={record && <HealthNote of={record.kind === "student" ? "this student" : "its students"} />}
+        : deactivate && c.active && <DeactivateForm label={`Make ${c.displayName} inactive`} warning={warning} note={record && <><LentNote of={record} /><HealthNote of={record.kind === "student" ? "this student" : "its students"} /></>}
         act={record ? deactivateLinkedAction.bind(null, edit.rosterTag, record.kind, record.id) : deactivateAction.bind(null, edit.rosterTag, c.qboId, version)} />}
-      {deactivate && !c.active && follow && record && !(record.kind === "student" && edit.keptMoves?.has(c.qboId)) && <DeactivateForm label={`Make ${c.displayName} inactive in the portal`} note={<HealthNote of={record.kind === "student" ? "this student" : "its students"} />}
+      {deactivate && !c.active && follow && record && !(record.kind === "student" && edit.keptMoves?.has(c.qboId)) && <DeactivateForm label={`Make ${c.displayName} inactive in the portal`} note={<><LentNote of={record} /><HealthNote of={record.kind === "student" ? "this student" : "its students"} /></>}
         warning={`QuickBooks already has ${c.displayName} inactive. This makes the portal's record match, and sends nothing. Their places on volunteer shifts that haven't started are freed.`}
         act={deactivateLinkedAction.bind(null, edit.rosterTag, record.kind, record.id)} />}
     </Drawer>
@@ -201,7 +202,7 @@ function FamilyInactive({ family, cover, edit }: { family: Cust; cover: { family
   return (
     <>
       {!family.active && <Notice tone="info" live="none">QuickBooks already has {family.displayName} inactive. Making it inactive here makes the portal&apos;s family match, and sends nothing for it.</Notice>}
-      <FamilyInactiveForm familyName={family.displayName} names={cover.under.map((u) => u.name)} note={<HealthNote of="its students" />}
+      <FamilyInactiveForm familyName={family.displayName} names={cover.under.map((u) => u.name)} note={<><LentNote of={{ kind: "family", id: edit.familyId }} /><HealthNote of="its students" /></>}
         act={familyInactiveAction.bind(null, edit.rosterTag, edit.familyId, stamp)} />
     </>
   );
