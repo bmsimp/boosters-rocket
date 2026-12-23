@@ -24,7 +24,7 @@ It is the core's, not a plugin. It holds no money and takes none: a credit lower
 - `rules.ts` is pure, shared by the forms and the server. `evenSplit()`: whole cents, what is over stays with the club. Every active family or student counts, whoever took part. A share may be lowered, never raised above the split.
 - `comesOff()`: on each ticked line, the smaller of what is owed and what the family has left when its turn comes.
 - **What is left on a payment has one rule, `leftOn()`** (`src/lib/seasons/by-hand.ts`): the amount, less credit used, less what was paid online, never below zero. `partStanding()` gives its words. Home, Season, Pay your dues, the reminder emails, the progress page and every write ask these. Never subtract a credit anywhere else.
-- "Paid with fundraising credit" only when credit alone covers it; with money beside it, "Paid". A part reads "$50.00 left of $150.00" with "Fundraising credit: $100.00 off." under it to a parent, and "$100.00 fundraising credit, $50.00 left" to staff. A reminder email says only what is left.
+- "Paid with fundraising credit" only when credit alone covers it; with any money paid online beside it, "Paid". A part reads "$50.00 left of $150.00" with "Fundraising credit: $100.00 off." under it to a parent, and "$100.00 fundraising credit, $50.00 left" to staff. A reminder email says only what is left.
 - With books on, credit used counts as an online payment does (`docs/agents/dues.md`): in full it stays paid, and a part is left to the books' words.
 
 ## The one lock order
@@ -48,10 +48,10 @@ Every write of credit is one transaction, and takes its locks in this order, so 
 - **Give shares** (`giveShares()`): once for a fundraiser, everyone or nobody. **Give the same share** (`giveSameShare()`): for someone with none who joined or came back, while a whole share is left. A student already counted gets no second one after moving family.
 - **Use credit** (`applyCredit()`, `using.ts`): the current season's payments with an amount, optional ones too. It leaves out lines marked paid or waived, and inactive families. A line with a dues payment open or clearing is listed without a tick and refused.
 - **Take back this credit** (`takeBack()`): the smaller of what is left of that credit and what its family has left. It is also how an inactive family's balance goes back to the club.
-- **Put it back** (`putBack()`), on the payment's progress page and only for `Finance.Credit.ReadWrite`: to the family whose balance it was.
+- **Put it back** (`putBack()`), on the payment's progress page and only for `Finance.Credit.ReadWrite`, which brings `Season.Progress.Read` with it on the roles checklist (`SEE_WITH`): to the family whose balance it was.
 - **A fundraiser** can have its name, date and total changed, never to less than was given. A higher total changes no share. Nothing removes one.
-- **A payment's amount lowered** returns what is over to the balance in the same transaction, the newest use first (`returnExcess()`); cleared, it returns all of it. Waiving a line leaves its credit there.
-- Mark paid for one fills in what is left. Mark paid for many leaves out lines with credit on them, and the server refuses them (`markPaid(..., many)`).
+- **A payment's amount lowered** returns what is over to the balance in the same transaction, the newest use first (`returnExcess()`); cleared, it returns all of it. What is over is counted as `leftOn()` counts, credit and what was paid online: money on a mark made by hand isn't, since a mark settles the line whatever was received. While a line with credit on it is being paid online, an amount too low for both is refused (`creditAwaitsDues()`), because that money could land with nothing to return the credit then. Waiving a line leaves its credit there.
+- Mark paid for one fills in what is left. Mark paid for many leaves out lines with credit on them, and the server refuses them. Each press says how much credit the page showed, and is refused when it is another now (`markPaid()`, `credit`).
 - A requirement, step or season credit was ever used on can't be removed, put back or not (`creditHeld()`).
 
 ## A student who moves family

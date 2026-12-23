@@ -7,7 +7,7 @@ import { clubGroup, duesPaymentLine, requirement, requirementCover, requirementC
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { RECORDS_LOCK } from "@/lib/families/records-lock";
-import { creditHeld, lockCreditOn, returnExcess } from "@/lib/fundraising/using";
+import { creditAwaitsDues, creditHeld, lockCreditOn, returnExcess } from "@/lib/fundraising/using";
 import { dropUnopenedForms, formsHolding, formsHoldingWords, lockRequests, seasonFormsHeld, wordsHeld } from "@/lib/forms/removal";
 import { copyWords } from "@/lib/forms/words";
 import { linkedShifts, lockLinkedShifts, placesRefusal, volunteerRecords } from "@/lib/volunteer/removal";
@@ -72,6 +72,7 @@ export async function setRequirementOwed(requirementId: string, raw: string, o: 
     if (r.kind !== "payment") return refuse("Only a payment has an amount owed.");
     if ((await paymentTracking(tx)).kind !== "byHand") return refuse("An amount owed is set only while payments are tracked by hand. Reload the page.");
     if (r.owedCents === owedCents) return { ok: true as const, returnedCents: 0 };
+    if (owedCents !== null && (await creditAwaitsDues(tx, r.id, owedCents))) return refuse("Someone with fundraising credit on this payment is paying it online now. Lower the amount once that is paid or canceled.");
     const [after] = await tx.update(requirement).set({ owedCents, updatedAt: new Date() }).where(eq(requirement.id, r.id)).returning();
     await writeAudit({ actor: o.actor, action: "season.requirement.update", permission: o.permission, targetType: "requirement", targetId: r.id, ip: o.ip,
       before: { ...requirementFacts(r), owedCents: r.owedCents }, after: { ...requirementFacts(after!), owedCents: after!.owedCents } }, tx);

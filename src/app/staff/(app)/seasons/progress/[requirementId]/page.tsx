@@ -120,7 +120,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
                   ? <UndoPayment name={row.name} act={unmarkPaidAction.bind(null, r.id, rosterTag, String(row.id))} />
                   : byHand && !row.metAt && !(row.credit.length > 0 && row.leftCents === 0) && <Drawer param="mark" value={String(row.id)} label={`Mark ${row.name} paid`} size="sm"
                       description={`${r.title}${owedNow(row) > 0 ? `, ${formatMoney(owedNow(row))} ${row.leftCents === null ? "owed" : "left"}` : ""}. The family sees it as paid at once.`}>
-                      <MarkPaidForm name={row.name} amount={owedNow(row) > 0 ? (owedNow(row) / 100).toFixed(2) : owed} today={today} act={markPaidAction.bind(null, r.id, rosterTag, String(row.id))} />
+                      <MarkPaidForm name={row.name} amount={owedNow(row) > 0 ? (owedNow(row) / 100).toFixed(2) : owed} today={today} act={markPaidAction.bind(null, r.id, rosterTag, String(row.id), row.credit.reduce((n, c) => n + c.cents, 0))} />
                     </Drawer>)}
                 {untracked ? null : row.waivedAt
                   ? <OneButton label="Remove waiver" pendingLabel="Removing…" act={removeWaiverAction.bind(null, r.id, rosterTag, String(row.id))} />

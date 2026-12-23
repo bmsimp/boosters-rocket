@@ -36,7 +36,7 @@ export async function paymentsForCredit(): Promise<{ id: string; title: string; 
 }
 
 /** One line of the page: who it is for, and what `comesOff()` needs. */
-export type UseLine = OwingLine & { name: string };
+export type UseLine = OwingLine & { name: string; familyName: string };
 export type UsePlan = { id: string; title: string; appliesTo: "family" | "student"; lines: UseLine[]; stamp: string };
 
 /**
@@ -59,7 +59,7 @@ export async function loadUsePlan(requirementId: string, tx?: Tx): Promise<UsePl
   const lines = coveredBy(r, await loadSeasonFamilies()).flatMap((s): UseLine[] => {
     const id = String(s.id), pair = pairKey(row.id, s.id), balanceCents = balances.get(s.familyId) ?? 0;
     const owesCents = leftOn(row.owedCents!, { paid: paid.get(pair), credit: credit.get(pair) });
-    return balanceCents > 0 && owesCents > 0 && !settled.has(id) ? [{ id, name: s.name, familyId: String(s.familyId), owesCents, balanceCents, busy: busy.has(id) }] : [];
+    return balanceCents > 0 && owesCents > 0 && !settled.has(id) ? [{ id, name: s.name, familyName: s.familyName, familyId: String(s.familyId), owesCents, balanceCents, busy: busy.has(id) }] : [];
   });
   return { id: row.id, title: row.title, appliesTo: row.appliesTo, lines, stamp: stampOf(["use", tag, row.id, row.title, row.owedCents, lines.map((l) => [l.id, l.familyId, l.owesCents, l.balanceCents, l.busy])]) };
 }
@@ -177,6 +177,22 @@ export async function lockCreditOn(tx: Tx, requirementId: string): Promise<void>
 }
 
 /**
+ * Whether lowering a payment to this amount would return credit from a line being paid online now. That money may still
+ * land, and nothing returns the credit then, so the change waits (setRequirementOwed()). No new payment can start
+ * meanwhile: the records' lock is held.
+ */
+export async function creditAwaitsDues(tx: Tx, requirementId: string, owedCents: number): Promise<boolean> {
+  const underway = await tx.select({ familyId: duesPaymentLine.familyId, studentId: duesPaymentLine.studentId, cents: duesPaymentLine.cents }).from(duesPaymentLine)
+    .where(and(eq(duesPaymentLine.requirementId, requirementId), eq(duesPaymentLine.underway, true)));
+  if (underway.length === 0) return false;
+  const paid = await paidOnline([requirementId], null, tx), used = await creditUsed([requirementId], null, tx);
+  return underway.some((l) => {
+    const key = pairKey(requirementId, subjectOf(l)), credit = used.get(key)?.cents ?? 0;
+    return credit > 0 && credit + (paid.get(key)?.cents ?? 0) + l.cents > owedCents;
+  });
+}
+
+/**
  * What is more than a payment's new amount goes back to the balances it came from, in the same transaction: the newest
  * use first. A use holds one amount, so one that returns only a part is ended, and another is written for what still
  * counts. An amount taken away returns all of it. The locks are lockCreditOn()'s, and `r` holds the new amount. Answers
@@ -199,7 +215,7 @@ export async function returnExcess(tx: Tx, r: RequirementRow, permission: string
     await auditBack(tx, r, familyId, theirs, permission, o, "amount_lowered");
     const kept = theirs.filter((b) => b.cents < b.use.cents).map(({ use, cents }) => ({ use, cents: use.cents - cents }));
     if (kept.length === 0) continue;
-    await tx.insert(fundraisingUse).values(kept.map(({ use, cents }) => ({ familyId, requirementId: r.id, forFamilyId: use.forFamilyId, forStudentId: use.forStudentId, cents, state: "used" as const, usedBy: o.actor.id!, createdAt: use.createdAt })));
+    await tx.insert(fundraisingUse).values(kept.map(({ use, cents }) => ({ familyId, requirementId: r.id, forFamilyId: use.forFamilyId, forStudentId: use.forStudentId, cents, state: "used" as const, usedBy: use.usedBy, createdAt: use.createdAt })));
     await writeAudit({ actor: o.actor, action: "fundraising.credit.used", ...(permission ? { permission } : {}), targetType: "family", targetId: String(familyId), ip: o.ip,
       after: { why: "amount_lowered", cents: kept.reduce((n, k) => n + k.cents, 0), requirementId: r.id, requirement: r.title, ...(r.appliesTo === "student" ? { students: kept.map((k) => ({ id: String(k.use.forStudentId), cents: k.cents })) } : {}) } }, tx);
   }

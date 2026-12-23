@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { asc, eq, like } from "drizzle-orm";
 import { asParent, asStaff, pageOutcome, renderPage, signedOut, type Page } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
-import { auditLog, family, fundraiser, fundraisingCredit, role, roleAssignment, roleRule, setting, student } from "@/lib/db/schema";
+import { auditLog, family, fundraiser, fundraisingCredit, fundraisingUse, role, roleAssignment, roleRule, setting, student } from "@/lib/db/schema";
 import { familyBalances, listFundraisers, loadFundraiser, loadGivePage } from "@/lib/fundraising/fundraisers";
 import { creditSetting, FUNDRAISING_SETTING, NOT_BY_HAND, NOTHING_NEW, saveCreditSetting } from "@/lib/fundraising/setting";
 import { AccessDenied } from "@/lib/guards";
@@ -267,6 +267,11 @@ describe("Take back this credit", () => {
     const [last] = (await loadFundraiser(other))!.credits;
     expect(last).toMatchObject({ id: second, unusedCents: 0 });
     expect(errorsOf(await takeBackAction(second, last!.stamp))).toContain("nothing to take back");
+    // The same sum is there to take again once a use is put back: the first page's press takes nothing more.
+    await db.update(fundraisingUse).set({ state: "put_back", putBackAt: new Date(), putBackBy: admin.id }).where(eq(fundraisingUse.familyId, a.identity.familyId));
+    await seedUse({ familyId: a.identity.familyId, requirementId: season.requirementIds["Band fee"]!, cents: 9000, by: admin.id });
+    expect((await loadFundraiser(id))!.credits[0]).toMatchObject({ unusedCents: 3000 });
+    expect(errorsOf(await takeBackAction(creditId, shown!.stamp))).toMatch(CHANGED);
   });
 
   it("returns an inactive family's balance, which is marked in Balances, and works with the setting Off and payments not tracked", async () => {

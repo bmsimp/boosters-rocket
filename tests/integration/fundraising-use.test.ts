@@ -10,8 +10,9 @@ vi.mock("@/plugins/index", async (original) => {
 });
 
 import { asParent, asStaff, pageOutcome, renderPage, signedOut, type Page } from "../helpers/signed-in";
-import { db } from "@/lib/db/client";
+import { db, type Tx } from "@/lib/db/client";
 import { auditLog, duesPayment, duesPaymentLine, family, fundraisingUse, messageMail, pushSend, requirement, requirementProgress, setting, student } from "@/lib/db/schema";
+import { applyDues } from "@/lib/dues/apply";
 import { duesOwed, duesStamp } from "@/lib/dues/my-dues";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { myFundraisingCredit } from "@/lib/fundraising/my-credit";
@@ -33,7 +34,7 @@ import UseCreditPage from "@/app/staff/(app)/fundraising/use/page";
 import { markManyPaidAction, markPaidAction } from "@/app/staff/(app)/seasons/paid-actions";
 import { setOwedAction } from "@/app/staff/(app)/seasons/payment-actions";
 import ProgressPage from "@/app/staff/(app)/seasons/progress/[requirementId]/page";
-import { accountingOff, resetDb, seedStaff } from "../helpers/db";
+import { accountingOff, resetDb, seedStaff, untilALockIsAwaited } from "../helpers/db";
 import { duesOnTestService, makeTestDues, seedDuesPayment, TEST_DUES } from "../helpers/dues";
 import { fundraisingCreditSet, seedCredit, seedFundraiser, seedUse } from "../helpers/fundraising";
 import { FAMILY_A, FAMILY_B, seedSignedInParent, type SeededParent } from "../helpers/parent";
@@ -182,25 +183,58 @@ describe("credit and dues paid online", () => {
     expect(await use(camp, a1)).toMatchObject({ ok: true });
   });
 
-  it("a dues payment started at the same moment never pays what credit just covered", async () => {
+  /** Holds one row's lock until `release()`, so the first of two presses can be made to wait while the second lines up behind it. */
+  async function holding(lock: (tx: Tx) => Promise<unknown>): Promise<() => Promise<void>> {
+    let go!: () => void, held!: () => void;
+    const gone = new Promise<void>((r) => { go = r; }), has = new Promise<void>((r) => { held = r; });
+    const done = db.transaction(async (tx) => { await lock(tx); held(); await gone; });
+    await has;
+    return async () => { go(); await done; };
+  }
+
+  it("a dues payment started at the same moment never pays what credit just covered, whichever is first", async () => {
     held.dues = makeTestDues();
     await duesOnTestService();
     await give(a, 15_000);
-    // Started from a page opened before the credit was used: refused.
     const owed = (await duesOwed(a.identity.familyId))!, key = owed.find((l) => l.title === CAMP)!.key, stamp = duesStamp(TEST_DUES, owed);
-    const plan = (await loadUsePlan(camp))!;
+    const { stamp: planned } = (await loadUsePlan(camp))!;
     expect(key).toBe(`${camp}|${a1}`);
-    // Both at once, whichever is first.
-    asStaff(admin);
-    const credit = applyCreditAction(camp, [String(a1)], plan.stamp);
-    asParent(a.identity);
-    const dues = startDuesAction([{ key, amount: "150" }], stamp);
-    const [c, d] = await Promise.all([credit, dues]);
-    expect([c.ok, d.ok].filter(Boolean)).toHaveLength(1);
-    if (c.ok) {
-      expect((await duesOwed(a.identity.familyId))!.filter((l) => l.key === key)).toEqual([]);
-      expect((await startDuesAction([{ key, amount: "150" }], stamp)).ok).toBe(false);
-    } else expect(await uses()).toEqual([]);
+    const dues = () => { asParent(a.identity); return startDuesAction([{ key, amount: "150" }], stamp); };
+    const credit = () => { asStaff(admin); return applyCreditAction(camp, [String(a1)], planned); };
+    // The credit first: it holds the records and waits for its family; the dues payment waits behind it.
+    let release = await holding((tx) => tx.select().from(family).where(eq(family.id, a.identity.familyId)).for("update"));
+    const c1 = credit();
+    await untilALockIsAwaited();
+    const d1 = dues();
+    await untilALockIsAwaited(15_000, 2);
+    await release();
+    expect([(await c1).ok, (await d1).ok]).toEqual([true, false]);
+    expect((await duesOwed(a.identity.familyId))!.filter((l) => l.key === key)).toEqual([]);
+    expect(await db.select().from(duesPayment)).toEqual([]);
+    // The dues payment first: it waits for the requirement, and the credit waits behind it.
+    await db.delete(fundraisingUse);
+    release = await holding((tx) => tx.select().from(requirement).where(eq(requirement.id, camp)).for("update"));
+    const d2 = dues();
+    await untilALockIsAwaited();
+    const c2 = credit();
+    await untilALockIsAwaited(15_000, 2);
+    await release();
+    expect([(await d2).ok, (await c2).ok]).toEqual([true, false]);
+    expect(await uses()).toEqual([]);
+    expect(await balance(a)).toBe(15_000);
+  });
+
+  it("an amount can't be lowered under a line with credit that is being paid online, and can once that is over", async () => {
+    await give(a, 10_000);
+    await use(camp, a1);
+    const id = await seedDuesPayment({ familyId: a.identity.familyId, startedBy: a.identity.parentId, state: "open", lines: [{ ...line(a1), cents: 5000 }] });
+    expect(errorsOf(await setOwedAction(camp, "100"))).toContain("is paying it online now");
+    expect((await uses()).map((u) => [u.cents, u.state])).toEqual([[10_000, "used"]]);
+    expect(await setOwedAction(camp, "160")).toMatchObject({ ok: true }); // both still fit
+    expect(await applyDues(id, { state: "paid", takenCents: 5000, refundedCents: 0 }, new Date())).toBe(true);
+    expect(await setOwedAction(camp, "100")).toMatchObject({ ok: true });
+    expect(await balance(a)).toBe(5000);
+    expect((await wordsFor(a, CAMP))[0]![1]).toBe("Paid");
   });
 
   it("what is left is one figure on Home, Season, Pay your dues and the progress page: the amount, less credit, less what was paid", async () => {
@@ -246,6 +280,24 @@ describe("credit already on a payment", () => {
     expect((await uses()).filter((u) => u.state === "used")).toEqual([]);
   });
 
+  it("keeps who used what still counts, when someone else lowers the amount", async () => {
+    await give(a, 10_000);
+    const other = await seedStaff({ email: "treasurer@club.example" });
+    await seedUse({ familyId: a.identity.familyId, requirementId: camp, studentId: a1, cents: 10_000, by: other.id });
+    expect(await setOwedAction(camp, "60")).toMatchObject({ ok: true });
+    expect((await uses()).find((u) => u.state === "used")).toMatchObject({ cents: 6000, usedBy: other.id });
+  });
+
+  it("is never more than the amount when that is lowered at the moment credit is used", async () => {
+    await give(a, 10_000);
+    const plan = (await loadUsePlan(camp))!;
+    const [, lowered] = await Promise.all([applyCreditAction(camp, [String(a1)], plan.stamp), setOwedAction(camp, "40")]);
+    expect(lowered).toMatchObject({ ok: true });
+    const used = (await uses()).filter((u) => u.state === "used").reduce((n, u) => n + u.cents, 0);
+    expect(used).toBeLessThanOrEqual(4000);
+    expect(await balance(a)).toBe(10_000 - used);
+  });
+
   it("goes back before money does: what was paid online beside it isn't the balance's", async () => {
     await give(a, 5000);
     await seedDuesPayment({ familyId: a.identity.familyId, startedBy: a.identity.parentId, lines: [{ requirementId: camp, studentId: a1, title: CAMP, cents: 10_000 }] });
@@ -279,7 +331,10 @@ describe("credit already on a payment", () => {
     const many = await markManyPaidAction(camp, tag!, [String(a1), String(a2)], mark);
     expect(JSON.stringify(many)).toContain("has fundraising credit on this payment. Mark it paid on its own.");
     expect((await db.select().from(requirementProgress).where(eq(requirementProgress.requirementId, camp))).map((r) => String(r.studentId))).toEqual([String(a2)]);
-    expect(await markPaidAction(camp, tag!, String(a1), { ...mark, amount: "50" })).toMatchObject({ ok: true });
+    // One whose page was opened before the credit was used would record money nobody paid.
+    expect(errorsOf(await markPaidAction(camp, tag!, String(a1), 0, mark))).toContain("changed since you opened this page");
+    for (const bad of [-1, 0.5, "0", null]) expect(await markPaidAction(camp, tag!, String(a1), bad as never, mark)).toMatchObject({ ok: false });
+    expect(await markPaidAction(camp, tag!, String(a1), 10_000, { ...mark, amount: "50" })).toMatchObject({ ok: true });
     expect(await rowOf(camp, a1)).toMatchObject({ state: "done", words: "Paid" });
   });
 

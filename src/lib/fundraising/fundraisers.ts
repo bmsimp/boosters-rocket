@@ -114,8 +114,8 @@ const splitStamp = (r: Row, kind: ShareKind, everyone: readonly SeasonSubject[],
   stampOf(["split", tag, r.id, r.name, r.raisedCents, kind, everyone.map((s) => [String(s.id), String(s.familyId)])]);
 /** What a row offering the same share showed: who for, and how much. */
 const sameStamp = (r: Row, who: SeasonSubject, shareCents: number, tag: string) => stampOf(["same", tag, r.id, String(who.id), String(who.familyId), shareCents]);
-/** What a credit's row showed: how much of it hasn't been used. */
-const takeStamp = (creditId: string, unusedCents: number) => stampOf(["take", creditId, unusedCents]);
+/** What a credit's row showed: how much was taken back already, and how much of it hasn't been used. */
+const takeStamp = (c: Pick<CreditRow, "id" | "takenBackCents">, unusedCents: number) => stampOf(["take", c.id, c.takenBackCents, unusedCents]);
 
 export type CreditShown = {
   id: string;
@@ -153,7 +153,7 @@ export async function loadFundraiser(id: string): Promise<FundraiserPage | null>
       const f = familyOf.get(c.familyId)!, familyName = recordNameWords(f.name, "family");
       const unusedCents = Math.min(c.cents - c.takenBackCents, balances.get(c.familyId) ?? 0);
       return { id: c.id, name: c.studentId === null ? familyName : recordNameWords(studentOf.get(c.studentId) ?? null, "student"), familyName, active: f.active,
-        cents: c.cents, takenBackCents: c.takenBackCents, unusedCents, stamp: takeStamp(c.id, unusedCents) };
+        cents: c.cents, takenBackCents: c.takenBackCents, unusedCents, stamp: takeStamp(c, unusedCents) };
     }).sort((a, b) => a.familyName.localeCompare(b.familyName, "en", { sensitivity: "base" }) || a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || (a.id < b.id ? -1 : 1)),
     without: given ? without(given.kind, credits, everyone).map((s) => ({ id: String(s.id), name: s.name, familyName: s.familyName, stamp: sameStamp(r, s, given.shareCents, tag) })) : [],
   };
@@ -247,7 +247,7 @@ export async function takeBack(creditId: string, stamp: string, o: Op): Promise<
     await lockFamilies(tx, [found.familyId]);
     const [c] = await tx.select().from(fundraisingCredit).where(eq(fundraisingCredit.id, creditId)).for("update");
     const cents = Math.min(c!.cents - c!.takenBackCents, (await creditBalances([c!.familyId], tx)).get(c!.familyId) ?? 0);
-    if (takeStamp(c!.id, cents) !== stamp) return refuse(CHANGED);
+    if (takeStamp(c!, cents) !== stamp) return refuse(CHANGED);
     if (cents === 0) return refuse("All of this credit has been used, so there is nothing to take back.");
     const now = new Date(), takenBackCents = c!.takenBackCents + cents;
     await tx.update(fundraisingCredit).set({ takenBackCents, takenBackAt: now, takenBackBy: o.actor.id! }).where(eq(fundraisingCredit.id, c!.id));

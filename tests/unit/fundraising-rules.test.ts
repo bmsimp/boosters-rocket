@@ -42,6 +42,7 @@ describe("what is left on a payment, and its words", () => {
     for (const reader of ["parent", "staff"] as const) {
       expect(partStanding(r, { credit: own(15000) }, reader)).toEqual({ met: true, words: "Paid with fundraising credit" });
       expect(partStanding(r, { paid: own(5000), credit: own(10000) }, reader)).toEqual({ met: true, words: "Paid" });
+      expect(partStanding(r, { paid: own(5000), credit: own(15000) }, reader)).toEqual({ met: true, words: "Paid" });
     }
   });
   it("tells a parent whose student moved only what is owed now, never that credit or another family was there", () => {

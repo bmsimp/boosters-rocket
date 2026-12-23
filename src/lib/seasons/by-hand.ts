@@ -8,7 +8,7 @@ import type { RequirementFields, Standing } from "./progress";
 
 /** What a parent and staff read of a payment marked paid. */
 export const PAID: Standing = { met: true, words: "Paid" };
-/** The same when fundraising credit alone covered it. */
+/** The same when fundraising credit alone covered it, and no money was paid online. */
 export const PAID_WITH_CREDIT: Standing = { met: true, words: "Paid with fundraising credit" };
 
 /** How a payment tracked by hand reads before it is marked: "$150.00 owed" with an amount set on it, "Not paid yet" without. */
@@ -40,7 +40,7 @@ export function partStanding(r: Pick<RequirementFields, "owedCents">, off: CameO
     return own > 0 ? { met: false, words: `${formatMoney(own)} paid so far` } : owedStanding(r);
   }
   const left = leftOn(r.owedCents, off), mine = credit.cents - (reader === "parent" ? credit.byOthers : 0);
-  if (left === 0) return mine >= r.owedCents ? PAID_WITH_CREDIT : PAID;
+  if (left === 0) return mine >= r.owedCents && paid.cents === 0 ? PAID_WITH_CREDIT : PAID;
   if (reader === "staff" && mine > 0) return { met: false, words: `${formatMoney(mine)} fundraising credit, ${formatMoney(left)} left` };
   const standing = others > 0 ? owedStanding({ owedCents: left }) : { met: false, words: `${formatMoney(left)} left of ${formatMoney(r.owedCents)}` };
   return reader === "parent" && mine > 0 ? { ...standing, creditCents: mine } : standing;

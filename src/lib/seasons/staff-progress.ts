@@ -360,10 +360,11 @@ async function checkMark(input: MarkInput): Promise<{ ok: true; cents: number; p
  * received, the date and an optional note for staff (`season.payment.marked`, in the same transaction). Only while the
  * club tracks payments by hand (src/lib/settings/payments.ts): with the books on they meet it, and while payments aren't
  * tracked there is nothing to mark. One already marked is refused: undo it first. The id comes from the browser and is
- * looked up among those the requirement is asked of, under the roster lock. `many`: one amount for many at once, so one
- * with fundraising credit on it, who owes less than the others, is refused and marked on its own.
+ * looked up among those the requirement is asked of, under the roster lock. `credit`: the fundraising credit the page
+ * showed on it, in cents, refused when it is another now, since the amount was filled in from it; or "many", one amount
+ * for many at once, so one with credit on it, who owes less than the others, is refused and marked on its own.
  */
-export async function markPaid(requirementId: string, rosterTag: string, subjectId: string, input: MarkInput, o: SeasonOp, many = false): Promise<Done> {
+export async function markPaid(requirementId: string, rosterTag: string, subjectId: string, input: MarkInput, o: SeasonOp, credit: number | "many" = 0): Promise<Done> {
   const checked = await checkMark(input);
   if (!checked.ok) return checked;
   return db.transaction(async (tx) => {
@@ -378,7 +379,9 @@ export async function markPaid(requirementId: string, rosterTag: string, subject
     if (!r) return refuse(GONE);
     const row = (await rowsOfRequirement(r.id, tx)).get(String(subject.id));
     if (row?.metAt) return refuse(`${subject.name} is already marked paid.`);
-    if (many && (await creditUsed([r.id], { families: subject.kind === "family" ? [subject.id] : [], students: subject.kind === "student" ? [subject.id] : [] }, tx)).size > 0) return refuse(`${subject.name} has fundraising credit on this payment. Mark it paid on its own.`);
+    const used = [...(await creditUsed([r.id], { families: subject.kind === "family" ? [subject.id] : [], students: subject.kind === "student" ? [subject.id] : [] }, tx)).values()].reduce((n, u) => n + u.cents, 0);
+    if (credit === "many" && used > 0) return refuse(`${subject.name} has fundraising credit on this payment. Mark it paid on its own.`);
+    if (credit !== "many" && used !== credit) return refuse(`The fundraising credit on ${subject.name}'s payment changed since you opened this page. Reload the page to see what is left.`);
     const now = new Date();
     const mark = { metAt: now, metBy: o.actor.id, paidCents: checked.cents, paidOn: checked.paidOn, paidNote: checked.note };
     if (row) await tx.update(requirementProgress).set({ ...mark, updatedAt: now }).where(eq(requirementProgress.id, row.id));
