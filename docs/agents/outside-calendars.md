@@ -1,6 +1,6 @@
 # Outside calendars
 
-What this covers: the plugin `src/plugins/outside-calendars/` (kind `integration`), which reads a school's or another public calendar safely and keeps a copy of its events. The design is `docs/superpowers/specs/2026-12-21-outside-calendars-design.md`. Built so far: the reading (slice 1) and the staff pages (slice 2). No family sees an outside event yet: slice 3 fills the slot `calendar.sources` and draws them. The rules of `AGENTS.md` still apply.
+What this covers: the plugin `src/plugins/outside-calendars/` (kind `integration`), which reads a school's or another public calendar safely and keeps a copy of its events. The design is `docs/superpowers/specs/2026-12-21-outside-calendars-design.md`. Every slice is built: the reading (slice 1), the staff pages (slice 2) and what families see (slice 3, issue #421). The rules of `AGENTS.md` still apply.
 
 ## The address (`address.ts`) and the fetch (`fetch.ts`)
 
@@ -64,8 +64,18 @@ What this covers: the plugin `src/plugins/outside-calendars/` (kind `integration
 
 - One line while the plugin is on: how many calendars were read in the last 6 hours (with a few minutes' grace for a turn), and in its notes each calendar whose last read failed, by name and host, with why in words and what to do (`WORDS`; the runbook's list is headed by the same words, so change both). It needs attention only when a calendar families see hasn't been read for 48 hours (`isLate()`, which is also the staff pages' "Can't be read": one rule, never two), and then leads to that calendar's page, or to the list when there are several. `docs/runbooks/health-warnings.md` says what to do.
 
+## What families see (`shown.ts`, the slot `calendar.sources`)
+
+- The slot (`src/plugins/types.ts`, `OutsideEvent`): `items({ from, to })` gives the events that touch those days, `one(key)` one event or null. It takes no family, parent or session, so a plugin can't keep or send one. The manifest fills it from `shown.ts`, which reads the stored copy alone, in one query with one condition (`shown()`): the calendar is shown (`shown_at`) and has been read, and staff haven't left the title out of it. It never reads the sealed address. `tests/unit/outside-calendars-shown.test.ts` holds its imports to the four it has.
+- The core reads the slot in `src/lib/calendar/outside.ts` alone, through `calendarSources()` (`src/plugins/index.ts`: the plugins that are on), and only the Calendar page and the event's page import that (the same test). It is no part of `myCalendar()`, so nothing outside can reach Home's Coming up or a private calendar link. The family is used there only to answer nothing while its record isn't active.
+- `outsideEvents()` catches each source's failure by itself: the others' events and the family's own dates are drawn, with "Other calendars can't be shown right now." above the calendar in both views. The log names the plugin and the kind of error, never its message, which could quote an event. `outsideEvent()` asks each source until one knows the key, and answers "failed" only when none knew it and one failed: the page then says the same line in place of Not found.
+- A cancelled event stays until its last day has passed, then is gone from both views and its page, as a club event is. One with no title reads "No title".
+- In the Agenda its second line starts "From [the calendar's name]"; in the Month its name comes last. How each is drawn is in `docs/agents/calendar.md`, "Events from outside calendars".
+- **The event's page**, `/calendar/outside/[key]`, is the core's (not in the manifest's `pages`). Not found, the same way each time, for a key that is no event's, a calendar that isn't shown, a title left out, the plugin off and an inactive family. Its words are someone else's, so they are drawn as text alone: never make an address in them a link.
+- No limit on how many events are drawn but the reading's own (2,000 dates a calendar); `tests/e2e/calendar.spec.ts` prints the size and time of one that large.
+
 ## Who may import what
 
-- `fetch.ts`, `parse.ts`, `job.ts`, `health.ts` and `staff.ts` are staff and worker only (`STAFF_ONLY_IMPORTS`): a parent opening a page asks the outside nothing. Slice 3's reader of the copy will be parent code of its own.
+- `fetch.ts`, `parse.ts`, `job.ts`, `health.ts` and `staff.ts` are staff and worker only (`STAFF_ONLY_IMPORTS`): a parent opening a page asks the outside nothing. `shown.ts` and `src/lib/calendar/outside.ts` are parent code (`PARENT_CODE_ELSEWHERE`), and `shown.ts` imports none of the five.
 - The permission is `Settings.OutsideCalendars.ReadWrite`, Admin-only and the plugin's own.
 - `limits.ts` is pure, so the client forms may import it.

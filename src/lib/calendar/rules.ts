@@ -152,18 +152,24 @@ export function shownChanged(a: EventFacts & { audience: string; groupIds: reado
 
 type When = Pick<EventFacts, "startsOn" | "endsOn" | "allDay" | "startsAt" | "endsAt">;
 
-/** An event's day and time in words: "Saturday, November 28, 2026, 7:00 pm to 9:30 pm", "…, all day", or its first and last days. */
+/**
+ * An event's day and time in words: "Saturday, November 28, 2026, 7:00 pm to 9:30 pm", "…, all day", or its first and last
+ * days. An outside calendar's event may have no end: its start alone, "…, 7:00 pm".
+ */
 export function whenWords(e: When): string {
   const oneDay = e.endsOn === e.startsOn;
   if (e.allDay) return oneDay ? `${dateWords(e.startsOn)}, all day` : `${dateWords(e.startsOn)} to ${dateWords(e.endsOn)}`;
-  const from = clockWords(e.startsAt!), to = clockWords(e.endsAt!);
+  const from = clockWords(e.startsAt!);
+  if (e.endsAt === null) return `${dateWords(e.startsOn)}, ${from}`;
+  const to = clockWords(e.endsAt);
   return oneDay ? `${dateWords(e.startsOn)}, ${from} to ${to}` : `${dateWords(e.startsOn)}, ${from} to ${dateWords(e.endsOn)}, ${to}`;
 }
 
-/** An event's time of day in words, for a list that already says the day: "7:00 pm to 9:30 pm", or "All day". */
+/** An event's time of day in words, for a list that already says the day: "7:00 pm to 9:30 pm", "All day", or "7:00 pm" for one with no end. */
 export function timeWords(e: When): string {
   if (e.allDay) return "All day";
-  return e.endsOn === e.startsOn ? `${clockWords(e.startsAt!)} to ${clockWords(e.endsAt!)}` : `${clockWords(e.startsAt!)} to ${dateWords(e.endsOn)}, ${clockWords(e.endsAt!)}`;
+  if (e.endsAt === null) return clockWords(e.startsAt!);
+  return e.endsOn === e.startsOn ? `${clockWords(e.startsAt!)} to ${clockWords(e.endsAt)}` : `${clockWords(e.startsAt!)} to ${dateWords(e.endsOn)}, ${clockWords(e.endsAt)}`;
 }
 
 /** Whether an event's last day is before the club's today: it can no longer be changed or cancelled. */

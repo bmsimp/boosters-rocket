@@ -11,7 +11,7 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 const outside = vi.hoisted(() => ({ asked: [] as string[] }));
 vi.mock("@/plugins/outside-calendars/fetch", () => ({ fetchCalendar: async (a: string) => { outside.asked.push(a); return { ok: false, code: "unreachable" }; } }));
 
-import { asStaff, pageOutcome, renderPage, type Page } from "../helpers/signed-in";
+import { asParent, asStaff, pageOutcome, renderPage, type Page } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
 import { eq } from "drizzle-orm";
 import { jobRun, outsideCalendar, qboConnection, setting } from "@/lib/db/schema";
@@ -41,6 +41,10 @@ import OutsideCalendarPage from "@/app/staff/(app)/settings/outside-calendars/[i
 import * as calendarActions from "@/app/staff/(app)/settings/outside-calendars/actions";
 import { AccessDenied } from "@/lib/guards";
 import QuickBooksSwitchPage from "@/app/staff/(app)/settings/quickbooks/switch/page";
+import CalendarPage from "@/app/(parent)/calendar/page";
+import OutsideEventPage from "@/app/(parent)/calendar/outside/[key]/page";
+import { calendarSources } from "@/plugins";
+import { HIDDEN_WORDS, pluginsAre, seedOutsideCalendars, SHOWN } from "../helpers/outside-calendars";
 import { accountingOff, resetDb, seedStaff } from "../helpers/db";
 import { FAMILY_A, seedTwoFamilies } from "../helpers/parent";
 import { documensoOn } from "../helpers/forms";
@@ -56,12 +60,12 @@ let stub: QboStub;
 beforeAll(async () => { stub = await startQboStub(); stubBase.url = stub.base; });
 afterAll(() => stub.close());
 
-let familyId: string;
+let familyId: string, parentIdentity: Parameters<typeof asParent>[0];
 beforeEach(async () => {
   await resetDb();
   stub.reset();
   Object.assign(stub, fznCompany());
-  await seedTwoFamilies();
+  parentIdentity = (await seedTwoFamilies()).a.identity;
   familyId = String(await recordOfCustomer(FAMILY_A.family.qboId, "family"));
   await seedConnected(stub);
   // A change stuck on its way to QuickBooks, and the token refresh failing: the staff home and Health would name both.
@@ -220,5 +224,23 @@ describe("outside calendars", () => {
     expect(on).toContain('data-integration="outside-calendars"');
     expect(on).not.toContain("Turn on outside calendars");
     for (const press of Object.values(presses)) expect(await press()).toHaveProperty("ok");
+  });
+
+  it("fills its slot, and shows families its events in both views and on their page, while it is on alone, asking nothing", async () => {
+    await seedOutsideCalendars();
+    asParent(parentIdentity);
+    outside.asked = [];
+    const views = async () => [await renderPage(CalendarPage), await renderPage(CalendarPage, { searchParams: { view: "month" } })];
+    const event = () => pageOutcome(OutsideEventPage as Page, { params: { key: SHOWN.key } });
+    for (const on of [false, true, false]) {
+      await pluginsAre("quickbooks", ...(on ? ["outside-calendars"] : []));
+      expect((await calendarSources()).map((s) => s.plugin)).toEqual(on ? ["outside-calendars"] : []);
+      for (const html of await views()) {
+        expect(html.includes(SHOWN.title)).toBe(on);
+        for (const words of [...HIDDEN_WORDS, "Other calendars can"]) expect(html).not.toContain(words);
+      }
+      expect("notFound" in (await event())).toBe(!on);
+    }
+    expect(outside.asked).toEqual([]);
   });
 });

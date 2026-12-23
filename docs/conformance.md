@@ -49,7 +49,7 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
 | The club store | 65 | 3 | 3 | 3 | 3 |
 | Students' health details | 9 | 0 | 0 | 0 | 0 |
-| Outside calendars | 18 | 0 | 0 | 0 | 0 |
+| Outside calendars | 26 | 0 | 0 | 0 | 0 |
 | Signing in the portal | 10 | 0 | 0 | 0 | 0 |
 | Who can't make it, and who came | 11 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
@@ -59,7 +59,7 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Dues paid online | 10 | 0 | 0 | 0 | 0 |
 | Groups for messages | 8 | 0 | 0 | 0 | 0 |
 | Messages to one family | 10 | 0 | 0 | 0 | 0 |
-| **All** | **402** | **6** | **3** | **22** | **9** |
+| **All** | **410** | **6** | **3** | **22** | **9** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -668,8 +668,8 @@ unless a row says otherwise.
 
 ## Outside calendars
 
-`docs/superpowers/specs/2026-12-21-outside-calendars-design.md`, its slices 1, the reading (issue #310), and 2, the staff
-screens (issue #404). The parents' (slice 3) have no rows here yet. Tests are in `tests/`, named by file.
+`docs/superpowers/specs/2026-12-21-outside-calendars-design.md`: its slices 1, the reading (issue #310), 2, the staff
+screens (issue #404), and 3, what families see (issue #421). Tests are in `tests/`, named by file.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
@@ -691,6 +691,14 @@ screens (issue #404). The parents' (slice 3) have no rows here yet. Tests are in
 | O.16 | Leave out and Put back, by title, the events of later reads too (4) | Built | `outside-calendars-staff.test.ts` "leaves out and puts back every event of one title…" |
 | O.17 | Admins only; each write audited with the name and host, never the address (9) | Built | `outside-calendars-staff.test.ts` "refuses a key of another kind…", "reads the address at once…" and the audit rows of each press |
 | O.18 | "Can't be read" follows the Health line's rule, and the line leads to the calendar's page (4, 9) | Built | `isLate()`, `health.ts`; `outside-calendars-staff.test.ts` "a calendar that can't be read" |
+| O.19 | The slot `calendar.sources`, told nothing of who is asking, filled from the stored copy alone and read in one place (2, 8) | Built | `src/plugins/types.ts`, `shown.ts`, `src/lib/calendar/outside.ts`; `outside-calendars-shown.test.ts`; `outside-calendars-parent.test.ts` "is told nothing of who is asking" |
+| O.20 | Every family sees a shown calendar's events in the Agenda and the Month, marked with its name (3) | Built | `outside-calendars-parent.test.ts` "are in both views beside its own dates…"; `calendar-items.test.ts` "an outside calendar's event"; `calendar.spec.ts` "a school's calendar beside the family's own dates" |
+| O.21 | An event's page: when, where, its details, whose it is and when it was last read; its words text alone (3, 6) | Built | `src/app/(parent)/calendar/outside/[key]/page.tsx`; `outside-calendars-parent.test.ts` "are text alone…" and "say so when the calendar gives no title and no place" |
+| O.22 | A calendar not shown, a title left out, the plugin off and an inactive family: nothing in either view, and Not found by key (2, 4, 8) | Built | `outside-calendars-parent.test.ts` "are Not found, always the same…" and "are not shown to an inactive family…"; `plugin-off.test.ts` "fills its slot…" |
+| O.23 | A parent opening a page asks the outside nothing (1, 5, 8) | Built | `outside-calendars-parent.test.ts` and `plugin-off.test.ts`, with `fetch.ts` replaced and counted |
+| O.24 | Never on Home, nor in the family's private calendar link (3, 8) | Built | `outside-calendars-parent.test.ts` "are never on Home nor in either family's private link…"; `parent-isolation.test.ts` "…their events on Calendar and their own page alone" |
+| O.25 | When they can't be read, the family's own dates are still drawn, with one line (2, 3) | Built | `outside-calendars-parent.test.ts` "a calendar that can't be read"; `calendar.spec.ts` |
+| O.26 | No end, several days, midnight, noon and a cancelled event drawn on their own days (3, 6) | Built | `outside-calendars-parent.test.ts` "place events with no end…" and "mark a cancelled event…"; `calendar-rules.test.ts` |
 
 ## Signing in the portal
 

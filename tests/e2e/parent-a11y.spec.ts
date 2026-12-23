@@ -10,6 +10,7 @@ import { mintZeldaLink, NO_SUCH_LINK, removeZeldaLinks, resetPasskeyOffer, takeZ
 import { E2E_SIGNIN } from "./signin-seed";
 import { clearRegistrations, mintAskLink, registrationOn } from "./registration-seed";
 import { openShop } from "./shop-seed";
+import { openOutsideCalendars } from "./outside-calendars-seed";
 import { E2E_STORE } from "./store-seed";
 import { makeMover, mintMoverLink, removeMover } from "./email-link-seed";
 import { appCodeAt, clearZeldaCounts, keepZeldaProof, proveZeldaSinceHerApp, removeZeldaSecondSteps, setUpAppOnPage, setZeldaProof } from "./authenticator-steps";
@@ -71,7 +72,9 @@ const summary = (text: string | undefined) => (text ?? "").replace(/\s+/g, " ").
  * the end of `address`; the links are removed as each page is closed (and after the run), so the seed is as it was.
  */
 type Target = { label: string; address: string; signedIn: boolean; deviceStore?: Record<string, string>; status?: number; link?: LinkPurpose | "email" | "register" | "register-continue"; app?: AppState;
-  offer?: true; enrol?: EnrolState; notify?: "turn-on" | "steps"; shop?: true };
+  offer?: true; enrol?: EnrolState; notify?: "turn-on" | "steps"; shop?: true;
+  /** With outside calendars on and one shown (tests/e2e/outside-calendars-seed.ts), for the opening alone. */
+  outside?: true };
 /**
  * A state of the "Authenticator app" box of /family/sign-in that only presses reach (the sign-in release, slice SI-6b):
  * the set-up shown (the QR code, the key and its copy press, the code field), the backup codes shown once, the box with
@@ -85,7 +88,7 @@ type AppState = "setup" | "codes" | "on" | "asked";
 function parentTargets(): Target[] {
   return parentRoutes().map((route) => {
     const params = isDynamic(route) ? PARAMS[route]?.own : undefined;
-    return { label: route, address: isDynamic(route) && params ? addressOf(route, params) : route, signedIn: true, ...(route in NOT_FOUND_IN_THE_SEED ? { status: 404 } : {}) };
+    return { label: route, address: isDynamic(route) && params ? addressOf(route, params) : route, signedIn: true, ...(route in NOT_FOUND_IN_THE_SEED ? { status: 404 } : {}), ...(route.startsWith("/calendar/outside/") ? { outside: true } : {}) };
   });
 }
 
@@ -160,6 +163,8 @@ const NOTIFY_TARGETS: Target[] = [
   { label: "/ (the notifications offer)", address: "/", signedIn: true, notify: "turn-on" },
   { label: "/ (the notifications offer, an iPhone's steps)", address: "/", signedIn: true, notify: "steps" },
 ];
+/** The Agenda with an outside calendar's events beside the family's own (the Month's items are under 48px: tests/e2e/calendar.spec.ts). */
+const OUTSIDE_TARGETS: Target[] = [{ label: "/calendar (other calendars)", address: "/calendar", signedIn: true, outside: true }];
 const OFFER_SESSION_TOKEN = "e2e-a11y-offer-session-token";
 async function offerSession(): Promise<() => Promise<void>> {
   await resetPasskeyOffer(sql);
@@ -193,7 +198,7 @@ const ENROL_TARGETS: Target[] = [
 ];
 const ENROL_SESSION_TOKEN = "e2e-a11y-enrolling-session-token";
 
-const TARGETS = [...parentTargets(), ...APP_TARGETS, ...OFFER_TARGETS, ...NOTIFY_TARGETS, ...ENROL_TARGETS, ...BEFORE_SIGN_IN];
+const TARGETS = [...parentTargets(), ...APP_TARGETS, ...OFFER_TARGETS, ...NOTIFY_TARGETS, ...OUTSIDE_TARGETS, ...ENROL_TARGETS, ...BEFORE_SIGN_IN];
 
 /** The pages under src/app/sign-in, from disk: "set-up/[token]/page.tsx" is "/sign-in/set-up/[token]". */
 /** The pages under src/app/shop, from disk. */
@@ -295,6 +300,7 @@ async function open(browser: Browser, target: Target, width: number): Promise<{ 
     }, target.deviceStore);
   }
   const closeShop = target.shop ? await openShop(sql) : null;
+  const closeOutside = target.outside ? await openOutsideCalendars(sql) : null;
   const page = await context.newPage();
   // A set-up link works only for a person with no password: the seed's of Zelda's is taken away for it, and put back
   // as the page is closed (removeZeldaLinks()). A reset link works with it, or without.
@@ -322,6 +328,7 @@ async function open(browser: Browser, target: Target, width: number): Promise<{ 
     if (target.app) { await removeZeldaSecondSteps(sql); await clearZeldaCounts(sql); await putProofBack(); }
     if (removeOffer) await removeOffer();
     if (closeShop) await closeShop();
+    if (closeOutside) await closeOutside();
     if (target.enrol) { await removeStrictParent(sql); await storeLevel(sql, "standard"); }
   };
   return { page, close };
