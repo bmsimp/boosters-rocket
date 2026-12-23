@@ -7,6 +7,8 @@ CREATE TABLE "registration" (
 	"other_email" text,
 	"state" text DEFAULT 'waiting' NOT NULL,
 	"family_id" uuid,
+	"own_guardian_id" uuid,
+	"other_guardian_id" uuid,
 	"note" text,
 	"answered_by" uuid,
 	"answered_at" timestamp with time zone,
@@ -44,6 +46,8 @@ CREATE TABLE "registration_student" (
 );
 --> statement-breakpoint
 ALTER TABLE "registration" ADD CONSTRAINT "registration_family_id_family_id_fk" FOREIGN KEY ("family_id") REFERENCES "public"."family"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "registration" ADD CONSTRAINT "registration_own_guardian_id_guardian_id_fk" FOREIGN KEY ("own_guardian_id") REFERENCES "public"."guardian"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "registration" ADD CONSTRAINT "registration_other_guardian_id_guardian_id_fk" FOREIGN KEY ("other_guardian_id") REFERENCES "public"."guardian"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "registration" ADD CONSTRAINT "registration_answered_by_staff_user_id_fk" FOREIGN KEY ("answered_by") REFERENCES "public"."staff_user"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "registration_student" ADD CONSTRAINT "registration_student_registration_id_registration_id_fk" FOREIGN KEY ("registration_id") REFERENCES "public"."registration"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "registration_student" ADD CONSTRAINT "registration_student_student_id_student_id_fk" FOREIGN KEY ("student_id") REFERENCES "public"."student"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint

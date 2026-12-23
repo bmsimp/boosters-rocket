@@ -7,6 +7,7 @@ import { PageAnswer } from "@/app/components/page-answer";
 import { Card, KeyValue, LinkButton, List, ListRow, LocalTime, PageHeader } from "@/app/components/ui";
 import { familyPage } from "@/app/staff/(app)/family-pages";
 import { BLOCKED_WORDS, listed } from "@/app/staff/(app)/parents/guardian-words";
+import { waitWords } from "../answers";
 import { addRegistrationAction, closeRegistrationAction, declineRegistrationAction } from "../actions";
 import { AddFamily, CloseRequest, type GuardianShown } from "./add-family";
 
@@ -19,15 +20,15 @@ const matchWords = (m: Match) => (m.same === "family_name" ? { title: `${m.famil
 
 /** Who will be emailed once the family is added: only someone the portal has never welcomed. */
 function welcomeWords(r: RegistrationShownToStaff): string | null {
-  const fresh = r.guardians.filter((g) => !g.holder?.welcomed && !g.holder?.here);
+  const fresh = r.guardians.filter((g) => !g.holder?.welcomed && !g.added);
   if (fresh.length === 0) return null;
   if (r.welcomes === "off") return "Welcome emails are off, so nobody will get an email to set up their sign-in.";
   const who = fresh.length === 2 ? "Both guardians" : fresh[0]!.holder?.name ?? fresh[0]!.name;
   return `${who} will get an email to set up their sign-in${r.welcomes === "later" ? " once parent sign-ins are on" : ""}.`;
 }
 
-const shown = (g: RegisteredGuardian): GuardianShown => ({ name: g.name, email: g.email, confirmed: g.confirmed, added: g.holder?.here ?? false,
-  holder: g.holder && !g.holder.here ? { id: g.holder.id, name: g.holder.name, says: g.holder.families.length ? `A guardian of ${listed(g.holder.families.map((f) => f.name))}.` : "A guardian of no family now." } : null });
+const shown = (g: RegisteredGuardian): GuardianShown => ({ name: g.name, email: g.email, confirmed: g.confirmed, added: g.added,
+  holder: g.holder && !g.added ? { id: g.holder.id, name: g.holder.name, says: g.holder.families.length ? `A guardian of ${listed(g.holder.families.map((f) => f.name))}.` : "A guardian of no family now." } : null });
 
 /**
  * A new family's registration (docs/superpowers/specs/2026-12-21-family-registration-design.md, section 4): who may be
@@ -37,7 +38,7 @@ const shown = (g: RegisteredGuardian): GuardianShown => ({ name: g.name, email: 
 export default async function RegistrationPage({ params }: { params: Promise<{ id: string }> }) {
   const ctx = await requireStaffPage("Roster.Family.ReadWrite");
   const { id } = await params;
-  const r = await openRegistration(id, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: "Roster.Family.ReadWrite" });
+  const r = await openRegistration(id, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: "Roster.Family.ReadWrite", mayLink: can(ctx.effective, "Accounting.Link.ReadWrite") });
   if (!r) notFound();
   const opens = can(ctx.effective, "Roster.Read"); // a family's page is behind it
   const openFamily = (f: Match["family"]) => (opens ? <LinkButton variant="tonal" size="sm" href={familyPage(f.id)}>Open {f.name}</LinkButton> : undefined);
@@ -63,10 +64,15 @@ export default async function RegistrationPage({ params }: { params: Promise<{ i
               </Card>
             )}
             <AddFamily made={r.made !== null} familyName={r.familyName} students={r.students} guardians={r.guardians.map(shown)}
-              waits={!r.made?.waits ? null : r.made.waits === "sending" ? `${r.made.name} is being added to ${books} right now. Try again in a minute.`
-                : `${r.made.name} is saved in the portal, but ${books} doesn't have it yet. The portal keeps trying. Come back later to add the students and guardians.`}
-              blocked={r.guardians.some((g) => g.holder?.blocked && !g.holder.here) ? BLOCKED_WORDS : null} says={welcomeWords(r)}
+              waits={r.made?.waits ? waitWords(r.made.waits, r.made.name, books) : null}
+              blocked={r.guardians.some((g) => g.holder?.blocked && !g.added) ? BLOCKED_WORDS : null} says={welcomeWords(r)}
               add={addRegistrationAction.bind(null, r.id)} decline={declineRegistrationAction.bind(null, r.id)} declineSays={`${own.name} will get an email saying the club didn't add their family.`} />
+            {!r.made && r.matches.length === 0 && (
+              <Card title="Already here under another name?" titleId="here-h">
+                <p>Add what&apos;s missing on that family&apos;s page, then close this request. Nobody is emailed.</p>
+                {close}
+              </Card>
+            )}
             {r.made && (
               <Card title="Finishing it by hand" titleId="by-hand-h" actions={openFamily(r.made)}>
                 <p>If you add what&apos;s missing on the family&apos;s page instead, close this request. Nobody is emailed.</p>

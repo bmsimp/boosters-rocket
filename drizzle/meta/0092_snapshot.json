@@ -1,5 +1,5 @@
 {
-  "id": "1e345fff-90b9-41e5-8bd4-196f8c46bb1c",
+  "id": "f4a65827-1935-45b0-a27d-548639df9d16",
   "prevId": "3786556e-3796-4fb9-b123-6eaae90bda12",
   "version": "7",
   "dialect": "postgresql",
@@ -7517,6 +7517,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "own_guardian_id": {
+          "name": "own_guardian_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "other_guardian_id": {
+          "name": "other_guardian_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "note": {
           "name": "note",
           "type": "text",
@@ -7578,6 +7590,32 @@
             "id"
           ],
           "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "registration_own_guardian_id_guardian_id_fk": {
+          "name": "registration_own_guardian_id_guardian_id_fk",
+          "tableFrom": "registration",
+          "tableTo": "guardian",
+          "columnsFrom": [
+            "own_guardian_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "registration_other_guardian_id_guardian_id_fk": {
+          "name": "registration_other_guardian_id_guardian_id_fk",
+          "tableFrom": "registration",
+          "tableTo": "guardian",
+          "columnsFrom": [
+            "other_guardian_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "registration_answered_by_staff_user_id_fk": {

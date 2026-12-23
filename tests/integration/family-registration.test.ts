@@ -26,7 +26,7 @@ vi.mock("@/lib/parents/guardians", async (original) => {
 
 import { and, asc, count, eq, getTableName, ne, type Table } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { accountingLink, auditLog, family, guardian, parent, rateLimitEvent, registration, registrationAsk, registrationStudent, setting, student, writeQueue } from "@/lib/db/schema";
+import { accountingLink, auditLog, family, guardian, parent, qboConnection, rateLimitEvent, registration, registrationAsk, registrationStudent, setting, student, writeQueue } from "@/lib/db/schema";
 import { AccessDenied } from "@/lib/guards";
 import { askToRegister } from "@/lib/registration/ask";
 import { REGISTER_COPY as COPY } from "@/lib/registration/copy";
@@ -35,7 +35,7 @@ import { registrationShown, turnRegistrationOn } from "@/lib/registration/link-s
 import { REGISTRATIONS_WAITING_MAX } from "@/lib/registration/rules";
 import { clubToday } from "@/lib/settings/club";
 import { daysAfter } from "@/lib/volunteer/clock";
-import { runWriteQueue } from "@/plugins/quickbooks/writes/queue";
+import { giveUp, runWriteQueue } from "@/plugins/quickbooks/writes/queue";
 import { askToRegisterAction, sendRegistrationAction } from "@/app/sign-in/password-actions";
 import RegisterPage from "@/app/sign-in/register/[token]/page";
 import RegisterFamilyPage from "@/app/sign-in/register/continue/[token]/page";
@@ -340,6 +340,7 @@ describe("staff answer, with no books", () => {
     for (const said of ["Add Haddad Family?", "Noor Haddad", EMAIL, "Email confirmed", "Omar Haddad", "omar@haddad.example", "Email not confirmed", "Sami Haddad", "Lina Haddad",
       "Both guardians will get an email to set up their sign-in."]) expect(p).toContain(said);
     expect(p).not.toContain("May already be here");
+    expect(p).toContain("Close this request"); // staff who know them by another name close it, and email nobody
     expect(await audits("registration.read")).toMatchObject([{ actorId: staff.id, permission: R, targetType: "registration", targetId: id }]);
     for (const bad of ["not-an-id", "00000000-0000-4000-8000-000000000000", String(a.identity.familyId)]) expect(await pageOutcome(RegistrationPage, { params: { id: bad } }), bad).toEqual({ notFound: true });
     expect(await audits("registration.read")).toHaveLength(1);
@@ -413,6 +414,23 @@ describe("staff answer, with no books", () => {
     }
   });
 
+  it("remembers a guardian it added: one whose address changed or whom staff removed since isn't added again", async () => {
+    for (const [i, change] of ["address", "removed"].entries()) {
+      const name = `Kept ${i} Family`, own = `kept${i}@haddad.example`;
+      const id = await registered(club, { familyName: name, otherEmail: `second${i}@haddad.example`, students: [`Kid ${i}`] }, own);
+      guardians.after = 1;
+      expect(await add(id, { familyName: name })).toMatchObject({ ok: false });
+      guardians.after = null;
+      expect((await row(id)).ownGuardianId).not.toBeNull();
+      if (change === "address") await db.update(parent).set({ email: "moved@haddad.example" }).where(eq(parent.email, own));
+      else await db.update(guardian).set({ status: "disabled", disabledReason: "removed", statusBeforeDisable: "invited" }).where(eq(guardian.id, (await row(id)).ownGuardianId!));
+      expect(await page(id)).not.toContain("see this family too");
+      expect(await add(id)).toMatchObject({ ok: true });
+      expect(await guardiansOf(name)).toEqual(change === "address" ? ["moved@haddad.example", `second${i}@haddad.example`] : [`second${i}@haddad.example`]);
+      expect(await db.select().from(parent).where(eq(parent.email, own))).toHaveLength(change === "address" ? 0 : 1);
+    }
+  });
+
   it("carries on from a student refused, under the name staff give instead", async () => {
     const id = await registered(club);
     expect(await add(id, { names: { 2: "   " } })).toMatchObject({ ok: false, student: { position: 2 } });
@@ -481,7 +499,7 @@ describe("staff answer, with QuickBooks on", () => {
   it("stops while the books haven't taken the family, says what waits, and finishes once they have, making nobody twice", async () => {
     const id = await registered(club);
     stub.dropApi = true;
-    expect(await add(id)).toMatchObject({ ok: true, status: "waiting", message: expect.stringContaining("The students and guardians can be added once QuickBooks has it.") });
+    expect(await add(id)).toMatchObject({ ok: true, status: "waiting", message: expect.stringContaining("QuickBooks doesn't have it yet. Once it does, come back to add the students and guardians.") });
     expect(await add(id)).toMatchObject({ ok: true, status: "waiting" }); // too soon: the same, and nothing twice
     expect(await familiesNamed("Haddad Family")).toHaveLength(1);
     expect(await studentsOf("Haddad Family")).toEqual([]);
@@ -497,6 +515,43 @@ describe("staff answer, with QuickBooks on", () => {
     expect(await familiesNamed("Haddad Family")).toHaveLength(1);
     expect(await studentsOf("Haddad Family")).toEqual(["Lina Haddad", "Sami Haddad"]);
     expect(await guardiansOf("Haddad Family")).toEqual([EMAIL, "omar@haddad.example"]);
+  });
+
+  it("stops at a family QuickBooks doesn't have and isn't being asked for, on every press, until it is there", async () => {
+    const id = await registered(club);
+    await db.update(qboConnection).set({ refreshTokenCiphertext: null }); // disconnected
+    expect(await add(id)).toMatchObject({ ok: true, status: "attention", message: expect.stringContaining("QuickBooks isn't connected") });
+    // The next press asks the books nothing, and still doesn't call it done.
+    expect(await add(id)).toEqual({ ok: true, status: "attention", message: "Haddad Family is saved in the portal, but it isn't in QuickBooks. Put it there from the family's page, then come back to add the students and guardians." });
+    expect(await page(id)).toContain("it isn't in QuickBooks");
+    expect(await studentsOf("Haddad Family")).toEqual([]);
+    expect((await row(id)).state).toBe("waiting");
+    // Staff who finish it by hand close it.
+    expect(await closeRegistrationAction(id)).toMatchObject({ ok: true });
+  });
+
+  it("a family stuck on its way, then given up, is never said to be on its way or added", async () => {
+    const id = await registered(club);
+    stub.dropApi = true;
+    await add(id);
+    stub.dropApi = false;
+    await db.update(writeQueue).set({ state: "stuck", nextTryAt: null });
+    const p = await page(id);
+    expect(p).toContain("If it gets stuck, the staff home says so.");
+    expect(p).not.toContain("keeps trying");
+    const [item] = await db.select().from(writeQueue);
+    expect(await giveUp(item!.id, "not needed", { actor: { door: "staff", id: admin.id, label: admin.email }, ip: null, permission: R })).toMatchObject({ ok: true });
+    expect(await add(id)).toMatchObject({ ok: true, status: "attention" });
+    expect(await studentsOf("Haddad Family")).toEqual([]);
+  });
+
+  it("carries on with QuickBooks on from a stop at each guardian, making no customer twice", async () => {
+    const id = await registered(club);
+    guardians.after = 1;
+    expect(await add(id)).toMatchObject({ ok: false });
+    guardians.after = null;
+    expect(await add(id)).toMatchObject({ ok: true });
+    for (const name of ["Haddad Family", "Sami Haddad", "Lina Haddad", "Noor Haddad", "Omar Haddad"]) expect(customers(name), name).toHaveLength(1);
   });
 
   it("a name the books refuse for a student opens it with a free one", async () => {
@@ -516,6 +571,7 @@ describe("staff answer, with QuickBooks on", () => {
     expect(await add(id)).toMatchObject({ ok: true });
     expect((await row(id)).state).toBe("added");
     expect(customers("Haddad Family")).toEqual([]);
+    expect(await audits("roster.write.queued")).toEqual([]);
     expect(await studentsOf("Haddad Family")).toEqual(["Lina Haddad", "Sami Haddad"]);
   });
 

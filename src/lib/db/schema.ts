@@ -2722,7 +2722,8 @@ export type RegistrationState = (typeof REGISTRATION_STATES)[number];
  * A family that isn't in the portal, as one of its guardians typed it: `email` was confirmed by the link mailed to it,
  * `other_email` was not. It is nobody's record until staff press Add. `family_id` is the family that press made, written
  * in the transaction that made it, so an add stopped part way (books that take their time) carries on without making
- * anyone twice; the registration waits until its students and guardians are added too. `note` is staff's, about a
+ * anyone twice, and `own_guardian_id` and `other_guardian_id` the guardian rows it opened for the two addresses; the
+ * registration waits until its students and guardians are added too. `note` is staff's, about a
  * decline, and is never sent. The clean-up deletes one 30 days after it was answered; a waiting one stays. Nothing here
  * is keyed by a QuickBooks id: a change of company clears nothing.
  */
@@ -2735,6 +2736,8 @@ export const registration = pgTable("registration", {
   otherEmail: text("other_email"),
   state: text("state", { enum: REGISTRATION_STATES }).notNull().default("waiting"),
   familyId: uuid("family_id").references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  ownGuardianId: uuid("own_guardian_id").references(() => guardian.id, { onDelete: "set null" }),
+  otherGuardianId: uuid("other_guardian_id").references(() => guardian.id, { onDelete: "set null" }),
   note: text("note"),
   answeredBy: uuid("answered_by").references(() => staffUser.id, { onDelete: "restrict" }),
   answeredAt: timestamp("answered_at", { withTimezone: true }),

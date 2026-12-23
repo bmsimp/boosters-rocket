@@ -52,31 +52,40 @@ async function matchesOf(familyName: string, students: readonly string[], holder
   ];
 }
 
-/** A guardian a registration names. `added`: a guardian of the family it made already. */
-export type RegisteredGuardian = { name: string; email: string; confirmed: boolean; holder: Holder | null };
+/** A guardian a registration names. `added`: an earlier press opened their row, or they are a guardian of the family it made already. */
+export type RegisteredGuardian = { name: string; email: string; confirmed: boolean; added: boolean; holder: Holder | null };
 export type RegistrationShownToStaff = {
   id: string; familyName: string; state: RegistrationState; sentAt: Date;
   guardians: [RegisteredGuardian] | [RegisteredGuardian, RegisteredGuardian];
   students: { position: number; name: string; added: boolean }[];
   /** The family an add has made, and what its students and guardians wait for: the books taking it (`queued`), or being asked now. */
-  made: { id: AppFamilyId; name: string; waits: "queued" | "sending" | null } | null;
+  made: { id: AppFamilyId; name: string; waits: FamilyWait | null } | null;
   matches: Match[];
   answer: { by: string | null; at: Date; note: string | null } | null;
   /** When someone never welcomed is sent a link to set up their sign-in. */
   welcomes: "now" | "later" | "off";
 };
 
+/** `queued`: on its way to the books, or stuck there; `sending`: being made there now; `not_there`: the books refused it, weren't asked or it was given up. */
+export type FamilyWait = "queued" | "sending" | "not_there";
+
 /**
- * What a family's students and guardians wait for, or null. Asked in a transaction of its own that ends at once: the
+ * What a family's students and guardians wait for, or null. A guardian added to a family the books don't hold is never
+ * made there, so staff who may link a family there put it there first; anyone else's adds stay in the portal. Asked in a transaction of its own that ends at once: the
  * books' answer holds the family against any send until its transaction ends, and the students' adds send.
  */
-const booksWait = (familyId: AppFamilyId) => db.transaction(async (tx) => ((await familiesByHand(tx)) ? null : recordSends().familyCreateWaiting(tx, familyId)));
+const booksWait = (familyId: AppFamilyId, mayLink: boolean) => db.transaction(async (tx): Promise<FamilyWait | null> => {
+  if (await familiesByHand(tx)) return null;
+  const waits = await recordSends().familyCreateWaiting(tx, familyId);
+  if (waits || !mayLink) return waits;
+  return (await recordLinks().familyLinkState(familyId, tx)).state === "none" ? "not_there" : null;
+});
 
 /**
  * One registration with what staff need to answer it, read by its id from a page's address (null for anything that names
  * none). Audited before any of it is returned (`registration.read`).
  */
-export async function openRegistration(id: string, o: StaffOp): Promise<RegistrationShownToStaff | null> {
+export async function openRegistration(id: string, o: StaffOp & { mayLink: boolean }): Promise<RegistrationShownToStaff | null> {
   if (!isUuid(id)) return null;
   const [row] = await db.select({ r: registration, familyName: family.name, staffName: staffUser.name, staffEmail: staffUser.email }).from(registration)
     .leftJoin(family, eq(family.id, registration.familyId)).leftJoin(staffUser, eq(staffUser.id, registration.answeredBy)).where(eq(registration.id, id));
@@ -88,12 +97,12 @@ export async function openRegistration(id: string, o: StaffOp): Promise<Registra
   const [students, own, other, settings, waits] = await Promise.all([
     db.select().from(registrationStudent).where(eq(registrationStudent.registrationId, r.id)).orderBy(asc(registrationStudent.position)),
     waiting ? holderOf(r.email, r.familyId) : null, waiting && r.otherEmail ? holderOf(r.otherEmail, r.familyId) : null, getParentSettings(),
-    waiting && r.familyId ? booksWait(r.familyId) : null,
+    waiting && r.familyId ? booksWait(r.familyId, o.mayLink) : null,
   ]);
-  const first: RegisteredGuardian = { name: r.name, email: r.email, confirmed: true, holder: own };
+  const first: RegisteredGuardian = { name: r.name, email: r.email, confirmed: true, added: r.ownGuardianId !== null || (own?.here ?? false), holder: own };
   return {
     id: r.id, familyName: r.familyName, state: r.state, sentAt: r.createdAt,
-    guardians: r.otherName !== null && r.otherEmail !== null ? [first, { name: r.otherName, email: r.otherEmail, confirmed: false, holder: other }] : [first],
+    guardians: r.otherName !== null && r.otherEmail !== null ? [first, { name: r.otherName, email: r.otherEmail, confirmed: false, added: r.otherGuardianId !== null || (other?.here ?? false), holder: other }] : [first],
     students: students.map((s) => ({ position: s.position, name: s.name, added: s.studentId !== null })),
     made: r.familyId ? { id: r.familyId, name: recordNameWords(row.familyName, "family"), waits } : null,
     matches: waiting && !r.familyId ? await matchesOf(r.familyName, students.map((s) => s.name), [own, other]) : [],
@@ -125,8 +134,8 @@ export type AddAsk = { familyName: string; same: { own: string | null; other: st
 export type AddRegistrationResult =
   /** `notes`: what the books said that staff should know, in the plugin's words; `attention` when any of it is left for them to do. */
   | { ok: true; done: true; familyName: string; notes: string[]; attention: boolean }
-  /** The family is saved, and its students and guardians wait until the books have it. */
-  | { ok: true; done: false; familyName: string; waits: "queued" | "sending" }
+  /** The family is saved, and its students and guardians wait until the books have it. `said`: why not, in the plugin's words, when this press asked them. */
+  | { ok: true; done: false; familyName: string; waits: FamilyWait; said: string | null }
   | NotAnswered
   | { ok: false; reason: "holder_changed" | "not_ticked" | "blocked"; name: string }
   | { ok: false; reason: "family"; refused: Extract<AddResult, { ok: false }> }
@@ -148,15 +157,17 @@ async function guardianStops(tx: Tx, g: { name: string; email: string }, ticked:
 /**
  * Adds the family, then its students, then its guardians, each only if an earlier press didn't: the first press and the
  * one that finishes a stopped add are the same. Both guardians are checked before anything is made. The family and each
- * student write their id on the registration in the transaction that saves them (AddOp's `saved`); a guardian added
- * already is found by their address. While the books haven't taken the family, its students and guardians aren't made,
- * so none is missed there. The registration is marked added once everything is there, with its own audit row; each
+ * student write their id on the registration in the transaction that saves them (AddOp's `saved`), and a guardian's row
+ * is written on it as soon as their add answers: one stopped in between is found by their address. So one whose address
+ * changed since, or whom staff removed since, isn't added again. While the books haven't taken the family, its students
+ * and guardians aren't made, so none is missed there. The registration is marked added once everything is there, with its own audit row; each
  * record's add writes its own as ever. A refusal keeps what was made, and the registration waiting.
  */
 export async function addRegistration(id: string, ask: AddAsk, staffUserId: string, o: AddOp & StaffOp, w: Waits = {}): Promise<AddRegistrationResult> {
   return oneAtATime(() => answering(id, async (tx, r): Promise<AddRegistrationResult> => {
-    const people = [{ name: r.name, email: r.email, ticked: ask.same.own }, ...(r.otherName !== null && r.otherEmail !== null ? [{ name: r.otherName, email: r.otherEmail, ticked: ask.same.other }] : [])];
-    for (const g of people) { const stop = await guardianStops(tx, g, g.ticked, r.familyId); if (stop) return stop; }
+    const people = [{ name: r.name, email: r.email, ticked: ask.same.own, added: r.ownGuardianId !== null, as: "ownGuardianId" as const },
+      ...(r.otherName !== null && r.otherEmail !== null ? [{ name: r.otherName, email: r.otherEmail, ticked: ask.same.other, added: r.otherGuardianId !== null, as: "otherGuardianId" as const }] : [])];
+    for (const g of people) { if (g.added) continue; const stop = await guardianStops(tx, g, g.ticked, r.familyId); if (stop) return stop; }
 
     const notes: string[] = [];
     let attention = false;
@@ -174,8 +185,8 @@ export async function addRegistration(id: string, ask: AddAsk, staffUserId: stri
     }
     const [f] = await tx.select({ name: family.name }).from(family).where(eq(family.id, familyId));
     const familyName = recordNameWords(f?.name ?? null, "family");
-    const waits = await booksWait(familyId);
-    if (waits) return { ok: true, done: false, familyName, waits };
+    const waits = await booksWait(familyId, o.mayLink);
+    if (waits) return { ok: true, done: false, familyName, waits, said: notes[0] ?? null };
 
     const [link, shape] = await Promise.all([recordLinks().familyLinkState(familyId, tx), recordLinks().shape(tx)]);
     const asLinked = link.state === "linked" && shape?.kind === "layered" && shape.studentTypeId !== null;
@@ -190,9 +201,13 @@ export async function addRegistration(id: string, ask: AddAsk, staffUserId: stri
     }
 
     for (const g of people) {
+      if (g.added) continue;
       const added = await addGuardian(familyId, { name: g.name, email: g.email, samePerson: g.ticked }, o, w);
-      if (added.ok) notes.push(...added.quickbooks);
-      else if (added.reason !== "already") return { ok: false, reason: "guardian", name: g.name, why: added.reason };
+      if (added.ok) {
+        // On a connection of its own: a later guardian's refusal, or a stop, must not take it back with this transaction.
+        await db.update(registration).set({ [g.as]: added.guardianId }).where(eq(registration.id, r.id));
+        notes.push(...added.quickbooks);
+      } else if (added.reason !== "already") return { ok: false, reason: "guardian", name: g.name, why: added.reason };
     }
     await tx.update(registration).set({ state: "added", answeredBy: staffUserId, answeredAt: new Date() }).where(eq(registration.id, r.id));
     await writeAudit({ actor: o.actor, action: "registration.added", permission: o.permission, targetType: "family", targetId: String(familyId),

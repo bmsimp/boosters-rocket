@@ -8,7 +8,7 @@ import { MAX_STUDENTS } from "@/lib/registration/rules";
 import { isUuid } from "@/lib/seasons/ids";
 import { booksNouns } from "@/plugins";
 import { addRefused, BLOCKED_WORDS, NOT_FROM_PAGE_WORDS, withBooks } from "../../../parents/guardian-words";
-import type { AddAnswer, AddForm, Done } from "./answers";
+import { waitWords, type AddAnswer, type AddForm, type Done } from "./answers";
 
 // The answers to a new family's registration: under the permission that makes a family and gives an address its sign-in.
 const R = "Roster.Family.ReadWrite" as const;
@@ -46,7 +46,8 @@ export const addRegistrationAction = staffAction(R, async (ctx, id: string, form
   if (r.ok) {
     if (r.done) return { ok: true, message: withBooks(`Added ${r.familyName}.`, r.notes), ...(r.attention ? { status: "attention" as const } : {}) };
     const { books } = await booksNouns();
-    return { ok: true, status: "waiting", message: r.waits === "sending" ? `${r.familyName} is being added to ${books} right now. Try again in a minute.` : `${r.familyName} is saved. The students and guardians can be added once ${books} has it.` };
+    const said = r.said ? `${r.said} Then come back here to add the students and guardians.` : waitWords(r.waits, r.familyName, books);
+    return { ok: true, status: r.waits === "not_there" ? "attention" : "waiting", message: r.waits === "not_there" ? said : waitWords(r.waits, r.familyName, books) };
   }
   switch (r.reason) {
     case "holder_changed": return { ok: false, errors: [`Who has ${r.name}'s address changed since this page was opened, so nothing was added. Look at the registration again.`] };
