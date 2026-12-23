@@ -6,7 +6,7 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { deleteHealthOf, deleteHealthOfFamily } from "@/lib/student-health/delete";
 import { studentsRuleInForce } from "@/lib/parents/sessions";
 import { familiesByHand } from "@/plugins";
-import type { AddFamilyAsk, AddResult } from "@/plugins/types";
+import type { AddFamilyAsk, AddResult, OnSaved } from "@/plugins/types";
 import { ACTIVE_AGAIN_COPY, makeFamilyActive, makeStudentActive, RETURNING_MAX } from "./active-again";
 import { asAppFamilyId, asAppStudentId, type AppFamilyId } from "./ids";
 import { checkRecordName, freeName, nameKey } from "./names";
@@ -82,7 +82,7 @@ async function activeStudent(tx: Tx, rawId: unknown): Promise<{ ok: true; s: typ
 }
 
 /** A new family, saved active, audited `roster.family.added` with nothing sent. A flat club's member is the books' idea: refused. */
-export async function addFamilyByHand(ask: AddFamilyAsk, o: ByHandOp): Promise<ByHandResult> {
+export async function addFamilyByHand(ask: AddFamilyAsk, o: ByHandOp & OnSaved): Promise<ByHandResult> {
   return db.transaction(async (tx): Promise<ByHandResult> => {
     if (!(await lockByHand(tx))) return refuse(BY_HAND_COPY.booksOn);
     if (ask.role !== "family") return refuse(BY_HAND_COPY.familyOnly);
@@ -93,6 +93,7 @@ export async function addFamilyByHand(ask: AddFamilyAsk, o: ByHandOp): Promise<B
     const [made] = await tx.insert(family).values({ name: name.name, active: true }).returning({ id: family.id });
     await writeAudit({ actor: o.actor, action: "roster.family.added", permission: o.permission, ip: o.ip, targetType: "family", targetId: String(made!.id),
       after: { familyId: String(made!.id), name: name.name, role: "family", books: "none" } }, tx);
+    await o.saved?.(tx, String(made!.id));
     return { ok: true, message: `Added ${name.name}. Add its students and guardians on its page.` };
   });
 }
@@ -125,7 +126,7 @@ export async function addImportedFamily(ask: { name: string; students: readonly 
 }
 
 /** A new student in an active family, saved active, audited `roster.student.added` with nothing sent. */
-export async function addStudentByHand(familyId: unknown, rawName: unknown, o: ByHandOp): Promise<ByHandResult> {
+export async function addStudentByHand(familyId: unknown, rawName: unknown, o: ByHandOp & OnSaved): Promise<ByHandResult> {
   return db.transaction(async (tx): Promise<ByHandResult> => {
     if (!(await lockByHand(tx))) return refuse(BY_HAND_COPY.booksOn);
     const at = await activeFamily(tx, familyId);
@@ -136,6 +137,7 @@ export async function addStudentByHand(familyId: unknown, rawName: unknown, o: B
     const [made] = await tx.insert(student).values({ familyId: at.f.id, name: name.name, active: true }).returning({ id: student.id });
     await writeAudit({ actor: o.actor, action: "roster.student.added", permission: o.permission, ip: o.ip, targetType: "student", targetId: String(made!.id),
       after: { studentId: String(made!.id), familyId: String(at.f.id), name: name.name, books: "none" } }, tx);
+    await o.saved?.(tx, String(made!.id));
     const familyWords = recordNameWords(at.f.name, "family");
     return { ok: true, message: said(`Added ${name.name} to ${familyWords}.`, [first ? opens(familyWords) : null]) };
   });
