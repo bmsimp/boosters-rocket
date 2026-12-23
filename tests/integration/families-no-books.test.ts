@@ -287,12 +287,12 @@ describe("with no books, staff make a record active again (issue #254)", () => {
     const gone = await entry(f.id);
     for (const words of ["This family is inactive", "Make active again", "Make Oak Family active again", "Students to make active too", "Ana Oak will be able to sign in to it again, while parent sign-ins are on."]) expect(gone).toContain(words);
     expect(gone).not.toContain("checked=");
-    expect(rowNamed(gone, "Amy Oak")).toEqual(["Amy Oak", "Inactive"]);
+    expect(rowNamed(gone, "Amy Oak")).toEqual(["Amy Oak", "", "Inactive"]);
     expect(gone).not.toMatch(/QuickBooks|the books|customer/i);
     await activateFamilyAction("none", String(f.id), [], null);
     const back = await entry(f.id);
     expect(back).not.toContain("This family is inactive");
-    expect(rowNamed(back, "Amy Oak")![2]).toMatch(/^Make active again/);
+    expect(rowNamed(back, "Amy Oak")![3]).toMatch(/^Make active again/);
     // Someone who may see the roster but not change it is offered neither, and refused.
     const reader = await staffWith("reader@club.org", ["Roster.Read"]);
     who.staff = { door: "staff", staffUserId: reader.id, name: "Reader", email: reader.email };
@@ -328,8 +328,8 @@ describe("the Families pages with no books", () => {
     await addStudentHereAction("none", String(f.id), "Leo Rivera");
     await addGuardianAction(String(f.id), "Ana Rivera", "ana@example.com");
     const html = await entry(f.id);
-    expect(rowNamed(html, "Leo Rivera")!.slice(0, 2)).toEqual(["Leo Rivera", "Active"]);
-    expect(rowNamed(html, "Leo Rivera")![2]).toMatch(/^Change Leo Rivera/); // the row's own Drawer
+    expect(rowNamed(html, "Leo Rivera")!.slice(0, 3)).toEqual(["Leo Rivera", "None", "Active"]);
+    expect(rowNamed(html, "Leo Rivera")![3]).toMatch(/^Change Leo Rivera/); // the row's own Drawer
     for (const words of ["Change the family", "Rename or make Rivera Family inactive", "Add a student", "Change Leo Rivera", "Portal sign-ins", "Ana Rivera", "Add a guardian"]) expect(html).toContain(words);
     expect(html).not.toMatch(/QuickBooks|the books|customer|invoice|buy-out/i);
     expect((await audits("roster.family.read")).map((r) => r.targetId)).toEqual([String(f.id)]);

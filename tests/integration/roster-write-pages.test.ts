@@ -236,7 +236,7 @@ describe("a family's page brings the portal's own records into line with what Qu
     expect((await refreshRoster(WORKER)).ok).toBe(true);
     const html = await renderPage(RosterEntryPage, { params: { id: await idOf("10") } });
     const students = html.slice(html.indexOf('id="entry-students-h"'), html.indexOf('id="entry-parents-h"'));
-    expect(rowNamed(students, "Leo Rivera")).toEqual(["Leo Rivera", "Under Chen Family in QuickBooks"]);
+    expect(rowNamed(students, "Leo Rivera")).toEqual(["Leo Rivera", "None", "Under Chen Family in QuickBooks"]);
     // No special form: the move offered is the ordinary one, to each of the portal's other active families by its app id.
     const moves = html.slice(html.indexOf('id="move-students-h"'));
     expect(moves).toContain("Move the student Leo Rivera");
@@ -610,7 +610,7 @@ describe("a family with no link on the pages", () => {
     for (const words of ["This family is inactive", "Make Handmade Family active again", "Hal Handmade", "Leo Rivera is linked to QuickBooks, so not listed here."]) expect(card).toContain(words);
     expect(card.match(/type="checkbox"/g)).toHaveLength(1);
     expect(html).not.toContain('id="portal-changes-h"');
-    expect(rowNamed(html, "Hal Handmade")).toEqual(["Hal Handmade", expect.stringMatching(/^No customer\s*Inactive in the portal$/)]); // the family first
+    expect(rowNamed(html, "Hal Handmade")).toEqual(["Hal Handmade", "", expect.stringMatching(/^No customer\s*Inactive in the portal$/)]); // the family first
     asStaff(await staffWith("reader@club.org", ["Roster.Read"]));
     expect(await renderPage(RosterEntryPage, { params: { id: String(hand!.id) } })).not.toContain("Make active again");
   });
@@ -621,9 +621,9 @@ describe("a family with no link on the pages", () => {
     await db.update(student).set({ active: false }).where(eq(student.id, leo));
     asStaff(await staffWith("registrar@club.org", ["Roster.Read", "Roster.Family.ReadWrite"]));
     const html = await renderPage(RosterEntryPage, { params: { id: String(rivera) } });
-    expect(rowNamed(html, "Nova Rivera")![1]).toMatch(/^No customer\s*Inactive in the portal$/);
-    expect(rowNamed(html, "Nova Rivera")![2]).toMatch(/^Make active again/);
-    expect(rowNamed(html, "Leo Rivera")![2]).toBe("");
+    expect(rowNamed(html, "Nova Rivera")![2]).toMatch(/^No customer\s*Inactive in the portal$/);
+    expect(rowNamed(html, "Nova Rivera")![3]).toMatch(/^Make active again/);
+    expect(rowNamed(html, "Leo Rivera")![3]).toBe("");
     expect(html).not.toContain('id="make-active-h"');
   });
 
