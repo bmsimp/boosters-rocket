@@ -108,7 +108,7 @@ test("off: no button and the page as it was; a parent's own page says the club t
   await connectZelda(sql);
   await context.addCookies([parentSessionCookie()]);
   await page.goto("/family/sign-in");
-  await expect(page.getByText("You can also sign in with your Google account.")).toBeVisible();
+  await expect(page.getByText("You sign in with this address and your password, or with your Google account.")).toBeVisible();
   await look(page, "settings-on", info.project.name);
   const [was] = await sql`SELECT value FROM setting WHERE key = 'parents.outside_accounts'`;
   await sql`UPDATE setting SET value = ${sql.json({ google: false, microsoft: false })} WHERE key = 'parents.outside_accounts'`;

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { asParent, asStaff, pageOutcome, renderPage, signedOut } from "../helpers/signed-in";
 
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, authProvider, parent, parentAuthSession, parentConnectedAccount, rateLimitEvent, setting } from "@/lib/db/schema";
@@ -11,6 +13,7 @@ import { ACCOUNT_CANCELLED, ACCOUNT_REFUSED, SIGNIN_LEDE, SIGNIN_LEDE_ACCOUNTS, 
 import { ACCOUNT_COPY } from "@/lib/parents/signin-settings-copy";
 import { healthReport } from "@/lib/health/report";
 import { switchParentProviderAction } from "@/app/staff/(app)/settings/parent-provider-actions";
+import { SavedAnswer } from "@/app/staff/(app)/settings/parent-provider-form";
 import GooglePage from "@/app/staff/(app)/settings/parent-google/page";
 import GoogleSetupPage from "@/app/staff/(app)/settings/parent-google/setup/page";
 import MicrosoftPage from "@/app/staff/(app)/settings/parent-microsoft/page";
@@ -242,6 +245,15 @@ describe("/sign-in", () => {
   });
 });
 
+describe("the answer to saving an app", () => {
+  it("says it is still off, with the way to turn it on, and nothing more once it is on", () => {
+    const said = (on: boolean) => renderToStaticMarkup(createElement(SavedAnswer, { providerKey: "parent-google", on, replaced: false }));
+    expect(textOf(said(false))).toContain("Checked and saved. Parents can't use it until you turn it on.");
+    expect(said(false)).toContain('href="/staff/settings/parent-google"'); expect(textOf(said(false))).toContain("Go to Google for parents");
+    expect(textOf(said(true))).toContain("Checked and saved."); expect(said(true)).not.toMatch(/until you turn it on|href/);
+  });
+});
+
 describe("a parent's own pages", () => {
   it("say a connected account works too only while it does, and that the club turned it off while it doesn't", async () => {
     const { identity } = await seedSignedInParent();
@@ -249,11 +261,17 @@ describe("a parent's own pages", () => {
     await proveRecently(identity); // gives them a password
     await seedConnectedAccount(parentId); await switchProviders("google");
     signedOut(); asParent(identity);
-    const says = "You can also sign in with your Google account.";
+    const says = "You sign in with this address and your password, or with your Google account.";
     for (const p of [FamilyPage, SigninSettingsPage]) {
       const html = textOf(await renderPage(p));
       expect(html).toContain(says); expect(html).not.toContain(ACCOUNT_COPY.offForNow("Google"));
     }
+    // On, with an app this server can't read: the card offers nothing the sign-in page hasn't got.
+    const [saved] = await db.select().from(authProvider).where(eq(authProvider.key, "parent-google"));
+    await db.update(authProvider).set({ secretKeyId: "deadbeef" }).where(eq(authProvider.key, "parent-google"));
+    const broken = textOf(await renderPage(SigninSettingsPage));
+    expect(broken).toContain("Google sign-in isn't working right now."); expect(broken).not.toContain("instead of your password"); expect(broken).not.toContain(says);
+    await db.update(authProvider).set({ secretKeyId: saved!.secretKeyId }).where(eq(authProvider.key, "parent-google"));
     await db.delete(setting).where(eq(setting.key, ACCOUNTS_ON_KEY));
     expect(textOf(await renderPage(FamilyPage))).not.toContain(says);
     const off = textOf(await renderPage(SigninSettingsPage));

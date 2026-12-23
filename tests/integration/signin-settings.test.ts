@@ -1341,7 +1341,7 @@ describe("Sign-in settings at Strict (slice SI-10b)", () => {
 
   it("says a connected account works too, in place of the password where a factor is asked for", () => {
     const plain = howYouSignIn({ app: false, passkey: false, strict: false }), app = howYouSignIn({ app: true, passkey: false, strict: true });
-    expect(howYouSignIn({ app: false, passkey: false, strict: false, accounts: ["Google"] })).toEqual({ ...plain, how: `${plain.how} You can also sign in with your Google account.` });
+    expect(howYouSignIn({ app: false, passkey: false, strict: false, accounts: ["Google"] })).toEqual({ ...plain, how: "You sign in with this address and your password, or with your Google account. With your password on a new device, we also email a code to this address." });
     expect(howYouSignIn({ app: true, passkey: false, strict: true, accounts: ["Google", "Microsoft"] }))
       .toEqual({ ...app, how: `${app.how} You can use your Google or Microsoft account in place of your password.` });
     expect(howYouSignIn({ app: false, passkey: false, strict: false, accounts: [] })).toEqual(plain);

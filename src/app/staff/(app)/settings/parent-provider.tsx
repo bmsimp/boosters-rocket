@@ -60,7 +60,7 @@ export async function ParentProviderView({ of }: { of: ParentProviderKey }) {
               <>
                 <StateWords state="done" words="On" />
                 <p>{s.readable ? `Parents see a ${name} button on the sign-in page.` : `Parents don't see a ${name} button until this server can read the app again.`}</p>
-                <TurnOffParentProvider name={name} consequence={turnOffWords(only, level === "strict")} act={switchParentProviderAction.bind(null, of, false, only)} />
+                <div className="settings-open"><TurnOffParentProvider name={name} consequence={turnOffWords(only, level === "strict")} act={switchParentProviderAction.bind(null, of, false, only)} /></div>
               </>
             ) : (
               <>
@@ -136,7 +136,7 @@ export async function ParentProviderSetup({ of }: { of: ParentProviderKey }) {
           </Card>
         )}
         <Card title={`${cert ? 3 : 2}. Enter its values`} titleId="pp-values-h">
-          <ParentProviderForm providerKey={of} summary={summary} action={saveParentProviderAction.bind(null, of)} />
+          <ParentProviderForm providerKey={of} summary={summary} on={inUse} action={saveParentProviderAction.bind(null, of)} />
         </Card>
         {saved.some((x) => x.key === of) && (
           <Card title={`Remove the ${name} app`} titleId="pp-remove-h">

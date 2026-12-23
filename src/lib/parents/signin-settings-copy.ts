@@ -251,6 +251,8 @@ export const ACCOUNT_COPY = {
   notConnected: "Not connected",
   /** Beside a connected account whose provider the club has turned off: the connection is kept. */
   offForNow: (name: string) => `The club has turned ${name} sign-in off for now.`,
+  /** Beside one whose provider is on with an app this server can't read: the sign-in page has no button for it. */
+  notWorking: (name: string) => `${name} sign-in isn't working right now.`,
   connect: (name: string) => `Connect ${name}`,
   connectBusy: (name: string) => `Opening ${name}…`,
   disconnect: (name: string) => `Disconnect ${name}`,
@@ -368,7 +370,8 @@ function strictWords(f: Factors, words: HowWords): HowWords {
 export function howYouSignIn(f: Factors): HowWords {
   if (f.accounts?.length) {
     const words = howYouSignIn({ ...f, accounts: undefined }), account = `your ${f.accounts.join(" or ")} account`;
-    return { ...words, how: `${words.how} ${f.app || f.passkey ? `You can use ${account} in place of your password.` : `You can also sign in with ${account}.`}` };
+    return { ...words, how: f.app || f.passkey ? `${words.how} You can use ${account} in place of your password.`
+      : `You sign in with this address and your password, or with ${account}. With your password on a new device, we also email a code to this address.` };
   }
   if (f.strict && (f.passkey || f.app)) return strictWords(f, howYouSignIn({ ...f, strict: false }));
   if (f.passkey) return withPasskey(f.app);

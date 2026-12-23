@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useState } from "react";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
-import { ActionOutcome, Button, CalendarDate, ConfirmDialog, LocalTime, Notice, TextInput, type Confirmed } from "@/app/components/ui";
+import { ActionOutcome, Button, CalendarDate, ConfirmDialog, LinkButton, LocalTime, Notice, TextInput, type Confirmed } from "@/app/components/ui";
 import { usePageAnswer } from "@/app/components/page-answer";
 import type { SummaryView } from "@/app/components/sign-in-settings/labels";
 import type { ParentProviderKey, SaveOutcome } from "@/lib/auth/provider-fields";
@@ -13,9 +13,18 @@ const typedIn = (f: FormData): Typed => {
   return { clientId: at("clientId"), tenantId: at("tenantId"), secretExpiresAt: at("secretExpiresAt") };
 };
 
+/** The answer to a save: while parents can't use it yet, that it is still off, and the way to the page that turns it on. */
+export function SavedAnswer({ providerKey, on, replaced }: { providerKey: ParentProviderKey; on: boolean; replaced: boolean }) {
+  const name = providerKey === "parent-google" ? "Google" : "Microsoft";
+  return <>
+    <Notice tone="done">Checked and saved.{!on && " Parents can't use it until you turn it on."}{replaced && " You can now remove the old certificate from the app in Entra."}</Notice>
+    {!on && <p><LinkButton href={`/staff/settings/${providerKey}`}>Go to {name} for parents</LinkButton></p>}
+  </>;
+}
+
 /** The app's values, checked with Google or Microsoft before they are saved. What was typed stays after a refusal, but for the secret. */
-export function ParentProviderForm({ providerKey, summary, action }: {
-  providerKey: ParentProviderKey; summary: SummaryView | null; action: (form: FormData) => Promise<SaveOutcome>;
+export function ParentProviderForm({ providerKey, summary, on, action }: {
+  providerKey: ParentProviderKey; summary: SummaryView | null; on: boolean; action: (form: FormData) => Promise<SaveOutcome>;
 }) {
   const google = providerKey === "parent-google";
   const [state, run, pending] = useActionState(
@@ -38,7 +47,7 @@ export function ParentProviderForm({ providerKey, summary, action }: {
         <TextInput id={`${providerKey}-expiry`} name="secretExpiresAt" type="date" label="Secret expiry date (optional)" defaultValue={refused?.secretExpiresAt ?? ""} />
       </>}
       {state && !state.outcome.ok && <ActionOutcome state={state.outcome} />}
-      {state?.outcome.ok && <Notice tone="done">Checked and saved.{state.outcome.replaced && " You can now remove the old certificate from the app in Entra."}</Notice>}
+      {state?.outcome.ok && <SavedAnswer providerKey={providerKey} on={on} replaced={Boolean(state.outcome.replaced)} />}
       <div><Button type="submit" busy={pending}>{pending ? `Checking with ${google ? "Google" : "Microsoft"}…` : switching ? "Check and switch" : "Check and save"}</Button></div>
     </form>
   );

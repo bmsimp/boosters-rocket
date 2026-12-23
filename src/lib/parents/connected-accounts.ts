@@ -54,17 +54,17 @@ export async function connectedProviders(parentId: string, q: Reader = db): Prom
   return ACCOUNT_PROVIDERS.filter((p) => rows.some((r) => r.provider === p));
 }
 
-/** One line of the card: since when it is connected and the address it showed then, or that it can be connected now; and whether the club has it on. */
-export type MyAccount = { provider: AccountProvider; on: boolean; connected: { since: string; shownEmail: string | null } | null };
+/** One line of the card: since when it is connected and the address it showed then, or that it can be connected now; whether the club has it on, and whether it works now (on, with an app this server can read). */
+export type MyAccount = { provider: AccountProvider; on: boolean; works: boolean; connected: { since: string; shownEmail: string | null } | null };
 /** The card's lines: each provider that is connected, or that the club has on and this server can use. None, and there is no card. */
 export async function myAccounts(parentId: string): Promise<MyAccount[]> {
   const [on, rows] = await Promise.all([accountsOn(), db.select({ provider: parentConnectedAccount.provider, createdAt: parentConnectedAccount.createdAt,
     shownEmail: parentConnectedAccount.shownEmail }).from(parentConnectedAccount).where(eq(parentConnectedAccount.parentId, parentId))]);
   const out: MyAccount[] = [];
   for (const provider of ACCOUNT_PROVIDERS) {
-    const row = rows.find((r) => r.provider === provider);
-    if (row) out.push({ provider, on: on[provider], connected: { since: row.createdAt.toISOString(), shownEmail: row.shownEmail } });
-    else if (on[provider] && (await providerReadable(provider))) out.push({ provider, on: true, connected: null });
+    const row = rows.find((r) => r.provider === provider), works = on[provider] && (await providerReadable(provider));
+    if (row) out.push({ provider, on: on[provider], works, connected: { since: row.createdAt.toISOString(), shownEmail: row.shownEmail } });
+    else if (works) out.push({ provider, on: true, works, connected: null });
   }
   return out;
 }

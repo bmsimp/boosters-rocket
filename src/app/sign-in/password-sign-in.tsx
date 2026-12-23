@@ -248,7 +248,7 @@ export function PasswordSignIn({ next, portalOrigin, accounts = [], back: cameBa
         <button className="btn" aria-disabled={busy || undefined}>{busy && !opening ? "Signing in…" : "Sign in"}</button>
       </form>
       {accounts.length > 0 && (
-        <div className="stack">
+        <div>{/* no stack: each button brings its own gap here, as the ones below do */}
           {accounts.map((provider) => (
             <button key={provider} type="button" className="btn btn-outlined" aria-disabled={busy || undefined} onClick={() => { if (!busy) void signInWithAccount(provider); }}>
               {/* A small static SVG served as it is: next/image has nothing to optimize in it. */}
