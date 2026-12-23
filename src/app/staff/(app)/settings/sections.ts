@@ -57,7 +57,7 @@ export const SETTINGS_ITEMS = [
     see: "Settings.Parents.ReadWrite", change: "Settings.Parents.ReadWrite", href: "/staff/settings/new-families", owns: ["/staff/settings/new-families"] },
   { key: "integrations", kind: "page", group: "Connections", title: "Integrations", keywords: ["connections", "services", "accounting", "payments"],
     see: "Settings.Integrations.ReadWrite", change: "Settings.Integrations.ReadWrite", href: "/staff/settings/integrations",
-    owns: ["/staff/settings/integrations", "/staff/settings/quickbooks", "/staff/settings/forms", "/staff/settings/mail", "/staff/settings/sign-in", "/staff/settings/parent-google", "/staff/settings/parent-microsoft", "/staff/settings/square", "/staff/settings/connect"] },
+    owns: ["/staff/settings/integrations", "/staff/settings/quickbooks", "/staff/settings/forms", "/staff/settings/mail", "/staff/settings/sign-in", "/staff/settings/parent-google", "/staff/settings/parent-microsoft", "/staff/settings/square", "/staff/settings/outside-calendars", "/staff/settings/connect"] },
   { key: "store", kind: "page", group: "Connections", title: "Store", keywords: ["store", "shop", "spirit wear", "merchandise", "tickets", "Square", "Stripe", "sell"],
     see: "Settings.Store.ReadWrite", change: "Settings.Store.ReadWrite", href: "/staff/settings/store", owns: ["/staff/settings/store"] },
   { key: "quickbooks", kind: "integration", under: "integrations", group: "Connections", title: "QuickBooks Online", keywords: ["QuickBooks", "Intuit", "books", "accounting", "sandbox", "roster", "Boosters Rocket", "connect", "relay", "register"],
@@ -75,6 +75,8 @@ export const SETTINGS_ITEMS = [
     see: "Settings.SignIn.ReadWrite", change: "Settings.SignIn.ReadWrite", href: "/staff/settings/parent-microsoft", owns: ["/staff/settings/parent-microsoft"] },
   { key: "square", kind: "integration", under: "integrations", group: "Connections", title: "Square", keywords: ["Square", "store", "shop", "payment link", "checkout", "webhook", "Boosters Rocket", "connect"],
     see: "Settings.Store.ReadWrite", change: "Settings.Store.ReadWrite", href: "/staff/settings/square", owns: ["/staff/settings/square"] },
+  { key: "outside-calendars", kind: "integration", under: "integrations", group: "Connections", title: "Outside calendars", keywords: ["calendar", "school calendar", "district", "Google Calendar", "iCal", "ics", "subscribe", "public calendar"],
+    see: "Settings.OutsideCalendars.ReadWrite", change: "Settings.OutsideCalendars.ReadWrite", href: "/staff/settings/outside-calendars", owns: ["/staff/settings/outside-calendars"] },
   // The portal's one registration with Boosters Rocket Connect, the relay, for whatever it connects through it: the core's,
   // under the Integrations page's own permission, since it is a row of that page and no one service's.
   { key: "connect", kind: "integration", under: "integrations", group: "Connections", title: "Boosters Rocket Connect", keywords: ["Boosters Rocket", "connect", "relay", "register", "portal id", "public key", "shared app"],

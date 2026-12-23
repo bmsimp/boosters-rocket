@@ -50,6 +50,20 @@ function decodedPath(url: URL): string {
 }
 
 /**
+ * The file behind a Google calendar's web page, which is what people often have: `embed?src=` holds the calendar's id,
+ * plain or, in the code Google gives for a website, in base64. The first one, when the page shows several. Anything else
+ * is handed back as it was typed. What comes out is checked by checkAddress() like any other address.
+ */
+export function googleFile(typed: string): string {
+  let url: URL;
+  try { url = new URL(typed.trim()); } catch { return typed; }
+  if (url.protocol !== "https:" || !/^(calendar|www)\.google\.com$/.test(bareHost(url.hostname)) || !/^\/calendar\/(u\/\d+\/)?(b\/\d+\/)?embed\/?$/.test(url.pathname)) return typed;
+  const src = url.searchParams.get("src")?.trim() ?? "";
+  const decoded = src.includes("@") ? src : Buffer.from(src, "base64").toString("utf8");
+  return /^[^\s@/\\]+@[a-z0-9.-]+$/i.test(decoded) ? `https://calendar.google.com/calendar/ical/${encodeURIComponent(decoded)}/public/basic.ics` : typed;
+}
+
+/**
  * One address, typed by an Admin or named by a redirect, checked before anything is looked up: https on its own port (webcal
  * is read as https), by name and never by number, with no user name or password, and never the portal itself (`own`,
  * APP_URL).

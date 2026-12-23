@@ -4,7 +4,7 @@
 // one transaction, and only by a file read to its end; anything else leaves the last good one. Staff and worker only.
 import "server-only";
 import { and, asc, eq, sql } from "drizzle-orm";
-import { db } from "@/lib/db/client";
+import { db, type Tx } from "@/lib/db/client";
 import { outsideCalendar, outsideCalendarEvent } from "@/lib/db/schema";
 import { secretBox } from "@/lib/crypto/secret-box";
 import { clubToday, getClubSettings } from "@/lib/settings/club";
@@ -25,7 +25,7 @@ const waitAfter = (failures: number) => (failures === 0 ? READ_EVERY_MS : failur
 /** What a calendar's address is sealed under: its own row, so one can never be opened as another's. */
 export const addressLabel = (id: string) => `outside-calendar:${id}`;
 
-type Row = typeof outsideCalendar.$inferSelect;
+export type Row = typeof outsideCalendar.$inferSelect;
 
 /** A try later than now was dated by a clock since put right: due, or it would wait for that clock. An hour ahead is another wake's. */
 function isDue(c: Row, now: Date): boolean {
@@ -52,42 +52,64 @@ const stillMine = (c: Row) => and(eq(outsideCalendar.id, c.id), eq(outsideCalend
 async function read(c: Row): Promise<ParseAnswer | { ok: false; code: ReadFailure }> {
   let address: string;
   try { address = secretBox().open({ ciphertext: c.addressCiphertext, keyId: c.addressKeyId }, addressLabel(c.id)); } catch { return { ok: false, code: "address_sealed" }; }
+  return readAddress(address, c.id);
+}
+
+/** Asks one address, through ./fetch.ts, and reads what came back in its own thread, for the calendar `id`. It saves nothing. */
+export async function readAddress(address: string, id: string): Promise<ParseAnswer | { ok: false; code: ReadFailure }> {
   const file = await fetchCalendar(address);
   if (!file.ok) return file;
   const [club, today] = await Promise.all([getClubSettings(), clubToday()]);
-  return parseCalendar(file.text, { calendarId: c.id, zone: club.timeZone, today });
+  return parseCalendar(file.text, { calendarId: id, zone: club.timeZone, today });
 }
 
-/** Puts a file's events in place of the calendar's copy, whole. */
-async function replaceCopy(c: Row, found: Extract<ParseAnswer, { ok: true }>, now: Date): Promise<void> {
-  await db.transaction(async (tx) => {
+export type Found = Extract<ParseAnswer, { ok: true }>;
+
+/** A calendar's copy, whole, in place of the one before, in the transaction that says when it was read. */
+export async function putCopy(tx: Tx, id: string, rows: Found["rows"]): Promise<void> {
+  await tx.delete(outsideCalendarEvent).where(eq(outsideCalendarEvent.calendarId, id));
+  for (let i = 0; i < rows.length; i += 500) await tx.insert(outsideCalendarEvent).values(rows.slice(i, i + 500).map((r) => ({ ...r, calendarId: id })));
+}
+
+/** Puts a file's events in place of the calendar's copy. False when the calendar was changed or removed meanwhile, and nothing is kept. */
+async function replaceCopy(c: Row, found: Found, now: Date): Promise<boolean> {
+  return db.transaction(async (tx) => {
     const [mine] = await tx.update(outsideCalendar).set({ readAt: now, failures: 0, lastCode: null, eventsFound: found.rows.length, eventsLeftOff: found.leftOff, updatedAt: new Date() })
       .where(stillMine(c)).returning({ id: outsideCalendar.id });
-    if (!mine) return;
-    await tx.delete(outsideCalendarEvent).where(eq(outsideCalendarEvent.calendarId, c.id));
-    for (let i = 0; i < found.rows.length; i += 500) await tx.insert(outsideCalendarEvent).values(found.rows.slice(i, i + 500).map((r) => ({ ...r, calendarId: c.id })));
+    if (!mine) return false;
+    await putCopy(tx, c.id, found.rows);
+    return true;
   });
 }
 
 const noteFailure = async (c: Row, code: ReadFailure) => { await db.update(outsideCalendar).set({ lastCode: code, updatedAt: new Date() }).where(stillMine(c)); };
+
+/**
+ * One read of a calendar from its mark to its end: the worker's, and staff's Read it again. Null when another read took
+ * it first; `kept` false when staff changed or removed it while it was read.
+ */
+export async function readCalendar(c: Row, now: Date): Promise<{ ok: true; kept: boolean } | { ok: false; code: ReadFailure } | null> {
+  const mine = await begin(c, now);
+  if (!mine) return null;
+  try {
+    const found = await read(mine);
+    if (found.ok) return { ok: true, kept: await replaceCopy(mine, found, now) };
+    await noteFailure(mine, found.code);
+    return { ok: false, code: found.code };
+  } catch {
+    // Nothing of the error is kept: it could quote the file.
+    await noteFailure(mine, "unexpected");
+    return { ok: false, code: "unexpected" };
+  }
+}
 
 /** One wake's share: the calendar due that has waited longest, if one is. In the wake's answer only when it read one. */
 export async function runOutsideCalendarsJob(now: Date): Promise<JobRan[]> {
   try {
     const all = await db.select().from(outsideCalendar).orderBy(sql`${outsideCalendar.triedAt} asc nulls first`, asc(outsideCalendar.createdAt), asc(outsideCalendar.id));
     const next = all.find((c) => isDue(c, now));
-    const mine = next && (await begin(next, now));
-    if (!mine) return [];
-    try {
-      const found = await read(mine);
-      if (found.ok) await replaceCopy(mine, found, now);
-      else await noteFailure(mine, found.code);
-      return [{ job: OUTSIDE_CALENDARS_JOB, ok: found.ok }];
-    } catch {
-      // Nothing of the error is kept: it could quote the file.
-      await noteFailure(mine, "unexpected");
-      return [{ job: OUTSIDE_CALENDARS_JOB, ok: false }];
-    }
+    const r = next ? await readCalendar(next, now) : null;
+    return r ? [{ job: OUTSIDE_CALENDARS_JOB, ok: r.ok }] : [];
   } catch {
     return [{ job: OUTSIDE_CALENDARS_JOB, ok: false }];
   }

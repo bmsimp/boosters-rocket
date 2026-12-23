@@ -197,7 +197,7 @@ describe("the Integrations page", () => {
     await asAdmin();
     await seedWorkingMail({ method: "graph", mailbox: "webmaster@example.org" });
     const html = await renderPage(IntegrationsPage);
-    expect([...html.matchAll(/data-kind="([^"]+)"/g)].map((m) => m[1])).toEqual(["accounting", "forms", "mail", "staff-sign-in", "parent-sign-in", "connect"]);
+    expect([...html.matchAll(/data-kind="([^"]+)"/g)].map((m) => m[1])).toEqual(["accounting", "forms", "mail", "staff-sign-in", "parent-sign-in", "calendars", "connect"]);
     expect([...html.matchAll(/data-integration="([^"]+)"/g)].map((m) => m[1])).toEqual(["quickbooks", "documenso", "mail-graph", "mail-smtp", "staff-microsoft", "staff-google", "parent-google", "parent-microsoft", "connect"]);
     for (const rule of ["One accounting system is on at a time, with one company in it.", "One way of sending is used at a time.", "Staff can sign in with any that are on."]) expect(textOf(html)).toContain(rule);
     for (const href of ["/staff/settings/quickbooks", "/staff/settings/forms", "/staff/settings/mail", "/staff/settings/sign-in#staff-microsoft", "/staff/settings/sign-in#staff-google", "/staff/settings/parent-google", "/staff/settings/parent-microsoft", "/staff/settings/connect"]) {

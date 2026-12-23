@@ -260,6 +260,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/outside-calendars/fetch", names: "all", why: "the requests to the outside addresses an Admin gave: a parent's page asks the outside nothing (the outside calendars spec, section 8)" },
   { module: "@/plugins/outside-calendars/parse", names: "all", why: "the reading of an outside calendar's file, for the worker" },
   { module: "@/plugins/outside-calendars/job", names: "all", why: "the worker's read of every outside calendar: it opens their sealed addresses" },
+  { module: "@/plugins/outside-calendars/staff", names: "all", why: "staff add, change, show, stop and remove outside calendars: calendars families aren't shown, and the presses that send the server to an address" },
   { module: "@/plugins/outside-calendars/health", names: "all", why: "the Health line: every outside calendar, shown or not, with its host" },
   { module: "@/plugins/documenso/settings", names: "all", why: "Documenso's connection: it opens the club's sealed API token, which can read every signed form, and its webhook secret (the signing spec, section 7)" },
   { module: "@/plugins/documenso/service", names: "all", why: "Documenso behind the slot signing.service: it calls with the club's token. The forms code reaches it only through the slot" },

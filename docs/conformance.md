@@ -49,7 +49,7 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
 | The club store | 65 | 3 | 3 | 3 | 3 |
 | Students' health details | 9 | 0 | 0 | 0 | 0 |
-| Outside calendars | 10 | 0 | 0 | 0 | 0 |
+| Outside calendars | 18 | 0 | 0 | 0 | 0 |
 | Signing in the portal | 10 | 0 | 0 | 0 | 0 |
 | Who can't make it, and who came | 11 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
@@ -57,7 +57,7 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Club files | 5 | 0 | 0 | 0 | 0 |
 | Lent items | 14 | 0 | 0 | 0 | 1 |
 | Groups for messages | 8 | 0 | 0 | 0 | 0 |
-| **All** | **374** | **6** | **3** | **22** | **9** |
+| **All** | **382** | **6** | **3** | **22** | **9** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -662,8 +662,8 @@ unless a row says otherwise.
 
 ## Outside calendars
 
-`docs/superpowers/specs/2026-12-21-outside-calendars-design.md`, its slice 1, the reading (issue #310). The staff screens
-(slice 2) and the parents' (slice 3) have no rows here yet. Tests are in `tests/`, named by file.
+`docs/superpowers/specs/2026-12-21-outside-calendars-design.md`, its slices 1, the reading (issue #310), and 2, the staff
+screens (issue #404). The parents' (slice 3) have no rows here yet. Tests are in `tests/`, named by file.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
@@ -677,6 +677,14 @@ unless a row says otherwise.
 | O.8 | A copy is replaced whole, only by a file read to its end (6, 7) | Built | `job.ts`; `outside-calendars.test.ts` "leaves the last good copy at…" |
 | O.9 | Read every 6 hours; after a failure in 1 hour, then 6, then once a day (5) | Built | `job.ts`; `outside-calendars.test.ts` "how often" |
 | O.10 | The Health line, needing attention at 48 hours for a calendar families see (9) | Built | `health.ts`; `outside-calendars.test.ts` "the Health line" |
+| O.11 | Turned on and off by an Admin, any number of the kind at a time, audited, its rows kept (2) | Built | `src/lib/settings/turn-integration.ts`; `outside-calendars-staff.test.ts` "turning it on and off"; `plugin-off.test.ts` "has its pages, actions, Settings item and row while it is on…" |
+| O.12 | Find its events reads at once; a failure saves nothing, keeps what was typed and says section 4's words, never which check refused (4, 5) | Built | `staff.ts`; `outside-calendars-staff.test.ts` "Find its events" |
+| O.13 | A pasted Google web page's address becomes the calendar's public file (4) | Built | `googleFile()`, `address.ts`; `outside-calendars-staff.test.ts` "asks a Google calendar's public file…" |
+| O.14 | 10 calendars; staff's own press once a minute per calendar, 20 an hour for the club (5) | Built | `outside-calendars-staff.test.ts` "keeps 10 calendars at most…" and "how often staff may ask" |
+| O.15 | A calendar's page: its next events, Show, Change, Read it again, Stop showing, and Remove only while it isn't shown (4) | Built | `outside-calendars-staff.test.ts` "a calendar's page" and "Change this calendar" |
+| O.16 | Leave out and Put back, by title, the events of later reads too (4) | Built | `outside-calendars-staff.test.ts` "leaves out and puts back every event of one title…" |
+| O.17 | Admins only; each write audited with the name and host, never the address (9) | Built | `outside-calendars-staff.test.ts` "refuses a key of another kind…", "reads the address at once…" and the audit rows of each press |
+| O.18 | "Can't be read" follows the Health line's rule, and the line leads to the calendar's page (4, 9) | Built | `isLate()`, `health.ts`; `outside-calendars-staff.test.ts` "a calendar that can't be read" |
 
 ## Signing in the portal
 

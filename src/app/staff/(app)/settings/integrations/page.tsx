@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { requireStaffPage } from "@/lib/guards";
-import { accountingOn, accountingPlugins, installedPlugin, settingsOff, signingPlugins, signingProvider } from "@/plugins";
+import { accountingOn, accountingPlugins, installedPlugin, integrationPlugins, pluginsOn, settingsOff, signingPlugins, signingProvider } from "@/plugins";
 import { Badge, CalendarDate, List, ListRow, Notice, StatusDot } from "@/app/components/ui";
 import { SettingsHeader } from "../back-to-settings";
 import { integrationItems, type IntegrationKey } from "../sections";
@@ -8,14 +8,16 @@ import { integrationRows, type IntegrationRow } from "../statuses";
 import { IntegrationLogo } from "../integration-logo";
 import { paymentsByHand } from "@/lib/settings/payments";
 import { PaymentsChoice } from "./payments-choice";
-import { setPaymentsAction, turnOnAccountingAction, turnOnSigningAction } from "./actions";
+import { setPaymentsAction, turnOnAccountingAction, turnOnIntegrationAction, turnOnSigningAction } from "./actions";
 import { TurnOnButton } from "./turn-on";
 
 export const metadata = { title: "Integrations" };
 export const dynamic = "force-dynamic";
 
+const CALENDARS_LEDE = "Public calendars families see beside the club's events.";
+
 /** The kinds of system, in the page's order, each with what it is for and its one rule. */
-const KINDS: { items: readonly (IntegrationKey | string)[]; id: string; title: string; lede: string; rule: string }[] = [
+const KINDS: { items: readonly (IntegrationKey | string)[]; id: string; title: string; lede: string; rule?: string }[] = [
   // In words that fit any accounting system (the spec's decision 3; mock, screen 2a): the row under it names the one on.
   { items: accountingPlugins().flatMap((p) => p.settings ?? []), id: "accounting", title: "Accounting", lede: "Where the club's books are. The portal reads each family's invoices from them and sends only the changes staff ask for.",
     rule: "One accounting system is on at a time, with one company in it." },
@@ -27,6 +29,7 @@ const KINDS: { items: readonly (IntegrationKey | string)[]; id: string; title: s
     rule: "Use either, both or neither. Each needs an app of its own, not the staff one." },
   { items: ["square"], id: "store", title: "Store", lede: "Where the club's store is: its items, sizes and stock, and the page families pay on.",
     rule: "One store is used at a time, chosen on Store settings." },
+  { items: integrationPlugins().flatMap((p) => p.settings ?? []), id: "calendars", title: "Calendars", lede: CALENDARS_LEDE },
   { items: ["connect"], id: "connect", title: "Boosters Rocket Connect", lede: "Lets QuickBooks and Square connect through Boosters Rocket's shared apps, so the club needs no app of its own.",
     rule: "One registration for this portal, whatever it connects." },
 ];
@@ -66,6 +69,28 @@ function signingOffWords(was: unknown): string | null {
   return p?.kind === "signing" ? `${p.name} is off. Families can still sign forms in the portal.` : null;
 }
 
+/** The same once a plugin such as outside calendars was turned off: its own words, and nothing while it is on again. */
+function integrationOffWords(was: unknown, on: readonly string[]): string | null {
+  const p = integrationPlugins().find((x) => x.key === was);
+  return p && !on.includes(p.key) ? p.integration.offWords : null;
+}
+
+/** The Calendars kind while outside calendars are off: one row, to turn them on (the mock's screen 4). */
+function CalendarOffers(): ReactNode {
+  return (
+    <section className="integration-kind" aria-labelledby="kind-calendars-h" data-kind="calendars">
+      <h2 id="kind-calendars-h">Calendars</h2>
+      <p className="kind-lede">{CALENDARS_LEDE}</p>
+      <List label="Calendars">
+        {integrationPlugins().map((p) => (
+          <ListRow key={p.key} data-turn-on={p.key} logo={<IntegrationLogo of={p.key as "outside-calendars"} />} title={p.name} meta={p.integration.turnOnHint}
+            action={<TurnOnButton name={p.integration.inWords} act={turnOnIntegrationAction.bind(null, p.key)} />} />
+        ))}
+      </List>
+    </section>
+  );
+}
+
 /** The Signing kind while no service is on: the portal signs by itself, and each installed service can be turned on. */
 function SigningOffers(): ReactNode {
   return (
@@ -87,6 +112,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams?
   const asked = await searchParams;
   const turnedOff = turnedOffWords(asked?.was, asked?.off);
   const signingOn = (await signingProvider()) !== null, signingOff = signingOn ? null : signingOffWords(asked?.was);
+  const on = (await pluginsOn()).map((p) => p.key), integrationOff = integrationOffWords(asked?.was, on);
   const rows = await integrationRows(integrationItems(ctx.effective, await settingsOff()));
   // With no accounting system on, the payments choice (stage 5's slice P5b; the spec's section 2a, mock screen 2b).
   const payments = (await accountingOn()) ? null : (await paymentsByHand()) ? "byHand" as const : "none" as const;
@@ -95,6 +121,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams?
       <SettingsHeader effective={ctx.effective} title="Integrations" lede="The accounting system, forms service, mail service and sign-in providers the portal works with. Open one to set it up, change it or check it." />
       {payments && turnedOff && <Notice tone="done">{turnedOff}</Notice>}
       {signingOff && <Notice tone="done">{signingOff}</Notice>}
+      {integrationOff && <Notice tone="done">{integrationOff}</Notice>}
       {payments && (
         // No accounting system is on: its kind holds the payments choice alone (mock, screen 2b), first, where the Accounting kind is when one is on.
         <section className="integration-kind" aria-labelledby="kind-accounting-h" data-kind="accounting">
@@ -113,12 +140,13 @@ export default async function IntegrationsPage({ searchParams }: { searchParams?
       )}
       {KINDS.map((k) => {
         if (k.id === "forms" && !signingOn) return <SigningOffers key={k.id} />;
+        if (k.id === "calendars" && !on.includes("outside-calendars")) return <CalendarOffers key={k.id} />;
         const mine = rows.filter((r) => k.items.includes(r.item));
         if (mine.length === 0) return null;
         return (
           <section key={k.id} className="integration-kind" aria-labelledby={`kind-${k.id}-h`} data-kind={k.id}>
             <h2 id={`kind-${k.id}-h`}>{k.title}</h2>
-            <p className="kind-lede">{k.lede} <span className="kind-rule">{k.rule}</span></p>
+            <p className="kind-lede">{k.lede}{k.rule && <> <span className="kind-rule">{k.rule}</span></>}</p>
             <List label={k.title}>
               {mine.map((r) => (
                 <ListRow key={r.key} href={r.href} logo={<IntegrationLogo of={r.logo ?? r.key} />} data-integration={r.key}

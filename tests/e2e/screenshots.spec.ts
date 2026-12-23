@@ -3201,6 +3201,122 @@ test("club files, for the owner to look at", async ({ page, browser }, info) => 
   }
 });
 
+/**
+ * Outside calendars for staff (issue #404), at both widths, light and dark: Integrations with the plugin off and on, the
+ * list empty and with each state, Add a calendar and its refusal of a secret address, a calendar's page before and after
+ * families see it, one that can't be read, Change, and the three dialogs. The rows are put in here and taken away after,
+ * each read a moment ago, so nothing is asked of any address and no press that reads is made.
+ */
+test("outside calendars, for the owner to look at", async ({ page }, info) => {
+  test.setTimeout(240_000);
+  const p = info.project.name, base = "/staff/settings/outside-calendars";
+  const both = async (name: string, fullPage = true) => {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot({ ...shot(`outside-calendars-${name}-${scheme}`, p), fullPage });
+    }
+    // Off in the seed, so tests/e2e/staff-pages.spec.ts can't open these pages: their sideways check is made here.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), name).toBeLessThanOrEqual(0);
+  };
+  const [on] = await sql`SELECT value FROM setting WHERE key = 'plugins.on'`;
+  const [staff] = await sql`SELECT id FROM staff_user ORDER BY created_at LIMIT 1`;
+  const box = createSecretBox({ current: process.env.SETTINGS_ENCRYPTION_KEY! });
+  const ids = ["0ca1e000-0000-4000-8000-000000000001", "0ca1e000-0000-4000-8000-000000000002", "0ca1e000-0000-4000-8000-000000000003", "0ca1e000-0000-4000-8000-000000000004"] as const;
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  try {
+    await page.goto("/staff/settings/integrations");
+    await expect(page.getByRole("button", { name: "Turn on outside calendars" })).toBeVisible();
+    await both("integrations-off");
+    await page.getByRole("button", { name: "Turn on outside calendars" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Outside calendars" })).toBeVisible();
+    await expect(page.getByText("No calendars yet.")).toBeVisible();
+    await both("none");
+    for (const [i, [name, host, shown, readAgo]] of ([["Westfield Schools", "www.westfield.example", true, 0.1], ["Mr. Ortiz's band calendar", "calendar.google.com", true, 0.1], ["City parks", "parks.example", true, 3], ["Westfield Public Library", "library.example", false, 0.1]] as const).entries()) {
+      const id = ids[i]!, sealed = box.seal(`https://${host}/calendar.ics`, `outside-calendar:${id}`), late = readAgo > 1;
+      await sql`INSERT INTO outside_calendar (id, name, address_ciphertext, address_key_id, host, shown_at, tried_at, read_at, failures, last_code, events_found, events_left_off, added_by, created_at)
+        VALUES (${id}, ${name}, ${sealed.ciphertext}, ${sealed.keyId}, ${host}, ${shown ? sql`now()` : null}, now(), now() - ${`${readAgo} days`}::interval, ${late ? 4 : 0}, ${late ? "bad_status" : null}, 148, ${i === 3 ? 12 : 0}, ${staff!.id}, now() + ${`${i} seconds`}::interval)`;
+      const events = [["Early release day", "", 3, null, null], ["School board meeting", "District office", 9, "19:00", "21:00"], ["No school: teacher work day", "", 15, null, null], ["Kindergarten open house", "All elementary schools", 25, "18:00", "20:00"], ["Book fair", "Library", 30, "15:30", null], ["School board meeting", "District office", 39, "19:00", "21:00"]] as const;
+      for (const [n, [title, place, in_, from, to]] of events.entries()) {
+        await sql`INSERT INTO outside_calendar_event (key, calendar_id, title, place, details, starts_on, ends_on, all_day, starts_at, ends_at, cancelled)
+          VALUES (${`e2e-${i}-${n}`}, ${id}, ${title}, ${place}, '', ${day(in_)}, ${day(n === 2 ? in_ + 1 : in_)}, ${from === null}, ${from}, ${to}, ${n === 4})`;
+      }
+      await sql`INSERT INTO outside_calendar_left_out (calendar_id, title) VALUES (${id}, 'School board meeting')`;
+    }
+    await page.goto(base);
+    await expect(page.getByRole("link", { name: "City parks" })).toBeVisible();
+    await both("list");
+    await page.getByRole("button", { name: "Turn off outside calendars" }).click();
+    await expect(page.getByRole("dialog", { name: "Turn off outside calendars?" })).toBeVisible();
+    await both("turn-off", false);
+    await page.goto("/staff/settings/integrations");
+    await expect(page.locator('[data-integration="outside-calendars"]')).toBeVisible();
+    await both("integrations-on");
+    // The Drawer, and what it says to Google's secret address, which is refused before anything is asked.
+    await page.goto(`${base}?add=calendar`);
+    const add = page.getByRole("dialog", { name: "Add a calendar" });
+    await add.getByLabel("Name families will see").fill("Mr. Ortiz's band calendar");
+    await both("add", false);
+    await add.getByLabel("Address of the calendar").fill("https://calendar.google.com/calendar/ical/band%40example.com/private-0123/basic.ics");
+    await add.getByRole("button", { name: "Find its events" }).click();
+    await expect(add.getByText("This is the calendar's secret address.")).toBeVisible();
+    await expect(add.getByLabel("Name families will see")).toHaveValue("Mr. Ortiz's band calendar");
+    await both("add-refused", false);
+    // Before families see it, then after.
+    await page.goto(`${base}/${ids[3]}`);
+    await expect(page.getByRole("button", { name: "Show to families" })).toBeVisible();
+    await both("not-shown");
+    await page.getByRole("button", { name: "Remove this calendar" }).click();
+    await expect(page.getByRole("dialog", { name: "Remove Westfield Public Library?" })).toBeVisible();
+    await both("remove", false);
+    await page.getByRole("button", { name: "Keep this calendar" }).click();
+    await page.getByRole("button", { name: "Put back : School board meeting" }).first().click();
+    await expect(page.getByText('Put back: every "School board meeting".')).toBeVisible();
+    await page.getByRole("button", { name: "Show to families" }).click();
+    await expect(page.getByText("Westfield Public Library is shown to families.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Read it again" })).toBeVisible();
+    await both("shown");
+    await page.getByRole("button", { name: "Stop showing this calendar" }).click();
+    await expect(page.getByRole("dialog", { name: "Stop showing Westfield Public Library?" })).toBeVisible();
+    await both("stop", false);
+    await page.goto(`${base}/${ids[0]}?change=calendar`);
+    const change = page.getByRole("dialog", { name: "Change this calendar" });
+    await change.getByLabel("New address of the calendar").fill("https://new.example.org/calendar.ics");
+    await expect(change.getByText("Families see the new events as soon as they're found.")).toBeVisible();
+    await both("change", false);
+    // What was typed and cancelled is gone; a new name says it was saved, in the Drawer, and the page has it.
+    await change.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("link", { name: "Change this calendar" }).click();
+    await expect(change.getByLabel("New address of the calendar")).toHaveValue("");
+    await change.getByLabel("Name families will see").fill("Westfield");
+    await change.getByRole("button", { name: "Save the name" }).click();
+    await expect(change.getByText("Saved.")).toBeVisible();
+    await expect(page.locator("h1", { hasText: "Westfield" })).toHaveText("Westfield");
+    await both("changed", false);
+    await page.goto(`${base}/${ids[2]}`);
+    await expect(page.getByRole("heading", { name: "Can't be read" })).toBeVisible();
+    await both("cant-be-read");
+    // Removed: the list says so.
+    await page.goto(`${base}/${ids[3]}`);
+    await page.getByRole("button", { name: "Stop showing this calendar" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Stop showing this calendar" }).click();
+    await page.getByRole("button", { name: "Remove this calendar" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove this calendar" }).click();
+    await expect(page.getByText("The calendar is removed.")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (document.activeElement === document.body ? "" : document.activeElement?.textContent ?? "")), "the answer has the focus").toContain("The calendar is removed.");
+    await both("removed");
+    // Turned off by its own button: Integrations says so, and the page is gone.
+    await page.goto(base);
+    await page.getByRole("button", { name: "Turn off outside calendars" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Turn off outside calendars" }).click();
+    await expect(page.getByText("Outside calendars are off.")).toBeVisible();
+    await both("integrations-turned-off");
+  } finally {
+    await sql`DELETE FROM outside_calendar WHERE id = ANY(${[...ids]}::uuid[])`;
+    await sql`UPDATE setting SET value = ${sql.json(on!.value as postgres.JSONValue)} WHERE key = 'plugins.on'`;
+  }
+});
+
 /** A message for a group (issue #400), at both widths, light and dark: nothing is posted; the one shown is put in and taken away after. */
 test("a message for a group, for the owner to look at", async ({ page, browser }, info) => {
   const both = async (p: import("@playwright/test").Page, name: string) => {

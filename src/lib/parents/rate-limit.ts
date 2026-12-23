@@ -9,7 +9,8 @@ export type RateLimitKind = "code_send_email" | "code_send_ip" | "code_check_ip"
   | "signin_reset_person" | "calendar_feed_token" | "calendar_feed_miss_ip" | "calendar_link_parent" | "absence_parent" | "store_check_parent" | "store_checkout_parent" | "store_code_parent"
   | "staff_passkey_ip" | "staff_link_ip" | "staff_link_token" | "staff_link_person"
   | "guardian_ask_parent"
-  | "register_ask_ip" | "register_ask_email" | "register_ask_day" | "register_send_ip" | "register_send_token";
+  | "register_ask_ip" | "register_ask_email" | "register_ask_day" | "register_send_ip" | "register_send_token"
+  | "outside_calendar_read" | "outside_calendar_reads_club";
 const WINDOW_MS = 15 * 60 * 1000;
 /**
  * Guessing is stopped per code (5 tries, 10 minutes: signin-codes.ts) and per address (3 codes in 15 minutes). The two
@@ -158,6 +159,11 @@ export const RATE_LIMITS: Record<RateLimitKind, { max: number; windowMs: number 
   register_ask_day: { max: 300, windowMs: 24 * 60 * 60 * 1000 },
   register_send_ip: { max: 60, windowMs: WINDOW_MS },
   register_send_token: { max: 30, windowMs: WINDOW_MS },
+  // An Admin's press that sends the server to an outside calendar (src/plugins/outside-calendars/staff.ts; its spec,
+  // section 5): once a minute per calendar, by its id, and 20 an hour for the whole club, whoever presses, so the form
+  // can't be used to ask a site again and again, or to try addresses one after another. The worker's reads aren't counted.
+  outside_calendar_read: { max: 1, windowMs: 60 * 1000 },
+  outside_calendar_reads_club: { max: 20, windowMs: 60 * 60 * 1000 },
 };
 
 /**
