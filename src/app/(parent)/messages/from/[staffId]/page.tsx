@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * A staff member who posts messages (spec section 5): their name, the address they show families as a mailto link,
- * and the messages they posted. Only for someone with a message that isn't deleted: any other id, a staff member's
- * who never posted included, is "not found", so the club's staff can't be listed from here.
+ * and the messages they posted that are for this parent. Only for someone with such a message that isn't deleted: any
+ * other id, a staff member's who never posted, or posted only to other families' groups, included, is "not found", so the club's staff can't be listed from here.
  */
 export default async function StaffProfilePage({ params }: { params: Promise<{ staffId: string }> }) {
   const { staffId } = await params;

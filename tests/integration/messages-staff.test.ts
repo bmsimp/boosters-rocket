@@ -76,7 +76,7 @@ beforeEach(async () => {
 
 async function postAsCoach(title = "Practice moved", body: unknown = doc(para("We meet at the high school on Friday.")), files: string[] = []) {
   asStaff(coach);
-  const r = await postMessageAction({ title, body, files });
+  const r = await postMessageAction({ audience: "everyone", groupIds: [], title, body, files });
   if (!r.ok) throw new Error(r.errors.join(" "));
   return r.id;
 }
@@ -109,15 +109,15 @@ describe("posting a message", () => {
 
   it("refuses a title missing or over 120 characters, a body off the allowlist, and a picture that isn't the form's own", async () => {
     asStaff(coach);
-    expect(await postMessageAction({ title: "  ", body: doc(para("x")), files: [] })).toEqual({ ok: false, errors: ["Give the message a title."] });
-    expect(await postMessageAction({ title: "a".repeat(121), body: doc(para("x")), files: [] })).toMatchObject({ ok: false });
-    expect((await postMessageAction({ title: "a".repeat(120), body: doc(para("x")), files: [] })).ok).toBe(true);
-    expect(await postMessageAction({ title: "T", body: doc({ type: "codeBlock", content: [] }), files: [] })).toMatchObject({ ok: false });
-    expect(await postMessageAction({ title: "T", body: doc({ type: "image", attrs: { src: "https://evil.example/x.png" } }), files: [] })).toMatchObject({ ok: false });
+    expect(await postMessageAction({ audience: "everyone", groupIds: [], title: "  ", body: doc(para("x")), files: [] })).toEqual({ ok: false, errors: ["Give the message a title."] });
+    expect(await postMessageAction({ audience: "everyone", groupIds: [], title: "a".repeat(121), body: doc(para("x")), files: [] })).toMatchObject({ ok: false });
+    expect((await postMessageAction({ audience: "everyone", groupIds: [], title: "a".repeat(120), body: doc(para("x")), files: [] })).ok).toBe(true);
+    expect(await postMessageAction({ audience: "everyone", groupIds: [], title: "T", body: doc({ type: "codeBlock", content: [] }), files: [] })).toMatchObject({ ok: false });
+    expect(await postMessageAction({ audience: "everyone", groupIds: [], title: "T", body: doc({ type: "image", attrs: { src: "https://evil.example/x.png" } }), files: [] })).toMatchObject({ ok: false });
     // A picture uploaded but not listed, a PDF given as a picture: neither is one of the form's pictures.
     const pic = await uploaded("a.png", PNG), pdf = await uploaded("a.pdf", PDF);
-    expect(await postMessageAction({ title: "T", body: doc(picture(pic)), files: [] })).toMatchObject({ ok: false });
-    expect(await postMessageAction({ title: "T", body: doc(picture(pdf)), files: [pdf] })).toMatchObject({ ok: false });
+    expect(await postMessageAction({ audience: "everyone", groupIds: [], title: "T", body: doc(picture(pic)), files: [] })).toMatchObject({ ok: false });
+    expect(await postMessageAction({ audience: "everyone", groupIds: [], title: "T", body: doc(picture(pdf)), files: [pdf] })).toMatchObject({ ok: false });
     for (const bad of [null, "x", { title: "T", body: doc(), files: "nope" }, { title: "T", body: doc(), files: ["not-an-id"] }]) {
       expect(await postMessageAction(bad)).toMatchObject({ ok: false });
     }
@@ -128,10 +128,10 @@ describe("posting a message", () => {
     asStaff(coach);
     const none = { ok: false, errors: ["Add a few words or a picture to the message."] };
     const pdf = await uploaded("a.pdf", PDF);
-    expect(await postMessageAction({ title: "T", body: doc(), files: [] })).toEqual(none);
-    expect(await postMessageAction({ title: "T", body: doc({ type: "paragraph" }), files: [] })).toEqual(none);
-    expect(await postMessageAction({ title: "T", body: doc(para("   "), para("	"), { type: "paragraph", content: [{ type: "hardBreak" }] }), files: [] })).toEqual(none);
-    expect(await postMessageAction({ title: "T", body: doc(), files: [pdf] })).toEqual(none);
+    expect(await postMessageAction({ audience: "everyone", groupIds: [], title: "T", body: doc(), files: [] })).toEqual(none);
+    expect(await postMessageAction({ audience: "everyone", groupIds: [], title: "T", body: doc({ type: "paragraph" }), files: [] })).toEqual(none);
+    expect(await postMessageAction({ audience: "everyone", groupIds: [], title: "T", body: doc(para("   "), para("	"), { type: "paragraph", content: [{ type: "hardBreak" }] }), files: [] })).toEqual(none);
+    expect(await postMessageAction({ audience: "everyone", groupIds: [], title: "T", body: doc(), files: [pdf] })).toEqual(none);
     expect(await audits("message.post")).toHaveLength(0);
     // The PDF is still held for the form: a refused post saves nothing.
     expect(await db.select({ heldBy: messageFile.heldBy }).from(messageFile).where(eq(messageFile.id, pdf))).toEqual([{ heldBy: coach.id }]);
@@ -155,20 +155,20 @@ describe("posting a message", () => {
     asStaff(admin);
     const theirs = await uploaded("theirs.pdf", PDF);
     asStaff(coach);
-    expect(await postMessageAction({ title: "T", body: doc(), files: [theirs] })).toMatchObject({ ok: false, errors: [expect.stringContaining("no longer here")] });
+    expect(await postMessageAction({ audience: "everyone", groupIds: [], title: "T", body: doc(), files: [theirs] })).toMatchObject({ ok: false, errors: [expect.stringContaining("no longer here")] });
     const mine = await uploaded("mine.pdf", PDF);
     await postAsCoach("First", doc(para("x")), [mine]);
-    expect(await postMessageAction({ title: "Second", body: doc(), files: [mine] })).toMatchObject({ ok: false, errors: [expect.stringContaining("no longer here")] });
+    expect(await postMessageAction({ audience: "everyone", groupIds: [], title: "Second", body: doc(), files: [mine] })).toMatchObject({ ok: false, errors: [expect.stringContaining("no longer here")] });
   });
 
   it("is refused to staff who may not post, to a parent and to nobody", async () => {
     asStaff(await staffWith("roster@club.org", "Rory Roster", "Roster.Read"));
-    await expect(postMessageAction({ title: "T", body: doc(), files: [] })).rejects.toBeInstanceOf(AccessDenied);
+    await expect(postMessageAction({ audience: "everyone", groupIds: [], title: "T", body: doc(), files: [] })).rejects.toBeInstanceOf(AccessDenied);
     expect(await uploadAnswer("a.pdf", PDF)).toMatchObject({ status: 403, body: { ok: false } });
     asParent((await seedSignedInParent()).identity);
-    await expect(postMessageAction({ title: "T", body: doc(), files: [] })).rejects.toBeInstanceOf(AccessDenied);
+    await expect(postMessageAction({ audience: "everyone", groupIds: [], title: "T", body: doc(), files: [] })).rejects.toBeInstanceOf(AccessDenied);
     signedOut();
-    await expect(postMessageAction({ title: "T", body: doc(), files: [] })).rejects.toBeInstanceOf(AccessDenied);
+    await expect(postMessageAction({ audience: "everyone", groupIds: [], title: "T", body: doc(), files: [] })).rejects.toBeInstanceOf(AccessDenied);
     expect(await db.select().from(clubMessage)).toHaveLength(0);
   });
 });
@@ -250,7 +250,7 @@ describe("uploading a file", () => {
     asStaff(admin);
     await uploaded("theirs.pdf", PDF);
     asStaff(coach);
-    expect(await postMessageAction({ title: "T", body: doc(), files: [...ids, randomUUID()] })).toMatchObject({ ok: false, errors: [expect.stringContaining("at most 10 files")] });
+    expect(await postMessageAction({ audience: "everyone", groupIds: [], title: "T", body: doc(), files: [...ids, randomUUID()] })).toMatchObject({ ok: false, errors: [expect.stringContaining("at most 10 files")] });
     const id = await postAsCoach("T", doc(para("x")), ids);
     // Posted, they are held no longer: the form, and an edit of the message, may hold ten again.
     for (let i = 0; i < 10; i++) await uploaded(`e${i}.pdf`, PDF, { message: id });
