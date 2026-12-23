@@ -25,7 +25,7 @@ vi.mock("@/plugins/index", async (original) => {
   };
 });
 
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { asParent, asStaff, pageOutcome, renderPage, revalidatedPaths, signedOut } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
 import { AccessDenied } from "@/lib/guards";
@@ -220,7 +220,8 @@ describe("Undo sent", () => {
     const all = await list("all");
     expect(all).toContain("Undo sent");
     expect(all).toContain(`/staff/store/orders/${mine}`);
-    expect(await undoSentAction(mine)).toMatchObject({ ok: true });
+    expect((await sentOrders([mine])).get(mine)).toMatchObject({ emailed: true, notEmailed: null });
+    expect(await undoSentAction(mine)).toEqual({ ok: true, message: "No longer marked sent. The order is back in To ship." });
     expect(await orderNow(mine)).toMatchObject({ sentAt: null, sentBy: null, carrier: null, tracking: null });
     expect(await list("ship")).toContain(TO_A.line1);
     expect((await audits("store.order.sent_undone"))[0]).toMatchObject({ targetId: mine, before: { carrier: "usps", tracked: true, sentBy: keeper.id } });
@@ -233,10 +234,36 @@ describe("Undo sent", () => {
 
   it("drops an email that hasn't gone yet", async () => {
     await markSentAction(mine, USPS);
-    await undoSentAction(mine);
+    expect((await sentOrders([mine])).get(mine)).toMatchObject({ emailed: false, notEmailed: null });
+    expect(await undoSentAction(mine)).toEqual({ ok: true, message: "No longer marked sent. The order is back in To ship. The email hadn't gone, so the family won't get it." });
     expect(await mails()).toEqual([]);
     expect(await sendOrderSentMail()).toEqual(NOTHING_SENT);
     expect(mail.outbox).toEqual([]);
+  });
+
+  it("keeps the address when the daily clean-up runs in the same moment", async () => {
+    await markSentAction(mine, USPS);
+    const later = new Date(Date.now() + (SHIP_ADDRESS_DAYS + 1) * 86_400_000);
+    // The undo is held at its last step, with the order locked, until the clean-up waits for that order.
+    const waiting = async (n: number) => {
+      for (let i = 0; i < 100; i++) {
+        const [r] = (await db.execute(sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)) as unknown as { n: number }[];
+        if (r!.n >= n) return;
+        await new Promise((done) => setTimeout(done, 50));
+      }
+      expect.fail(`${n} must be waiting`);
+    };
+    let undo!: ReturnType<typeof undoSentAction>, clean!: Promise<{ shipAddresses: number }>;
+    await db.transaction(async (tx) => {
+      await tx.select().from(storeOrderMail).where(eq(storeOrderMail.orderId, mine)).for("update");
+      undo = undoSentAction(mine);
+      await waiting(1);
+      clean = db.transaction((t) => cleanUp(t, later));
+      await waiting(2);
+    });
+    expect((await undo).ok).toBe(true);
+    expect((await clean).shipAddresses).toBe(0);
+    expect(await addressOf(mine)).toMatchObject({ line1: TO_A.line1 });
   });
 
   it("is refused once the address is gone, and for a refunded order, each in its words and not offered", async () => {

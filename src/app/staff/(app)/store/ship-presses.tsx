@@ -85,7 +85,7 @@ export function ChangeAddressForm({ initial, act }: { initial: ShipAddress; act:
   );
 }
 
-/** Undo sent, behind its confirm, which names the order. `emailed`: whether the family's email went, or is about to. */
+/** Undo sent, behind its confirm, which names the order. `emailed`: whether the family's email has gone. */
 export function UndoSent({ familyName, what, emailed, act }: { familyName: string; what: string; emailed: boolean; act: () => Promise<Done> }) {
   const sayOnPage = usePageAnswer();
   return (

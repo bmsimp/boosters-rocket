@@ -25,19 +25,16 @@ const ACTOR: Actor = { door: "system", id: null, label: "store mail" };
 /** An email queued longer than this hasn't gone: outgoing mail isn't working, and staff are told so. */
 const LATE_MS = 15 * 60_000;
 
-/** An order's email that hasn't gone: given up on, or still tried. */
-export type NotSent = "failed" | "trying";
+/** How an order's email stands: gone, about to go, still tried (or late, with outgoing mail not working), or given up on. */
+export type EmailStanding = "sent" | "queued" | "trying" | "failed";
 
-/** Which of these orders' latest email hasn't reached the mail server: given up on, or tried or waited for and still queued. */
-export async function emailsNotSent(orderIds: readonly string[], now = new Date()): Promise<Map<string, NotSent>> {
-  const out = new Map<string, NotSent>();
+/** How the latest email about each of these orders stands. */
+export async function emailsOf(orderIds: readonly string[], now = new Date()): Promise<Map<string, EmailStanding>> {
+  const out = new Map<string, EmailStanding>();
   if (orderIds.length === 0) return out;
   const rows = await db.selectDistinctOn([storeOrderMail.orderId]).from(storeOrderMail).where(inArray(storeOrderMail.orderId, [...orderIds]))
     .orderBy(storeOrderMail.orderId, desc(storeOrderMail.createdAt), desc(storeOrderMail.id));
-  for (const m of rows) {
-    if (m.status === "failed") out.set(m.orderId, "failed");
-    else if (m.status === "queued" && (m.reason !== null || now.getTime() - m.createdAt.getTime() > LATE_MS)) out.set(m.orderId, "trying");
-  }
+  for (const m of rows) out.set(m.orderId, m.status !== "queued" ? m.status : m.reason !== null || now.getTime() - m.createdAt.getTime() > LATE_MS ? "trying" : "queued");
   return out;
 }
 

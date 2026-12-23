@@ -102,7 +102,7 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
           ? <ConfirmDialog label="Undo picked up" context={o.familyName} variant="outlined" size="sm" cancelLabel="Keep it picked up" busyLabel="Undoing…"
               consequence="The family sees the order as ready to pick up again." act={undoPickedUpAction.bind(null, o.id)} />
           : o.canUndoPayment ? <UndoPaid familyName={o.familyName} what={`${o.items}, ${formatMoney(o.totalCents)}.`} act={undoPaidAction.bind(null, o.id)} />
-          : sent.get(o.id)?.canUndo ? <UndoSent familyName={o.familyName} what={`${o.items}.`} emailed={!sent.get(o.id)!.notEmailed} act={undoSentAction.bind(null, o.id)} />
+          : sent.get(o.id)?.canUndo ? <UndoSent familyName={o.familyName} what={`${o.items}.`} emailed={sent.get(o.id)!.emailed} act={undoSentAction.bind(null, o.id)} />
           : null }] : []),
       ]} />
   );

@@ -40,7 +40,7 @@ export default async function StaffStoreOrderPage({ params }: { params: Promise<
         </Notice>
       )}
       <Card title="The order" titleId="order-h" actions={!mayChange ? undefined
-        : sent?.canUndo ? <UndoSent familyName={order.familyName} what={`${order.items}.`} emailed={!sent.notEmailed} act={undoSentAction.bind(null, order.id)} />
+        : sent?.canUndo ? <UndoSent familyName={order.familyName} what={`${order.items}.`} emailed={sent.emailed} act={undoSentAction.bind(null, order.id)} />
         : order.state === "paid" && !sent ? <LinkButton href="/staff/store/orders?show=ship">Go to To ship</LinkButton> : undefined}>
         <KeyValue items={[
           { key: "family", label: "Family", value: can(ctx.effective, "Roster.Read") ? <Link href={familyPage(order.familyId)}>{order.familyName}</Link> : order.familyName },

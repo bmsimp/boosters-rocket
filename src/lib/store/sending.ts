@@ -10,7 +10,7 @@ import { db } from "@/lib/db/client";
 import { storeOrder, storeOrderAddress, storeOrderMail } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { csvLine } from "@/lib/audit/csv";
-import { emailsNotSent, type NotSent } from "./sent-mail";
+import { emailsOf } from "./sent-mail";
 import { shippingSetting } from "./shipping";
 import { ADDRESS_FIELDS, CARRIER_NAMES, checkAddress, checkSent, trackingLink, type AddressErrors, type ShipAddress } from "./shipping-rules";
 import { ORDERS_SHOWN_MAX, toShip, type Done, type StaffOp } from "./staff";
@@ -34,17 +34,18 @@ export async function addressesToShip(orderIds: readonly string[]): Promise<Map<
   return new Map(rows.map(({ a }) => [a.orderId, asAddress(a)]));
 }
 
-/** How a sent order stands for staff: when, by which carrier, its number, whether the family's email went, and whether the mark can be undone. */
-export type SentOrder = { at: Date; carrier: string | null; tracking: string | null; link: string | null; notEmailed: NotSent | null; canUndo: boolean };
+/** How a sent order stands for staff: when, by which carrier, its number, whether the family's email went (`emailed`) or is in trouble (`notEmailed`), and whether the mark can be undone. */
+export type SentOrder = { at: Date; carrier: string | null; tracking: string | null; link: string | null; emailed: boolean; notEmailed: "failed" | "trying" | null; canUndo: boolean };
 
 /** Those of these orders that were sent, by order. No address. */
 export async function sentOrders(orderIds: readonly string[], now = new Date()): Promise<Map<string, SentOrder>> {
   if (orderIds.length === 0) return new Map();
   const rows = await db.select({ o: storeOrder, addressOf: storeOrderAddress.orderId }).from(storeOrder).leftJoin(storeOrderAddress, eq(storeOrderAddress.orderId, storeOrder.id))
     .where(and(inArray(storeOrder.id, [...orderIds]), isNotNull(storeOrder.sentAt)));
-  const notEmailed = await emailsNotSent(rows.map((r) => r.o.id), now);
+  const emails = await emailsOf(rows.map((r) => r.o.id), now);
+  const trouble = (id: string) => { const e = emails.get(id); return e === "failed" || e === "trying" ? e : null; };
   return new Map(rows.map(({ o, addressOf }) => [o.id, { at: o.sentAt!, carrier: o.carrier === "another" ? "another carrier" : (o.carrier && CARRIER_NAMES[o.carrier]) ?? null, tracking: o.tracking,
-    link: trackingLink(o.carrier, o.tracking), notEmailed: notEmailed.get(o.id) ?? null, canUndo: o.state === "paid" && addressOf !== null }]));
+    link: trackingLink(o.carrier, o.tracking), emailed: emails.get(o.id) === "sent", notEmailed: trouble(o.id), canUndo: o.state === "paid" && addressOf !== null }]));
 }
 
 /**
@@ -81,10 +82,10 @@ export async function undoSent(orderId: string, op: StaffOp): Promise<Done> {
     const [address] = await tx.select({ id: storeOrderAddress.orderId }).from(storeOrderAddress).where(eq(storeOrderAddress.orderId, o.id)).for("update");
     if (!address) return { ok: false as const, errors: ["That order's address has been removed, so it can't go back to To ship."] };
     await tx.update(storeOrder).set({ sentAt: null, sentBy: null, carrier: null, tracking: null, updatedAt: new Date() }).where(eq(storeOrder.id, o.id));
-    await tx.delete(storeOrderMail).where(and(eq(storeOrderMail.orderId, o.id), eq(storeOrderMail.status, "queued")));
+    const dropped = await tx.delete(storeOrderMail).where(and(eq(storeOrderMail.orderId, o.id), eq(storeOrderMail.status, "queued"))).returning({ id: storeOrderMail.id });
     await writeAudit({ actor: op.actor, action: "store.order.sent_undone", permission: op.permission, targetType: "store_order", targetId: o.id,
       before: { sentAt: o.sentAt.toISOString(), sentBy: o.sentBy, carrier: o.carrier, tracked: o.tracking !== null }, after: { family: String(o.familyId) }, ip: op.ip }, tx);
-    return { ok: true as const, message: "No longer marked sent. The order is back in To ship." };
+    return { ok: true as const, message: `No longer marked sent. The order is back in To ship.${dropped.length ? " The email hadn't gone, so the family won't get it." : ""}` };
   });
 }
 

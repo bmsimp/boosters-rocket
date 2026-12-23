@@ -320,8 +320,10 @@ export async function cleanUp(tx: Tx, now: Date = new Date()): Promise<CleanupCo
     lt(storePhoto.uploadedAt, new Date(now.getTime() - HELD_STORE_PHOTO_HOURS * 3_600_000)),
     notExists(tx.select({ one: sql`1` }).from(storeItem).where(eq(storeItem.photoId, storePhoto.id))), not(waitsWithCreate()))).returning({ id: storePhoto.id }));
   const addressGone = new Date(now.getTime() - SHIP_ADDRESS_DAYS * 86_400_000);
-  const shipAddresses = await removeAddresses(tx, inArray(storeOrderAddress.orderId, tx.select({ id: storeOrder.id }).from(storeOrder)
-    .where(or(lt(storeOrder.sentAt, addressGone), and(eq(storeOrder.state, "refunded"), lt(storeOrder.closedAt, addressGone))))), "past_its_time", CLEANUP_ACTOR);
+  // The orders are locked first, which reads each again once an Undo sent under way is done: one put back to send keeps its address.
+  const past = await tx.select({ id: storeOrder.id }).from(storeOrder).innerJoin(storeOrderAddress, eq(storeOrderAddress.orderId, storeOrder.id))
+    .where(or(lt(storeOrder.sentAt, addressGone), and(eq(storeOrder.state, "refunded"), lt(storeOrder.closedAt, addressGone)))).orderBy(storeOrder.id).for("update", { of: storeOrder });
+  const shipAddresses = past.length === 0 ? 0 : await removeAddresses(tx, inArray(storeOrderAddress.orderId, past.map((o) => o.id)), "past_its_time", CLEANUP_ACTOR);
   const storeMail = n(await tx.delete(storeOrderMail).where(lt(storeOrderMail.createdAt, new Date(now.getTime() - STORE_MAIL_DAYS * 86_400_000))).returning({ id: storeOrderMail.id }));
   const mailGone = n(await tx.delete(messageMail).where(inArray(messageMail.versionId,
     tx.select({ id: messageVersion.id }).from(messageVersion).where(lt(messageVersion.savedAt, new Date(now.getTime() - MESSAGE_MAIL_DAYS * 86_400_000)))))
