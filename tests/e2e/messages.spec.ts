@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import postgres from "postgres";
 import { parentSessionCookie } from "./parent-session";
 import { staffSessionCookie } from "./staff-session";
-import { E2E_MESSAGE } from "./messages-seed";
+import { E2E_MESSAGE, E2E_OTHER_FAMILY_MESSAGE } from "./messages-seed";
 
 /**
  * Club messages end to end (docs/superpowers/specs/2026-11-23-club-messages-design.md, section 13), on a phone and on a
@@ -12,7 +12,8 @@ import { E2E_MESSAGE } from "./messages-seed";
  * Zelda sees "Edited" and its earlier version; the Admin deletes it and Zelda's link to it is "not found". Each page is
  * checked with axe (WCAG 2.0 to 2.2, A and AA; contrast is parent-a11y.spec.ts's, in every display mode) and for
  * sideways scrolling. Then a message for a group (issue #400): the counts follow the ticks, Zelda reads the one for her
- * student's group, and the one for another family's group is nowhere for her.
+ * student's group, and the one for another family's group is nowhere for her. And a message to one family (issue #277):
+ * from the family's page, for Zelda's own to read, while the seeded one to another family is nowhere for her.
  *
  * Both passes read one seed, so each posts a message of its own, by a title naming its pass, and leaves the seed as it
  * found it: the club's email switch is turned on for the spec and put back, and the message, deleted by the journey
@@ -303,6 +304,56 @@ test("staff post a message for a group, and only its families can find it", asyn
   await expect(parent.locator("main")).toContainText("For Drumline");
   await checked(parent, "/messages/[id], for a group");
   expect((await parent.goto(`/messages/${other}`))?.status()).toBe(404);
+
+  await staff.context().close();
+  await parent.context().close();
+});
+
+test("staff message one family from its page, and no other family can find it", async ({ browser, baseURL, viewport }, info) => {
+  const staff = await signedIn(browser, "staff", baseURL, viewport);
+  const parent = await signedIn(browser, "parent", baseURL, viewport);
+  const title = `About your deposit (${info.project.name})`;
+  // The family Zelda guards that her session shows.
+  const [mine] = await sql<{ id: string }[]>`SELECT g.family_id AS id FROM guardian g JOIN parent p ON p.id = g.parent_id JOIN family f ON f.id = g.family_id AND f.active
+    WHERE p.email = 'zelda@example.com' AND g.status = 'active' ORDER BY f.name LIMIT 1`;
+
+  await staff.goto(`/staff/roster/${mine!.id}`);
+  await staff.getByRole("link", { name: "Message this family", exact: true }).click();
+  await expect(staff).toHaveURL(new RegExp(`/staff/messages/new\\?family=${mine!.id}$`));
+  await expect(editorOf(staff)).toBeVisible();
+  await expect(staff.getByText(/^For the .+$/)).toBeVisible();
+  await expect(staff.getByRole("radio")).toHaveCount(0);
+  await expect(staff.getByText(/^This goes to \d+ parents? in the .+\.$/)).toBeVisible();
+  await expect(staff.getByRole("checkbox", { name: "Also email this family" })).toBeChecked();
+  await checked(staff, "/staff/messages/new, for one family");
+  await staff.getByLabel("Title", { exact: true }).fill(title);
+  await editorOf(staff).click();
+  await staff.keyboard.type("The deposit came back to us.");
+  await staff.getByRole("button", { name: "Post", exact: true }).click();
+  await expect(staff).toHaveURL(/\/staff\/messages\/[0-9a-f-]{36}$/);
+  const id = new URL(staff.url()).pathname.split("/").pop()!;
+  made.push(id);
+  await expect(staff.locator("main")).toContainText("For the ");
+  await checked(staff, "/staff/messages/[id], to one family");
+  await staff.goto("/staff/messages");
+  await expect(staff.getByRole("row").filter({ hasText: title })).toContainText("The ");
+  await checked(staff, "/staff/messages, with one family");
+
+  await parent.goto("/messages");
+  await expect(parent.locator(".list-row").filter({ hasText: title })).toBeVisible();
+  await expect(parent.locator("main")).not.toContainText(E2E_OTHER_FAMILY_MESSAGE.title);
+  await parent.goto(`/messages/${id}`);
+  await expect(parent.locator("main")).toContainText("For the ");
+  await checked(parent, "/messages/[id], to one family");
+  expect((await parent.goto(`/messages/${E2E_OTHER_FAMILY_MESSAGE.id}`))?.status()).toBe(404);
+
+  await staff.goto(`/staff/messages/${id}`);
+  await staff.getByRole("button", { name: "Delete message" }).click();
+  await expect(staff.getByText(/^Delete this message\? This family stops seeing it at once/)).toBeVisible();
+  await staff.getByRole("button", { name: "Yes, delete it" }).click();
+  await expect(staff.getByRole("heading", { level: 1 })).toHaveText("Deleted message");
+  await staff.goto("/staff/messages");
+  await expect(staff.getByRole("row").filter({ hasText: "One family" }).first()).toBeVisible();
 
   await staff.context().close();
   await parent.context().close();
