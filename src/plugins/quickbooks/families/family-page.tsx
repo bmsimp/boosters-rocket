@@ -33,6 +33,7 @@ import type { Cust, Family } from "@/plugins/quickbooks/books/model";
 import { Card, DataTable, EmptyState, KeyValue, LocalTime, Notice, PageHeader, StatusBadge, type Column, type Tone } from "@/app/components/ui";
 import { Elsewhere, SignIns } from "@/app/staff/(app)/roster/[id]/family-parts";
 import { familyStoreOrders } from "@/app/staff/(app)/roster/[id]/family-store";
+import { studentGroups } from "@/app/staff/(app)/roster/[id]/student-groups";
 
 
 /** A customer's own standing in QuickBooks, or that there is none for a record. */
@@ -55,12 +56,13 @@ const standingTone = (c: Cust | null): Tone => (c !== null && c.active ? "done" 
 /** A row's standing in QuickBooks as a status badge (its tone and words), with what follows from it on a line under it. */
 type Standing = { tone: Tone; words: string; detail?: ReactNode };
 /** One row of a people table: a record's name (a student's) or a customer's (a parent's, a member's), with what QuickBooks holds for them. */
-type Person = { key: string; name: string; customer: Cust | null; standing?: Standing; change?: ReactNode };
+type Person = { key: string; name: string; customer: Cust | null; standing?: Standing; groups?: ReactNode; change?: ReactNode };
 const ofCustomer = (c: Cust): Person => ({ key: c.qboId, name: c.displayName, customer: c });
 
 /**
  * The people under the family (or the member alone), as a table: a name per row, then what QuickBooks holds for them.
- * Names, emails and phones are QuickBooks text, shown as text only. A row's own press (`change`) has a column where any has one.
+ * Names, emails and phones are QuickBooks text, shown as text only. A student's groups (`groups`) and
+ * a row's own press (`change`) each have a column where any row has one.
  */
 function People({ id, title, noun, people, contact, empty }: { id: string; title: string; noun: string; people: Person[]; contact: boolean; empty: string }) {
   const columns: Column<Person>[] = [
@@ -73,6 +75,7 @@ function People({ id, title, noun, people, contact, empty }: { id: string; title
       // Reconciliation): this column is what QuickBooks holds.
       { key: "phone", header: "Phone in QuickBooks", cell: (p: Person) => p.customer?.phone ?? "No phone number" },
     ] : []),
+    ...(people.some((p) => p.groups !== undefined) ? [{ key: "groups", header: "Groups", cell: (p: Person) => p.groups }] : []),
     { key: "status", header: "In QuickBooks", cell: (p) => {
       const st = p.standing ?? { tone: standingTone(p.customer), words: standing(p.customer) };
       return <><StatusBadge tone={st.tone}>{st.words}</StatusBadge>{st.detail ? <span className="when">{st.detail}</span> : null}</>;
@@ -150,6 +153,7 @@ export async function quickbooksFamilyPage({ ctx, familyId }: { ctx: StaffCtx; f
   const links = can(ctx.effective, "Parents.ReadWrite");
   const changesGuardians = can(ctx.effective, "Roster.Family.ReadWrite");
   const signins = await familySignins(familyId);
+  const groups = await studentGroups({ ctx, familyId });
   // A hold on its sign-ins after a take from the books (stage 4's slice M4b): one query, and the students rule only when held.
   const hold = await signinHoldOf(familyId);
   const holdNotNow = hold === null ? null : !fam.active ? "the family is inactive in the portal"
@@ -257,7 +261,8 @@ export async function quickbooksFamilyPage({ ctx, familyId }: { ctx: StaffCtx; f
       {entry.kind === "family" ? (
         <>
           <People id="entry-students-h" title="Students" noun="Student" people={fam.students.map((s) => ({ key: String(s.id), name: s.name, customer: s.customer, standing: studentStanding(s, held.students),
-            change: returning && fam.active && !s.active && !s.linked ? <ActivateStudentButton name={s.name} opens={returning.student} act={activateStudentAction.bind(null, rosterTag, String(s.id))} /> : undefined }))} contact={false} empty="The portal holds no students for this family." />
+            groups: groups.names({ id: String(s.id), name: s.name, active: s.active }),
+            change: s.active ? groups.choose({ id: String(s.id), name: s.name, active: true }) : returning && fam.active && !s.active && !s.linked ? <ActivateStudentButton name={s.name} opens={returning.student} act={activateStudentAction.bind(null, rosterTag, String(s.id))} /> : undefined }))} contact={false} empty="The portal holds no students for this family." />
           <People id="entry-parents-h" title="Parents in QuickBooks" noun="Parent" contact empty="QuickBooks lists no parents under this family."
             people={fam.parents.map((c) => ({ ...ofCustomer(c), standing: { tone: standingTone(c), words: standing(c), detail: <>{ofGuardians.get(c.qboId) === "own" ? "A portal guardian's own, changed through them"
               // Stage 4's slice M3c: a shared customer, or one only another family's guardian is linked to, is sorted out on
