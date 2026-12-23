@@ -3,7 +3,6 @@ import AxeBuilder from "@axe-core/playwright";
 import postgres from "postgres";
 import { parentSessionCookie } from "./parent-session";
 import { staffSessionCookie } from "./staff-session";
-import { E2E_CALENDAR } from "./calendar-seed";
 import { E2E_MESSAGE } from "./messages-seed";
 
 /**
@@ -26,6 +25,7 @@ const SWITCH = "messages.email_allowed";
 
 let switchBefore: unknown;
 let made: string[] = [];
+let madeGroup: string | null = null;
 test.beforeAll(async () => {
   const [row] = await sql<{ value: unknown }[]>`SELECT value FROM setting WHERE key = ${SWITCH}`;
   switchBefore = row?.value;
@@ -35,6 +35,11 @@ test.beforeAll(async () => {
 test.afterEach(async () => {
   for (const id of made) await removeMessage(id);
   made = [];
+  if (madeGroup) {
+    await sql`DELETE FROM club_group_member WHERE group_id = ${madeGroup}`;
+    await sql`DELETE FROM club_group WHERE id = ${madeGroup}`;
+    madeGroup = null;
+  }
 });
 test.afterAll(async () => {
   if (switchBefore === undefined) await sql`DELETE FROM setting WHERE key = ${SWITCH}`;
@@ -269,9 +274,20 @@ test("staff post a message for a group, and only its families can find it", asyn
     return id;
   }
 
+  // A group of one student in a family Zelda is no guardian of. The seed's Zephyr group won't do: she guards its family
+  // too, and a message is read by the person, whichever family is showing.
+  const theirGroup = `Oboes (${info.project.name})`;
+  const [group] = await sql<{ id: string }[]>`INSERT INTO club_group (name) VALUES (${theirGroup}) RETURNING id`;
+  madeGroup = group!.id;
+  const joined = await sql`INSERT INTO club_group_member (group_id, student_id)
+    SELECT ${madeGroup}, s.id FROM student s JOIN family f ON f.id = s.family_id AND f.active
+    WHERE s.active AND s.family_id NOT IN (SELECT g.family_id FROM guardian g JOIN parent p ON p.id = g.parent_id WHERE p.email = 'zelda@example.com')
+    ORDER BY s.id LIMIT 1 RETURNING student_id`;
+  expect(joined).toHaveLength(1);
+
   const ours = `Drumline on Friday (${info.project.name})`, theirs = `Sectional on Friday (${info.project.name})`;
   const own = await postTo("Drumline", ours);
-  const other = await postTo(E2E_CALENDAR.otherGroupName, theirs);
+  const other = await postTo("Oboes", theirs);
 
   await staff.goto("/staff/messages");
   await expect(staff.getByRole("row").filter({ hasText: ours })).toContainText("Drumline");
