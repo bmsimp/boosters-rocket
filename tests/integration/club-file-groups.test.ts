@@ -10,6 +10,7 @@ import ParentHome from "@/app/(parent)/page";
 import ClubFilesPage from "@/app/(parent)/files/page";
 import { GET as parentRoute } from "@/app/(parent)/files/[id]/route";
 import FilesPage from "@/app/staff/(app)/files/page";
+import { AddFile } from "@/app/staff/(app)/files/file-forms";
 import { GET as staffRoute } from "@/app/staff/(app)/files/[id]/route";
 import { POST as uploadRoute } from "@/app/staff/(app)/files/upload/route";
 import { moveFileAction, removeFileAction, renameFileAction } from "@/app/staff/(app)/files/actions";
@@ -50,6 +51,14 @@ const sees = async (id: string) => {
   expect(listed, "the list and the bytes agree").toBe(opened);
   return opened;
 };
+
+/** The props a page hands one of its components, found in what the page returns. */
+function propsGiven(node: unknown, type: unknown): Record<string, unknown> | null {
+  if (Array.isArray(node)) { for (const n of node) { const found = propsGiven(n, type); if (found) return found; } return null; }
+  if (typeof node !== "object" || node === null || !("props" in node)) return null;
+  const el = node as { type: unknown; props: Record<string, unknown> };
+  return el.type === type ? el.props : propsGiven(Object.values(el.props), type);
+}
 
 let keeper: { id: string; name: string; email: string }, a: SeededParent, b: SeededParent, both: ParentIdentity;
 /** Drumline holds A's first student, Tubas B's. `both` is a guardian of both families, with A showing. */
@@ -156,6 +165,12 @@ describe("which family may see a file for groups", () => {
     const theirs = await renderPage(ClubFilesPage);
     expect(theirs).toContain("For Tubas");
     expect(theirs).not.toMatch(/Color guard|Drumline/);
+    // A group only an inactive student of theirs is in is no longer theirs: the file stays, for the other one.
+    await db.update(student).set({ active: false }).where(eq(student.id, await studentRecord(A2)));
+    asParent(a.identity);
+    const after = await renderPage(ClubFilesPage);
+    expect(after).toContain("For Drumline");
+    expect(after).not.toContain("Color guard");
   });
 
   it("keeps an inactive group's files, marked for staff and not for parents, and offers the group for no new one", async () => {
@@ -247,8 +262,12 @@ describe("staff choosing who a file is for", () => {
     const id = await seedClubFile({ name: "Sticks", addedBy: keeper.id, groups: [drumline] });
     asStaff(keeper);
     expect((await staffRoute(new Request(`http://localhost/staff/files/${id}`), { params: Promise.resolve({ id }) })).status).toBe(200);
-    const html = await renderPage(FilesPage);
-    for (const secret of [a.identity.familyId, b.identity.familyId, FAMILY_A.family.name, FAMILY_B.family.name]) expect(html).not.toContain(String(secret));
+    // Read from the form's props, which go to the browser and are never in the page's HTML.
+    const given = propsGiven(await FilesPage(), AddFile);
+    expect(given).toMatchObject({ families: 2, groups: [{ name: "Drumline", students: 1 }, { name: "Tubas", students: 1 }] });
+    const students = (await db.select({ id: student.id }).from(student)).map((s) => s.id);
+    expect(students.length).toBeGreaterThan(0);
+    for (const secret of [a.identity.familyId, b.identity.familyId, ...students, FAMILY_A.family.name, FAMILY_B.family.name]) expect(JSON.stringify(given)).not.toContain(String(secret));
   });
 
   it("offers Add a group with no groups yet, only to staff who may add one", async () => {

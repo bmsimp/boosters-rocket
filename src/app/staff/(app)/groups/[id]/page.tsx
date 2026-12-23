@@ -40,7 +40,7 @@ function eventsWords({ upcoming, alone }: GroupUpcoming): string {
  * once (BulkSelect); Rename this group in a Drawer (`?rename=<id>`), and Make this group inactive, a ConfirmDialog
  * saying what happens to its upcoming events and its requirements. An inactive group's page lists its students and offers Make this group
  * active again. Behind Roster.Read: it lists students of every family, with their families' names, as the roster does,
- * and like the roster it is not audited. A parent sees a group's name on its events, never who is in it.
+ * and like the roster it is not audited. A parent sees a group's name on its events, messages and files, never who is in it.
  */
 export default async function GroupPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await requireStaffPage("Roster.Read");

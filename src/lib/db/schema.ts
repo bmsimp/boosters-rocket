@@ -2275,11 +2275,11 @@ export const clubEvent = pgTable("club_event", {
 ]);
 
 /**
- * A group of the app's students that staff keep ("Drumline", "Color guard"), for an event or a message that is for some
- * families only and for a requirement asked of some students only. A parent sees a group's name on an event or a message, never who else is
- * in it. An inactive group is offered for nothing new and reaches nobody on an event still to come; an event whose last
+ * A group of the app's students that staff keep ("Drumline", "Color guard"), for an event, a message or a club file that is
+ * for some families only and for a requirement asked of some students only. A parent sees a group's name on each of
+ * those, never who else is in it. An inactive group is offered for nothing new and reaches nobody on an event still to come; an event whose last
  * day was before `inactive_since` (the club's date it was made inactive) keeps it, so a group's past stays as it was.
- * A requirement it is already on still asks its students, and a message already posted to it stays theirs to read.
+ * A requirement it is already on still asks its students, and a message or a club file already for it stays theirs to read.
  */
 export const clubGroup = pgTable("club_group", {
   id: uuid("id").primaryKey().defaultRandom(),

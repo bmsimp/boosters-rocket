@@ -3,8 +3,8 @@
 **Status:** approved by the owner on 2026-12-22 (his answers are in section 11). Both slices are built: F1, the list
 (issue #342), and F2, files for groups (issue #426).
 **Issue:** #342. **Research:** #318, section 3.
-**Mock:** `design/mocks/club-files/index.html` (the parent's Home card and Club files page; the staff page and its Drawers), with the
-real words.
+**Mock:** `design/mocks/club-files/index.html` (the parent's Home card and Club files page; the staff page and its Drawers), with
+F1's real words: it doesn't show who a file is for.
 **Builds on:** `2026-11-23-club-messages-design.md` (its file checks) and `2026-12-21-groups-everywhere-design.md` (slice 2).
 
 The idea in one line: the handful of papers families look for all season, such as the handbook, sit in one short list.
