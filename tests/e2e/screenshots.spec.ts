@@ -3475,7 +3475,7 @@ test("connected accounts, for the owner to look at", async ({ page, browser }, i
 
 /** A message to one family (issue #277), at both widths, light and dark: nothing is posted; the one shown is put in and taken away after. */
 test("a message to one family, for the owner to look at", async ({ page, browser }, info) => {
-  test.slow();
+  test.setTimeout(180_000);
   const both = async (p: import("@playwright/test").Page, name: string) => {
     for (const scheme of SCHEMES) {
       await p.emulateMedia({ colorScheme: scheme });
