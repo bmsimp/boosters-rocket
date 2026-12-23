@@ -3,6 +3,7 @@ import { db } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
 import { pluginsOn } from "@/plugins";
 import { jobDue as due } from "./due";
+import { CERTIFICATE_MAIL_JOB, sendCertificateMail } from "@/lib/auth/certificate-mail";
 import { sendOwedWelcomes } from "@/lib/parents/welcome";
 import { CHALLENGE_SWEEP_JOB, CLEANUP_JOB, removedInAll, runCleanup, sweepExpiredChallenges } from "./cleanup";
 import { CHALLENGE_SWEEP_MARK, failedLast, markJob, readMark, REMINDERS_MARK, WAITLIST_MARK } from "./marks";
@@ -42,6 +43,14 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
     if (welcomes.sent + welcomes.failed > 0) ran.push({ job: "parents.welcome", ok: welcomes.failed === 0 });
   } catch {
     ran.push({ job: "parents.welcome", ok: false });
+  }
+  // The emails to Admins 30 and 7 days before the Microsoft sign-in certificate expires (src/lib/auth/certificate-mail.ts):
+  // most wakes read its row and stop. Guarded the same way; in this wake's answer only when it sent or tried something.
+  try {
+    const c = await sendCertificateMail(now);
+    if (c.sent + c.failed > 0) ran.push({ job: CERTIFICATE_MAIL_JOB, ok: c.failed === 0 });
+  } catch {
+    ran.push({ job: CERTIFICATE_MAIL_JOB, ok: false });
   }
   // The daily clean-up needs neither mail nor QuickBooks. It is in the job history every day, and in this wake's answer
   // only when it removed something or failed, so a quiet day stays quiet in the worker's log. What has expired is

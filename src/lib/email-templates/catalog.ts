@@ -210,6 +210,21 @@ export const staffSetup: EmailDef<LinkData> = {
   sample: (b) => ({ link: sampleLink(b, "/staff/sign-in/set-up/sample"), life: "3 days" }),
 };
 
+type CertificateData = { day: string; dayShort: string; mailStops: boolean; link: string };
+export const certificateExpiring: EmailDef<CertificateData> = {
+  key: "certificate_expiring", group: "Sign-in", title: "Microsoft certificate expiring", sentWhen: "To every Admin, 30 and 7 days before the certificate for staff sign-in with Microsoft expires.",
+  fields: [...COMMON, { id: "expiryDay", label: "Expiry day", sample: "November 9" }],
+  values: (d, b) => ({ ...common(b), expiryDay: d.dayShort }),
+  fixed: [
+    { id: "what", label: "what expires, and when", render: (d) => lines([`The certificate that lets staff sign in with Microsoft expires on ${d.day}.${d.mailStops ? " The portal can't send email after that day either." : ""}`]) },
+    { id: "link", label: "the link to replace it", render: (d) => lines(["To replace it, open this link:", { link: d.link }]) },
+  ],
+  links: false,
+  subject: { default: "Staff can't sign in with Microsoft after {Expiry day}" },
+  body: doc(fixedPart("what"), fixedPart("link")),
+  sample: (b) => ({ day: "November 9, 2028", dayShort: "November 9", mailStops: true, link: sampleLink(b, "/staff/settings/sign-in") }),
+};
+
 type ResetData = { link: string; life: string; contact: string | null; strict: boolean };
 export const signinReset: EmailDef<ResetData> = {
   key: "signin_reset", group: "Sign-in", title: "Sign-in was reset", sentWhen: "When an Admin resets a parent's sign-in.",
@@ -706,7 +721,7 @@ export const absenceDayMoved: EmailDef<AbsenceMovedData> = {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Every email, in the list's order. */
 export const EMAILS = [
-  signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice, guardianRequestAnswered, staffSetup,
+  signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice, guardianRequestAnswered, staffSetup, certificateExpiring,
   formReminder, formCopy, formCopyWords,
   volunteerSignup, volunteerChange, volunteerCancel, volunteerRemoved, waitlistPlace, waitlistOpened, waitlistEnded, volunteerReminder, volunteerDue,
   requirementDue, clubMessage, calendarEventCancelled, calendarEventChanged, absenceNotice, absenceDayMoved,

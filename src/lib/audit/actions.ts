@@ -335,6 +335,7 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "setup.unlock": "Setup unlocked with the code",
   "setup.unlock.refused": "Setup: wrong code",
   "signin": "Signed in",
+  "signin.certificate_mail.sent": "Admins emailed that the Microsoft sign-in certificate is about to expire",
   "signin.code_expired": "Sign-in code had expired or run out of tries",
   "signin.code_refused": "Sign-in code not sent",
   "signin.code_sent": "Sign-in code sent",
