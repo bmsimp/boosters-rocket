@@ -35,7 +35,7 @@ const n = (count: number, one: string, many: string) => `${count} ${count === 1 
 const WEEK_MS = 7 * 86_400_000;
 const BUTTONS: Partial<Record<PageKey, string>> = { audit: "Open the audit log", emails: "Open the emails" };
 
-const FACTS: Partial<Record<PageKey, (items: readonly SettingsItem[]) => Promise<Fact[]>>> = {
+const FACTS: Partial<Record<PageKey, (items: readonly SettingsItem[], oneFamily: boolean) => Promise<Fact[]>>> = {
   async club() {
     const club = await getClubSettings();
     return [
@@ -44,8 +44,8 @@ const FACTS: Partial<Record<PageKey, (items: readonly SettingsItem[]) => Promise
       { key: "zone", label: "Time zone", text: club.timeZone },
     ];
   },
-  async messages() {
-    const [counts, email] = await Promise.all([messageCounts(), messagesEmailAllowed()]);
+  async messages(_, oneFamily) {
+    const [counts, email] = await Promise.all([messageCounts(oneFamily), messagesEmailAllowed()]);
     return [
       { key: "posted", label: "Posted", text: n(counts.posted, "message", "messages") },
       counts.latestAt ? { key: "latest", label: "Newest", at: counts.latestAt.toISOString() } : { key: "latest", label: "Newest", text: "None yet" },
@@ -133,12 +133,12 @@ const FACTS: Partial<Record<PageKey, (items: readonly SettingsItem[]) => Promise
 };
 
 /** The cards for the rail items a person may open (`rail`), in the rail's order; `visible` is everything they may see. */
-export async function overviewCards(rail: readonly SettingsItem[], visible: readonly SettingsItem[]): Promise<OverviewCard[]> {
+export async function overviewCards(rail: readonly SettingsItem[], visible: readonly SettingsItem[], oneFamily: boolean): Promise<OverviewCard[]> {
   const pages = rail.filter((i): i is Extract<SettingsItem, { kind: "page" }> => i.kind === "page" && i.key !== "design-system");
   return Promise.all(pages.map(async (i): Promise<OverviewCard> => {
     const [status, facts, systems] = await Promise.all([
       RAIL_STATUS[i.key](visible),
-      FACTS[i.key]?.(visible) ?? [],
+      FACTS[i.key]?.(visible, oneFamily) ?? [],
       i.key === "integrations" ? systemStatuses(visible) : null,
     ]);
     return {

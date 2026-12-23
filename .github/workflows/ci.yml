@@ -4,6 +4,10 @@ name: ci
 # the repository variable CI_RUNNER_LABELS names a runner of the club's own as a JSON list of labels (ci/runner/).
 # Dependabot's pull requests always run on hosted runners: they bring third-party code, and a job on the club's runner
 # can reach a privileged Docker daemon.
+#
+# The tests run side by side, each job on a machine and a Postgres of its own: `checks` (lint, typecheck, the unit and
+# integration tests) and `browser`, once at each width. `test`, the check main requires, runs no test itself: it is
+# green only when every one of those jobs passed.
 on:
   pull_request:
   workflow_dispatch:
@@ -31,9 +35,9 @@ jobs:
         env:
           TITLE: ${{ github.event.pull_request.title }}
         run: sh scripts/check-commit-message.sh --subject "$TITLE"
-  test:
+  checks:
     runs-on: ${{ (github.actor == 'dependabot[bot]' || github.event.pull_request.user.login == 'dependabot[bot]') && fromJSON('["ubuntu-latest"]') || fromJSON(vars.CI_RUNNER_LABELS || '["ubuntu-latest"]') }}
-    timeout-minutes: 90
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:18
@@ -68,6 +72,28 @@ jobs:
           BR_TEST_WORKERS: "2"
           BR_TEST_DB_CONTAINER: ${{ job.services.postgres.id }}
         run: pnpm test
+  browser:
+    # Each width builds the portal and seeds a database of its own, so neither pass needs the other. One that fails
+    # doesn't stop the other: both say all they found.
+    strategy:
+      fail-fast: false
+      matrix: { width: [phone, desktop] }
+    runs-on: ${{ (github.actor == 'dependabot[bot]' || github.event.pull_request.user.login == 'dependabot[bot]') && fromJSON('["ubuntu-latest"]') || fromJSON(vars.CI_RUNNER_LABELS || '["ubuntu-latest"]') }}
+    # Playwright stops itself sooner (ciLimits(), tests/e2e/run-config.ts), so a broken run still prints its errors.
+    timeout-minutes: 55
+    services:
+      postgres:
+        image: postgres:18
+        env: { POSTGRES_USER: booster, POSTGRES_PASSWORD: booster, POSTGRES_DB: booster_test }
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U booster" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
       - name: Build with fake secrets
         env:
           DATABASE_URL: postgres://booster:booster@localhost:5433/booster_test
@@ -88,7 +114,22 @@ jobs:
           pnpm exec playwright install --with-deps chromium
           pnpm db:migrate
           pnpm tsx scripts/seed-e2e.ts
-          pnpm e2e
+          pnpm e2e --project=${{ matrix.width }}
+  test:
+    # The check main's protection requires. always(): without it a failed or cancelled job would leave this one skipped,
+    # and GitHub counts a skipped check as passed. A new test job is added to `needs` (tests/unit/ci-workflow.test.ts).
+    if: always()
+    needs: [checks, browser]
+    runs-on: ${{ (github.actor == 'dependabot[bot]' || github.event.pull_request.user.login == 'dependabot[bot]') && fromJSON('["ubuntu-latest"]') || fromJSON(vars.CI_RUNNER_LABELS || '["ubuntu-latest"]') }}
+    timeout-minutes: 5
+    steps:
+      - name: Every test job passed
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          BROWSER: ${{ needs.browser.result }}
+        run: |
+          echo "checks: $CHECKS, browser: $BROWSER"
+          [ "$CHECKS" = success ] && [ "$BROWSER" = success ]
   image:
     runs-on: ${{ (github.actor == 'dependabot[bot]' || github.event.pull_request.user.login == 'dependabot[bot]') && fromJSON('["ubuntu-latest"]') || fromJSON(vars.CI_RUNNER_LABELS || '["ubuntu-latest"]') }}
     timeout-minutes: 30

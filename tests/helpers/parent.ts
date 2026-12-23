@@ -16,7 +16,7 @@ import { seedTwoFamilyEmailChanges, type FamilyEmailChange } from "./email-chang
 import { seedTwoFamilyBuyouts, type FamilyBuyout } from "./buyouts";
 import { recordOfCustomer, syncAppRecords } from "./app-records";
 import { seedDevice, seedPassword } from "./signin-links";
-import { seedTwoFamilyGroupMessages, seedTwoFamilyMessages, type FamilyGroupMessage, type FamilyMessages } from "./messages";
+import { seedTwoFamilyGroupMessages, seedTwoFamilyMessages, type FamilyGroupMessage, type FamilyMessages, seedTwoFamilyOwnMessages, type FamilyOwnMessage } from "./messages";
 import { seedFeed, seedTwoFamilyCalendar, type FamilyCalendar } from "./calendar";
 import { seedClubFile } from "./club-files";
 import { askGroups } from "./groups";
@@ -76,6 +76,8 @@ export type SeededParent = {
   messages?: FamilyMessages & { messageId: string; staffId: string; title: string };
   /** With seedTwoFamilies(): the message for the group only this family's student is in (messages for groups, issue #400). */
   groupMessage?: FamilyGroupMessage;
+  /** With seedTwoFamilies(): the message to this family alone (issue #277). */
+  familyMessage?: FamilyOwnMessage;
   /** With seedTwoFamilies(): the club calendar, an Everyone event and an event for a group only this family is in (tests/helpers/calendar.ts). */
   calendar?: FamilyCalendar & { everyoneId: string };
   /** With seedTwoFamilies(): the club store, open, with this family's paid order and bag (tests/helpers/store.ts). */
@@ -300,8 +302,12 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   b.calendar = { everyoneId: calendar.everyoneId, ...calendar.b }; b.markers.push(...calendar.b.markers); b.season.staffOnly.push(...calendar.b.staffOnly);
   // A message for each family's own group, with a file and its own poster: every word and id of it is its family's alone.
   const forGroups = await seedTwoFamilyGroupMessages({ groupId: a.calendar.groupId, group: "Quillfeather ensemble" }, { groupId: b.calendar.groupId, group: "Wrenhallow ensemble", parentId: b.identity.parentId });
-  a.groupMessage = forGroups.a; a.markers.push(...forGroups.a.markers); a.messages.home.push(forGroups.a.title);
+  a.groupMessage = forGroups.a; a.markers.push(...forGroups.a.markers);
   b.groupMessage = forGroups.b; b.markers.push(...forGroups.b.markers);
+  // A message to each family alone (issue #277), the newest: A's Home names it.
+  const toOne = await seedTwoFamilyOwnMessages({ familyId: a.identity.familyId }, { familyId: b.identity.familyId, parentId: b.identity.parentId });
+  a.familyMessage = toOne.a; a.markers.push(...toOne.a.markers); a.messages.home.push(toOne.a.title);
+  b.familyMessage = toOne.b; b.markers.push(...toOne.b.markers);
   // A club file for each family's own group, newer than the one for everyone: its name and its id are its family's alone.
   for (const [p, name, group] of [[a, "Quillfeather reed chart", "Quillfeather ensemble"], [b, "Wrenhallow valve chart", "Wrenhallow ensemble"]] as const) {
     p.groupFile = { id: await seedClubFile({ name, addedBy: messages.staffId, position: 2, addedAt: new Date(Date.now() + 1000), groups: [p.calendar!.groupId] }), name, group };

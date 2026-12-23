@@ -51,10 +51,10 @@ describe("the limits of a browser-test run", () => {
     return (await import("../../playwright.config")).default;
   };
 
-  it("on CI are 20 failures and 60 minutes, inside the job's own limit", async () => {
-    expect(await configWith("true")).toMatchObject({ maxFailures: 20, globalTimeout: 3_600_000 });
-    const job = Number(/^  test:\r?\n[\s\S]*?timeout-minutes: (\d+)/m.exec(read(".github/workflows/ci.yml"))![1]);
-    expect(job).toBeGreaterThanOrEqual(90);
+  it("on CI are 20 failures and 40 minutes, with time left in the job for its set-up and build", async () => {
+    expect(await configWith("true")).toMatchObject({ maxFailures: 20, globalTimeout: 2_400_000 });
+    const job = Number(/^  browser:\r?\n[\s\S]*?timeout-minutes: (\d+)/m.exec(read(".github/workflows/ci.yml"))![1]);
+    expect(job).toBeGreaterThanOrEqual(40 + 10);
   });
 
   it.each([undefined, ""])("are neither outside CI (CI is %j)", async (ci) => {
