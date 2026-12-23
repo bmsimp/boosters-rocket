@@ -3,6 +3,7 @@ import postgres from "postgres";
 import { PARENT_SESSION_FAMILY, parentSessionCookie } from "./parent-session";
 import { addressOf, isDynamic, NOT_FOUND_IN_THE_SEED, paramsProblems, parentRoutes } from "./parent-routes";
 import { PARAMS } from "./parent-params";
+import { E2E_OUTSIDE, openOutsideCalendars, OUTSIDE_HIDDEN } from "./outside-calendars-seed";
 
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
@@ -204,36 +205,45 @@ test("no parent page sends the browser anything of another family, in the HTML o
   // carries every prop a server component passes to a client component, rendered or not.
   expect(routes).toEqual(expect.arrayContaining(["/", "/display", "/calendar"]));
   await context.addCookies([parentSessionCookie()]);
-  // A page's other views by their query string: the Calendar's Month hands the browser fourteen months of items.
-  for (const own of ["/calendar?view=month"]) {
-    const res = await page.goto(own);
-    expect(res?.status(), own).toBe(200);
-    const sent = await res!.text();
-    expect(sent, own).toContain("Zelda");
-    for (const theirs of OTHER_FAMILIES) expect(sent, `${own} sent "${theirs}" to a parent of the Quetzalcoatl family`).not.toContain(theirs);
-  }
-  for (const route of routes) {
-    const params = PARAMS[route];
-    if (isDynamic(route) && !params) continue; // the test above fails and says what to add
-    const own = addressOf(route, params?.own);
-    const res = await page.goto(own);
-    const there = !(route in NOT_FOUND_IN_THE_SEED);
-    expect(res?.status(), own).toBe(there ? 200 : 404);
-    const sent = await res!.text();
-    if (there) expect(sent, own).toContain("Zelda"); // the signed-in parent's own page, not the sign-in page
-    const hers = HER_OTHER_FAMILY[route] ?? [];
-    for (const theirs of OTHER_FAMILIES.filter((s) => !hers.includes(s))) expect(sent, `${own} sent "${theirs}" to a parent of the Quetzalcoatl family`).not.toContain(theirs);
-
-    if (!params) continue;
-    // Asked for another family's ids: a 404 or a page, but nothing of theirs. The address is echoed in what Next.js
-    // sends, so a string that is in the address itself is not searched for.
-    const other = addressOf(route, params.other);
-    const asked = decodeURIComponent(other);
-    const answer = await page.goto(other);
-    expect(answer?.status(), `${other} must answer 404 or a page, not fail`).toBeLessThan(500);
-    const answered = await answer!.text();
-    for (const theirs of OTHER_FAMILIES.filter((s) => !asked.includes(s))) {
-      expect(answered, `${other}, asked for by a parent of the Quetzalcoatl family with another family's ids, sent "${theirs}"`).not.toContain(theirs);
+  const closeOutside = await openOutsideCalendars(sql);
+  try {
+    // A page's other views by their query string: the Calendar's Month hands the browser fourteen months of items.
+    for (const own of ["/calendar?view=month"]) {
+      const res = await page.goto(own);
+      expect(res?.status(), own).toBe(200);
+      const sent = await res!.text();
+      expect(sent, own).toContain("Zelda");
+      for (const theirs of [...OTHER_FAMILIES, ...OUTSIDE_HIDDEN]) expect(sent, `${own} sent "${theirs}" to a parent of the Quetzalcoatl family`).not.toContain(theirs);
+      expect(sent, own).toContain(E2E_OUTSIDE.playTitle);
     }
-  }
+    for (const route of routes) {
+      const params = PARAMS[route];
+      if (isDynamic(route) && !params) continue; // the test above fails and says what to add
+      const own = addressOf(route, params?.own);
+      const res = await page.goto(own);
+      const there = !(route in NOT_FOUND_IN_THE_SEED);
+      expect(res?.status(), own).toBe(there ? 200 : 404);
+      const sent = await res!.text();
+      if (there) expect(sent, own).toContain("Zelda"); // the signed-in parent's own page, not the sign-in page
+      const hers = HER_OTHER_FAMILY[route] ?? [];
+      for (const theirs of OTHER_FAMILIES.filter((s) => !hers.includes(s))) expect(sent, `${own} sent "${theirs}" to a parent of the Quetzalcoatl family`).not.toContain(theirs);
+
+      // Outside calendars: never what staff don't show or leave out, and on Calendar and an event's own page alone.
+      for (const hidden of OUTSIDE_HIDDEN) expect(sent, `${own} sent "${hidden}", which families aren't shown`).not.toContain(hidden);
+      expect(sent.includes(E2E_OUTSIDE.playTitle), `${own}: an outside event`).toBe(["/calendar", "/calendar/outside/[key]"].includes(route));
+
+      if (!params) continue;
+      // Asked for another family's ids: a 404 or a page, but nothing of theirs. The address is echoed in what Next.js
+      // sends, so a string that is in the address itself is not searched for.
+      const other = addressOf(route, params.other);
+      const asked = decodeURIComponent(other);
+      const answer = await page.goto(other);
+      expect(answer?.status(), `${other} must answer 404 or a page, not fail`).toBeLessThan(500);
+      const answered = await answer!.text();
+      if (route === "/calendar/outside/[key]") expect(answer?.status(), other).toBe(404);
+      for (const theirs of OTHER_FAMILIES.filter((s) => !asked.includes(s))) {
+        expect(answered, `${other}, asked for by a parent of the Quetzalcoatl family with another family's ids, sent "${theirs}"`).not.toContain(theirs);
+      }
+    }
+  } finally { await closeOutside(); }
 });
