@@ -13,6 +13,7 @@ import { PARENT_SESSION_TOKEN, parentSessionCookie } from "./parent-session";
 import { BULK, seedBulk } from "./bulk-seed";
 import { LINKS, seedLinks } from "./links-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
+import { breakOutsideCalendars, E2E_OUTSIDE, openOutsideCalendars } from "./outside-calendars-seed";
 import { E2E_MESSAGE, E2E_SCHEDULED } from "./messages-seed";
 import { E2E_LENT } from "./lent-seed";
 import { shirtPng } from "./store-photo";
@@ -3475,6 +3476,55 @@ test("connected accounts, for the owner to look at", async ({ page, browser }, i
     await google.restore();
     await putProofBack();
   }
+});
+
+/**
+ * Outside calendars as families see them (issue #421), at both widths and on a wide screen, light and dark: the Agenda and
+ * the Month with a school's calendar and with none, an event's page and a cancelled one, and the line when the
+ * calendars can't be read. Put there and taken away here (tests/e2e/outside-calendars-seed.ts); nothing is asked of any address.
+ */
+test("a school's calendar on the family's Calendar, for the owner to look at", async ({ page, context }, info) => {
+  test.setTimeout(240_000);
+  await context.addCookies([parentSessionCookie()]);
+  const size = page.viewportSize()!, both = async (name: string) => {
+    for (const [width, suffix] of info.project.name === "desktop" ? [[size.width, ""], [2560, "-2560"]] as const : [[size.width, ""]] as const) {
+      await page.setViewportSize({ width, height: size.height });
+      for (const scheme of SCHEMES) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await settle(page);
+        await page.screenshot(shot(`other-calendars-${name}-${scheme}`, `${info.project.name}${suffix}`));
+      }
+    }
+    await page.setViewportSize(size);
+  };
+  const views = async (when: string) => {
+    for (const [view, address] of [["agenda", "/calendar"], ["month", "/calendar?view=month"]] as const) {
+      await page.goto(address);
+      await expect(page.locator(".calendar-frame a").first()).toBeVisible();
+      await both(`${view}-${when}`);
+    }
+  };
+  await views("off");
+  const close = await openOutsideCalendars(sql);
+  try {
+    await views("on");
+    await page.goto("/calendar?add=calendar");
+    const drawer = page.getByRole("dialog", { name: "Add the family's calendar to your phone" });
+    await expect(drawer).toContainText("Events from other calendars, like a school's, aren't included.");
+    await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await page.screenshot({ path: `test-results/screenshots/other-calendars-drawer-${info.project.name}.png` });
+    for (const [name, key, title] of [["event", E2E_OUTSIDE.play, E2E_OUTSIDE.playTitle], ["cancelled", E2E_OUTSIDE.picnic, E2E_OUTSIDE.picnicTitle]] as const) {
+      await page.goto(`/calendar/outside/${key}`);
+      await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+      await both(name);
+    }
+    const mend = await breakOutsideCalendars(sql);
+    try {
+      await views("failed");
+      await page.goto(`/calendar/outside/${E2E_OUTSIDE.play}`);
+      await both("event-failed");
+    } finally { await mend(); }
+  } finally { await close(); }
 });
 
 /** A message to one family (issue #277), at both widths, light and dark: nothing is posted; the one shown is put in and taken away after. */

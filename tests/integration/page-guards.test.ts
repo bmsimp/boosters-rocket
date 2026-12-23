@@ -763,6 +763,10 @@ const PARENT_CODE_ELSEWHERE = [
   // The family's calendar (the calendar spec, slice C1): its one reader, who each club event is for, and the pure rules
   // and kinds of an event, which read nothing.
   "src/lib/calendar/my-calendar.ts",
+  // Events of the outside calendars staff show, the same for every family: the Calendar's reader, and the plugin's of its
+  // stored copy (docs/superpowers/specs/2026-12-21-outside-calendars-design.md, slice 3).
+  "src/lib/calendar/outside.ts",
+  "src/plugins/outside-calendars/shown.ts",
   // The club store for a parent (the store spec, section 2): the items shown, the session family's bag and orders, its
   // checkout, where the club's store is, the plain rules, and "Check again" on one of its own orders.
   "src/lib/store/my-store.ts",

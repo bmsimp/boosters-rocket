@@ -5,6 +5,7 @@ import { parentSessionCookie } from "./parent-session";
 import { staffSessionCookie } from "./staff-session";
 import { E2E_CALENDAR } from "./calendar-seed";
 import { MIN_TARGET, layoutProblems } from "./a11y-checks";
+import { addOutsideCalendar, breakOutsideCalendars, E2E_OUTSIDE, openOutsideCalendars } from "./outside-calendars-seed";
 
 /**
  * The calendar's slice C1 end to end (docs/superpowers/specs/2026-11-29-calendar-design.md), on a phone and on a
@@ -256,4 +257,114 @@ test("a time that ends on a later day wraps inside the Agenda at 360px with larg
     const contrast = await new AxeBuilder({ page }).include(`a[href="/calendar/${event!.id}"]`).withRules(["color-contrast"]).analyze();
     expect([...contrast.violations, ...contrast.incomplete].flatMap((v) => v.nodes.map((n) => `${n.target.join(" ")}: ${v.id}. ${n.failureSummary ?? ""}`))).toEqual([]);
   }
+});
+
+// Outside calendars, slice 3 (docs/superpowers/specs/2026-12-21-outside-calendars-design.md): the school's events beside the
+// family's own in both views, each opening its own page; one with the longest name a calendar can have wraps and is never
+// cut off, at each width and in dark; and when they can't be read, the family's own dates are still there, with a line.
+test("a school's calendar beside the family's own dates", async ({ page, context }) => {
+  test.setTimeout(90_000);
+  await context.addCookies([parentSessionCookie()]);
+  const close = await openOutsideCalendars(sql), long = "Westfield Consolidated Independent School District arts, athletics and family engagement calendar for all of its campuse", o = E2E_OUTSIDE;
+  expect(long).toHaveLength(120); // the longest a name may be
+  try {
+    await addOutsideCalendar(sql, o.extra, long, true, [{ key: "e2e0000000000000000000000000000000000010", title: "Districtwide interdisciplinary showcase", day: 1, from: "23:30" },
+      { key: "e2e0000000000000000000000000000000000011", title: "Midnight ticket release", day: 4, from: "00:00" }]);
+    const main = page.getByRole("main"), row = (key: string) => main.locator(`a[href="/calendar/outside/${key}"]`);
+    /** Nothing drawn for an outside event is clipped or covered, and its words can be read, in light and in dark. */
+    const drawnRight = async (where: string) => {
+      const problems = (await page.evaluate(layoutProblems, MIN_TARGET)).filter((p) => /calendar/.test(p.element) && !/tap target/.test(p.problem));
+      expect(problems, where).toEqual([]);
+      for (const scheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        for (const key of [o.play, o.picnic, "e2e0000000000000000000000000000000000010"]) {
+          if (await row(key).count() === 0) continue;
+          await row(key).first().scrollIntoViewIfNeeded();
+          const contrast = await new AxeBuilder({ page }).include(`main a[href="/calendar/outside/${key}"]`).withRules(["color-contrast"]).analyze();
+          expect([...contrast.violations, ...contrast.incomplete].flatMap((v) => v.nodes.map((n) => `${where}, ${scheme} · ${n.target.join(" ")}: ${n.failureSummary ?? ""}`))).toEqual([]);
+        }
+      }
+      await page.emulateMedia({ colorScheme: "light" });
+    };
+
+    await page.goto("/calendar");
+    await expect(row(o.play)).toContainText(`From ${o.calendar} · Westfield High School auditorium`);
+    await expect(row(o.picnic)).toContainText("Cancelled");
+    await expect(row("e2e0000000000000000000000000000000000010")).toHaveCount(1); // 11:30 pm with no end stays on its day
+    await expect(row("e2e0000000000000000000000000000000000010")).toContainText(`From ${long}`);
+    await expect(row("e2e0000000000000000000000000000000000011")).toContainText("midnight");
+    await expect(main.getByRole("link", { name: new RegExp(E2E_CALENDAR.gameTitle) })).toBeVisible();
+    await expect(main).not.toContainText(o.leftOutTitle);
+    await expect(main).not.toContainText(o.hiddenTitle);
+    await checked(page, "the Agenda with other calendars");
+    await drawnRight("the Agenda with other calendars");
+
+    await main.getByRole("link", { name: "Month", exact: true }).click();
+    await expect(page.locator(".calendar-key")).toContainText("Other calendars");
+    if (await row(o.play).count() === 0) await main.getByRole("button", { name: "Next month" }).click();
+    await expect(row(o.play)).toHaveAccessibleName(`7:00 pm ${o.playTitle} · ${o.calendar}`);
+    await expect(row("e2e0000000000000000000000000000000000010")).toContainText(long);
+    await checked(page, "the Month with other calendars");
+    await drawnRight("the Month with other calendars");
+
+    await row(o.play).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(o.playTitle);
+    await expect(main).toContainText(`From ${o.calendar}`);
+    await expect(main).toContainText("https://www.westfield.example/tickets");
+    await expect(main.getByRole("link")).toHaveText(["Back to Calendar"]); // an address in its words is nothing to press
+    await checked(page, "an outside event's page");
+    expect((await page.goto(`/calendar/outside/${o.hidden}`))?.status()).toBe(404);
+    expect((await page.goto(`/calendar/outside/${o.leftOut}`))?.status()).toBe(404);
+
+    const mend = await breakOutsideCalendars(sql);
+    try {
+      for (const address of ["/calendar", "/calendar?view=month"]) {
+        await page.goto(address);
+        await expect(main.getByText("Other calendars can't be shown right now.")).toBeVisible();
+        await checked(page, `${address} when other calendars can't be read`);
+      }
+      await page.goto("/calendar");
+      await expect(main.getByRole("link", { name: new RegExp(E2E_CALENDAR.gameTitle) })).toBeVisible();
+      await page.goto(`/calendar/outside/${o.play}`);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Calendar event");
+      await expect(main.getByText("Other calendars can't be shown right now.")).toBeVisible();
+      await checked(page, "an outside event's page when it can't be read");
+    } finally { await mend(); }
+  } finally { await close(); }
+});
+
+// A very large calendar (the slice's open point): 2,000 dates over a year, and a day with more than the Month draws. The
+// club's own event keeps its place on that day, the school's fold behind "+N more". The size and the time are printed.
+test("a calendar of 2,000 dates leaves the family's own in sight", async ({ page, context }, info) => {
+  test.setTimeout(90_000);
+  await context.addCookies([parentSessionCookie()]);
+  const measure = async (what: string) => {
+    const said: string[] = [];
+    for (const address of ["/calendar", "/calendar?view=month"]) {
+      await context.request.get(address); // the first asks the server to load the page
+      const times: number[] = [];
+      let bytes = 0;
+      for (let i = 0; i < 5; i++) { const at = performance.now(), body = await (await context.request.get(address)).body(); times.push(performance.now() - at); bytes = body.length; }
+      await page.goto(address);
+      const at = performance.now();
+      await expect(page.locator(".calendar-frame a").first()).toBeVisible();
+      said.push(`${address}: ${Math.round(bytes / 1024)} KB of HTML before compression, answered in ${Math.round(times.sort((x, y) => x - y)[2]!)} ms (median of 5), its first item drawn ${Math.round(performance.now() - at)} ms after load`);
+    }
+    console.log(`[calendar size] ${info.project.name}, ${what}\n  ${said.join("\n  ")}`);
+  };
+  await measure("no other calendar");
+  const close = await openOutsideCalendars(sql);
+  try {
+    // Six all-day dates on the day of the seeded game (which has a time, so by FullCalendar's own order they'd come first).
+    await addOutsideCalendar(sql, E2E_OUTSIDE.extra, "Westfield Athletics", true, Array.from({ length: 2000 }, (_, i) => (
+      { key: `e2e1${String(i).padStart(36, "0")}`, title: `Junior varsity away game ${i}`, day: i < 6 ? 2 : i % 365, place: "Westfield High School stadium", details: "Bus and gate times. ".repeat(100), ...(i < 6 ? {} : { from: "17:00", to: "19:00" }) })));
+    await measure("one of 2,000 dates");
+    const main = page.getByRole("main"), game = main.locator(`a[href="/calendar/${E2E_CALENDAR.game}"]`);
+    await page.goto("/calendar?view=month");
+    await expect(page.locator(".calendar-key")).toContainText("Other calendars");
+    if (await game.count() === 0) await main.getByRole("button", { name: "Next month" }).click();
+    await expect(game).toBeVisible();
+    await expect(main.getByText(/^\+\d+ more$/).first()).toBeVisible();
+    await checked(page, "the Month with 2,000 dates");
+  } finally { await close(); }
 });

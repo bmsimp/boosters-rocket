@@ -1,6 +1,6 @@
 # Outside calendars — design
 
-**Status:** approved by the owner on 2026-12-21, with his answers in section 12. Nothing is built yet.
+**Status:** approved by the owner on 2026-12-21, with his answers in section 12. Every slice is built (issues #310, #404 and #421).
 **Issue:** #264. The research behind it, with sources, is #257.
 **Mock:** `design/mocks/outside-calendars/index.html` (the parent's Agenda, Month and an outside event; the staff's
 Integrations row, Add a calendar, its preview and the list), with the real words.

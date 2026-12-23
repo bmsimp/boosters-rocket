@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { CalendarItem, ClubItem, DueItem, SignupItem } from "@/lib/calendar/my-calendar";
-import { agendaItem, comingUp, monthItem, monthStart } from "@/app/(parent)/calendar/items";
+import type { OutsideEvent } from "@/plugins/types";
+import { agendaItem, comingUp, monthItem, monthStart, outsideAgendaItem, outsideMonthItem } from "@/app/(parent)/calendar/items";
 import { dayWords, whenOnHome } from "@/app/(parent)/calendar/coming-up";
 
 /** The calendar's slice C2: how the family's items are drawn in the Month and on Home's Coming up. */
@@ -40,6 +41,39 @@ describe("the Month's items", () => {
     expect(monthStart("2026-11-28", -1)).toBe("2026-10-01");
     expect(monthStart("2026-11-28", 12)).toBe("2027-11-01");
     expect(monthStart("2026-01-31", -1)).toBe("2025-12-01");
+  });
+});
+
+describe("an outside calendar's event", () => {
+  const outside = (o: Partial<OutsideEvent> = {}): OutsideEvent => ({ key: "ab12", calendar: "Lakeside High School", title: "Fall play", place: "Auditorium", details: "Doors at 6:30",
+    startsOn: "2026-12-04", endsOn: "2026-12-04", allDay: false, startsAt: "19:00", endsAt: "21:00", cancelled: false, readAt: new Date("2026-12-01T12:00:00Z"), ...o });
+
+  it("says whose calendar it is from: first on the Agenda's second line, last in the Month", () => {
+    expect(outsideAgendaItem(outside())).toEqual({ key: "outside-ab12", title: "Fall play", meta: "From Lakeside High School · Auditorium", timeWords: "7:00 pm to 9:00 pm",
+      start: "2026-12-04T19:00:00", end: "2026-12-04T21:00:00", allDay: false, href: "/calendar/outside/ab12", cancelled: false, badge: null });
+    expect(outsideAgendaItem(outside({ place: "" })).meta).toBe("From Lakeside High School");
+    expect(outsideMonthItem(outside())).toEqual({ key: "outside-ab12", lead: "7:00 pm", leadIsTime: true, title: "Fall play · Lakeside High School", start: "2026-12-04T19:00:00",
+      end: "2026-12-04T21:00:00", allDay: false, href: "/calendar/outside/ab12", look: "outside", cancelled: false, outside: true });
+  });
+
+  it("is given no end when its calendar gives none, and says its start alone, noon and midnight included", () => {
+    expect(outsideAgendaItem(outside({ endsAt: null }))).toMatchObject({ timeWords: "7:00 pm", start: "2026-12-04T19:00:00", end: null });
+    expect(outsideMonthItem(outside({ endsAt: null }))).toMatchObject({ lead: "7:00 pm", end: null });
+    expect(outsideMonthItem(outside({ startsAt: "12:00", endsAt: null })).lead).toBe("noon");
+    expect(outsideAgendaItem(outside({ startsAt: "00:00", endsAt: null }))).toMatchObject({ timeWords: "midnight", start: "2026-12-04T00:00:00" });
+  });
+
+  it("runs over several days, and reads as cancelled as a club event does", () => {
+    expect(outsideMonthItem(outside({ endsOn: "2026-12-06", allDay: true, startsAt: null, endsAt: null }))).toMatchObject({ lead: "All day:", start: "2026-12-04", end: "2026-12-07" });
+    expect(outsideAgendaItem(outside({ cancelled: true }))).toMatchObject({ cancelled: true, badge: { tone: "neutral", words: "Cancelled" } });
+    expect(outsideMonthItem(outside({ cancelled: true }))).toMatchObject({ lead: "Cancelled:", leadIsTime: false, look: "settled", outside: true });
+  });
+
+  it("sends the browser neither its details nor when it was read, and an address that can't leave its page's path", () => {
+    for (const drawn of [outsideAgendaItem(outside({ key: "../x?y" })), outsideMonthItem(outside({ key: "../x?y" }))]) {
+      expect(JSON.stringify(drawn)).not.toMatch(/Doors|2026-12-01|readAt/);
+      expect(drawn.href).toBe("/calendar/outside/..%2Fx%3Fy");
+    }
   });
 });
 

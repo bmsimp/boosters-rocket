@@ -1,7 +1,6 @@
 // The outside calendars plugin's manifest (docs/superpowers/specs/2026-12-21-outside-calendars-design.md): a school's or
-// a district's public calendar, read safely and kept as a copy. Built so far: the reading (slice 1) and the staff pages
-// (slice 2). Families see nothing of it until slice 3 fills a slot. Plain data, and functions that load its code only
-// when called: it imports none of it.
+// a district's public calendar, read safely and kept as a copy, whose events every family sees on Calendar beside the
+// club's own once staff show it. Plain data, and functions that load its code only when called: it imports none of it.
 import { ACTION_NAMES } from "@/lib/audit/actions";
 import type { Plugin } from "../types";
 
@@ -30,6 +29,10 @@ export const outsideCalendars = {
   runJobs: async (now) => (await import("@/plugins/outside-calendars/job")).runOutsideCalendarsJob(now),
   health: async (now) => (await import("@/plugins/outside-calendars/health")).outsideCalendarsHealthLines(now),
   slots: {
+    "calendar.sources": {
+      items: async (ask) => (await import("@/plugins/outside-calendars/shown")).shownEvents(ask),
+      one: async (key) => (await import("@/plugins/outside-calendars/shown")).shownEvent(key),
+    },
     "settings.status": async () => (await import("@/plugins/outside-calendars/staff")).outsideCalendarsStatus(),
   },
 } satisfies Plugin;

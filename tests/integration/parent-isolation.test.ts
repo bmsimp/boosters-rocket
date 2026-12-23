@@ -31,6 +31,7 @@ import { familyRecord, studentRecord } from "../helpers/volunteer";
 import { relinkFamily, unlinkThroughThePress } from "../helpers/links";
 import { staffWith } from "../helpers/roster-writes";
 import { duesOnTestService, makeTestDues } from "../helpers/dues";
+import { HIDDEN_WORDS, pluginsAre, seedOutsideCalendars, SHOWN } from "../helpers/outside-calendars";
 import { DUES_SERVICE_KEY } from "@/lib/dues/rules";
 
 /**
@@ -92,6 +93,8 @@ const PARAMS: Record<string, (family: SeededParent) => Record<string, string | s
   "/messages/from/[staffId]": (family) => ({ staffId: family.groupMessage!.staffId }),
   // The club event for a group only this family's student is in: the other family's is Not found.
   "/calendar/[id]": (family) => ({ id: family.calendar!.groupEventId }),
+  // An event of a calendar outside the portal, the same for every family.
+  "/calendar/outside/[key]": () => ({ key: SHOWN.key }),
   // The family's own student's health details: another family's student is Not found.
   "/family/health/[studentId]": (family) => ({ studentId: family.health!.studentId }),
 };
@@ -100,6 +103,7 @@ const PARAMS: Record<string, (family: SeededParent) => Record<string, string | s
 const NO_FAMILY_DATA: Record<string, string> = {
   "/display": "Display settings kept on the device, and the sign-out button.",
   "/files": "The club's files, the same for every family.",
+  "/calendar/outside/[key]": "An event of a calendar outside the portal, the same for every family.",
 };
 
 /** Pages that are there only while families pay their dues online: rendered with no books on and the test's payment service. */
@@ -110,6 +114,9 @@ const duesBack = async () => {
   await db.delete(setting).where(eq(setting.key, DUES_SERVICE_KEY));
   await db.update(setting).set({ value: ["quickbooks"] }).where(eq(setting.key, PLUGINS_ON_KEY));
 };
+
+/** Pages that are there only while outside calendars are on. The calendars are seeded; the plugin is off but for these. */
+const WITH_OUTSIDE_CALENDARS = new Set(["/calendar/outside/[key]"]);
 
 /** What a page must show its own family, beyond "something": the exact words. */
 const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
@@ -134,6 +141,7 @@ const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   // While the club keeps health details, each student has the way to theirs, and nothing of what they hold.
   "/family": (family) => [...rosterOf(family), ...family.requests!.page, `href="/family/health/${family.health!.studentId}"`],
   "/family/health/[studentId]": (family) => family.health!.page,
+  "/calendar/outside/[key]": () => [`${SHOWN.title}</h1>`, `From ${SHOWN.calendar}`],
   // The family's name, every invoice's number and amount, the total, and the address behind the Pay button.
   "/payments": (family) => [family.spec.family.name, ...moneyMarkers(family.spec)],
   // Every step of the current season, the family's own requirements among them, and its students by name.
@@ -196,7 +204,7 @@ const describeOutcome = (o: PageOutcome) => ("html" in o ? "rendered" : "redirec
 
 describe("one family never sees another's data on a parent page", () => {
   let a: SeededParent, b: SeededParent;
-  beforeAll(async () => { await resetDb(); ({ a, b } = await seedTwoFamilies()); });
+  beforeAll(async () => { await resetDb(); ({ a, b } = await seedTwoFamilies()); await seedOutsideCalendars(); });
 
   it("finds the parent pages on disk", () => {
     expect(pages.map((p) => p.route)).toEqual(expect.arrayContaining(["/", "/display"]));
@@ -215,6 +223,7 @@ describe("one family never sees another's data on a parent page", () => {
 
   describe.each(pages)("$route ($file)", ({ file, route }) => {
     if (WITH_DUES_ONLINE.has(route)) { beforeAll(duesOnline); afterAll(duesBack); }
+    if (WITH_OUTSIDE_CALENDARS.has(route)) { beforeAll(() => pluginsAre("quickbooks", "outside-calendars")); afterAll(() => pluginsAre("quickbooks")); }
     it.each([["family A's parent sees nothing of family B", "a"], ["family B's parent sees nothing of family A", "b"]] as const)("%s, and sees their own family", async (_name, who) => {
       const [viewer, other] = who === "a" ? [a, b] : [b, a];
       const page = await load(file);
@@ -329,6 +338,31 @@ describe("one family never sees another's data on a parent page", () => {
       }
     } finally {
       await duesBack();
+    }
+  });
+
+  // Outside calendars (docs/superpowers/specs/2026-12-21-outside-calendars-design.md, slice 3): on and off, every parent page
+  // still shows nothing of the other family. A shown calendar's event is on Calendar and its own page alone, and what
+  // staff don't show, or leave out, is on none.
+  it("shows nothing of the other family with outside calendars on, and their events on Calendar and their own page alone", { timeout: 60_000 }, async () => {
+    try {
+      for (const on of [true, false]) {
+        await pluginsAre("quickbooks", ...(on ? ["outside-calendars"] : []));
+        for (const [viewer, other] of [[a, b], [b, a]] as const) {
+          asParent(viewer.identity);
+          for (const { file, route } of pages) {
+            const outcome = await pageOutcome(await load(file), { params: paramsFor(route, viewer) });
+            if (WITH_OUTSIDE_CALENDARS.has(route) && !on) expect(outcome, file).toEqual({ notFound: true });
+            if (!("html" in outcome)) continue;
+            const where = `${file} with outside calendars ${on ? "on" : "off"}, for ${viewer.spec.family.name}`;
+            expect(markersIn(outcome.html, other.markers), where).toEqual([]);
+            expect(markersIn(outcome.html, HIDDEN_WORDS), where).toEqual([]);
+            expect(outcome.html.includes(SHOWN.title), where).toBe(on && ["/calendar", "/calendar/outside/[key]"].includes(route));
+          }
+        }
+      }
+    } finally {
+      await pluginsAre("quickbooks");
     }
   });
 
@@ -568,8 +602,8 @@ describe("with no accounting system on, a parent sees no money and nothing of an
     for (const [viewer, other] of [[a, b], [b, a]] as const) {
       asParent(viewer.identity);
       const outcome = await pageOutcome(page, { params: paramsFor(route, viewer) });
-      if (route === "/payments" || route === BUYOUT_PAGE || WITH_DUES_ONLINE.has(route)) {
-        expect(outcome, `${route} while no accounting system is on, and no service takes dues`).toEqual({ notFound: true });
+      if (route === "/payments" || route === BUYOUT_PAGE || WITH_DUES_ONLINE.has(route) || WITH_OUTSIDE_CALENDARS.has(route)) {
+        expect(outcome, `${route} while no plugin is on, and no service takes dues`).toEqual({ notFound: true });
         continue;
       }
       if (!("html" in outcome)) expect.fail(`${file} ${describeOutcome(outcome)} for ${viewer.spec.family.name}'s parent with no accounting system on; it must render.`);

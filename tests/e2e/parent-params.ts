@@ -8,6 +8,7 @@ import { E2E_STORE } from "./store-seed";
 import { E2E_DUES } from "./dues-seed";
 import { E2E_PORTAL_FORM } from "./portal-form-seed";
 import { E2E_HEALTH } from "./health-seed";
+import { E2E_OUTSIDE } from "./outside-calendars-seed";
 
 /**
  * For a page with a dynamic segment: the params to ask for it with, ids from scripts/seed-e2e.ts. `own` is something of
@@ -34,6 +35,9 @@ export const PARAMS: Record<string, DynamicRouteParams> = {
   // A club event: `own` the practice for the group Xochitl is in, `other` the event for a group only the second family's
   // Wolfgang is in, which the Quetzalcoatl family can't open (404).
   "/calendar/[id]": { own: { id: E2E_CALENDAR.practice }, other: { id: E2E_CALENDAR.other } },
+  // An outside calendar's event, the same for every family: `own` one of a calendar staff show, `other` one of a calendar
+  // they don't (404). Off in the seed: a spec that opens it calls openOutsideCalendars() first.
+  "/calendar/outside/[key]": { own: { key: E2E_OUTSIDE.play }, other: { key: E2E_OUTSIDE.hidden } },
   // Health details: the Quetzalcoatl family's Xochitl, and the second family's Wolfgang, whom that family can't open (404).
   "/family/health/[studentId]": { own: { studentId: E2E_HEALTH.own }, other: { studentId: E2E_HEALTH.other } },
   // A store item is the club's: `own` one shown, `other` one staff hid (404). An order: the Quetzalcoatl family's paid
