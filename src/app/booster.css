@@ -464,6 +464,7 @@ a.connected-option:focus-visible { outline: var(--ring) solid var(--focus); outl
 dl.details { display: grid; grid-template-columns: minmax(6rem, auto) 1fr; gap: var(--s2) var(--s4); margin-top: var(--s3); font: var(--body-l); }
 dl.details dt { font: var(--body-m); color: var(--on-surface-variant); padding-top: 2px; }
 dl.details dd { min-width: 0; overflow-wrap: anywhere; } /* a long name or email address wraps where it stands */
+dl.details dd > .link-line { margin-block: -12px; } /* 48px to tap, on its label's own line */
 
 /* --- Sheet (Drawer, ConfirmDialog): the native <dialog>, opened with showModal(). A Drawer is M3's modal side sheet
    from 600px (from the right, the low container, large corners on its leading edge, a headline-small title with a close

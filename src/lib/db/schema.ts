@@ -2637,6 +2637,30 @@ export const storeOrderAddress = pgTable("store_order_address", {
   check("store_order_address_zip", sql`${t.zip} ~ '^[0-9]{5}(-[0-9]{4})?$'`),
 ]);
 
+/**
+ * The email that says a shipped order is on its way (docs/superpowers/specs/2026-12-22-store-shipping-design.md, slice
+ * H2): one row each time staff mark an order sent, written in that transaction, to the guardian who placed it. The
+ * worker sends it and reads the order, the address and who may still be told right before (src/lib/store/sent-mail.ts),
+ * so a row holds no address; Undo sent takes away one still queued. `reason` is why the last try failed, a short
+ * sentence. Deleted 90 days after it was queued (CLEANED_TABLES).
+ */
+export const storeOrderMail = pgTable("store_order_mail", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: uuid("order_id").notNull().references(() => storeOrder.id, { onDelete: "restrict" }),
+  toParentId: uuid("to_parent_id").notNull().references(() => parent.id, { onDelete: "restrict" }),
+  status: text("status", { enum: ["queued", "sent", "failed"] }).notNull().default("queued"),
+  tries: integer("tries").notNull().default(0),
+  reason: text("reason"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  nextTryAt: timestamp("next_try_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [
+  uniqueIndex("store_order_mail_queued_uq").on(t.orderId).where(sql`status = 'queued'`),
+  index("store_order_mail_order_ix").on(t.orderId, t.createdAt),
+  check("store_order_mail_status", sql`${t.status} in ('queued', 'sent', 'failed') and (${t.sentAt} is not null) = (${t.status} = 'sent')`),
+  check("store_order_mail_reason_length", sql`${t.reason} is null or char_length(${t.reason}) <= 200`),
+]);
+
 /** A line of an order: the size, for whom and the price, with the item's and size's words as they were when it was placed. */
 export const storeOrderLine = pgTable("store_order_line", {
   id: uuid("id").primaryKey().defaultRandom(),

@@ -726,8 +726,15 @@
     {
       "idx": 103,
       "version": "7",
-      "when": 1798010533871,
-      "tag": "0103_message_groups",
+      "when": 1798016867973,
+      "tag": "0103_store_order_mail",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1798039844295,
+      "tag": "0104_message_groups",
       "breakpoints": true
     }
   ]
