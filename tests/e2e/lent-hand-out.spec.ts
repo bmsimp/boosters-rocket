@@ -167,8 +167,9 @@ test("a set is handed to one student after another, exchanged and undone", async
   await expect(page.getByRole("heading", { level: 1, name: "Hand out" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Just lent" }).getByRole("listitem")).toHaveCount(2);
   await page.getByRole("link", { name: "Back to what you're handing out" }).click();
-  await expect(page.getByLabel(new RegExp(`^${jacket}`))).toBeChecked();
-  await expect(page.getByLabel(new RegExp("^Marching jacket"))).not.toBeChecked();
+  await expect(page.getByRole("heading", { level: 1, name: "What are you handing out?" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: new RegExp(`^${jacket}`) })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /^Marching jacket/ })).not.toBeChecked();
 
   // The family's page has the box, and making the student inactive says what they still have.
   const [who] = await sql`SELECT id, family_id FROM student WHERE name = ${one.student}`;
