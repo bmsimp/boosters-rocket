@@ -1005,6 +1005,16 @@ export async function qboItemsNamed(name: string, o: QboGetOptions): Promise<Rec
   if (!isItemName(name)) throw new QboError("That item can't be looked for.", "bad_item");
   return strictRowsOf(await qboGet("query", { query: ITEM_NAMED_QUERY(name) }, o), "Item");
 }
+/**
+ * One item by its id, active or not, in one read: how it stands before it is made inactive or active again. NOT YET
+ * TRIED AGAINST A REAL QUICKBOOKS COMPANY: the sandbox check must confirm, with `minorversion` 75, that `Id` and
+ * `Active in (true, false)` go together, and that an inactive item answers with `Active: false`. The id is digits.
+ */
+export const ITEM_ANY_QUERY = (id: string) => `select * from Item where Id = '${id}' and Active in (true, false) startposition 1 maxresults 1`;
+export async function qboItemActiveOrNot(id: string, o: QboGetOptions): Promise<Record<string, unknown> | undefined> {
+  if (!isQboId(id)) throw new QboError("That isn't a QuickBooks record.", "bad_id");
+  return strictRowsOf(await qboGet("query", { query: ITEM_ANY_QUERY(id) }, o), "Item")[0];
+}
 /** These accounts, in one read: those QuickBooks still has active. */
 export const qboAccountsById = (ids: readonly string[], o: QboGetOptions) => byId("Account", ids, o);
 
@@ -1055,6 +1065,12 @@ export type ItemUpdate = { name?: string; priceCents?: number; description?: str
  *      accounts among them), and raises `SyncToken`; and that `Description: ""` empties it;
  *   6. that an old `SyncToken` is refused with Fault "5010" (`faults.stale`) and changes nothing;
  *   7. that a name another item has is refused with "6240", as a create's is.
+ * And of making one inactive or active again (slice I2), at the same address, NOT YET TRIED either:
+ *   8. that `{ Id, SyncToken, sparse: true, Active: false }` answers 200 with `{ Item }` holding `Active: false`, and
+ *      `Active: true` the same way makes it active again, with its price, accounts and sales tax as they were;
+ *   9. what its `Name` reads while it is inactive and once it is active again (QuickBooks adds " (deleted)" to an
+ *      inactive customer's);
+ *  10. that a counted item at 0 can be made inactive with no stock adjustment written.
  * Don't change a body without trying the new one in the sandbox first, and tests/helpers/qbo-stub.ts must follow it.
  */
 export const ITEM_WRITES = {
@@ -1070,6 +1086,8 @@ export const ITEM_WRITES = {
     Id: itemId, SyncToken: syncToken, sparse: true, Name: c.name, UnitPrice: c.priceCents === undefined ? undefined : qboAmount(c.priceCents),
     Description: c.description, Taxable: c.taxable,
   }),
+  /** Made inactive (retired) or active again (brought back), and nothing else of it. */
+  active: (itemId: string, syncToken: string, active: boolean) => ({ Id: itemId, SyncToken: syncToken, sparse: true, Active: active }),
   faults: { duplicateName: "6240", stale: "5010" },
 } as const;
 
@@ -1137,4 +1155,10 @@ export async function qboUpdateItem(itemId: string, syncToken: string, c: ItemUp
     || (c.description !== undefined && (typeof c.description !== "string" || c.description.length > 4000))) throw new QboError("That item can't be sent.", "bad_item");
   if (c.priceCents !== undefined && (!Number.isSafeInteger(c.priceCents) || c.priceCents <= 0 || c.priceCents > 1_000_000)) throw new QboError("That amount can't be sent.", "bad_amount");
   return sendItemWrite(ITEM_WRITES.update(itemId, syncToken, c), o);
+}
+
+/** Makes one QuickBooks item inactive, or active again, from the version just read, and changes nothing else on it. */
+export async function qboSetItemActive(itemId: string, syncToken: string, active: boolean, o: QboRosterWriteOptions): Promise<Record<string, unknown>> {
+  if (!isQboId(itemId) || !isSyncToken(syncToken) || typeof active !== "boolean") throw new QboError("That item can't be sent.", "bad_id");
+  return sendItemWrite(ITEM_WRITES.active(itemId, syncToken, active), o);
 }

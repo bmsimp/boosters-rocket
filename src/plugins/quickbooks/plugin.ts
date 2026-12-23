@@ -230,6 +230,10 @@ export const quickbooks = {
       open: async (o) => (await import("@/plugins/quickbooks/store/open-creates")).OpenItemCreates(o),
     },
     "store.changeItem": async (o) => (await import("@/plugins/quickbooks/store/change-drawer")).changePresses(o),
+    "store.retireItems": {
+      press: async (o) => (await import("@/plugins/quickbooks/store/retire-items")).RetirePress(o),
+      list: async (o) => (await import("@/plugins/quickbooks/store/retire-items")).RetiredItems(o),
+    },
     "store.checkout": {
       begin: async (order) => (await import("@/plugins/quickbooks/store/writes")).beginStoreCheckout(order),
       offers: async (ask, tx) => (await import("@/plugins/quickbooks/store/writes")).storeOffers(ask, tx),

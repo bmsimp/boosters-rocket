@@ -359,6 +359,9 @@ export type StoreCounts = {
 /** What the source says of one of its items, for Store items' table (slot `store.itemFacts`): its category and its sales tax, as text. */
 export type StoreItemFacts = { category: string | null; taxable: boolean | null };
 
+/** An item changed at the source from the portal, as the source answered; `retired`: made inactive there. */
+export type StoreChangedItem = { name: string; description: string; priceCents: number | null } | "retired";
+
 /** A product a store item's sales go to in the books (slot `store.itemProducts`): its id in the books and its name, as text. */
 export type StoreItemProduct = { value: string; label: string; active: boolean };
 
@@ -528,9 +531,9 @@ export type Slots = {
     /**
      * The items the store took from the source one at a time since `at` (Change in QuickBooks), as the source answered:
      * their words and price stand over those of a read asked for before then, which may be the old ones, and one with a
-     * price isn't gone for being missing from that read.
+     * price isn't gone for being missing from that read. One retired there since stays gone, whatever that read says.
      */
-    changedSince?(tx: Tx, scope: string, at: string): Promise<Map<string, { name: string; description: string; priceCents: number | null }>>;
+    changedSince?(tx: Tx, scope: string, at: string): Promise<Map<string, StoreChangedItem>>;
     /** What part of the last read didn't work, in words for the staff member who pressed for it; null when all of it did. */
     problem?(): Promise<string | null>;
     /** Whether a host is the source's own for item photos: the core fetches a `photoUrl` from no other. Left out, it fetches none. */
@@ -577,6 +580,16 @@ export type Slots = {
    * for an item that can't be changed there. Asked once for the whole list. Its press is the plugin's own action.
    */
   "store.changeItem": (o: { itemIds: readonly string[]; e: Effective }) => Promise<Map<string, ReactNode>>;
+  /**
+   * Making items inactive at the source from Store items, and bringing them back (the same spec's slice I2,
+   * QuickBooks'). `press`: Retire, one of the table's bulk actions, for the items listed. `list`: the items retired from
+   * the portal (`store_item.retired_at`) whose names hold `q`, with Bring back; it draws its own words when there are
+   * none. Their presses are the plugin's own actions.
+   */
+  "store.retireItems": {
+    press(o: { items: readonly { id: string; name: string }[] }): Promise<ReactNode>;
+    list(o: { q: string }): Promise<ReactNode>;
+  };
   /**
    * Paying for one order (the store spec, section 4): a payment page for the whole order, made at the source, or a
    * refusal in words. Asked after the core's own transaction has made the order and held its stock, so nothing is held

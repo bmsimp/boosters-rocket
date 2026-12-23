@@ -29,7 +29,7 @@ export const dynamic = "force-dynamic";
  * With the store in the club's books (QuickBooks, section 9, slice Q1: the plugin's `store.catalog` with
  * `portalAdditions`): Items from QuickBooks, each with its category and sales tax (`store.itemFacts`); Create an item
  * in QuickBooks, the page's main press (`store.createItem`); Read items from QuickBooks; each row's Change store details
- * (photo, sizes and stock) and Change in QuickBooks (`store.changeItem`); Group as sizes in bulk, and Ungroup on a group's row; and the items from before the store
+ * (photo, sizes and stock) and Change in QuickBooks (`store.changeItem`); Group as sizes in bulk, and Ungroup on a group's row; Retire in bulk, and Retired items under the filter's Show (`store.retireItems`); and the items from before the store
  * moved into the books, each with Create it in QuickBooks. It shows no family's data.
  */
 export default async function StoreItemsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -45,6 +45,8 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
   const facts: Map<string, StoreItemFacts> = adds && w.kind === "provider" ? await (w.plugin.slots["store.itemFacts"]?.(items.flatMap(factIds)) ?? Promise.resolve(new Map())) : new Map();
   const create = adds && w.kind === "provider" ? w.plugin.slots["store.createItem"] : undefined;
   const changeAtSource = adds && w.kind === "provider" ? await (w.plugin.slots["store.changeItem"]?.({ itemIds: items.map((i) => i.id), e: ctx.effective }) ?? Promise.resolve(new Map())) : new Map();
+  const retire = adds && w.kind === "provider" ? w.plugin.slots["store.retireItems"] : undefined;
+  const onRetired = retire !== undefined && sp.show === "retired";
   const before = adds ? await itemsFromBefore() : [];
   const createMain = create ? await create.drawer({ from: null, e: ctx.effective }) : null;
   const createFrom = create ? new Map(await Promise.all(before.map(async (b) => [b.id, await create.drawer({ from: b, e: ctx.effective })] as const))) : new Map();
@@ -147,12 +149,18 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
         </Notice>
       )}
       {w.kind !== "none" && (
-        <Card title={adds ? `Items from ${books}` : "Items"} titleId="items-h" description={`${shown.length} of ${items.length} shown to families.${adds ? ` To add an item with no price, give it one in ${books}.` : ""}`}>
-          {adds && items.length > 0 && (
+        <Card title={onRetired ? "Retired items" : adds ? `Items from ${books}` : "Items"} titleId="items-h" description={onRetired ? "Items come back hidden." : `${shown.length} of ${items.length} shown to families.${adds ? ` To add an item with no price, give it one in ${books}.` : ""}`}>
+          {adds && (items.length > 0 || retire) && (
             <form method="get" action="/staff/store/items" role="search">
               <Toolbar label="Filter the items">
                 <TextInput id="items-q" label="Search" name="q" type="search" maxLength={100} defaultValue={q} autoComplete="off" />
-                {categories.length > 0 && (
+                {retire && (
+                  <Select id="items-show" label="Show" name="show" defaultValue={onRetired ? "retired" : ""}>
+                    <option value="">Items for sale</option>
+                    <option value="retired">Retired items</option>
+                  </Select>
+                )}
+                {categories.length > 0 && !onRetired && (
                   <Select id="items-category" label="Category" name="category" defaultValue={category}>
                     <option value="">All categories</option>
                     {categories.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -160,15 +168,16 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
                   </Select>
                 )}
                 <Button type="submit" variant="outlined">Find items</Button>
-                {filtered && <LinkButton variant="text" href="/staff/store/items">Show every item</LinkButton>}
+                {onRetired ? q !== "" && <LinkButton variant="text" href="/staff/store/items?show=retired">Show every retired item</LinkButton> : filtered && <LinkButton variant="text" href="/staff/store/items">Show every item</LinkButton>}
               </Toolbar>
             </form>
           )}
-          {items.length > 0 && listed.length === 0 ? <Notice tone="info">No item matches that.</Notice> : items.length === 0 ? <EmptyState title="No items yet.">{adds ? `Create one in ${books}, or read the items again.` : w.kind === "provider" ? `Items you add in ${w.plugin.name} show here within 15 minutes, hidden until you show them.` : w.kind === "portal" ? "Add the first one with Add an item." : "Items show here once they are added."}</EmptyState> : (
+          {onRetired ? await retire.list({ q }) : items.length > 0 && listed.length === 0 ? <Notice tone="info">No item matches that.</Notice> : items.length === 0 ? <EmptyState title="No items yet.">{adds ? `Create one in ${books}, or read the items again.` : w.kind === "provider" ? `Items you add in ${w.plugin.name} show here within 15 minutes, hidden until you show them.` : w.kind === "portal" ? "Add the first one with Add an item." : "Items show here once they are added."}</EmptyState> : (
             <BulkSelect pageIds={listed.map((i) => i.id)} noun={{ one: "item", many: "items" }}
               actions={<>
                 <ShowHideBulk rows={listed.map((i) => ({ id: i.id, name: i.name }))} show={showItemsAction} hide={hideItemsAction} />
                 {adds && <GroupBulk rows={listed.filter((i) => i.sizesAre === "source").map((i) => ({ id: i.id, name: i.name, shown: i.shown, photo: i.photoId !== null }))} books={books} act={groupItemsAction} />}
+                {retire && await retire.press({ items: listed.map((i) => ({ id: i.id, name: i.name })) })}
               </>}>
               <DataTable caption="Store items, shown ones first in the order families see them" captionHidden className={adds ? "store-table" : undefined} rows={listed} rowKey={(i) => i.id} select={{ label: (i) => i.name }} columns={columns} />
             </BulkSelect>

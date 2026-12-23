@@ -42,6 +42,12 @@ const CODE_WORDS: Record<string, string> = {
   // A change to a store item (src/plugins/quickbooks/store/item-change.ts): read just before it goes.
   item_moved_on: "someone changed this item in QuickBooks since. Give this up, then check the item on Store items and change it again there",
   item_inactive: "the item is inactive in QuickBooks. Make it active there and try again, or give this up",
+  // Retiring one, or bringing it back (src/plugins/quickbooks/store/item-retire.ts): checked just before it goes.
+  item_unpaid: "it is on an order that isn't paid yet. Try again once every such order is paid or closed, or give this up",
+  item_in_group: "it is a size in a group now. Ungroup the sizes on Store items, then try again, or give this up",
+  item_counted: "QuickBooks still counts some of these. Set the count to 0 there, then try again, or give this up",
+  item_no_price: "it has no price in QuickBooks. Give this up, then make it active and give it a price there: it shows on Store items, hidden, after the next read",
+  item_not_found: "QuickBooks doesn't have this item any more. Give this up",
   fault_5010: "the record changed in QuickBooks since", fault_6240: "the name is taken in QuickBooks",
   // Making someone inactive (src/plugins/quickbooks/writes/writes.ts): never sent while they have any balance, and what QuickBooks refused, in words.
   open_balance: "they owe something in QuickBooks, so they weren't made inactive: it has to be paid or written off there first, then give this up and ask again",
