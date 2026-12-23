@@ -53,6 +53,8 @@ export const SETTINGS_ITEMS = [
     see: "Admin.Roles.ReadWrite", change: "Admin.Roles.ReadWrite", href: "/staff/settings/roles", owns: ["/staff/settings/roles"] },
   { key: "parents", kind: "page", group: "People and access", title: "Parent sign-ins", keywords: ["passwords", "codes", "welcome", "strict", "passkeys", "authenticator", "level"],
     see: "Settings.Parents.ReadWrite", change: "Settings.Parents.ReadWrite", href: "/staff/settings/parents", owns: ["/staff/settings/parents"] },
+  { key: "new-families", kind: "page", group: "People and access", title: "New families", keywords: ["register", "registration", "sign up", "join", "link", "QR code"],
+    see: "Settings.Parents.ReadWrite", change: "Settings.Parents.ReadWrite", href: "/staff/settings/new-families", owns: ["/staff/settings/new-families"] },
   { key: "integrations", kind: "page", group: "Connections", title: "Integrations", keywords: ["connections", "services", "accounting", "payments"],
     see: "Settings.Integrations.ReadWrite", change: "Settings.Integrations.ReadWrite", href: "/staff/settings/integrations",
     owns: ["/staff/settings/integrations", "/staff/settings/quickbooks", "/staff/settings/forms", "/staff/settings/mail", "/staff/settings/sign-in", "/staff/settings/parent-google", "/staff/settings/parent-microsoft", "/staff/settings/square", "/staff/settings/connect"] },
