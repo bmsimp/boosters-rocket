@@ -16,10 +16,14 @@ export const owedStanding = (r: Pick<RequirementFields, "owedCents">): Standing 
 /**
  * How a payment tracked by hand reads with a part of it paid online (docs/superpowers/specs/2026-12-21-online-dues-payment-design.md,
  * section 4): "Paid" once what was paid reaches the amount owed, "$90.00 left of $150.00" before that, never met. With no
- * amount on it any more, nobody has said how much is enough.
+ * amount on it any more, nobody has said how much is enough. `byOthers`: how much of it another family paid, before the
+ * student moved to this one, when a parent reads this: it counts, and the words say only what is owed now, never that
+ * anyone paid (the owner, 2026-12-23).
  */
-export function onlineStanding(r: Pick<RequirementFields, "owedCents">, paidCents: number): Standing {
+export function onlineStanding(r: Pick<RequirementFields, "owedCents">, paidCents: number, byOthers = 0): Standing {
+  if (!r.owedCents && byOthers > 0) return paidCents > byOthers ? onlineStanding(r, paidCents - byOthers) : owedStanding(r);
   if (!r.owedCents) return { met: false, words: `${formatMoney(paidCents)} paid so far` };
+  if (paidCents < r.owedCents && byOthers > 0) return owedStanding({ owedCents: r.owedCents - paidCents });
   return paidCents >= r.owedCents ? PAID : { met: false, words: `${formatMoney(r.owedCents - paidCents)} left of ${formatMoney(r.owedCents)}` };
 }
 

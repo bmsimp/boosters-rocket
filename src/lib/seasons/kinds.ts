@@ -85,7 +85,8 @@ const checklist: AppKindRule = {
  * (trackedOnly() makes it optional) and parents don't see it (loadFamilyStanding()). A mark made by hand counts with the
  * books on too: a payment the club recorded stays recorded. What families paid online (src/lib/dues/standings.ts) counts
  * beside the marks: by hand, it is met once that reaches the amount owed, and reads what is left before; with the books
- * on, one paid in full stays paid, as a mark does, and a part is left to the books' words.
+ * on, one paid in full stays paid, as a mark does, and a part is left to the books' words. In the words a parent reads
+ * ("fresh": their pages and the reminders), a part a student's earlier family paid is never told: only what is owed now.
  */
 const payment: AppKindRule = {
   standings: async ({ requirements, asked, recorded, viewing }) => {
@@ -93,8 +94,8 @@ const payment: AppKindRule = {
     if (how.kind === "none") return new Map();
     const standings = how.kind === "books" ? await how.source.standings({ requirements, asked, viewing }) : new Map<string, Standing>();
     const paid = await paidOnline(requirements.map((r) => r.id), asked);
-    for (const r of requirements) for (const [key, cents] of paid) {
-      const standing = key.startsWith(`${r.id}|`) ? onlineStanding(r, cents) : null;
+    for (const r of requirements) for (const [key, { cents, byOthers }] of paid) {
+      const standing = key.startsWith(`${r.id}|`) ? onlineStanding(r, cents, viewing.amounts === "fresh" ? byOthers : 0) : null;
       if (standing && (standing.met || how.kind === "byHand")) standings.set(key, standing);
     }
     for (const [key, standing] of markedStandings(recorded)) standings.set(key, standing);

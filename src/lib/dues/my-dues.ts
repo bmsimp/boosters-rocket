@@ -66,7 +66,7 @@ export async function duesOwed(familyId: AppFamilyId, tx?: Tx, o: { lock?: boole
   return rows.flatMap((row) => {
     const r = toRequirement(row, covers);
     return subjectsOf(r, mine).flatMap((subject): DuesLine[] => {
-      const pair = pairKey(r.id, subject), leftCents = row.owedCents! - (paid.get(pair) ?? 0);
+      const pair = pairKey(r.id, subject), leftCents = row.owedCents! - (paid.get(pair)?.cents ?? 0);
       if (settled.has(pair) || leftCents <= 0) return [];
       const student = r.appliesTo === "student" ? mine.students.find((s) => s.id === subject)! : null;
       const givenName = student ? given.get(String(student.id)) ?? null : null;

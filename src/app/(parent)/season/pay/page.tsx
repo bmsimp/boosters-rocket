@@ -16,7 +16,8 @@ export const dynamic = "force-dynamic";
  * Everything the signed-in family still owes this season, to pay at once, in full or in part, on the payment service's
  * own page (docs/superpowers/specs/2026-12-21-online-dues-payment-design.md, section 2). Reached from Home and Season;
  * it has no tab. Not found unless payments are tracked by hand and a service takes them (duesTakenOn()). The lines are
- * the session family's own (duesOwed()); one with a payment under way has the way to it in place of its tick.
+ * the session family's own (duesOwed()); one with a payment under way has the way to it in place of its tick. One an earlier
+ * family of the student has under way can't be ticked either, and the words say nothing of why.
  */
 export default async function PayDuesPage() {
   const ctx = await requireParentPage("/season/pay");
@@ -24,6 +25,7 @@ export default async function PayDuesPage() {
   if (!service) notFound();
   const [owed, club] = await Promise.all([duesOwed(ctx.familyId), getClubSettings()]);
   const started = (owed ?? []).filter((l) => l.startedId !== null);
+  const held = (owed ?? []).filter((l) => l.held);
   const open = (owed ?? []).filter((l) => l.startedId === null && !l.held);
   return (
     <main className="wrap single">
@@ -45,7 +47,17 @@ export default async function PayDuesPage() {
             {open.length > 0 ? (
               <PayForm service={service.name} stamp={duesStamp(service.key, owed)}
                 lines={open.map((l) => ({ key: l.key, title: l.title, forName: l.forName, required: l.required, leftCents: l.leftCents }))} />
-            ) : started.length === 0 && <Card><EmptyState title="There's nothing to pay online right now." /></Card>}
+            ) : null}
+            {held.length > 0 && (
+              <Card>
+                <List label="Not online today">
+                  {held.map((l) => (
+                    <ListRow key={l.key} title={lineWords(l.title, l.forName)} meta={`${formatMoney(l.leftCents)} left`}
+                      detail={<p className="hint">We can&apos;t take this one online today. You can try tomorrow, or ask the club.</p>} />
+                  ))}
+                </List>
+              </Card>
+            )}
           </>
         )}
     </main>

@@ -44,6 +44,7 @@ import { setDuesService } from "@/lib/dues/set-service";
 import type { AppStudentId } from "@/lib/families/ids";
 import { AccessDenied } from "@/lib/guards";
 import { loadMySeason } from "@/lib/seasons/my-season";
+import { loadRequirementProgress } from "@/lib/seasons/staff-progress";
 import { deleteSeason, removeRequirement, removeStep } from "@/lib/seasons/setup";
 import { setPaymentsByHand } from "@/lib/settings/payments";
 import { setStoreWhere } from "@/lib/store/staff";
@@ -425,6 +426,58 @@ describe("what counts", () => {
     dues().states.set(p.providerRef!, paid(15000));
     await checkDuesAction(p.id);
     expect((await wordsFor(a, CAMP))[0]).toEqual(["done", "Paid"]);
+  });
+});
+
+describe("a student moves to another family", () => {
+  /** Aurelio, of family A until now, is one of family B's. */
+  const moved = async () => { const [id] = await studentsOf(a); await db.update(student).set({ familyId: b.identity.familyId }).where(eq(student.id, id!)); return id!; };
+  const words = async (id: AppStudentId) => (await loadMySeason(b.identity))!.steps.flatMap((s) => s.students).find((s) => String(s.id) === String(id))!.lines.find((l) => l.title === CAMP)!.words;
+  const HELD = "We can&#x27;t take this one online today. You can try tomorrow, or ask the club.";
+
+  it("while a payment is open: the new family reads what is owed, can't pay that line, and reads nothing of why", async () => {
+    const p = await started(a, [{ key: await keyOf(a, CAMP), amount: "60" }]);
+    const id = await moved();
+    expect(await words(id)).toBe("$150.00 owed");
+    asParent(b.identity);
+    const page = await renderPage(PayPage);
+    expect(page).toContain(HELD);
+    for (const never of [p.id, p.providerRef!, "$60.00", "Payment started"]) expect(page).not.toContain(never);
+    expect((await startDuesAction([{ key: `${season.requirementIds[CAMP]}|${id}`, amount: "150" }], await stampOf(b))).ok).toBe(false);
+    expect(await pageOutcome(PaymentPage, { params: { paymentId: p.id } })).toEqual({ notFound: true });
+    // It is still the first family's to see and finish.
+    asParent(a.identity);
+    expect(await renderPage(PaymentPage, { params: { paymentId: p.id } })).toContain("Check again");
+  });
+
+  it("once part is paid: it counts, and the new family reads only what is left, also after paying some itself", async () => {
+    const p = await started(a, [{ key: await keyOf(a, CAMP), amount: "60" }]);
+    dues().states.set(p.providerRef!, paid(6000));
+    await checkDuesAction(p.id);
+    const id = await moved();
+    expect(await words(id)).toBe("$90.00 owed");
+    asParent(b.identity);
+    for (const html of [await renderPage(Home), await renderPage(SeasonPage), await renderPage(PayPage)]) {
+      expect(html).not.toContain("$60.00");
+      expect(html).not.toContain("left of $150.00");
+    }
+    const mine = await started(b, [{ key: `${season.requirementIds[CAMP]}|${id}`, amount: "50" }]);
+    dues().states.set(mine.providerRef!, paid(5000));
+    await checkDuesAction(mine.id);
+    expect(await words(id)).toBe("$40.00 owed");
+    // Staff read the whole of it.
+    const staffReads = await loadRequirementProgress(season.requirementIds[CAMP]!, "all");
+    expect(JSON.stringify(staffReads)).toContain("$40.00 left of $150.00");
+  });
+
+  it("once paid in full: Paid, and with no amount set the new family reads as if nothing was paid", async () => {
+    const p = await started(a, [{ key: await keyOf(a, CAMP), amount: "150" }]);
+    dues().states.set(p.providerRef!, paid(15000));
+    await checkDuesAction(p.id);
+    const id = await moved();
+    expect(await words(id)).toBe("Paid");
+    await db.update(requirement).set({ owedCents: null }).where(eq(requirement.id, season.requirementIds[CAMP]!));
+    expect(await words(id)).toBe("Not paid yet");
   });
 });
 

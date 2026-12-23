@@ -56,8 +56,8 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
 | Club files | 5 | 0 | 0 | 0 | 0 |
 | Lent items | 9 | 0 | 0 | 0 | 0 |
-| Dues paid online | 9 | 0 | 0 | 0 | 0 |
-| **All** | **370** | **6** | **3** | **22** | **8** |
+| Dues paid online | 10 | 0 | 0 | 0 | 0 |
+| **All** | **371** | **6** | **3** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -796,6 +796,7 @@ service takes dues yet. Slices D2 to D4 (Stripe with the fee and the email, Squa
 | P.7 | The worker reads payments back every 15 minutes with no store at all, and closes an old one only on the service's word (4, 6) | Built | `src/lib/dues/job.ts`; `dues.test.ts` "the worker reads payments back with no store at all…" |
 | P.8 | The service is chosen in one audited write, beside the store's; no change, and no Disconnect, while a payment isn't finished (4, 6) | Built | `setDuesService()`; `dues.test.ts` "which service takes dues" |
 | P.9 | A requirement, step or season with a dues payment can't be removed (4) | Built | `src/lib/seasons/setup.ts`; `dues.test.ts` "a requirement, step or season with a dues payment…" |
+| P.10 | A payment stays with the family that made it when the student moves; it counts for the student, and the new family never reads that anyone paid (6, the owner 2026-12-23) | Built | `onlineStanding()`; `dues.test.ts` "a student moves to another family" |
 
 ## What is partly built or missing, and what it would take
 

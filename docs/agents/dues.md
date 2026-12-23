@@ -23,7 +23,7 @@ What this covers: a family pays its dues online with no accounting system on: wh
 - Paid lines go on counting with books on, as marks do. With payments not tracked they show nowhere, and are kept.
 - A refund of part of a payment with several lines is kept on the payment alone: nobody has said whose it was, so the lines stand until staff can say (D4).
 - A requirement, step or season with a dues payment, whatever became of it, can't be removed (`docs/agents/seasons.md`).
-- **A student who moves family**: the lines are by student, so what was paid counts for the student. The payment and its page stay the family's that paid, and are never found for another. A line another family has under way isn't offered for ticking. What the new family should read is a question with the owner (issue #401).
+- **A student who moves family**: the lines are by student, so what was paid counts for the student. The payment and its page stay the family's that paid, and are never found for another. What it paid counts for the new family (the owner, 2026-12-23), whose words never say anyone paid: "Paid" in full, "$90.00 owed" for the rest of a part (never "left of $150.00"), and while it is still open "$150.00 owed", with a line on Pay your dues that can't be ticked and doesn't say why. `paidOnline()` says how much was `byOthers`, and `onlineStanding()` leaves it out of what a parent reads, reminders included; staff read the whole.
 
 ## The pages
 
