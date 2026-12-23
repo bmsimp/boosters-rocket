@@ -45,15 +45,18 @@ export const isMoment = (v: unknown): v is string => typeof v === "string" && /^
 /** Not what a swap ended: that is Hand out's, which undoes it with the loan the swap began. */
 const notSwapped = sql`not exists (select 1 from lent_loan n where n.student_id = ${lentLoan.studentId} and n.lent_by = ${lentLoan.endedBy} and n.created_at = ${lentLoan.updatedAt})`;
 
+/** Whether loan `o` began after that moment, by hand and not undone: someone has had the piece since, though it may be back. */
+const lentSince = (moment: SQL) => sql`(o.created_at > ${moment} and o.ended_how is distinct from 'undone')`;
+
 export type JustTakenBack = { loanId: string; moment: string; student: string; pieces: { id: string; item: string; number: string }[]; undo: boolean };
 const JUST_BACK_MAX = 5;
 const DAY_MS = 86_400_000;
 
-/** This staff member's last few presses of the last day, on any page, newest first; Undo while every piece of one is free and ready. */
+/** This staff member's last few presses of the last day, on any page, newest first; Undo while every piece of one is free and ready, and no one has had it since. */
 export async function justTakenBack(staffId: string, now: Date = new Date()): Promise<JustTakenBack[]> {
   const rows = await db.select({
     loanId: lentLoan.id, moment: momentOf, studentId: lentLoan.studentId, name: student.name, pieceId: lentPiece.id, item: lentItem.name, number: lentPiece.number,
-    free: sql<boolean>`${lentPiece.state} = 'ready' and ${lentItem.active} and not exists (select 1 from lent_loan o where o.piece_id = ${lentPiece.id} and o.ended_on is null)`,
+    free: sql<boolean>`${lentPiece.state} = 'ready' and ${lentItem.active} and not exists (select 1 from lent_loan o where o.piece_id = ${lentPiece.id} and (o.ended_on is null or ${lentSince(sql`${lentLoan.updatedAt}`)}))`,
   }).from(lentLoan).innerJoin(lentPiece, eq(lentPiece.id, lentLoan.pieceId)).innerJoin(lentItem, eq(lentItem.id, lentPiece.itemId)).innerJoin(student, eq(student.id, lentLoan.studentId))
     .where(and(eq(lentLoan.endedBy, staffId), eq(lentLoan.endedHow, "returned"), gte(lentLoan.updatedAt, new Date(now.getTime() - DAY_MS)), notSwapped))
     .orderBy(desc(lentLoan.updatedAt)).limit(JUST_BACK_MAX * PRESS_MAX);
@@ -139,11 +142,15 @@ export async function undoTakeBack(loanId: string, moment: string, o: LentOp): P
     if (!named) return { ok: true as const, message: "That was undone already, so nothing changed." };
     if (named.endedBy !== o.actor.id) return refuse("You can only undo what you took back yourself.");
     const press = held.filter((l) => l.endedBy === o.actor.id), since = await openLoans(tx, press.map((l) => l.piece.id));
+    const hadSince = await tx.select({ pieceId: sql<string>`o.piece_id`, name: student.name }).from(sql`lent_loan o`).innerJoin(student, sql`${student.id} = o.student_id`)
+      .where(and(inArray(sql`o.piece_id`, press.map((l) => l.piece.id)), lentSince(sql`${moment}::timestamptz`))).orderBy(sql`o.created_at desc`);
     for (const l of press) {
       const p = `${l.piece.item} ${l.piece.number}`, now = since.find((s) => s.pieceId === l.piece.id);
       if (now) return refuse(`${p} is lent to ${recordNameWords(now.name, "student")} now, so this can't be undone.`);
       if (!l.itemActive) return refuse(`${l.piece.item} is retired now, so this can't be undone.`);
       if (l.state !== "ready") return refuse(`${p} is ${STATE_WORDS[l.state]} now, so this can't be undone.`);
+      const had = hadSince.find((s) => s.pieceId === l.piece.id);
+      if (had) return refuse(`${p} was lent to ${recordNameWords(had.name, "student")} since, so this can't be undone.`);
     }
     await tx.update(lentLoan).set({ endedOn: null, endedHow: null, endedBy: null, updatedAt: sql`now()` }).where(inArray(lentLoan.id, press.map((l) => l.id)));
     await writeAudit({ actor: o.actor, action: "lent.loan.undo", permission: o.permission, targetType: "student", targetId: named.studentId, ip: o.ip,

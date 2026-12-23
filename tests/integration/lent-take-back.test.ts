@@ -192,13 +192,26 @@ describe("Undo", () => {
     await movePieceAction(jacket.pieces["114"], "back_in_use");
     await lend(barnaby, jacket.itemId, "114");
     expect(await undo()).toEqual({ ok: false, errors: ["Marching jacket 114 is lent to Barnaby Brackenmoor now, so this can't be undone."] });
+    // Back from Barnaby, so free again; but he had it last, so the press before can't give it to Aurelio.
     await takeBackAction([(await piecesOut()).find((p) => p.number === "114")!.loanId]);
+    expect((await justTakenBack(keeper.id)).map((r) => [r.student, r.undo])).toEqual([["Barnaby Brackenmoor", true], ["Aurelio Alderquist", false]]);
+    expect(await undo()).toEqual({ ok: false, errors: ["Marching jacket 114 was lent to Barnaby Brackenmoor since, so this can't be undone."] });
     await movePieceAction(jacket.pieces["114"], "retire");
     expect(await undo()).toEqual({ ok: false, errors: ["Marching jacket 114 is retired now, so this can't be undone."] });
     await db.update(lentPiece).set({ state: "ready" }).where(eq(lentPiece.id, jacket.pieces["114"]!));
     expect(await retireItemAction(bibs.itemId)).toMatchObject({ ok: true });
     expect(await undo()).toEqual({ ok: false, errors: ["Bib pants is retired now, so this can't be undone."] });
     expect(await out()).toEqual(["Shako 31: Aurelio Alderquist"]);
+  });
+
+  it("can still be undone after the piece was lent to someone by mistake and that was undone", async () => {
+    await takeBackAction([j114]);
+    const row = await last();
+    await lend(barnaby, jacket.itemId, "114");
+    await undoLendAction((await piecesOut()).find((p) => p.number === "114")!.loanId);
+    expect(await last()).toMatchObject({ undo: true });
+    expect(await undoTakeBackAction(row.loanId, row.moment)).toMatchObject({ ok: true });
+    expect(await out()).toContain("Marching jacket 114: Aurelio Alderquist");
   });
 
   it("keeps Hand out's own Undo working: after a piece is taken back and that undone, and with a swap in neither list twice", async () => {
