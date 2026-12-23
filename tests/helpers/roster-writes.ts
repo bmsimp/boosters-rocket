@@ -102,4 +102,12 @@ export async function queuedFamilyQboId(item: { familyId: AppFamilyId | null }):
 }
 
 export const queueItem = async (id: string) => (await db.select().from(writeQueue).where(eq(writeQueue.id, id)))[0];
+
+/**
+ * Audit rows as text without each row's own time, which the database writes: a check that a short number is absent
+ * would find "42.5" in a row written at 42.5 seconds past the minute. Every other field stays.
+ */
+export const auditText = (rows: readonly (typeof auditLog.$inferSelect)[]): string =>
+  JSON.stringify(rows.map((row) => ({ ...row, at: undefined })));
+
 export const auditsOf = async (action: string) => (await db.select().from(auditLog).where(eq(auditLog.action, action)).orderBy(desc(auditLog.id)));
