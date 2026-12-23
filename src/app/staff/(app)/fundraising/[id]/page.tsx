@@ -63,7 +63,7 @@ export default async function FundraiserPage({ params, searchParams }: { params:
           </Card>
         )}
         {f.given && f.without.length > 0 && (
-          <Card title="No share yet" titleId="without-h" description={`${counted(f.without.length, f.given.kind)} joined or came back since the shares were given.`}>
+          <Card title="No share yet" titleId="without-h" description={`${counted(f.without.length, f.given.kind)} ${f.without.length === 1 ? "has" : "have"} no share of this fundraiser.`}>
             {clubCents < share && <Notice tone="info" live="none">{formatMoney(clubCents)} is left with the club, which is less than a share.</Notice>}
             <DataTable caption="Who has no share" captionHidden rows={f.without} rowKey={(w) => w.id} columns={[
               ...(students ? [{ key: "name", header: "Student", rowHeader: true, cell: (w: { name: string }) => w.name }, familyColumn<(typeof f.without)[number]>()] : [{ ...familyColumn<(typeof f.without)[number]>(), rowHeader: true }]),

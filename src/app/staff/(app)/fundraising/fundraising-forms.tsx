@@ -80,7 +80,8 @@ export function RowPress({ label, name, title, consequence, confirmLabel, cancel
     act={async () => { const r = await act(); if (r.ok) say?.(r); return r; }} />;
 }
 
-export type UseLineShown = OwingLine & { name: string };
+/** `familyName`: a student's, so two of the same name can be told apart. */
+export type UseLineShown = OwingLine & { name: string; familyName?: string };
 
 /**
  * Who credit comes off a payment for: everyone ticked to start with, and what comes off each worked out as the ticks
@@ -97,8 +98,8 @@ export function UseForm({ title, noun, lines, stamp, use }: { title: string; nou
   const tick = (id: string) => setOff((old) => { const next = new Set(old); if (!next.delete(id)) next.add(id); return next; });
   const columns: Column<UseLineShown>[] = [
     { key: "use", header: "Use", cell: (l) => !l.busy && (
-      <span className="checks bulk-check"><label><input type="checkbox" checked={!off.has(l.id)} onChange={() => tick(l.id)} /><span className="visually-hidden">Use credit for {l.name}</span></label></span>) },
-    { key: "who", header: noun === "family" ? "Family" : "Student", rowHeader: true, cell: (l) => l.name },
+      <span className="checks bulk-check"><label><input type="checkbox" checked={!off.has(l.id)} onChange={() => tick(l.id)} /><span className="visually-hidden">Use credit for {l.name}{l.familyName && `, ${l.familyName}`}</span></label></span>) },
+    { key: "who", header: noun === "family" ? "Family" : "Student", rowHeader: true, cell: (l) => <>{l.name}{l.familyName && <span className="when">{l.familyName}</span>}</> },
     { key: "owes", header: "Owes now", numeric: true, cell: (l) => formatMoney(l.owesCents) },
     { key: "balance", header: "Balance", numeric: true, cell: (l) => formatMoney(takes.get(l.id)!.balanceCents) },
     { key: "off", header: "Comes off", numeric: true, cell: (l) => (l.busy ? "Being paid online now" : formatMoney(takes.get(l.id)!.offCents)) },

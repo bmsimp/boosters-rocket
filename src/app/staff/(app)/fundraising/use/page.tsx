@@ -43,7 +43,7 @@ export default async function UseCreditPage({ searchParams }: { searchParams?: P
         {plan && (plan.lines.length === 0
           ? <Card title={plan.title} titleId="use-h"><EmptyState title="Nobody with credit owes on this payment." /></Card>
           : <UseForm key={plan.id} title={plan.title} noun={plan.appliesTo} stamp={plan.stamp} use={applyCreditAction.bind(null, plan.id)}
-              lines={plan.lines.map((l) => ({ id: l.id, name: l.name, familyId: l.familyId, owesCents: l.owesCents, balanceCents: l.balanceCents, busy: l.busy }))} />)}
+              lines={plan.lines.map((l) => ({ id: l.id, name: l.name, ...(plan.appliesTo === "student" ? { familyName: l.familyName } : {}), familyId: l.familyId, owesCents: l.owesCents, balanceCents: l.balanceCents, busy: l.busy }))} />)}
       </PageAnswer>
     </main>
   );
