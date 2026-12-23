@@ -1,6 +1,7 @@
 # Club files — design
 
-**Status:** the owner answered its questions on 2026-12-22 (section 11). Nothing is built until he merges it.
+**Status:** approved by the owner on 2026-12-22 (his answers are in section 11). Both slices are built: F1, the list
+(issue #342), and F2, files for groups (issue #426).
 **Issue:** #342. **Research:** #318, section 3.
 **Mock:** `design/mocks/club-files/index.html` (the parent's Home card and Club files page; the staff page and its Drawers), with the
 real words.
@@ -10,7 +11,7 @@ The idea in one line: the handful of papers families look for all season, such a
 
 ## 1. What it is, and what it isn't
 
-- One list of files, the same for every family, in the order staff choose. No folders.
+- One list of files, in the order staff choose. No folders. Each is for every family, or for chosen groups of students.
 - It isn't a message. A file that needs attention now is still posted as a message; this is where it can be found later.
 - It isn't the board's drive. Every file here is for families. Minutes and budgets the board keeps to itself stay in the
   club's own shared drive.
@@ -26,7 +27,9 @@ Dec 20", with a button: **Open** for a picture, **Download** for anything else, 
 name carries the file's name. There is no "new" mark for each
 person: a message tells families when it matters.
 
-With no files: "The club hasn't added any files yet." A family the portal may not show gets the same not-set-up box as
+A file for groups says "For Drumline" on its row, naming only the groups this family's own students are in.
+
+With no files this family may see: "No club files for your family yet." A family the portal may not show gets the same not-set-up box as
 elsewhere, and no file.
 
 ## 3. What staff see
@@ -37,8 +40,9 @@ name**, **Move up**, **Move down** and **Remove this file**. The first row has n
 The file's name is a link that opens it, so staff can check what they posted.
 
 - **Add a file**, the page's main button, a `Drawer`: **File**, then **Name families will see**, which starts as the file's
-  own name without its ending. By the button: "Every family can open this. Don't add a file with one family's or student's
-  details." The new file goes to the top.
+  own name without its ending, and **Who it's for**, everyone or chosen groups, as on a new message, with how many families
+  that is. By the button: "Don't add a file with one family's or student's details. To change who it's for later, remove it
+  and add it again." The new file goes to the top. The list's **For** column says who each file is for.
 - **Replace this file** takes a new copy and keeps the name, the place and the address. "Families get the new copy from now on. The
   old one is deleted."
 - **Remove this file** asks first: "Families can't open it any more, and this can't be undone."
@@ -86,8 +90,8 @@ Remove deletes the row. Nothing is keyed by a QuickBooks id. Both tables join `K
 - Staff open a file through `/staff/files/[id]`, with the same headers.
 - The page lists names and sizes. The bytes are read only when a file is opened.
 - A parent opening a file isn't recorded. Staff presses are: `files.add`, `files.replace`, `files.rename`, `files.move`,
-  `files.remove`, each with the file's id, type and size. The name is kept in the audit row, since it is the same for
-  everyone.
+  `files.remove`, each with the file's id, name, type and size, and an add and a remove with who it was for. Only an Admin
+  reads the log.
 - The service worker stores none of it. Its rules don't change.
 
 ## 7. What it must never do
