@@ -174,8 +174,10 @@ describe("the pages accounting plugins share", () => {
   it("are Not found with no books on", async () => {
     await accountingOff();
     for (const page of [BalancesPage, LinksPage]) expect(await pageOutcome(page as Page)).toEqual({ notFound: true });
-    // The Money hub is the core's: with no page in its group it refuses, as the other hubs do.
-    expect(await pageOutcome(MoneyHub as Page)).toEqual({ redirect: "/refused" });
+    // The Money hub is the core's: it stays for the pages of its group that need no books, such as Fundraising.
+    const hub = await renderPage(MoneyHub as Page);
+    expect(hub).toContain('href="/staff/fundraising"');
+    expect(hub).not.toMatch(/href="\/staff\/(balances|links)"/);
     asParent(a.identity);
     expect(await pageOutcome(PaymentsPage as Page)).toEqual({ notFound: true });
   });
