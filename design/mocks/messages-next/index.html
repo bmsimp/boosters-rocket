@@ -1,0 +1,231 @@
+<!doctype html>
+<!-- A static mock for what comes next in messages (docs/superpowers/specs/2026-12-21-messages-next-design.md), with the
+     real words. It draws with the portal's own stylesheet, src/app/booster.css, and the default club color. The club and
+     every name are made up. Open it from a checkout. Not part of the app.
+     This is the list. Each screen is written once, in screens.html, and shown here twice: in a frame 390 wide and in one
+     1440 wide, so the stylesheet's own rules for each width apply. screens.html#s7 opens screen 7 alone. -->
+<html lang="en" style="--seed: #1e1b4b; --on-seed: #ffffff; --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c; --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb; --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666; --primary-dhc: #e3dfff; --on-primary-dhc: #181445; --primary-container-dhc: #383666; --on-primary-container-dhc: #ffffff; --secondary-dhc: #e3e0f9; --on-secondary-dhc: #1b1a2c; --secondary-container-dhc: #3b394d; --on-secondary-container-dhc: #ffffff; --tertiary-dhc: #ffd8e9; --on-tertiary-dhc: #2f1123; --tertiary-container-dhc: #543044; --on-tertiary-container-dhc: #ffffff; --focus-dhc: #e3dfff">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Messages, what comes next: a mock</title>
+<link rel="stylesheet" href="../../../src/app/booster.css">
+<style>
+  /* The mock's own frame: the list of screens (index.html), or the one screen the address names (screens.html). */
+  .mock-app { display: none; }
+  .mock-app:has(> main:target, .staff-pane > main:target) { display: block; }
+  .mock-app main:not(:target) { display: none; }
+  .mock-app main { scroll-margin-top: 200px; }
+  .mock-index { padding: var(--s5) var(--s4) var(--s7); }
+  .mock-h2 { font: var(--headline-m); margin-top: var(--s7); }
+  .mock-caption { font: var(--body-l); color: var(--on-surface-variant); max-width: 760px; margin-top: var(--s2); }
+  .mock-caption b { color: var(--on-surface); }
+  .mock-rule { border: 0; border-top: 2px dashed var(--outline-variant); margin: var(--s6) 0 0; }
+  .mock-pair { display: flex; align-items: flex-start; gap: var(--s5); margin-top: var(--s4); overflow-x: auto; }
+  .mock-pair iframe { flex: none; box-sizing: content-box; border: 1px solid var(--outline-variant); background: var(--ground); }
+  .mock-phone { border-radius: var(--shape-xl); }
+  .mock-desk { border-radius: var(--shape-l); }
+  /* Stand-ins for what the app draws elsewhere. */
+  .mock-app .tabs { position: static; }
+  .mock-app time { white-space: nowrap; }
+  .mock-parent main.wrap.single > :is(.box, .notice) { max-width: 760px; }
+  .mock-parent main.wrap.single:has(> .page-head) { padding-top: var(--s3) !important; }
+  .mock-parent main.wrap.single > .page-head > div:first-child { padding-top: 0 !important; }
+  .mock-parent main.wrap.single > .page-head .page-back { margin-top: 0 !important; }
+  .mock-app .hub-back:not(:has(+ main:target)) { display: none; }
+  .mock-seen { margin-top: var(--s4); }
+  .mock-badge { font-size: var(--text-sm); color: var(--badge-ink); }
+  .mock-for { display: grid; gap: 6px; }
+  .mock-when { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); max-width: 28rem; }
+  html:has(main:target .mock-scrim) { overflow: hidden; }
+  .mock-scrim { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; background: var(--scrim); }
+  .mock-scrim dialog.sheet[open]:not(:modal) { width: min(35rem, calc(100% - 2 * var(--s5))); margin: 0; background: var(--surface-container-high); border-radius: var(--shape-xl); box-shadow: var(--shadow-3); }
+  /* An email, as frame() in src/lib/email-templates/frame.ts draws it: its own colors, whatever the portal's are. */
+  main.wrap.mock-mail-page { max-width: 720px; padding-top: var(--s4); }
+  .mock-mail { border: 1px solid var(--outline-variant); background: #ffffff; color: #1a1a1a; font: 1rem/1.5 Arial, Helvetica, sans-serif; overflow-wrap: anywhere; }
+  .mock-mail-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; padding: 16px 24px; background: var(--surface-container-high); color: var(--on-surface); font: var(--body-m); }
+  .mock-mail-head dt { color: var(--on-surface-variant); }
+  .mock-mail-bar { background: #1e1b4b; color: #ffffff; padding: 16px 24px; font-size: 1.125rem; font-weight: bold; }
+  .mock-mail-body { padding: 24px; }
+  .mock-mail-body p, .mock-mail-body h1 { margin: 0 0 16px; }
+  .mock-mail-body h1 { font: bold 1.375rem/1.3 Arial, Helvetica, sans-serif; }
+  .mock-mail-body a { color: #0000ee; }
+  .mock-mail-body .mock-mail-foot { margin: 24px 0 0; padding-top: 16px; border-top: 1px solid #e3e4e8; font-size: 0.8125rem; color: #6b6b6b; }
+  .mock-mail-foot b { color: #1e1b4b; }
+</style>
+</head>
+<body>
+
+<div class="mock-index">
+<h1 class="page-title">Messages, what comes next</h1>
+<p class="mock-caption">Every new or changed screen, on a phone and on a desktop. The desktop picture is beside the phone's: scroll sideways to see all of it.</p>
+<h2 class="mock-h2">One family</h2>
+<p class="mock-caption">Section 3 of the spec.</p>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 1. Staff: a family's page.</b> <b>Message this family</b> is there only for staff who may message one family. It is the same with QuickBooks or with no books.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s1" title="Screen 1, 390 wide" width="390" height="979" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s1" title="Screen 1, 1440 wide" width="1440" height="812" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 2. Staff: New message, for that family.</b> The family's name takes the place of the choice of who it's for. The message box is today's editor, drawn plain here.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s2" title="Screen 2, 390 wide" width="390" height="1319" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s2" title="Screen 2, 1440 wide" width="1440" height="1247" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 3. Staff: Messages, with the For column.</b> Staff without the new permission see neither the Rivera family's message nor the second sentence under the title. With ten messages or fewer there is no search box, and with nothing scheduled no Scheduled card.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s3" title="Screen 3, 390 wide" width="390" height="1370" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s3" title="Screen 3, 1440 wide" width="1440" height="694" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 4. Staff: that message's page.</b> It has no Pin button: a message to one family can't be pinned.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s4" title="Screen 4, 390 wide" width="390" height="1079" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s4" title="Screen 4, 1440 wide" width="1440" height="919" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 5. Parent: that message's page.</b> This parent is in two families, and reads it while the Chen family is showing. The last line is on every message's page.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s5" title="Screen 5, 390 wide" width="390" height="593" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s5" title="Screen 5, 1440 wide" width="1440" height="501" loading="lazy"></iframe></div>
+
+<h2 class="mock-h2">Scheduling</h2>
+<p class="mock-caption">Section 4 of the spec.</p>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 6. Staff: New message, to post now.</b> <b>Now</b> is chosen to begin with. The count of addresses leaves out parents who stopped the emails.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s6" title="Screen 6, 390 wide" width="390" height="1497" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s6" title="Screen 6, 1440 wide" width="1440" height="1385" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 7. Staff: New message, at a day and time.</b> The day and time show, and the button now says <b>Schedule message</b>.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s7" title="Screen 7, 390 wide" width="390" height="1871" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s7" title="Screen 7, 1440 wide" width="1440" height="1759" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 8. Staff: a time that has passed.</b> Nothing is saved, and the form keeps what was typed.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s8" title="Screen 8, 390 wide" width="390" height="1693" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s8" title="Screen 8, 1440 wide" width="1440" height="1557" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 9. Staff: a time over a year away.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s9" title="Screen 9, 390 wide" width="390" height="1693" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s9" title="Screen 9, 1440 wide" width="1440" height="1557" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 10. Staff: Messages, with the Scheduled card.</b> The first five show every reason a message doesn't post, and need someone, so they come first. The last two are waiting.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s10" title="Screen 10, 390 wide" width="390" height="2097" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s10" title="Screen 10, 1440 wide" width="1440" height="1252" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 11. Staff: a scheduled message's page, for its writer.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s11" title="Screen 11, 390 wide" width="390" height="719" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s11" title="Screen 11, 1440 wide" width="1440" height="666" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 12. Staff: the same page, for an Admin who didn't write it.</b> An Admin can delete it, but not edit it.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s12" title="Screen 12, 390 wide" width="390" height="671" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s12" title="Screen 12, 1440 wide" width="1440" height="666" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 13. Staff: one that didn't post, for its writer.</b> <b>Edit</b> opens the form, where the writer picks a new time.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s13" title="Screen 13, 390 wide" width="390" height="801" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s13" title="Screen 13, 1440 wide" width="1440" height="666" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 14. Staff: deleting a scheduled message.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s14" title="Screen 14, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s14" title="Screen 14, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 15. Staff home: a scheduled message didn't post.</b> For anyone who may see that message.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s15" title="Screen 15, 390 wide" width="390" height="583" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s15" title="Screen 15, 1440 wide" width="1440" height="666" loading="lazy"></iframe></div>
+
+<h2 class="mock-h2">A pinned message</h2>
+<p class="mock-caption">Section 5 of the spec.</p>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 16. Staff: a message's page, not pinned.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s16" title="Screen 16, 390 wide" width="390" height="1095" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s16" title="Screen 16, 1440 wide" width="1440" height="919" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 17. Staff: the same page, pinned.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s17" title="Screen 17, 390 wide" width="390" height="1103" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s17" title="Screen 17, 1440 wide" width="1440" height="927" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 18. Staff: pinning when another message is pinned.</b> With nothing pinned yet, the press pins it at once.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s18" title="Screen 18, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s18" title="Screen 18, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 19. Parent: Messages, with one pinned.</b> The pinned message is first and isn't listed twice. The rest are newest first.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s19" title="Screen 19, 390 wide" width="390" height="833" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s19" title="Screen 19, 1440 wide" width="1440" height="729" loading="lazy"></iframe></div>
+
+<h2 class="mock-h2">Search</h2>
+<p class="mock-caption">Section 6 of the spec. The box is there once there are more than ten messages.</p>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 20. Parent: the search box.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s20" title="Screen 20, 390 wide" width="390" height="1371" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s20" title="Screen 20, 1440 wide" width="1440" height="1267" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 21. Parent: what it found.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s21" title="Screen 21, 390 wide" width="390" height="829" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s21" title="Screen 21, 1440 wide" width="1440" height="675" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 22. Parent: nothing found.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s22" title="Screen 22, 390 wide" width="390" height="645" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s22" title="Screen 22, 1440 wide" width="1440" height="577" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 23. Staff: the search box.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s23" title="Screen 23, 390 wide" width="390" height="2647" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s23" title="Screen 23, 1440 wide" width="1440" height="1180" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 24. Staff: what it found.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s24" title="Screen 24, 390 wide" width="390" height="1194" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s24" title="Screen 24, 1440 wide" width="1440" height="676" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 25. Staff: nothing found.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s25" title="Screen 25, 390 wide" width="390" height="717" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s25" title="Screen 25, 1440 wide" width="1440" height="666" loading="lazy"></iframe></div>
+
+<h2 class="mock-h2">Emails</h2>
+<p class="mock-caption">Sections 7 and 9 of the spec.</p>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 26. Parent: Display, with the Emails card.</b> It sits above Notifications. Appearance, Contrast, Text size and Motion come before it, unchanged, and are left out here.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s26" title="Screen 26, 390 wide" width="390" height="1071" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s26" title="Screen 26, 1440 wide" width="1440" height="915" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 27. Parent: after stopping them there.</b> Notifications no longer says "Your email still gets everything.", which would now be wrong. Home's offer of notifications and the notice for a browser that can't show them say it too, and would drop it the same way.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s27" title="Screen 27, 390 wide" width="390" height="1145" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s27" title="Screen 27, 1440 wide" width="1440" height="985" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 28. Parent: after turning them back on.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s28" title="Screen 28, 390 wide" width="390" height="1165" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s28" title="Screen 28, 1440 wide" width="1440" height="985" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 29. The email, for everyone.</b> The first line is today's. A reply goes to the poster's contact email.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s29" title="Screen 29, 390 wide" width="390" height="657" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s29" title="Screen 29, 1440 wide" width="1440" height="733" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 30. The email, for one family.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s30" title="Screen 30, 390 wide" width="390" height="681" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s30" title="Screen 30, 1440 wide" width="1440" height="705" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 31. The stop page, from the email's last line.</b> No sign-in. Opening it changes nothing, and it names no one.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s31" title="Screen 31, 390 wide" width="390" height="367" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s31" title="Screen 31, 1440 wide" width="1440" height="371" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 32. The stop page, after the press.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s32" title="Screen 32, 390 wide" width="390" height="341" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s32" title="Screen 32, 1440 wide" width="1440" height="345" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 33. The stop page, with a bad link.</b> The same words whatever is wrong with the link.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s33" title="Screen 33, 390 wide" width="390" height="365" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s33" title="Screen 33, 1440 wide" width="1440" height="345" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 34. Staff: New message, when no one in the family gets these emails.</b> The line takes the place of the email tick box. How many addresses a message goes to is on screens 2, 6 and 7.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s34" title="Screen 34, 390 wide" width="390" height="1307" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s34" title="Screen 34, 1440 wide" width="1440" height="1211" loading="lazy"></iframe></div>
+
+<h2 class="mock-h2">Who has opened it</h2>
+<p class="mock-caption">Section 8 of the spec. Screens 4 and 16 show the card in its place, for staff who may see the roster. Screen 5 shows the line parents read.</p>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 35. Staff: the count, without the roster permission.</b> The count alone, with no way to the names.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s35" title="Screen 35, 390 wide" width="390" height="1039" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s35" title="Screen 35, 1440 wide" width="1440" height="863" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 36. Staff: who has opened it.</b> The first of 142 rows, and some of those who have. Everyone who hasn't comes first.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s36" title="Screen 36, 390 wide" width="390" height="1365" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s36" title="Screen 36, 1440 wide" width="1440" height="957" loading="lazy"></iframe></div>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 37. Parent: the line on a message for everyone.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s37" title="Screen 37, 390 wide" width="390" height="553" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s37" title="Screen 37, 1440 wide" width="1440" height="445" loading="lazy"></iframe></div>
+</div>
+
+</body>
+</html>
