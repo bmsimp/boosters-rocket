@@ -319,6 +319,47 @@ export const guardianRequestAnswered: EmailDef<RequestAnswerData> = {
   sample: (b) => ({ name: "Sam Rivera", added: true, link: sampleLink(b, "/family") }),
 };
 
+export const registrationContinue: EmailDef<{ link: string }> = {
+  key: "registration_continue", group: "Sign-in", title: "Continue your registration", sentWhen: "When someone starts on the club's link for new families.",
+  fields: COMMON,
+  values: (_d, b) => common(b),
+  fixed: [
+    { id: "link", label: "the link to register, for 24 hours", render: (o, b) => lines([`Open this link to register your family with ${b.clubName}:`, { link: o.link }, "It works for 24 hours."]) },
+    { id: "notYou", label: "if they didn't ask", render: () => lines(["If you didn't ask for it, you can ignore this email."]) },
+  ],
+  links: false,
+  subject: { default: "Continue your registration" },
+  body: doc(fixedPart("link"), fixedPart("notYou")),
+  sample: (b) => ({ link: sampleLink(b, "/sign-in/register/continue/sample") }),
+};
+
+export const registrationHasSignIn: EmailDef<{ link: string }> = {
+  key: "registration_has_sign_in", group: "Sign-in", title: "You already have a sign-in", sentWhen: "When someone starts to register with the address of a parent who can sign in.",
+  fields: COMMON,
+  values: (_d, b) => common(b),
+  fixed: [
+    { id: "link", label: "the way to sign in", render: (o, b) => lines([`Someone asked to register this address with ${b.clubName}. It already has a sign-in, so there's nothing to register. Go to sign in:`, { link: o.link }]) },
+    { id: "notYou", label: "if they didn't ask", render: () => lines(["If you didn't ask, you can ignore this email."]) },
+  ],
+  links: false,
+  subject: { default: "You already have a sign-in" },
+  body: doc(fixedPart("link"), fixedPart("notYou")),
+  sample: (b) => ({ link: sampleLink(b, "/sign-in") }),
+};
+
+export const registrationDeclined: EmailDef<Record<string, never>> = {
+  key: "registration_declined", group: "Sign-in", title: "About your registration", sentWhen: "When staff decline a new family's registration.",
+  fields: COMMON,
+  values: (_d, b) => common(b),
+  fixed: [
+    { id: "answer", label: "the club's answer", render: () => lines([`The club didn't add your family to the portal. ${QUESTIONS} ${WRITE_TO_THE_CLUB}.`]) },
+  ],
+  links: false,
+  subject: { default: "About your registration" },
+  body: doc(fixedPart("answer")),
+  sample: () => ({}),
+};
+
 /**
  * The name of the family an email is about, as its record holds it: offered only by the five emails about one family
  * (Signed copy and the one for a form signed in the portal, Please sign, Volunteering due, Something's due). Null when the record has no name, so a paragraph that
@@ -672,7 +713,7 @@ export const calendarEventChanged: EmailDef<EventChangedData> = {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Every email, in the list's order. */
 export const EMAILS = [
-  signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice, guardianRequestAnswered, staffSetup,
+  signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice, guardianRequestAnswered, registrationContinue, registrationHasSignIn, registrationDeclined, staffSetup,
   formReminder, formCopy, formCopyWords,
   volunteerSignup, volunteerChange, volunteerCancel, volunteerRemoved, waitlistPlace, waitlistOpened, waitlistEnded, volunteerReminder, volunteerDue,
   requirementDue, clubMessage, calendarEventCancelled, calendarEventChanged,

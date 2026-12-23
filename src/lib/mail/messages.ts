@@ -50,6 +50,12 @@ export const signinResetMessage = (b: Brand, to: string, o: { link: string; life
 /** The club's answer to a parent who asked for another guardian: the name they typed, never why, nor who has the address. */
 export const guardianRequestAnsweredMessage = (b: Brand, to: string, o: { name: string; added: boolean; link: string }): MailMessage =>
   renderEmail(T.guardianRequestAnswered, b, to, o);
+/** The link a new family registers with, to the address someone typed on the club's registration page. */
+export const continueRegistrationMessage = (b: Brand, to: string, o: { link: string }): MailMessage => renderEmail(T.registrationContinue, b, to, o);
+/** To an address someone tried to register that has a sign-in already: the way to sign in, and nothing of who asked. */
+export const alreadyRegisteredMessage = (b: Brand, to: string, o: { link: string }): MailMessage => renderEmail(T.registrationHasSignIn, b, to, o);
+/** To the address a declined registration confirmed: that the family wasn't added, never why. */
+export const registrationDeclinedMessage = (b: Brand, to: string): MailMessage => renderEmail(T.registrationDeclined, b, to, {});
 /** The notice after a parent changed their password in sign-in settings. No link that acts. */
 export const passwordChangedMessage = (b: Brand, to: string, o: { passwordPage: string; contact: string | null }): MailMessage =>
   renderEmail(T.passwordChanged, b, to, o);

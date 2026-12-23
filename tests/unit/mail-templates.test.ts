@@ -65,9 +65,9 @@ describe("email templates' defaults", () => {
     expect(call(now)).toEqual(call(before));
   });
 
-  it("are thirty emails, each with a unique key, and every default passes its own check", () => {
-    expect(EMAILS).toHaveLength(30);
-    expect(new Set(EMAILS.map((e) => e.key)).size).toBe(30);
+  it("are thirty-three emails, each with a unique key, and every default passes its own check", () => {
+    expect(EMAILS).toHaveLength(33);
+    expect(new Set(EMAILS.map((e) => e.key)).size).toBe(33);
     for (const e of EMAILS) {
       const d = defaultTemplate(emailByKey(e.key)!);
       expect(checkTemplate(rulesOf(e), d), e.key).toEqual({ ok: true, subject: d.subject, body: d.body });

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { changeCodeMessage, signinCodeMessage, welcomeMessage, emailChangeConfirmMessage, emailChangeNoticeMessage, staffEmailConfirmMessage, staffEmailNoticeMessage, testMessage, signedFormCopyMessage, formReminderMessage, volunteerSignupMessage,
-  passwordSetupMessage, passwordResetMessage, choosePasswordMessage, passwordChangedMessage, signinResetMessage, clubMessageMail, guardianRequestAnsweredMessage } from "@/lib/mail/messages";
+  passwordSetupMessage, passwordResetMessage, choosePasswordMessage, passwordChangedMessage, signinResetMessage, clubMessageMail, guardianRequestAnsweredMessage, continueRegistrationMessage, alreadyRegisteredMessage, registrationDeclinedMessage } from "@/lib/mail/messages";
 
 const b = { clubName: "FZN <Band> Boosters", color: "#5b2a86" };
 /** A mail's own words: its text without the "Powered by" footer every mail ends with (tested on its own below). */
@@ -213,6 +213,19 @@ describe("mail messages", () => {
     expect(declined.subject).toBe(added.subject);
     expect(ownText(declined.text)).toContain("The club didn't add Sam Rivera. Questions? Write to the club.");
     for (const m of [added, declined]) { expect(m.text).toContain(link); expect(m.to).toBe("ana@example.com"); }
+  });
+  it("tells a new family how to carry on, someone with a sign-in where it is, and a declined one so, never why (issue #284)", () => {
+    const go = continueRegistrationMessage(b, "noor@example.com", { link: "https://p.example.org/sign-in/register/continue/abc" });
+    expect(go.subject).toBe("Continue your registration");
+    for (const said of ["https://p.example.org/sign-in/register/continue/abc", "It works for 24 hours.", "If you didn't ask for it, you can ignore this email."]) expect(go.text).toContain(said);
+    const has = alreadyRegisteredMessage(b, "ana@example.com", { link: "https://p.example.org/sign-in" });
+    expect(has.subject).toBe("You already have a sign-in");
+    expect(has.text).toContain("https://p.example.org/sign-in");
+    expect(has.text).not.toContain("/register/");
+    const no = registrationDeclinedMessage(b, "noor@example.com");
+    expect(no.subject).toBe("About your registration");
+    expect(ownText(no.text)).toContain("The club didn't add your family to the portal. Questions? Write to the club.");
+    expect([go.to, has.to, no.to]).toEqual(["noor@example.com", "ana@example.com", "noor@example.com"]);
   });
   it("has a plain test message", () => {
     expect(testMessage(b, "admin@example.org").subject).toBe("Test email from FZN <Band> Boosters");
