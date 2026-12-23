@@ -77,7 +77,7 @@ export function AddStudentsBulk({ group, rows, then, act }: { group: string; row
   const words = (n: number) => (n === 1 ? "Add 1 student" : `Add ${n} students`);
   return (
     <BulkAction rows={shown} cap={PRESS_MAX} label={words} confirmLabel={(n) => `${words(n)} to ${group}`} busyLabel="Adding…" done="Added"
-      description={`Their families see this group's events on their calendar at once.${then}`} act={act} />
+      description={`Their families see this group's events and messages at once, earlier ones included.${then}`} act={act} />
   );
 }
 
