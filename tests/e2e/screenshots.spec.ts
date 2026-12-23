@@ -11,6 +11,7 @@ import { PARENT_SESSION_TOKEN, parentSessionCookie } from "./parent-session";
 import { BULK, seedBulk } from "./bulk-seed";
 import { LINKS, seedLinks } from "./links-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
+import { E2E_MESSAGE } from "./messages-seed";
 import { E2E_LENT } from "./lent-seed";
 import { shirtPng } from "./store-photo";
 import { openShop } from "./shop-seed";
@@ -92,6 +93,9 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  *
  * And Health's Staff sign-in line, working and not, the staff home's warning that the portal's email stops with the
  * Microsoft certificate, and the email to Admins (issue #367).
+ *
+ * And a message for a group (issue #400): New message with Chosen groups, the staff list's For, the edit page's line, and
+ * a parent's message, light and dark.
  */
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
@@ -3047,5 +3051,54 @@ test("club files, for the owner to look at", async ({ page, browser }, info) => 
     await both(parent, "club-files-home");
   } finally {
     await context.close();
+  }
+});
+
+/** A message for a group (issue #400), at both widths, light and dark: nothing is posted; the one shown is put in and taken away after. */
+test("a message for a group, for the owner to look at", async ({ page, browser }, info) => {
+  const both = async (p: import("@playwright/test").Page, name: string) => {
+    for (const scheme of SCHEMES) {
+      await p.emulateMedia({ colorScheme: scheme });
+      await settle(p);
+      await p.screenshot(shot(`${name}-${scheme}`, info.project.name));
+    }
+  };
+  const body = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Sectionals move to 5:30 this Friday. Bring your sticks and a water bottle." }] }] };
+  const [was] = await sql<{ value: unknown }[]>`SELECT value FROM setting WHERE key = 'messages.email_allowed'`;
+  await sql`INSERT INTO setting (key, value) VALUES ('messages.email_allowed', ${sql.json({ emailAllowed: true })})
+    ON CONFLICT (key) DO UPDATE SET value = excluded.value`;
+  const [m] = await sql<{ id: string }[]>`INSERT INTO message (posted_by, audience) VALUES (${E2E_MESSAGE.posterId}, 'groups') RETURNING id`;
+  const context = await browser.newContext({ viewport: page.viewportSize()! });
+  try {
+    await sql`INSERT INTO message_group (message_id, group_id) VALUES (${m!.id}, ${E2E_CALENDAR.ownGroup})`;
+    await sql`INSERT INTO message_version (message_id, n, title, body) VALUES (${m!.id}, 1, 'Drumline sectionals on Friday', ${sql.json(body)})`;
+    await page.goto("/staff/messages/new");
+    await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
+    await page.getByLabel("Title", { exact: true }).fill("Drumline sectionals on Friday");
+    await page.getByRole("radio", { name: /^Chosen groups/ }).check();
+    await page.getByRole("checkbox", { name: /Drumline/ }).check();
+    await expect(page.getByText("This goes to 1 family.", { exact: true })).toBeVisible();
+    await both(page, "message-groups-new");
+    await page.goto("/staff/messages");
+    await expect(page.getByRole("link", { name: "Drumline sectionals on Friday" })).toBeVisible();
+    await both(page, "message-groups-list");
+    await page.goto(`/staff/messages/${m!.id}/edit`);
+    await expect(page.getByText("This message is for Drumline.")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
+    await both(page, "message-groups-edit");
+    await context.addCookies([parentSessionCookie()]);
+    const parent = await context.newPage();
+    await parent.goto(`/messages/${m!.id}`);
+    await expect(parent.locator("main")).toContainText("For Drumline");
+    await both(parent, "message-groups-parent");
+    await parent.goto("/messages");
+    await both(parent, "message-groups-parent-list");
+  } finally {
+    await context.close();
+    await sql`DELETE FROM message_group WHERE message_id = ${m!.id}`;
+    await sql`DELETE FROM message_version WHERE message_id = ${m!.id}`;
+    await sql`DELETE FROM message WHERE id = ${m!.id}`;
+    if (was) await sql`UPDATE setting SET value = ${sql.json(was.value as never)} WHERE key = 'messages.email_allowed'`;
+    else await sql`DELETE FROM setting WHERE key = 'messages.email_allowed'`;
   }
 });

@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import postgres from "postgres";
 import { parentSessionCookie } from "./parent-session";
 import { staffSessionCookie } from "./staff-session";
+import { E2E_CALENDAR } from "./calendar-seed";
 import { E2E_MESSAGE } from "./messages-seed";
 
 /**
@@ -11,7 +12,8 @@ import { E2E_MESSAGE } from "./messages-seed";
  * ticked; Zelda sees it on Home, opens it (it is read for her), and opens the poster's profile; the Admin edits it and
  * Zelda sees "Edited" and its earlier version; the Admin deletes it and Zelda's link to it is "not found". Each page is
  * checked with axe (WCAG 2.0 to 2.2, A and AA; contrast is parent-a11y.spec.ts's, in every display mode) and for
- * sideways scrolling.
+ * sideways scrolling. Then a message for a group (issue #400): the counts follow the ticks, Zelda reads the one for her
+ * student's group, and the one for another family's group is nowhere for her.
  *
  * Both passes read one seed, so each posts a message of its own, by a title naming its pass, and leaves the seed as it
  * found it: the club's email switch is turned on for the spec and put back, and the message, deleted by the journey
@@ -44,6 +46,7 @@ test.afterAll(async () => {
 async function removeMessage(id: string) {
   await sql`DELETE FROM message_version WHERE message_id = ${id}`;
   await sql`DELETE FROM message_file WHERE message_id = ${id}`;
+  await sql`DELETE FROM message_group WHERE message_id = ${id}`;
   await sql`DELETE FROM message WHERE id = ${id}`;
 }
 
@@ -236,6 +239,54 @@ test("staff post a message with its email, a parent reads it and its poster's pr
   await expect(staff.locator(".msg-body img")).toHaveAttribute("alt", "The whole team");
   await parent.goto(`/messages/${photo}`);
   await expect(parent.locator(".msg-body img")).toHaveAttribute("alt", "The whole team");
+
+  await staff.context().close();
+  await parent.context().close();
+});
+
+test("staff post a message for a group, and only its families can find it", async ({ browser, baseURL, viewport }, info) => {
+  const staff = await signedIn(browser, "staff", baseURL, viewport);
+  const parent = await signedIn(browser, "parent", baseURL, viewport);
+
+  /** Posts to one group, checking on the way that the counts follow the tick. Returns the message's id. */
+  async function postTo(group: string, title: string): Promise<string> {
+    await staff.goto("/staff/messages/new");
+    await expect(editorOf(staff)).toBeVisible();
+    await staff.getByLabel("Title", { exact: true }).fill(title);
+    await editorOf(staff).click();
+    await staff.keyboard.type("Bring your sticks on Friday.");
+    await staff.getByRole("radio", { name: /^Chosen groups/ }).check();
+    await expect(staff.getByText("This goes to 0 families.", { exact: true })).toBeVisible();
+    await staff.getByRole("checkbox", { name: new RegExp(group) }).check();
+    await expect(staff.getByText("This goes to 1 family.", { exact: true })).toBeVisible();
+    // An inactive group isn't offered.
+    await expect(staff.getByRole("checkbox", { name: /Jazz band/ })).toHaveCount(0);
+    await checked(staff, "/staff/messages/new, for a group");
+    await staff.getByRole("button", { name: "Post", exact: true }).click();
+    await expect(staff).toHaveURL(/\/staff\/messages\/[0-9a-f-]{36}$/);
+    const id = new URL(staff.url()).pathname.split("/").pop()!;
+    made.push(id);
+    return id;
+  }
+
+  const ours = `Drumline on Friday (${info.project.name})`, theirs = `Sectional on Friday (${info.project.name})`;
+  const own = await postTo("Drumline", ours);
+  const other = await postTo(E2E_CALENDAR.otherGroupName, theirs);
+
+  await staff.goto("/staff/messages");
+  await expect(staff.getByRole("row").filter({ hasText: ours })).toContainText("Drumline");
+  await checked(staff, "/staff/messages, with For");
+  await staff.goto(`/staff/messages/${own}/edit`);
+  await expect(staff.getByText("This message is for Drumline. You can't change who it's for.")).toBeVisible();
+  await expect(staff.getByRole("radio", { name: /^Chosen groups/ })).toHaveCount(0);
+
+  await parent.goto("/messages");
+  await expect(parent.locator(".list-row").filter({ hasText: ours })).toBeVisible();
+  await expect(parent.locator("main")).not.toContainText(theirs);
+  await parent.goto(`/messages/${own}`);
+  await expect(parent.locator("main")).toContainText("For Drumline");
+  await checked(parent, "/messages/[id], for a group");
+  expect((await parent.goto(`/messages/${other}`))?.status()).toBe(404);
 
   await staff.context().close();
   await parent.context().close();
