@@ -168,7 +168,12 @@ export function MessageForm({ emailTo, post, edit }: {
             disabled: groups.length === 0 && !forGroups },
         ]} />
       )}
-      {post && groups.length === 0 && post.mayAddGroup && <p><LinkButton variant="outlined" href="/staff/groups?add=group">Add a group</LinkButton></p>}
+      {post && groups.length === 0 && post.mayAddGroup && (
+        <div className="stack">
+          <p className="hint">What you&apos;ve written here isn&apos;t saved if you leave to add a group.</p>
+          <p><LinkButton variant="outlined" href="/staff/groups?add=group">Add a group</LinkButton></p>
+        </div>
+      )}
       {forGroups && <GroupTicks id="msg" groups={groups} ticked={ticked} onChange={setTicked} />}
       {edit && <p>This message is for {edit.isFor}. You can&apos;t change who it&apos;s for.</p>}
       {emailTo !== null && (

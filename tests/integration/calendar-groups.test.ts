@@ -331,7 +331,7 @@ describe("a group made inactive", () => {
     expect(list).toContain(`href="/staff/groups/${groupB}"`);
     const page = await renderPage(GroupPage, { params: { id: groupB } });
     expect(page).toContain("Make this group active again");
-    expect(page).toContain("It&#x27;s offered for new events and requirements again, and its 2 upcoming events go to its families again.");
+    expect(page).toContain("It&#x27;s offered for new events, requirements and messages again, and its 2 upcoming events go to its families again.");
     expect(page).toContain("Inactive since");
     expect(page).toContain(FAMILY_B.students[0]!.name);
     expect(page).not.toContain("Remove from the group");
@@ -365,7 +365,7 @@ describe("a group made inactive", () => {
   });
 
   it("says plainly when it has no upcoming events, and refuses ids that aren't a page's or a group's", async () => {
-    expect(await renderPage(GroupPage, { params: { id: groupB } })).toContain("It won&#x27;t be offered for new events or requirements, and its past events keep it.");
+    expect(await renderPage(GroupPage, { params: { id: groupB } })).toContain("It won&#x27;t be offered for new events, requirements or messages, and its past events keep it.");
     expect(await makeGroupInactiveAction("not-an-id")).toEqual({ ok: false, errors: ["That didn't go through. Reload the page and try again."] });
     expect(await makeGroupActiveAction(42)).toEqual({ ok: false, errors: ["That didn't go through. Reload the page and try again."] });
     expect(await makeGroupInactiveAction("5d0c2b7e-0000-4000-8000-00000000c0de")).toEqual({ ok: false, errors: ["That group isn't there any more. Reload the page."] });

@@ -46,7 +46,7 @@ export default async function GroupsPage() {
         )}
       </Card>
       {inactive.length > 0 && (
-        <Card title="Inactive groups" titleId="inactive-groups-h" description="Not offered for new events or requirements. Open one to make it active again.">
+        <Card title="Inactive groups" titleId="inactive-groups-h" description="Not offered for new events, requirements or messages. Open one to make it active again.">
           <DataTable caption="The club's inactive groups, by name" captionHidden rows={inactive} rowKey={(g) => g.id} columns={[
             { key: "group", header: "Group", rowHeader: true, cell: (g) => <Link href={`/staff/groups/${g.id}`}>{g.name}</Link> },
             { key: "since", header: "Inactive since", cell: (g) => <CalendarDate iso={g.inactiveSince} /> },

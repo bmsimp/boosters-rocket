@@ -3082,6 +3082,9 @@ test("a message for a group, for the owner to look at", async ({ page, browser }
     await page.goto("/staff/messages");
     await expect(page.getByRole("link", { name: "Drumline sectionals on Friday" })).toBeVisible();
     await both(page, "message-groups-list");
+    await page.goto(`/staff/messages/${m!.id}`);
+    await expect(page.getByText("For Drumline")).toBeVisible();
+    await both(page, "message-groups-staff");
     await page.goto(`/staff/messages/${m!.id}/edit`);
     await expect(page.getByText("This message is for Drumline.")).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();

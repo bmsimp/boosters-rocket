@@ -24,7 +24,7 @@ export default async function MessagesSettingsPage() {
       <Card title="Emailing messages to families" titleId="msg-email-h">
         <StateWords state={on ? "done" : "todo"} words={on ? "On: messages can be emailed to families" : "Off: messages are only in the portal"} />
         <p>{on
-          ? "When someone posts a message or edits one, \"Also email families\" is offered, ticked. Each parent who can sign in is emailed once, at their sign-in address."
+          ? "When someone posts a message or edits one, \"Also email families\" is offered, ticked. Each parent it is for is emailed once, at their sign-in address."
           : "Parents read messages in the portal only. Nothing is emailed, whatever is chosen when a message is posted."}</p>
         <p>While this is off, email already waiting to go to families isn&apos;t sent. It goes once emailing is turned back on, to everyone who can still read the message.</p>
         {canChange

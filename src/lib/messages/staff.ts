@@ -5,6 +5,7 @@ import { clubGroup, clubMessage, family, messageFile, messageGroup, messageMail,
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { checkAudience, type Audience } from "@/lib/calendar/rules";
 import { groupsStand } from "@/lib/groups/groups";
+import { groupsWords } from "@/lib/groups/words";
 import { isUuid } from "@/lib/seasons/ids";
 import { checkBody, hasContent, NO_BODY, storedBody, type MessageBody } from "./body";
 import { isPicture, MESSAGE_FILES_MAX, MESSAGE_HELD_MAX_BYTES, type MessageFileType } from "./file-types";
@@ -32,7 +33,10 @@ const FILE_GONE: Fail = { ok: false, errors: ["One of the files is no longer her
 const TOO_MANY: Fail = { ok: false, errors: [`A message can hold at most ${MESSAGE_FILES_MAX} files, its pictures included. Remove one to add another.`] };
 const HELD_TOO_MUCH: Fail = { ok: false, errors: ["Your files not yet posted come to more than 100 MB. Post your message, or remove some files, then add this one. Files not posted within a day are removed."] };
 const NOT_POSTER: Fail = { ok: false, errors: ["Only the person who posted a message can edit it."] };
-const GROUPS_GONE: Fail = { ok: false, errors: ["One of the groups ticked isn't there any more. Reload the page and tick them again."] };
+/** Never "reload the page": that would lose the message written. The form keeps it, and the group can be unticked there. */
+const groupsGone = (inactive: string[]): Fail => ({ ok: false, errors: [inactive.length === 0
+  ? "One of the groups ticked isn't there any more. Untick it, then post again."
+  : `${groupsWords(inactive.map((name) => ({ name, active: true })))} ${inactive.length === 1 ? "is inactive now. Untick it" : "are inactive now. Untick them"}, then post again.`] });
 const DELETED: Fail = { ok: false, errors: ["This message was deleted, so it can't be changed."] };
 
 export type StaffFile = { id: string; name: string; type: MessageFileType; size: number; picture: boolean };
@@ -262,7 +266,10 @@ export async function postMessage(o: Who & { title: unknown; body: unknown; file
   if (!whoFor.ok) return whoFor;
   const { audience, groupIds } = whoFor.value;
   return db.transaction(async (tx) => {
-    if (audience === "groups" && !(await groupsStand(tx, groupIds))) return GROUPS_GONE;
+    if (audience === "groups" && !(await groupsStand(tx, groupIds))) {
+      const off = await tx.select({ name: clubGroup.name }).from(clubGroup).where(and(inArray(clubGroup.id, groupIds), eq(clubGroup.active, false))).orderBy(asc(clubGroup.name));
+      return groupsGone(off.map((g) => g.name));
+    }
     const files = list.ids.length ? await tx.select({ id: messageFile.id, type: messageFile.type }).from(messageFile)
       .where(and(inArray(messageFile.id, list.ids), eq(messageFile.heldBy, o.staffUserId), isNull(messageFile.messageId))).for("update") : [];
     if (files.length !== list.ids.length) return FILE_GONE;

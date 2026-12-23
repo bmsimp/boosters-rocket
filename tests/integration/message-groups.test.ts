@@ -14,6 +14,7 @@ import type { ParentIdentity } from "@/lib/auth/resolve";
 import { editMessageAction, postMessageAction } from "@/app/staff/(app)/messages/actions";
 import EditMessagePage from "@/app/staff/(app)/messages/[id]/edit/page";
 import NewMessagePage from "@/app/staff/(app)/messages/new/page";
+import StaffMessagePage from "@/app/staff/(app)/messages/[id]/page";
 import StaffMessagesPage from "@/app/staff/(app)/messages/page";
 import ParentHome from "@/app/(parent)/page";
 import MessagesPage from "@/app/(parent)/messages/page";
@@ -156,7 +157,7 @@ describe("who may see a message for groups", () => {
     expect(await renderPage(MessagePage, { params: { id } })).toContain("For Drumline · ");
     expect((await groupChoices()).map((g) => g.name)).toEqual(["Tubas"]);
     expect([...(await groupAddresses()).keys()]).toEqual([tubas]);
-    expect(await post({ audience: "groups", groupIds: [drumline] })).toMatchObject({ ok: false, errors: [expect.stringContaining("isn't there any more")] });
+    expect(await post({ audience: "groups", groupIds: [drumline] })).toEqual({ ok: false, errors: ["Drumline is inactive now. Untick it, then post again."] });
     asStaff(admin);
     expect(await renderPage(StaffMessagesPage)).toContain("Drumline (inactive)");
   });
@@ -176,6 +177,8 @@ describe("posting to groups", () => {
   it("refuses no group ticked, one that isn't there, and a form that doesn't say who it's for, keeping nothing", async () => {
     expect(await post({ audience: "groups", groupIds: [] })).toEqual({ ok: false, errors: ["Tick at least one group, or choose Everyone."] });
     expect(await post({ audience: "groups", groupIds: [drumline, crypto.randomUUID()] })).toMatchObject({ ok: false, errors: [expect.stringContaining("isn't there any more")] });
+    await db.update(clubGroup).set({ active: false, inactiveSince: "2026-12-01" }).where(eq(clubGroup.id, tubas));
+    expect(await post({ audience: "groups", groupIds: [drumline, tubas] })).toEqual({ ok: false, errors: ["Tubas is inactive now. Untick it, then post again."] });
     for (const [audience, groupIds] of [[undefined, undefined], ["groups", "x"], ["groups", ["x"]], ["all", []], [null, []]] as const) expect(await post({ audience, groupIds }), String(audience)).toMatchObject({ ok: false });
     expect(await db.select().from(clubMessage)).toEqual([]);
     expect(await db.select().from(pushSend)).toEqual([]);
@@ -188,6 +191,7 @@ describe("posting to groups", () => {
     expect((await db.select().from(messageGroup)).map((g) => g.groupId)).toEqual([drumline]);
     const html = await renderPage(EditMessagePage, { params: { id } });
     expect(html).toContain("This message is for Drumline.");
+    expect(await renderPage(StaffMessagePage, { params: { id } })).toContain("For Drumline · Posted by ");
     expect(html).not.toContain("Chosen groups");
     expect(html).toContain("Goes to 2 addresses.");
   });

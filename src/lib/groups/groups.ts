@@ -258,7 +258,7 @@ export async function makeGroupInactive(id: string, o: GroupOp): Promise<Done> {
   });
 }
 
-/** Makes an inactive group active again: offered for new events and requirements, and its events still to come reach its families again. */
+/** Makes an inactive group active again: offered for new events, requirements and messages, and its events still to come reach its families again. */
 export async function makeGroupActive(id: string, o: GroupOp): Promise<Done> {
   if (!isUuid(id)) return refuse(GROUP_GONE);
   const today = await clubToday();
