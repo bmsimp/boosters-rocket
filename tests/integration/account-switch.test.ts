@@ -195,6 +195,7 @@ describe("the provider's page, its row and Health", () => {
     expect(textOf(await renderPage(GooglePage))).toContain("Parents don't see a Google button until this server can read the app again.");
     const health = await line();
     expect(health.state).toBe("attention");
+    expect(health.says).not.toMatch(/works in place/);
     expect(health.notes.join(" ")).toMatch(/^Google for parents: /);
     expect(health.fix).toEqual({ href: "/staff/settings/parent-google", label: "Open Google for parents" });
     await switchProviders();

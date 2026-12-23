@@ -12,6 +12,7 @@ import { clearPendingStep, pendingStepEnd, readDeviceToken, readPendingStep, set
 import { verifyAssertion, verifyRegistration } from "./passkey-check";
 import { addMyPasskey, mayAddPasskey, type Adder } from "@/lib/parents/passkey-settings";
 import type { AccountProvider } from "@/lib/parents/account-providers";
+import { refusedAccount } from "@/lib/parents/account-signin";
 import { finishAccountTrip, signInAddress, startAccountSignin, startAccountTrip, type TripEnd } from "./parent-account-trip";
 import { env } from "@/env";
 import { provePasskeyAgain } from "@/lib/parents/asking-again";
@@ -110,7 +111,11 @@ const accountReturn = (provider: AccountProvider) => createAuthEndpoint(`/portal
 }, async (ctx) => {
   const who = adderOf(await getSessionFromCtx(ctx).catch(() => null) as LibrarySession);
   const end = await finishAccountTrip(ctx, who, provider, ctx.query ?? {}, readDeviceToken(ctx), ipOf(ctx));
-  const to = "to" in end ? end.to : await finishAccountSignin(ctx, end, ipOf(ctx));
+  // The return is a page load, so a finish that fails is refused like the rest, in the page's words, never as a bare error.
+  const to = "to" in end ? end.to : await finishAccountSignin(ctx, end, ipOf(ctx)).catch(async () => {
+    await refusedAccount(end.signIn.person, provider, "not_finished", ipOf(ctx)).catch(() => undefined);
+    return signInAddress("refused", end.next);
+  });
   ctx.setHeader("cache-control", "no-store");
   throw ctx.redirect(to);
 });

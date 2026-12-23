@@ -104,10 +104,10 @@ export type SecondFactorProof = { authenticatorId: string; signedOutSeen: number
  */
 export type PasskeyProof = { passkeyId: string; signedOutSeen: number };
 
-/** The id of the person's newest `parent.sessions.end_all` row ("Sign out everywhere", signin-settings.ts), or 0. */
-export async function newestSignOutEverywhere(q: Pick<typeof db, "select">, parentId: string): Promise<number> {
+/** The id of the person's newest `parent.sessions.end_all` row ("Sign out everywhere", signin-settings.ts), or 0; with no person, the newest of anyone. */
+export async function newestSignOutEverywhere(q: Pick<typeof db, "select">, parentId: string | null): Promise<number> {
   const [row] = await q.select({ id: sql<number>`coalesce(max(${auditLog.id}), 0)`.mapWith(Number) }).from(auditLog)
-    .where(and(eq(auditLog.action, "parent.sessions.end_all"), eq(auditLog.targetType, "parent"), eq(auditLog.targetId, parentId)));
+    .where(and(eq(auditLog.action, "parent.sessions.end_all"), ...(parentId === null ? [] : [eq(auditLog.targetType, "parent"), eq(auditLog.targetId, parentId)])));
   return row?.id ?? 0;
 }
 

@@ -241,7 +241,7 @@ describe("the press (/portal-account/:provider/sign-in)", () => {
     expect(back.to).toBe("/sign-in?account=busy"); expect(back.session).toBe("");
     expect(idp.asked).toEqual([]);
     expect((await refusals()).every(([who, after]) => who === null && (after as { reason: string }).reason === "rate_limited")).toBe(true);
-    expect((await refusals()).length).toBeLessThanOrEqual(1);
+    expect(await refusals()).toHaveLength(1);
   }, 60_000);
 });
 
@@ -284,7 +284,7 @@ describe("refusals", () => {
       const seen: string[] = [];
       const select = db.select.bind(db) as (...a: unknown[]) => unknown;
       const spy = vi.spyOn(db, "select").mockImplementation(((...a: unknown[]) => { seen.push(Object.keys((a[0] as object) ?? {}).join()); return select(...a); }) as never);
-      try { expect((await checkAccountSignin("google", id, null, null)).ok).toBe(false); } finally { spy.mockRestore(); }
+      try { expect((await checkAccountSignin("google", id, null, null, 0)).ok).toBe(false); } finally { spy.mockRestore(); }
       return seen.sort();
     };
     await connect(ana); await db.update(parent).set({ blocked: true }).where(eq(parent.id, ana.id));
@@ -398,13 +398,67 @@ const LANDS: [string, string, () => Promise<unknown>][] = [
     await signOutEverywhere({ parentId: ana.id, sessionId: s.id, email: ana.email, ip: null });
   }],
 ];
+
+describe("a whole return with something landing in the middle of it", () => {
+  beforeEach(async () => { await connect(ana); });
+  const signOut = async (p: Person, familyQboId: string) => {
+    const s = await seedParentSession(p.authUserId, { familyQboId });
+    await signOutEverywhere({ parentId: p.id, sessionId: s.id, email: p.email, ip: null });
+  };
+  /** Does `land` while the provider is answering the code's exchange. */
+  const whileAsked = (land: () => Promise<unknown>) => {
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (new Request(input, init).url === "https://oauth2.googleapis.com/token") await land();
+      return answer(input, init);
+    });
+  };
+
+  it("Sign out everywhere while the provider is asked refuses its own person, and nobody else", async () => {
+    whileAsked(() => signOut(ana, "F1"));
+    const r = await signIn();
+    expect(r.to).toBe("/sign-in?account=refused"); expect(r.session).toBe(""); expect(r.pending).toBe("");
+    expect(await refusals()).toEqual([[ana.id, { reason: "signed_out_everywhere", account: "google" }]]);
+    expect((await connections())[0]!.lastUsedAt).toBeNull();
+    // The next try is after it, and another person's never stops hers.
+    vi.unstubAllGlobals(); idp = standInProviders();
+    whileAsked(() => signOut(ben, "F2"));
+    expect((await signIn()).to).toBe("/");
+  });
+
+  it.each(LANDS.filter(([what]) => what === "a block" || what === "the provider turned off"))("%s after the check is refused by the finish: no cookie and no session", async (_what, reason, land) => {
+    const run = db.transaction.bind(db) as (...a: unknown[]) => Promise<unknown>;
+    const spy = vi.spyOn(db, "transaction").mockImplementation((async (...a: unknown[]) => {
+      const r = await run(...a);
+      if (typeof r === "object" && r !== null && "signedOutSeen" in r) { spy.mockRestore(); await land(); }
+      return r;
+    }) as never);
+    try {
+      const r = await signIn("google", { next: "/forms" });
+      expect(r.to).toBe("/sign-in?next=%2Fforms&account=refused"); expect(r.session).toBe(""); expect(r.device).toBe("");
+    } finally { spy.mockRestore(); }
+    expect(await audits("signin.account")).toHaveLength(1);
+    expect(await reasons()).toEqual([reason]);
+    expect(await sessions(ana)).toEqual([]);
+  });
+
+  it("a finish that fails with an error is the same refusal, never a bare error page", async () => {
+    await db.execute(sql`ALTER TABLE parent_auth_session ADD CONSTRAINT no_more CHECK (user_id IS NULL) NOT VALID`);
+    try {
+      const r = await signIn();
+      expect(r.to).toBe("/sign-in?account=refused"); expect(r.session).toBe("");
+    } finally { await db.execute(sql`ALTER TABLE parent_auth_session DROP CONSTRAINT no_more`); }
+    expect(await refusals()).toEqual([[ana.id, { reason: "not_finished", account: "google" }]]);
+    expect(await sessions()).toEqual([]);
+  });
+});
 const toStrict = async () => expect(await setLevel("strict", (await factorCounts()).neither, op)).toMatchObject({ ok: true });
 const reasons = async () => (await refusals()).map(([, after]) => (after as { reason: string }).reason);
 
 describe("what lands between the return and the finish", () => {
   beforeEach(async () => { await connect(ana); });
   const returned = async (deviceToken: string | null = null) => {
-    const r = await checkAccountSignin("google", IDS.google, deviceToken, DOOR_IP);
+    const r = await checkAccountSignin("google", IDS.google, deviceToken, DOOR_IP, 0);
     if (!r.ok) throw new Error("refused");
     return r;
   };

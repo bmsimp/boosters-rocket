@@ -7,6 +7,7 @@ import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { GenericEndpointContext } from "better-auth";
 import { env } from "@/env";
+import { db } from "@/lib/db/client";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { ACCOUNT_TRIP_MS, SIGNIN_RETURN_PARAM, type AccountOutcome, type AccountProvider, type SigninReturn } from "@/lib/parents/account-providers";
 import { accountDoorStops, checkAccountSignin, refusedAccount, type AccountCheck } from "@/lib/parents/account-signin";
@@ -14,7 +15,7 @@ import { connectMyAccount, connectingStops } from "@/lib/parents/connected-accou
 import type { Adder } from "@/lib/parents/passkey-settings";
 import { takeRateLimit } from "@/lib/parents/rate-limit";
 import { parentActor } from "@/lib/parents/sessions";
-import { takeIpLimit } from "@/lib/parents/signin-codes";
+import { newestSignOutEverywhere, takeIpLimit } from "@/lib/parents/signin-codes";
 import { accountAddress, accountThatCameBack } from "./parent-account-provider";
 import { landingPath, withReturnPath } from "./return-path";
 import { setAccountTrip, takeAccountTrip, type AccountTrip } from "./parent-signin-step";
@@ -101,7 +102,8 @@ const address = (path: string, provider: AccountProvider, outcome: AccountOutcom
  * state spent (one return per state, so a second, or two at once, is refused); a Cancel at the provider; the proof and the
  * rest read again, before the provider is asked; the code exchanged and the ID token checked; and the account recorded
  * (connectMyAccount(), which reads all of it once more under the person's lock). A trip that was signing in goes the same
- * way with no session read and nobody named, and ends in whose account it is (checkAccountSignin()). A return with no
+ * way, whoever is signed in there (`who` is not asked of it) and nobody named, and ends in whose account it is
+ * (checkAccountSignin()), refused for a "Sign out everywhere" of theirs since before the provider was asked. A return with no
  * cookie says it was refused where the browser is: sign-in settings when someone is signed in, else /sign-in.
  */
 export async function finishAccountTrip(ctx: GenericEndpointContext, who: Adder | null, provider: AccountProvider, query: Record<string, unknown>,
@@ -128,10 +130,11 @@ async function finishSigningIn(trip: AccountTrip | null, provider: AccountProvid
   if (typeof query.code !== "string" || query.code.length === 0 || query.code.length > 4096) return refuse("no_code");
   const stops = await accountDoorStops(provider);
   if (stops) return refuse(stops);
+  const signedOutBefore = await newestSignOutEverywhere(db, null);
   const account = await accountThatCameBack(provider, { code: query.code, nonce: trip.nonce, verifier: trip.verifier });
   if (!account) return refuse("not_verified");
   // A read or write that failed is refused like the rest: its error quotes the account's id, so it goes no further.
-  const check = await checkAccountSignin(provider, account.accountId, deviceToken, ip).catch(() => null);
+  const check = await checkAccountSignin(provider, account.accountId, deviceToken, ip, signedOutBefore).catch(() => null);
   if (check === null) return refuse("not_read");
   return check.ok ? { signIn: check, next: trip.next } : { to: signInAddress("refused", trip.next) };
 }

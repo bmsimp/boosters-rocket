@@ -22,7 +22,7 @@ const NOBODY = "00000000-0000-0000-0000-000000000000";
 const ANON: Actor = { door: "parent", id: null, label: null };
 
 /** Why an account signed nobody in, for its `signin.refused` row only. */
-export type AccountSigninRefusal = "provider_off" | "signins_off" | "not_connected" | "no_sign_in_account" | "blocked" | "no_enabled_guardian";
+export type AccountSigninRefusal = "provider_off" | "signins_off" | "not_connected" | "no_sign_in_account" | "blocked" | "no_enabled_guardian" | "signed_out_everywhere" | "not_finished";
 
 /**
  * An account that goes on. `device`: a remembered device of the person's, at Standard, which stands in for their second
@@ -47,9 +47,11 @@ export async function accountDoorStops(provider: AccountProvider): Promise<"prov
  * Whose account this is, and what they must still show. The reads are the same whether or not anyone has it connected (for
  * a fixed nobody when no one has), and every refusal is one answer with its reason in its row alone. For one that goes on,
  * under the person's lock: the connection still there, its `last_used_at` set with one `signin.account` row, and their
- * newest "Sign out everywhere" read for the proof. At Strict no device is read: none stands in for a step there.
+ * newest "Sign out everywhere" read for the proof. `signedOutBefore` is the newest anyone pressed as the return read it
+ * before it asked the provider (newestSignOutEverywhere(q, null)): one of theirs since then refuses, so a press made while
+ * the provider was answering counts. At Strict no device is read: none stands in for a step there.
  */
-export async function checkAccountSignin(provider: AccountProvider, accountId: string, deviceToken: string | null, ip: string | null, now = new Date()): Promise<AccountCheck> {
+export async function checkAccountSignin(provider: AccountProvider, accountId: string, deviceToken: string | null, ip: string | null, signedOutBefore: number, now = new Date()): Promise<AccountCheck> {
   const [settings, on, [held]] = await Promise.all([getParentSettings(), accountsOn(),
     db.select({ connectionId: parentConnectedAccount.id, id: parent.id, email: parent.email, blocked: parent.blocked, authUserId: parentAuthUser.id })
       .from(parentConnectedAccount).innerJoin(parent, eq(parent.id, parentConnectedAccount.parentId)).leftJoin(parentAuthUser, eq(parentAuthUser.parentId, parent.id))
@@ -69,17 +71,18 @@ export async function checkAccountSignin(provider: AccountProvider, accountId: s
   const accepted = await db.transaction(async (tx) => {
     const live = await lockedPerson(tx, held.id);
     if (!live || live.blocked) return "blocked" as const;
+    const signedOutSeen = await newestSignOutEverywhere(tx, held.id);
+    if (signedOutSeen > signedOutBefore) return "signed_out_everywhere" as const;
     const used = await tx.update(parentConnectedAccount).set({ lastUsedAt: now })
       .where(and(eq(parentConnectedAccount.id, held.connectionId), eq(parentConnectedAccount.parentId, held.id))).returning({ id: parentConnectedAccount.id });
     if (used.length === 0) return "not_connected" as const;
-    const signedOutSeen = await newestSignOutEverywhere(tx, held.id);
     const row = { actor: parentActor({ id: held.id, email: live.email }), targetType: "parent", targetId: held.id, ip };
     await writeAudit({ ...row, action: "signin.account", after: { provider } }, tx);
     if (!device && step !== "none") await writeAudit({ ...row, action: "signin.second_step_asked", after: { step, account: provider } }, tx);
     return { email: live.email, signedOutSeen };
   });
   if (typeof accepted === "string") {
-    await refusedAccount(accepted === "blocked" ? held : null, provider, accepted, ip);
+    await refusedAccount(accepted === "not_connected" ? null : held, provider, accepted, ip);
     return { ok: false };
   }
   return { ok: true, person: { id: held.id, email: accepted.email }, account: { connectionId: held.connectionId, signedOutSeen: accepted.signedOutSeen },

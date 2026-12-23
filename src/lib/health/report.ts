@@ -7,6 +7,7 @@ import { CHALLENGE_SWEEP_MARK, failedLast, readMark, WELCOME_MARK } from "@/lib/
 import { PROVIDER_KEYS, parentProviderSummaries, providerSummaries, type ParentProviderKey, type ProviderSummary } from "@/lib/auth/providers";
 import { ACCOUNT_NAMES } from "@/lib/parents/account-providers";
 import { accountsOn } from "@/lib/parents/accounts-on";
+import { accountsInUse } from "@/lib/parents/connected-accounts";
 import { expiringSecrets, expiryDay, expiryWords } from "@/lib/auth/secret-expiry";
 import { mailFailing, mailSummary } from "@/lib/mail/settings";
 import { emailStandings, type EmailStanding } from "@/lib/mail/template-store";
@@ -275,7 +276,7 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
   const [accounts, parentApps] = await Promise.all([accountsOn(), parentProviderSummaries()]);
   const appNotes = parentAppNotes(parentApps, accounts, now);
   const appFix = appNotes[0] ? { href: `/staff/settings/${appNotes[0].key}`, label: `Open ${ACCOUNT_NAMES[accountOf(appNotes[0].key)]} for parents` } : null;
-  const byAccount = accounts.google || accounts.microsoft;
+  const byAccount = (await accountsInUse()).length > 0; // on, and readable: what the sign-in page draws
   const parentsFix = { href: "/staff/settings/parents", label: "Open parent sign-ins" };
   const headerMissing = addressNote !== null && env.CLIENT_IP_HEADER !== "none";
   const parentsAttention = headerMissing || welcomesNote !== null || oldNote !== null || appNotes.length > 0;
