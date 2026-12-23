@@ -5,6 +5,7 @@ import { ActionOutcome, Button, Sheet, TextInput } from "@/app/components/ui";
 import type { HandOutAnswer, HandOutPress, HandOutStudent } from "@/lib/lent/hand-out";
 import { NUMBER_MAX, swapWords } from "@/lib/lent/rules";
 import { firstName } from "@/lib/parents/first-name";
+import { useAnswers } from "./answers";
 import { StudentBox } from "./student-box";
 
 type Item = { id: string; name: string; digits: boolean };
@@ -26,21 +27,21 @@ export function HandOutForm({ items, students, groupId, backBy, lend }: {
   const [typed, setTyped] = useState("");
   const [numbers, setNumbers] = useState<Record<string, string>>({});
   const [wrong, setWrong] = useState<Refused | null>(null);
-  const [saved, setSaved] = useState<{ message: string; n: number } | null>(null);
+  const { lent: saved, sayLent, clearLent } = useAnswers();
   const [ask, setAsk] = useState<{ q: NonNullable<Refused["swap"]>; answered: Record<string, Swap> } | null>(null);
   const [pending, start] = useTransition();
   const [focusOn, setFocusOn] = useState<{ id: string } | null>(null);
   const alertRef = useRef<HTMLDivElement>(null);
-  // A second question takes the place of the first in the same dialog: the focus moves to its words, so it is read out and
-  // an Enter meant for the first can't answer it.
+  // A question takes the focus on its words, so an Enter meant for the last number box, or for the question before it in
+  // the same dialog, can't answer it. The dialog's title is read as it opens; a later question says its own.
   const askRef = useRef<HTMLParagraphElement>(null);
   const again = ask !== null && Object.keys(ask.answered).length > 0, asked = ask?.q.loanId;
-  useEffect(() => { if (again && asked) askRef.current?.focus(); }, [again, asked]);
+  useEffect(() => { if (asked) askRef.current?.focus(); }, [asked]);
   // After the answer is drawn: the next student's box, or the first thing to fix.
   useEffect(() => { if (focusOn) (focusOn.id === "" ? alertRef.current : document.getElementById(focusOn.id))?.focus(); }, [focusOn]);
 
   const refused = (r: Refused) => {
-    setSaved(null);
+    clearLent();
     setWrong(r);
     const box = items.find((i) => r.boxes?.[i.id]);
     setFocusOn({ id: r.student ? STUDENT : box ? boxId(box.id) : "" });
@@ -54,7 +55,7 @@ export function HandOutForm({ items, students, groupId, backBy, lend }: {
       if (!r.ok && r.swap) { setWrong(null); setAsk({ q: r.swap, answered }); return; }
       setAsk(null);
       if (!r.ok) { refused(r); return; }
-      setSaved((old) => ({ message: r.message, n: (old?.n ?? 0) + 1 }));
+      sayLent(r.message);
       setWrong(null); setStudent(null); setTyped(""); setNumbers({});
       setFocusOn({ id: STUDENT });
     });
@@ -90,11 +91,11 @@ export function HandOutForm({ items, students, groupId, backBy, lend }: {
         ))}
       </div>
       {wrong && wrong.errors.length > 0 && <ActionOutcome state={{ ok: false, errors: wrong.errors }} ref={alertRef} />}
-      <p><Button type="submit" size="lg" busy={pending}>{pending ? "Lending…" : student ? `Lend to ${firstName(student.name) ?? student.name}` : "Lend"}</Button></p>
+      <p><Button type="submit" size="lg" busy={pending}>{pending ? "Lending…" : student ? `Lend to ${firstName(student.name) ?? student.name}` : "Lend to this student"}</Button></p>
       <Sheet open={ask !== null} busy={pending} kind="confirm" title={words?.title ?? ""} onClose={() => { if (!pending) setAsk(null); }} footer={words && (
         <>
           <Button variant="text" aria-disabled={pending || undefined} onClick={() => { if (!pending) keep(); }}>{words.keep}</Button>
-          <Button data-autofocus busy={pending} onClick={() => { if (!pending) answer(true); }}>{pending ? "Lending…" : words.swap}</Button>
+          <Button busy={pending} onClick={() => { if (!pending) answer(true); }}>{pending ? "Lending…" : words.swap}</Button>
         </>
       )}>
         <p ref={askRef} tabIndex={-1}>{again && <span className="visually-hidden">{words?.title} </span>}{words?.body}</p>

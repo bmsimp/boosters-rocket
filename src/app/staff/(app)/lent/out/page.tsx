@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
 import { handOutChoices, handOutOffers, handOutStudents, justLent, stillWithout, type HandOutAsked, type HandOutWrong } from "@/lib/lent/hand-out";
-import { stillNoneWords } from "@/lib/lent/rules";
+import { HAND_OUT_MAX, stillNoneWords } from "@/lib/lent/rules";
 import { partInUse } from "@/lib/settings/parts";
-import { Button, Card, Checkbox, CalendarDate, EmptyState, PageHeader, Select, TextInput } from "@/app/components/ui";
+import { Button, Card, Checkbox, CalendarDate, EmptyState, FieldError, PageHeader, Select, TextInput } from "@/app/components/ui";
 import { lendAction, undoLendAction } from "../actions";
+import { HandOutAnswers } from "./answers";
 import { HandOutForm } from "./hand-out-form";
 import { JustLentList } from "./just-lent";
 
@@ -34,10 +35,10 @@ function WhatToHandOut({ asked, wrong, offers, since }: { asked: HandOutAsked; w
           <form method="get" action={HERE} className="stack">
             <input type="hidden" name="since" value={since} />
             <fieldset className="checks" aria-describedby={wrong.items ? "items-error" : undefined}>
-              <legend>Items</legend>
+              <legend>{offers.items.length > HAND_OUT_MAX ? `Items, up to ${HAND_OUT_MAX}` : "Items"}</legend>
               {offers.items.map((i) => <Checkbox key={i.id} id={`item-${i.id}`} name="item" value={i.id} label={`${i.name} (${i.counts.ready} ready to lend)`}
                 defaultChecked={chosen(i.id)} disabled={i.counts.ready === 0 && !chosen(i.id)} />)}
-              {wrong.items && <p className="field-error" id="items-error">{wrong.items}</p>}
+              {wrong.items && <FieldError id="items-error">{wrong.items}</FieldError>}
             </fieldset>
             <Select id="group" name="group" label="Who is it for?" defaultValue={offers.groups.some((g) => g.id === asked.group) ? asked.group : ""} error={wrong.group}>
               <option value="">Everyone</option>
@@ -76,14 +77,16 @@ export default async function HandOutPage({ searchParams }: { searchParams?: Pro
     <main className="wrap single">
       <PageHeader title="Hand out" back={{ href: `${HERE}?${change}`, label: "Back to what you're handing out" }}
         lede={group || backBy ? <>{group && `For ${group.name}. `}{backBy && <>Back by <CalendarDate iso={backBy} />.</>}</> : undefined} />
-      <Card>
-        {students.length === 0 ? <EmptyState title="No active students yet." />
-          : <HandOutForm key={[...ids, group?.id, backBy].join()} items={items} students={students} groupId={group?.id ?? null} backBy={backBy} lend={lendAction} />}
-      </Card>
-      <Card title="Just lent" titleId="just-lent-h">
-        <JustLentList rows={lent} undo={undoLendAction} />
-        {items.map((i) => <p key={i.id}>{stillNoneWords(i.name, without.get(i.id) ?? 0)}</p>)}
-      </Card>
+      <HandOutAnswers>
+        <Card>
+          {students.length === 0 ? <EmptyState title="No active students yet." />
+            : <HandOutForm key={[...ids, group?.id, backBy].join()} items={items} students={students} groupId={group?.id ?? null} backBy={backBy} lend={lendAction} />}
+        </Card>
+        <Card title="Just lent" titleId="just-lent-h">
+          <JustLentList rows={lent} undo={undoLendAction} />
+          <div className="hand-out-left">{items.map((i) => <p key={i.id}>{stillNoneWords(i.name, without.get(i.id) ?? 0)}</p>)}</div>
+        </Card>
+      </HandOutAnswers>
     </main>
   );
 }

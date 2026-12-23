@@ -1460,6 +1460,7 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 .combo-note { padding: var(--s2) var(--s4); font: var(--body-m); color: var(--on-surface-variant); }
 .combo-note:empty { display: none; }
 .hand-out-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); align-items: start; gap: var(--s4); }
+.hand-out-left { margin-top: var(--s4); }
 /* ---- End of Staff pages ---- */
 
 /* ---- Settings and the staff menu: the Settings page and every settings page, the roles checklist, the Staff page and

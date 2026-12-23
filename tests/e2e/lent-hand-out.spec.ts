@@ -119,7 +119,9 @@ test("a set is handed to one student after another, exchanged and undone", async
   await box(shako).press("Enter");
   const ask = page.getByRole("dialog", { name: `Swap concert jacket ${two.jacket} for ${bigger}?` });
   await expect(ask).toBeVisible();
-  await expect(ask.getByText(`Number ${two.jacket} is taken back, and ${name} gets ${bigger}.`)).toBeVisible();
+  await expect(ask.getByText(`Number ${two.jacket} is taken back, and ${name} gets ${bigger}.`)).toBeFocused();
+  await page.keyboard.press("Enter"); // a second Enter from the last box answers nothing
+  await expect(ask).toBeVisible();
   await pictures(page, "swap", project, false);
   await plain(page);
   await page.keyboard.press("Escape");
@@ -136,6 +138,7 @@ test("a set is handed to one student after another, exchanged and undone", async
   // Undo gives the first jacket back; a reload stays on step 2 with the list as it is.
   await page.getByRole("button", { name: `Undo what ${two.student} was lent` }).first().click();
   await expect(page.getByRole("status").filter({ hasText: `${name} has concert jacket ${two.jacket} again.` })).toBeFocused();
+  await expect(page.getByText(`Concert jacket ${two.jacket} is back.`, { exact: false })).toHaveCount(0); // the form's answer, no longer so
 
   // Two swaps in one press: nothing can be changed while it is on its way, and the second question isn't answered by an
   // Enter meant for the first.
@@ -152,7 +155,7 @@ test("a set is handed to one student after another, exchanged and undone", async
   await expect(student).not.toBeEditable();
   go();
   await expect(page.getByRole("dialog", { name: `Swap bib pants ${two.pants} for ${otherPants}?` })).toBeVisible();
-  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: `Swap for ${otherPants}` }).press("Enter");
   const second = ask;
   await expect(second).toBeVisible();
   await expect(second.getByText(`Number ${two.jacket} is taken back`, { exact: false })).toBeFocused();

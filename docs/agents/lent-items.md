@@ -28,6 +28,7 @@ It is the core's, not a plugin: it asks no outside service for anything and stan
 - With a group chosen, only its students can be lent to. Two students of one name are told apart by their family's.
 - **A press has no row of its own**: its loans share `lent_by`, `student_id` and `created_at` (the transaction's time), and the loan a swap ended has `updated_at` at that same moment, with `ended_by` the same person. So nothing else may write `updated_at` on an ended loan, and the moment is compared in the database, never as a JavaScript date, which drops the microseconds.
 - **Undo** (`undoLend()`) takes back the whole press: its loans end as `undone`, and the loan a swap ended is open again, the same row. Only for one's own press, and only while all of it is still with the student and the piece a swap took back is free and ready. Pressed twice, it changes nothing.
+- What the form last lent and what Just lent last undid are held together (`out/answers.tsx`): each clears the other, so no answer on the page is out of date. The boxes can't change while a press is on its way, and a swap's question takes the focus on its words, never on a button.
 - The phone trial's 20 students and their paper list are `tests/e2e/lent-trial-seed.ts`, on a pull request's preview only.
 
 ## On the records' own pages
