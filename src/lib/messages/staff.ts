@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, type Tx } from "@/lib/db/client";
 import { clubGroup, clubMessage, family, messageFile, messageGroup, messageMail, messageRead, messageVersion, messageVersionFile, staffUser } from "@/lib/db/schema";
@@ -163,9 +163,10 @@ export async function messageCounts(oneFamily: boolean): Promise<{ posted: numbe
  */
 export async function staffFile(id: unknown, staffUserId: string, oneFamily: boolean): Promise<{ type: MessageFileType; bytes: Uint8Array } | null> {
   if (!isUuid(id)) return null;
-  const [f] = await db.select({ type: messageFile.type, bytes: messageFile.bytes, heldBy: messageFile.heldBy, messageId: messageFile.messageId, deletedAt: clubMessage.deletedAt, audience: clubMessage.audience })
-    .from(messageFile).leftJoin(clubMessage, eq(clubMessage.id, messageFile.messageId)).where(eq(messageFile.id, id));
-  if (!f || f.deletedAt || (f.audience === "family" && !oneFamily)) return null;
+  const [f] = await db.select({ type: messageFile.type, bytes: messageFile.bytes, heldBy: messageFile.heldBy, messageId: messageFile.messageId, deletedAt: clubMessage.deletedAt })
+    .from(messageFile).leftJoin(clubMessage, eq(clubMessage.id, messageFile.messageId))
+    .where(and(eq(messageFile.id, id), oneFamily ? undefined : or(isNull(messageFile.messageId), visible(false)))); // a new message's held file has no message yet
+  if (!f || f.deletedAt) return null;
   if (f.heldBy !== null ? f.heldBy !== staffUserId : f.messageId === null) return null;
   return { type: f.type, bytes: f.bytes };
 }

@@ -28,6 +28,7 @@ import MessagePage from "@/app/(parent)/messages/[id]/page";
 import StaffProfilePage from "@/app/(parent)/messages/from/[staffId]/page";
 import { GET as fileRoute } from "@/app/(parent)/messages/files/[id]/route";
 import { sendMessageMail } from "@/lib/messages/mail";
+import { deleteMessage } from "@/lib/messages/staff";
 import { turnOnMine } from "@/lib/push/mine";
 import { sendPushes } from "@/lib/push/queue";
 import { MESSAGES_SETTING } from "@/lib/settings/messages";
@@ -188,6 +189,9 @@ describe("staff without the permission", () => {
     expect(await editMessageAction(id, draft("Mine"))).toEqual(await editMessageAction(UNKNOWN, draft("Mine")));
     expect(await removeHeldFileAction(held!.id)).toEqual(await removeHeldFileAction(UNKNOWN));
     await expect(deleteMessageAction(id)).rejects.toThrow();
+    // Only an Admin may delete today; the write itself holds the same rule, whoever is let delete later.
+    const who = { staffUserId: casey.id, actor: { door: "staff" as const, id: casey.id, label: casey.email }, ip: null, oneFamily: false };
+    expect(await deleteMessage({ ...who, messageId: id })).toEqual(await deleteMessage({ ...who, messageId: UNKNOWN }));
     expect({ m: await db.select().from(clubMessage), v: await db.select().from(messageVersion), f: await db.select().from(messageFile) }).toEqual(before);
     // Nothing in the audit log says there was such a message.
     expect(JSON.stringify(await db.select().from(auditLog))).not.toContain(id);
