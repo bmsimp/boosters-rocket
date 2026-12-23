@@ -7,9 +7,10 @@ import { itemForStaff, type PieceRow } from "@/lib/lent/items";
 import { OWNER_WORDS, SORT_WORDS, countsWords, itemStillLentWords, piecesWords } from "@/lib/lent/rules";
 import { partInUse } from "@/lib/settings/parts";
 import { PageAnswer } from "@/app/components/page-answer";
-import { Card, DataTable, Drawer, EmptyState, KeyValue, Notice, PageHeader } from "@/app/components/ui";
-import { addPiecesAction, changeItemAction, removeItemAction, retireItemAction } from "../actions";
+import { BulkResults, BulkSelect, Card, DataTable, Drawer, EmptyState, KeyValue, Notice, PageHeader } from "@/app/components/ui";
+import { addPiecesAction, changeBackByAction, changeItemAction, removeItemAction, retireItemAction, takeBackManyAction } from "../actions";
 import { AddPiecesForm, ItemForm, Remove, Retire } from "../lent-forms";
+import { LentPresses } from "../lent-presses";
 import { BackBy, WhereItIs } from "../where-it-is";
 
 export const metadata = { title: "Lent item" };
@@ -37,7 +38,8 @@ function ShowChoice({ here, show }: { here: string; show: Show }) {
 
 /**
  * One lent item (docs/superpowers/specs/2026-12-22-lent-items-design.md, section 2): its pieces by number, each with
- * its size, where it is and its back-by date, shown All, Lent, Late or Ready to lend (`?show=`); Add pieces and Change
+ * its size, where it is and its back-by date, shown All, Lent, Late or Ready to lend (`?show=`), the lent ones ticked to
+ * take back or give another date together; Add pieces and Change
  * this item in Drawers; and Retire, or Remove while none of it was ever lent. Not found while lending is off. Not
  * audited: like a group's page it lists students of every family, not one family's data.
  */
@@ -57,21 +59,29 @@ export default async function LentItemPage({ params, searchParams }: { params: P
       <AddPiecesForm add={addPiecesAction.bind(null, item.id)} />
     </Drawer>
   ) : undefined;
+  const lent = shown.flatMap((p) => (p.lentTo ? [{ id: p.lentTo.loanId, name: `${item.name} ${p.number}`, student: `${p.lentTo.student}${p.lentTo.active ? "" : ", no longer active"}`, backBy: p.lentTo.backBy }] : []));
+  const pick = mayEdit && lent.length > 0;
+  // A lent row is named by its loan, so a press on it is about that loan and no later one.
+  const table = shown.length > 0 && (
+    <DataTable caption={`${item.name}, by number`} captionHidden rows={shown} rowKey={(p) => p.lentTo?.loanId ?? p.id}
+      select={pick ? { label: (p) => p.number, when: (p) => p.lentTo !== null } : undefined} columns={[
+        { key: "number", header: "Number", rowHeader: true, sorted: "ascending", cell: (p) => <Link href={`/staff/lent/pieces/${p.id}`}>{p.number}</Link> },
+        ...(shown.some((p) => p.size !== null) ? [{ key: "size", header: "Size", cell: (p: PieceRow) => p.size }] : []),
+        { key: "where", header: "Where it is", cell: (p) => <WhereItIs piece={p} /> },
+        ...(shown.some((p) => p.lentTo?.backBy) ? [{ key: "back", header: "Back by", cell: (p: PieceRow) => p.lentTo && <BackBy backBy={p.lentTo.backBy} late={p.lentTo.late} /> }] : []),
+      ]} />
+  );
   return (
-    <main className="wrap single">
+    <main className="wrap single"><BulkResults>
       <PageAnswer head={<PageHeader title={item.name} back={{ href: "/staff/lent", label: "Back to Lent items" }}
         lede={item.active ? countsWords(item.counts) : `Retired. ${countsWords(item.counts, "No pieces.")}`} actions={add} />}>
         {!mayChange && <Notice tone="info" live="none">Only staff who may keep the lent items can change them.</Notice>}
         <Card title="Pieces" titleId="pieces-h">
           {pieces.length > 0 && <ShowChoice here={here} show={show} />}
-          {shown.length === 0 ? <EmptyState title={pieces.length > 0 ? SHOW[show].none : item.active ? SHOW.all.none : "No pieces."} /> : (
-            <DataTable caption={`${item.name}, by number`} captionHidden rows={shown} rowKey={(p) => p.id} columns={[
-              { key: "number", header: "Number", rowHeader: true, sorted: "ascending", cell: (p) => <Link href={`/staff/lent/pieces/${p.id}`}>{p.number}</Link> },
-              ...(shown.some((p) => p.size !== null) ? [{ key: "size", header: "Size", cell: (p: PieceRow) => p.size }] : []),
-              { key: "where", header: "Where it is", cell: (p) => <WhereItIs piece={p} /> },
-              ...(shown.some((p) => p.lentTo?.backBy) ? [{ key: "back", header: "Back by", cell: (p: PieceRow) => p.lentTo && <BackBy backBy={p.lentTo.backBy} late={p.lentTo.late} /> }] : []),
-            ]} />
-          )}
+          {shown.length === 0 ? <EmptyState title={pieces.length > 0 ? SHOW[show].none : item.active ? SHOW.all.none : "No pieces."} /> : pick ? (
+            <BulkSelect pageIds={lent.map((l) => l.id)} noun={{ one: "piece", many: "pieces" }}
+              actions={<LentPresses rows={lent} takeBack={takeBackManyAction} changeDate={changeBackByAction} />}>{table}</BulkSelect>
+          ) : table}
         </Card>
         <Card title="About this item" titleId="about-h" actions={mayEdit ? (
           <Drawer param="change" value="item" label="Change this item" variant="outlined">
@@ -97,6 +107,6 @@ export default async function LentItemPage({ params, searchParams }: { params: P
           </Card>
         )}
       </PageAnswer>
-    </main>
+    </BulkResults></main>
   );
 }

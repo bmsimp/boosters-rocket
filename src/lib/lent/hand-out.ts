@@ -35,7 +35,7 @@ export async function handOutOffers(): Promise<{ items: ItemRow[]; groups: Group
   return { items: active, groups };
 }
 
-const BACK_PASSED = "Choose today or a later day, or leave it empty.";
+export const BACK_PASSED = "Choose today or a later day, or leave it empty.";
 
 /** Step 1's choices, checked: each item on the list and in use, an active group with someone in it or everyone, and a day still to come or none. */
 export async function handOutChoices(asked: HandOutAsked, offers: { items: ItemRow[]; groups: GroupRow[] }): Promise<{ ok: true; choices: HandOutChoices } | { ok: false; wrong: HandOutWrong }> {
@@ -120,13 +120,14 @@ export type HandOutAnswer = { ok: true; message: string }
   | { ok: false; errors: string[]; boxes?: Record<string, string>; student?: string; swap?: { itemId: string; loanId: string; item: string; from: string; to: string; who: string; rest: boolean } };
 const refuse = (...errors: string[]) => ({ ok: false as const, errors });
 
-type Piece = { id: string; itemId: string; item: string; number: string };
-const said = (p: Piece) => ({ item: p.item, number: p.number, pieceId: p.id });
+export type Piece = { id: string; itemId: string; item: string; number: string };
+/** A piece as an audit row names it. */
+export const said = (p: Piece) => ({ item: p.item, number: p.number, pieceId: p.id });
 /** These items, locked in the order of their ids: two presses for several items never wait for each other in a ring. */
-const lockedItems = (tx: Tx, ids: string[]) => tx.select().from(lentItem).where(inArray(lentItem.id, ids)).orderBy(asc(lentItem.id)).for("update");
-const lockedPiecesOf = (tx: Tx, ids: string[]) => tx.select().from(lentPiece).where(inArray(lentPiece.id, ids)).orderBy(asc(lentPiece.id)).for("update");
+export const lockedItems = (tx: Tx, ids: string[]) => tx.select().from(lentItem).where(inArray(lentItem.id, ids)).orderBy(asc(lentItem.id)).for("update");
+export const lockedPiecesOf = (tx: Tx, ids: string[]) => tx.select().from(lentPiece).where(inArray(lentPiece.id, ids)).orderBy(asc(lentPiece.id)).for("update");
 /** The open loans of these pieces, with who has each. */
-const openLoans = (tx: Tx, pieceIds: string[]) => tx.select({ id: lentLoan.id, pieceId: lentLoan.pieceId, studentId: lentLoan.studentId, name: student.name }).from(lentLoan)
+export const openLoans = (tx: Tx, pieceIds: string[]) => tx.select({ id: lentLoan.id, pieceId: lentLoan.pieceId, studentId: lentLoan.studentId, name: student.name }).from(lentLoan)
   .innerJoin(student, eq(student.id, lentLoan.studentId)).where(and(inArray(lentLoan.pieceId, pieceIds), isNull(lentLoan.endedOn)));
 
 /**

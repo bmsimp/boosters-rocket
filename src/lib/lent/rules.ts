@@ -135,3 +135,25 @@ export function studentsMatching<S extends { name: string; family?: string }>(st
   });
   return [...scored.filter((x) => x.first), ...scored.filter((x) => !x.first)].map((x) => x.s);
 }
+
+// ---- Take back (section 2) ----
+
+/** A piece that is out, as Take back lists it. `family` only when another student has the same name, to tell them apart by. */
+export type PieceOut = { loanId: string; item: string; number: string; studentId: string; student: string; family?: string; active: boolean; backBy: string | null; late: boolean };
+export type FoundStudent = { id: string; name: string; family?: string; pieces: PieceOut[] };
+/** What was typed in Take back's box finds: the pieces with that whole number, any case, and the students with that part of a name, each with all they have. */
+export function piecesFound(out: readonly PieceOut[], typed: string): { numbered: PieceOut[]; students: FoundStudent[] } {
+  const number = oneLine(typed).toLowerCase(), students = new Map<string, FoundStudent>();
+  if (!number) return { numbered: [], students: [] };
+  for (const p of out) {
+    const s = students.get(p.studentId) ?? { id: p.studentId, name: p.student, ...(p.family ? { family: p.family } : {}), pieces: [] };
+    s.pieces.push(p);
+    students.set(p.studentId, s);
+  }
+  return { numbered: out.filter((p) => p.number.toLowerCase() === number), students: studentsMatching([...students.values()], typed) };
+}
+/** Said when nothing out matches: a figure typed is a number, anything else a name. */
+export const nothingFoundWords = (typed: string) => (/\d/.test(typed) ? `Nothing with number ${oneLine(typed)} is out.` : "No student by that name has anything out.");
+
+/** The staff home's line. */
+export const pastDateWords = (n: number) => (n === 1 ? "1 lent piece is past its back-by date." : `${n} lent pieces are past their back-by date.`);

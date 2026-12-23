@@ -78,9 +78,9 @@ function ResultsSheet({ shown, onClose, onNext }: { shown: Shown | null; onClose
 
 /**
  * A field a bulk press takes, the same for every row (Mark paid's amount and date): sent with the ids as `values`, by
- * `name`. A `choice` is one of its `options`. Its words and limits are the page's; the server checks what it is sent again.
+ * `name`. `initial` may be read from the rows ticked, each time the Drawer opens. A `choice` is one of its `options`. Its words and limits are the page's; the server checks what it is sent again.
  */
-export type BulkField = { name: string; label: string; kind?: "text" | "date" | "note" | "choice"; options?: { value: string; label: string; hint?: string }[]; initial: string; maxLength: number; hint?: string; inputMode?: "decimal" | "text" };
+export type BulkField = { name: string; label: string; kind?: "text" | "date" | "note" | "choice"; options?: { value: string; label: string; hint?: string }[]; initial: string | ((ids: string[]) => string); maxLength: number; hint?: string; inputMode?: "decimal" | "text" };
 
 /**
  * One bulk action in BulkSelect's bar (`actions`): a button naming what it does to how many ("Create 3 families"), and
@@ -121,7 +121,7 @@ export function BulkAction({ rows, label, confirmLabel, busyLabel = "Working…"
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [note, setNote] = useState("");
-  const initialValues = () => Object.fromEntries((fields ?? []).map((f) => [f.name, f.initial]));
+  const initialValues = () => Object.fromEntries((fields ?? []).map((f) => [f.name, typeof f.initial === "string" ? f.initial : f.initial([])]));
   const [values, setValues] = useState<Record<string, string>>(initialValues);
   const [refused, setRefused] = useState<BulkAnswer | null>(null);
   const [titleN, setTitleN] = useState(0);
@@ -154,10 +154,17 @@ export function BulkAction({ rows, label, confirmLabel, busyLabel = "Working…"
       show({ title: label(titleN), answer: r, names, done, variant, busyLabel, cap, next: (ids) => call(ids, text, sent) });
     });
   };
+  const openDrawer = () => {
+    setRefused(null);
+    setTitleN(n);
+    // A field that starts from the rows ticked starts again with them; the others keep what was typed.
+    setValues((old) => ({ ...old, ...Object.fromEntries((fields ?? []).flatMap((f) => (typeof f.initial === "string" ? [] : [[f.name, f.initial(chosen)]]))) }));
+    setOpen(true);
+  };
   const close = () => { if (!pending) { setOpen(false); setRefused(null); } };
   return (
     <>
-      <Button variant={variant === "danger" ? "danger" : "tonal"} size="sm" onClick={() => { setRefused(null); setTitleN(n); setOpen(true); }} aria-disabled={n === 0 || undefined}>{label(n)}</Button>
+      <Button variant={variant === "danger" ? "danger" : "tonal"} size="sm" onClick={openDrawer} aria-disabled={n === 0 || undefined}>{label(n)}</Button>
       <Sheet open={open} busy={pending} onClose={close} title={title(titleN)} description={typeof description === "string" ? description : description(titleN)} footer={n > 0 && (
         <>
           <Button variant={pressVariant(variant)} busy={pending} onClick={send}>{pending ? busyLabel : confirmLabel(Math.min(n, cap))}</Button>

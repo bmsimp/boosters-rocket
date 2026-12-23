@@ -1467,6 +1467,9 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 .combo-note:empty { display: none; }
 .hand-out-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); align-items: start; gap: var(--s4); }
 .hand-out-left { margin-top: var(--s4); }
+/* What a press took back: each piece's link is 48px, one beside the next, and one line of them is no taller than a title. */
+.lent-links { display: flex; flex-wrap: wrap; column-gap: var(--s4); margin-block: -12px; }
+.list-title .lent-links a.link-line { margin-block: 0; }
 /* A family's students with no books: Choose groups and Change stand side by side from 1400px, and the groups' names wrap
    instead. A long name still wraps inside its Change button, so the table never runs past its card. */
 @media (min-width: 1400px) {

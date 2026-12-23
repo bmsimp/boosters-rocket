@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { asStaff, renderPage } from "../helpers/signed-in";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, guardianRequest, requirement, signatureRequest } from "@/lib/db/schema";
+import { auditLog, guardianRequest, requirement, signatureRequest, student } from "@/lib/db/schema";
 import { clubToday } from "@/lib/settings/club";
 import { addDays, formsToChase, shiftsToFill } from "@/lib/staff-home/today";
 import StaffHome from "@/app/staff/(app)/page";
@@ -11,7 +11,8 @@ import { FAMILY_A, FAMILY_B, seedTwoFamilies } from "../helpers/parent";
 import { NO_FILTERS, filtersQuery } from "@/lib/audit/query";
 import { documensoOn } from "../helpers/forms";
 import { seedQueued, staffWith } from "../helpers/roster-writes";
-import { seedEvent, seedSignup } from "../helpers/volunteer";
+import { seedEvent, seedSignup, studentRecord } from "../helpers/volunteer";
+import { lending, seedLentItem, seedLoan } from "../helpers/lent";
 
 // The staff home's "Today" box (src/app/staff/(app)/today.tsx): one line per kind of thing waiting, each read only for
 // staff who hold its permission, as a count in words. The seeded families' own markers never appear: only counts.
@@ -83,6 +84,30 @@ describe("the staff home", () => {
       expect(todayItems(html), permissions[0]).toEqual(items);
       for (const w of words) expect(w.startsWith("href") ? html : text(html), permissions[0]).toContain(w);
     }
+  });
+
+  it("counts the lent pieces past their back-by date, for staff who may see the list, while lending is on", async () => {
+    const reader = await staffWith("lent@club.org", ["Lent.Items.Read"]), other = await staffWith("other@club.org", ["Volunteer.Event.Read"]);
+    asStaff(reader);
+    expect(todayItems(await home())).toEqual([]); // each seeded family has one piece out, due in 20 days
+    const { pieces } = await seedLentItem("Marching jacket", ["114", "115", "116"]);
+    await seedLoan(pieces["114"]!, FAMILY_A.students[0]!.qboId, reader.id, { backInDays: 0 }); // due today isn't late
+    await seedLoan(pieces["115"]!, FAMILY_A.students[0]!.qboId, reader.id, { backInDays: -1 });
+    const one = await home();
+    expect(todayItems(one)).toEqual(["lent"]);
+    expect(text(one)).toContain("1 lent piece is past its back-by date.");
+    expect(one).toContain('href="/staff/lent"');
+    // One of a student no longer active counts too; no name, item or number is shown.
+    await seedLoan(pieces["116"]!, FAMILY_B.students[0]!.qboId, reader.id, { backInDays: -40 });
+    await db.update(student).set({ active: false }).where(eq(student.id, await studentRecord(FAMILY_B.students[0]!.qboId)));
+    const two = await home();
+    expect(text(two)).toContain("2 lent pieces are past their back-by date.");
+    for (const marker of ["Marching jacket", "116", FAMILY_A.students[0]!.name, FAMILY_B.students[0]!.name]) expect(text(two)).not.toContain(marker);
+    asStaff(other);
+    expect(text(await home())).not.toContain("back-by date");
+    asStaff(reader);
+    await lending(false);
+    expect(text(await home())).not.toContain("back-by date");
   });
 
   it("counts one request in the singular", async () => {

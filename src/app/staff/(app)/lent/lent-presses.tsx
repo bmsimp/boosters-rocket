@@ -1,0 +1,28 @@
+"use client";
+import { formatCalendarDate } from "@/app/components/calendar-date-format";
+import { BulkAction, type BulkAnswer } from "@/app/components/ui";
+import { piecesWords } from "@/lib/lent/rules";
+
+type Row = { id: string; name: string; student: string; backBy: string | null };
+
+/** An item's ticked pieces, taken back or given another back-by date together: each row by its loan, through the single press's own function (src/lib/bulk.ts). */
+export function LentPresses({ rows, takeBack, changeDate }: {
+  rows: Row[]; takeBack: (ids: string[]) => Promise<BulkAnswer>; changeDate: (ids: string[], values: Record<string, string>) => Promise<BulkAnswer>;
+}) {
+  const toTakeBack = new Map(rows.map((r) => [r.id, { name: r.name, line: `${r.name}, from ${r.student}` }]));
+  const toDate = new Map(rows.map((r) => [r.id, { name: r.name, line: `${r.name}, ${r.student}: ${r.backBy ? `back by ${formatCalendarDate(r.backBy)}` : "no date"}` }]));
+  /** The date the ticked pieces share, or empty when they differ. */
+  const shared = (ids: string[]) => {
+    const dates = new Set(rows.filter((r) => ids.includes(r.id)).map((r) => r.backBy ?? ""));
+    return dates.size === 1 ? [...dates][0]! : "";
+  };
+  return (
+    <>
+      <BulkAction rows={toTakeBack} label={(n) => `Take back ${piecesWords(n)}`} confirmLabel={(n) => `Take back ${piecesWords(n)}`} busyLabel="Taking back…" done="Taken back"
+        description={(n) => (n === 1 ? "It can be lent again at once." : "They can be lent again at once.")} act={takeBack} />
+      <BulkAction rows={toDate} label={() => "Change the back-by date"} confirmLabel={(n) => `Change the date for ${piecesWords(n)}`} busyLabel="Changing…" done="Date changed"
+        description={(n) => (n === 1 ? "This piece gets the date you choose." : "Every piece listed gets the date you choose.")}
+        fields={[{ name: "backBy", label: "Back by", kind: "date", initial: shared, maxLength: 10, hint: "Leave it empty to take the date off." }]} act={changeDate} />
+    </>
+  );
+}

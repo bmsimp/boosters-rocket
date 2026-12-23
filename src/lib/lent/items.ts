@@ -4,7 +4,7 @@
 // tests/integration/page-guards.test.ts). Every write is one transaction with its audit row, refused while lending is
 // off, and takes its locks in one order: the switch, the item, the piece. Whatever lends a piece takes the same.
 import "server-only";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { family, lentItem, lentLoan, lentPiece, setting, student } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
@@ -60,13 +60,19 @@ export async function listItems(): Promise<{ active: ItemRow[]; retired: ItemRow
   return { active: rows.filter((i) => i.active), retired: rows.filter((i) => !i.active) };
 }
 
-/** Who has a piece now: the student in words, whether they are still active, and when it is due back. */
-export type LentTo = { student: string; active: boolean; backBy: string | null; late: boolean };
+/** How many pieces are past their back-by date, those of students no longer active too: a count alone, for the staff home. */
+export async function piecesLate(): Promise<number> {
+  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(lentLoan).where(and(isNull(lentLoan.endedOn), lt(lentLoan.backBy, await clubToday())));
+  return r!.n;
+}
+
+/** Who has a piece now: the loan, which a press on it names, the student in words, whether they are still active, and when it is due back. */
+export type LentTo = { loanId: string; student: string; active: boolean; backBy: string | null; late: boolean };
 export type PieceRow = { id: string; number: string; size: string | null; state: LentState; lentTo: LentTo | null };
 
 const loanPick = { loanId: lentLoan.id, studentName: student.name, studentActive: student.active, familyActive: family.active, backBy: lentLoan.backBy };
 const lentToOf = (r: { loanId: string | null; studentName: string | null; studentActive: boolean | null; familyActive: boolean | null; backBy: string | null }, today: string): LentTo | null =>
-  (r.loanId === null ? null : { student: recordNameWords(r.studentName, "student"), active: r.studentActive === true && r.familyActive === true, backBy: r.backBy, late: r.backBy !== null && r.backBy < today });
+  (r.loanId === null ? null : { loanId: r.loanId, student: recordNameWords(r.studentName, "student"), active: r.studentActive === true && r.familyActive === true, backBy: r.backBy, late: r.backBy !== null && r.backBy < today });
 
 /**
  * One item with its pieces by number, or null for any other id. Not audited: like the roster and a group, it lists

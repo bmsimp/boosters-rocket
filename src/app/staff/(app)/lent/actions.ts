@@ -1,11 +1,13 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { PRESS_MAX, bulkWords, eachRow, idsFrom, type BulkDone } from "@/lib/bulk";
 import { staffAction, type StaffCtx } from "@/lib/guards";
 import { isUuid } from "@/lib/seasons/ids";
 import { isCalendarDate } from "@/lib/seasons/progress";
 import { lendPieces, undoLend, type HandOutAnswer, type HandOutBox, type HandOutPress } from "@/lib/lent/hand-out";
 import { addItem, addPieces, changeItem, changePiece, isPieceMove, movePiece, removeItem, removePiece, retireItem, type ItemFields, type PieceFields, type PiecesFields } from "@/lib/lent/items";
 import { HAND_OUT_MAX } from "@/lib/lent/rules";
+import { backByWrong, changeBackBy, isMoment, takeBack, undoTakeBack } from "@/lib/lent/take-back";
 
 const WRITE = "Lent.Items.ReadWrite" as const;
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
@@ -118,4 +120,48 @@ export const undoLendAction = staffAction(WRITE, async (ctx, loanId: unknown): P
   const r = await undoLend(loanId, op(ctx));
   refresh(); // refused too: the row shown is then out of date
   return r;
+});
+
+/** Takes back one piece, or all a page listed for one student, by the loans. */
+export const takeBackAction = staffAction(WRITE, async (ctx, loanIds: unknown): Promise<Done> => {
+  const ids = idsFrom(loanIds, isUuid);
+  if (ids === null || ids.length > PRESS_MAX) return NOT_FROM_PAGE;
+  const r = await takeBack(ids, op(ctx));
+  refresh(); // refused too: what the page lists is then out of date
+  return r.ok ? { ok: true, message: r.message } : r;
+});
+
+/** Undoes one of this person's own presses of Take back, by any of its loans and the press's moment. */
+export const undoTakeBackAction = staffAction(WRITE, async (ctx, loanId: unknown, moment: unknown): Promise<Done> => {
+  if (!isUuid(loanId) || !isMoment(moment)) return NOT_FROM_PAGE;
+  const r = await undoTakeBack(loanId, moment, op(ctx));
+  refresh();
+  return r;
+});
+
+/** Takes back many ticked pieces, each by takeBack() in its own transaction (src/lib/bulk.ts); one that is back already is skipped. */
+export const takeBackManyAction = staffAction(WRITE, async (ctx, loanIds: unknown): Promise<BulkDone> => {
+  const ids = idsFrom(loanIds, isUuid);
+  if (ids === null) return NOT_FROM_PAGE;
+  const o = op(ctx);
+  const r = await eachRow(ids, (id) => id, async (id): Promise<Done> => {
+    const one = await takeBack([id], o);
+    return one.ok && one.already ? { ok: false, errors: [one.message] } : one;
+  });
+  refresh();
+  return { ok: true, message: bulkWords(r, "taken back"), ...r };
+});
+
+/** Gives many ticked pieces one back-by date, or none, each by changeBackBy() in its own transaction. */
+export const changeBackByAction = staffAction(WRITE, async (ctx, loanIds: unknown, values: unknown): Promise<BulkDone> => {
+  const ids = idsFrom(loanIds, isUuid), f = fieldsOf(values, ["backBy"]);
+  if (ids === null || !f || !(f.backBy === "" || isCalendarDate(f.backBy))) return NOT_FROM_PAGE;
+  const backBy = f.backBy || null, wrong = await backByWrong(backBy), o = op(ctx);
+  if (wrong) return { ok: false, errors: [wrong] };
+  const r = await eachRow(ids, (id) => id, async (id) => {
+    const one = await changeBackBy(id, backBy, o);
+    return one.ok && one.same ? { ...one, said: "Had that date already" } : one;
+  });
+  refresh();
+  return { ok: true, message: bulkWords(r, "done"), ...r };
 });
