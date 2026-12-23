@@ -127,10 +127,10 @@ test("pieces are taken back by number and by name, undone, and many at once", as
     return drawer;
   };
   const dates = await open("Change the back-by date"), next = `${new Date().getUTCFullYear() + 1}-11-22`;
-  await expect(dates.getByLabel("Back by")).not.toHaveValue(""); // the date the ticked pieces share
+  await expect(dates.getByLabel("Date", { exact: true })).not.toHaveValue(""); // the date the ticked pieces share
   await pictures(page, "item-date", project, false);
   await plain(page);
-  await dates.getByLabel("Back by").fill(next);
+  await dates.getByLabel("Date", { exact: true }).fill(next);
   await dates.getByRole("button", { name: "Change the date for 1 piece" }).click();
   await expect(page.getByText("1 done.")).toBeVisible();
   await page.getByRole("button", { name: "Done", exact: true }).click();
@@ -145,7 +145,16 @@ test("pieces are taken back by number and by name, undone, and many at once", as
   for (const n of [three.jacket, spare.jacket]) await page.getByRole("checkbox", { name: `Select ${n}`, exact: true }).check();
   await sql`UPDATE lent_loan SET ended_on = current_date, ended_how = 'returned', ended_by = lent_by, updated_at = now() WHERE id = ${other!.id as string}`;
   const skips = await open("Change the back-by date", 2);
-  await skips.getByLabel("Back by").fill(`${new Date().getUTCFullYear() + 1}-11-23`);
+  // Their dates differ, so the box is empty, and pressing on is refused; No date is a choice of its own.
+  await expect(skips.getByLabel("Date", { exact: true })).toHaveValue("");
+  await skips.getByRole("button", { name: "Change the date for 2 pieces" }).click();
+  await expect(skips.getByText("Choose today or a later day, or No date.")).toBeVisible();
+  await pictures(page, "item-date-needed", project, false);
+  await skips.getByText("No date", { exact: true }).click();
+  await expect(skips.getByLabel("Date", { exact: true })).toHaveCount(0);
+  await pictures(page, "item-no-date", project, false);
+  await skips.getByText("A date", { exact: true }).click();
+  await skips.getByLabel("Date", { exact: true }).fill(`${new Date().getUTCFullYear() + 1}-11-23`);
   await skips.getByRole("button", { name: "Change the date for 2 pieces" }).click();
   await expect(page.getByText("so its date didn't change.", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Done", exact: true }).click();

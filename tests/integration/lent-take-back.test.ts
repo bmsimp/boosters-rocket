@@ -137,9 +137,9 @@ describe("taking back", () => {
     for (const bad of [null, "x", [], ["x"], [7], j114, Array.from({ length: 201 }, () => crypto.randomUUID())]) expect(await takeBackAction(bad), JSON.stringify(bad)).toEqual(NOT_FROM_PAGE);
     for (const bad of [null, [], ["x"]]) expect(await takeBackManyAction(bad)).toEqual(NOT_FROM_PAGE);
     for (const [id, moment] of [["x", "2026-12-01T00:00:00.000000Z"], [j114, "yesterday"], [j114, null], [j114, "2026-12-01T00:00:00.000Z"]]) expect(await undoTakeBackAction(id, moment)).toEqual(NOT_FROM_PAGE);
-    for (const bad of [null, "", { backBy: 7 }, { backBy: "2026-02-30" }, {}]) expect(await changeBackByAction([j114], bad)).toEqual(NOT_FROM_PAGE);
+    for (const bad of [null, "", { to: "date", backBy: 7 }, { to: "date", backBy: "2026-02-30" }, { to: "", backBy: "" }, { backBy: "" }, {}]) expect(await changeBackByAction([j114], bad)).toEqual(NOT_FROM_PAGE);
     await takeBackAction([s31]);
-    const row = await last(), presses = [() => takeBackAction([j114]), () => undoTakeBackAction(row.loanId, row.moment), () => takeBackManyAction([j114]), () => changeBackByAction([j114], { backBy: "" })];
+    const row = await last(), presses = [() => takeBackAction([j114]), () => undoTakeBackAction(row.loanId, row.moment), () => takeBackManyAction([j114]), () => changeBackByAction([j114], { to: "none", backBy: "" })];
     await lending(false);
     for (const [i, press] of presses.entries()) expect(JSON.stringify(await press()), String(i)).toContain("Lending is turned off");
     await lending(true);
@@ -227,7 +227,7 @@ describe("Undo", () => {
     const row = await last();
     expect(row.pieces.map((p) => p.number)).toEqual(["118"]);
     await undoTakeBackAction(row.loanId, row.moment);
-    await changeBackByAction([given.loanId], { backBy: daysAfter(await clubToday(), 5) });
+    await changeBackByAction([given.loanId], { to: "date", backBy: daysAfter(await clubToday(), 5) });
     expect(await undoLendAction(given.loanId)).toEqual({ ok: true, message: "Marching jacket 118 isn't lent to Barnaby Brackenmoor any more. Barnaby has marching jacket 115 again." });
   });
 
@@ -257,7 +257,7 @@ describe("many at once", () => {
   it("changes the back-by date, audited with before and after, and it shows on the item's page, the piece's and the family's, Late with it", async () => {
     const today = await clubToday(), was = (await loan(j114)).backBy, next = daysAfter(today, 3), other = await seedLoan(jacket.pieces["118"]!, barnaby, keeper.id, { backInDays: 3 });
     await takeBackAction([s31]);
-    const r = rowsOf(await changeBackByAction([j114, other, s31], { backBy: next }));
+    const r = rowsOf(await changeBackByAction([j114, other, s31], { to: "date", backBy: next }));
     expect(r.message).toBe("2 done, 1 skipped.");
     expect(r.rows).toEqual([{ id: j114, outcome: "done" }, { id: other, outcome: "done", said: "Had that date already" }, { id: s31, outcome: "skipped", why: "Shako 31 isn't lent to Aurelio any more, so its date didn't change." }]);
     const rows = (await audits()).filter((x) => x.action === "lent.loan.date");
@@ -270,9 +270,12 @@ describe("many at once", () => {
     for (const html of await pages()) expect(html).toContain("badge-late");
     asStaff(keeper);
     // A day gone by is refused before any row; none takes the date off.
-    expect(await changeBackByAction([j114], { backBy: daysAfter(today, -1) })).toEqual({ ok: false, errors: ["Choose today or a later day, or leave it empty."] });
-    expect(rowsOf(await changeBackByAction([j114], { backBy: today })).message).toBe("1 done.");
-    expect(rowsOf(await changeBackByAction([j114], { backBy: "" })).message).toBe("1 done.");
+    expect(await changeBackByAction([j114], { to: "date", backBy: daysAfter(today, -1) })).toEqual({ ok: false, errors: ["Choose today or a later day, or No date."] });
+    // An empty date takes none off: No date is a choice of its own.
+    expect(await changeBackByAction([j114], { to: "date", backBy: "" })).toEqual({ ok: false, errors: ["Choose today or a later day, or No date."] });
+    expect((await loan(j114)).backBy).not.toBeNull();
+    expect(rowsOf(await changeBackByAction([j114], { to: "date", backBy: today })).message).toBe("1 done.");
+    expect(rowsOf(await changeBackByAction([j114], { to: "none", backBy: "" })).message).toBe("1 done.");
     expect((await loan(j114)).backBy).toBeNull();
   });
 });

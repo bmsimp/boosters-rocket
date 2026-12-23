@@ -35,7 +35,7 @@ export async function handOutOffers(): Promise<{ items: ItemRow[]; groups: Group
   return { items: active, groups };
 }
 
-export const BACK_PASSED = "Choose today or a later day, or leave it empty.";
+const BACK_PASSED = "Choose today or a later day, or leave it empty.";
 
 /** Step 1's choices, checked: each item on the list and in use, an active group with someone in it or everyone, and a day still to come or none. */
 export async function handOutChoices(asked: HandOutAsked, offers: { items: ItemRow[]; groups: GroupRow[] }): Promise<{ ok: true; choices: HandOutChoices } | { ok: false; wrong: HandOutWrong }> {

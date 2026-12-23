@@ -152,11 +152,11 @@ export const takeBackManyAction = staffAction(WRITE, async (ctx, loanIds: unknow
   return { ok: true, message: bulkWords(r, "taken back"), ...r };
 });
 
-/** Gives many ticked pieces one back-by date, or none, each by changeBackBy() in its own transaction. */
+/** Gives many ticked pieces one back-by date, or none when that is what was chosen (`to`; an empty date is refused), each by changeBackBy() in its own transaction. */
 export const changeBackByAction = staffAction(WRITE, async (ctx, loanIds: unknown, values: unknown): Promise<BulkDone> => {
-  const ids = idsFrom(loanIds, isUuid), f = fieldsOf(values, ["backBy"]);
-  if (ids === null || !f || !(f.backBy === "" || isCalendarDate(f.backBy))) return NOT_FROM_PAGE;
-  const backBy = f.backBy || null, wrong = await backByWrong(backBy), o = op(ctx);
+  const ids = idsFrom(loanIds, isUuid), f = fieldsOf(values, ["to", "backBy"]);
+  if (ids === null || !f || !["date", "none"].includes(f.to) || !(f.backBy === "" || isCalendarDate(f.backBy))) return NOT_FROM_PAGE;
+  const backBy = f.to === "none" ? null : f.backBy, wrong = await backByWrong(backBy), o = op(ctx);
   if (wrong) return { ok: false, errors: [wrong] };
   const r = await eachRow(ids, (id) => id, async (id) => {
     const one = await changeBackBy(id, backBy, o);

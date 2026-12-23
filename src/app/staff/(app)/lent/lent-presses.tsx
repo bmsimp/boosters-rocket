@@ -27,7 +27,11 @@ export function LentPresses({ rows, takeBack, changeDate }: {
         description={(n) => (n === 1 ? "It can be lent again at once." : "They can be lent again at once.")} act={takeBack} />
       <BulkAction rows={toDate} label={() => "Change the back-by date"} confirmLabel={(n) => `Change the date for ${piecesWords(n)}`} busyLabel="Changing…" done="Date changed"
         description={(n) => (n === 1 ? "This piece gets the date you choose." : "Every piece listed gets the date you choose.")}
-        fields={[{ name: "backBy", label: "Back by", kind: "date", initial: shared, maxLength: 10, hint: "Today or later. Leave it empty to take the date off." }]} act={changeDate} />
+        fields={[
+          // No date is a choice of its own: an empty box is refused, so no date comes off by a press made too soon.
+          { name: "to", label: "Back by", kind: "choice", initial: () => "date", maxLength: 4, options: [{ value: "date", label: "A date" }, { value: "none", label: "No date", hint: "Takes the date off." }] },
+          { name: "backBy", label: "Date", kind: "date", initial: shared, maxLength: 10, hint: "Today or later.", when: { name: "to", is: "date" } },
+        ]} act={changeDate} />
     </>
   );
 }

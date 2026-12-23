@@ -78,9 +78,9 @@ function ResultsSheet({ shown, onClose, onNext }: { shown: Shown | null; onClose
 
 /**
  * A field a bulk press takes, the same for every row (Mark paid's amount and date): sent with the ids as `values`, by
- * `name`. `initial` may be read from the rows ticked, each time the Drawer opens. A `choice` is one of its `options`. Its words and limits are the page's; the server checks what it is sent again.
+ * `name`. `initial` may be read from the rows ticked, each time the Drawer opens. A `choice` is one of its `options`. `when` draws a field only while another has that value; it is sent either way. Its words and limits are the page's; the server checks what it is sent again.
  */
-export type BulkField = { name: string; label: string; kind?: "text" | "date" | "note" | "choice"; options?: { value: string; label: string; hint?: string }[]; initial: string | ((ids: string[]) => string); maxLength: number; hint?: string; inputMode?: "decimal" | "text" };
+export type BulkField = { name: string; label: string; kind?: "text" | "date" | "note" | "choice"; options?: { value: string; label: string; hint?: string }[]; initial: string | ((ids: string[]) => string); maxLength: number; hint?: string; inputMode?: "decimal" | "text"; when?: { name: string; is: string } };
 
 /**
  * One bulk action in BulkSelect's bar (`actions`): a button naming what it does to how many ("Create 3 families"), and
@@ -177,7 +177,7 @@ export function BulkAction({ rows, label, confirmLabel, busyLabel = "Working…"
               {n > cap && <Notice tone="info" live="none">Up to {cap} are done at a time: these first {cap} now, then the next {n - cap}.</Notice>}
               <ul>{chosen.slice(0, cap).map((id) => <li key={id}>{rows.get(id)!.line}</li>)}</ul>
               {reason && <TextArea id={noteId} label={reason.label} rows={2} maxLength={reason.maxLength} value={note} onChange={(e) => setNote(e.target.value)} />}
-              {fields?.map((f) => {
+              {fields?.filter((f) => !f.when || values[f.when.name] === f.when.is).map((f) => {
                 const id = `${fieldsId}-${f.name}`, set = (v: string) => setValues((old) => ({ ...old, [f.name]: v }));
                 if (f.kind === "choice") return <ChoiceGroup key={f.name} name={id} legend={f.label} hint={f.hint} options={f.options ?? []} value={values[f.name] ?? ""} onChange={set} cols={1} />;
                 return f.kind === "note"

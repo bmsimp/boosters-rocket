@@ -11,7 +11,7 @@ import { writeAudit } from "@/lib/audit/log";
 import { PRESS_MAX } from "@/lib/bulk";
 import { recordNameWords } from "@/lib/families/words";
 import { clubToday } from "@/lib/settings/club";
-import { BACK_PASSED, calledWords, lockedItems, lockedPiecesOf, openLoans, said, type Piece } from "./hand-out";
+import { calledWords, lockedItems, lockedPiecesOf, openLoans, said, type Piece } from "./hand-out";
 import { LENDING_OFF, lendingHeld, type LentOp } from "./items";
 import { STATE_WORDS, byNumber, piecesListed, type PieceOut } from "./rules";
 
@@ -159,8 +159,9 @@ export async function undoTakeBack(loanId: string, moment: string, o: LentOp): P
   });
 }
 
-/** Why a back-by date can't be set: a day gone by. Null for one that can, no date included. */
-export const backByWrong = async (backBy: string | null) => (backBy !== null && backBy < (await clubToday()) ? BACK_PASSED : null);
+const DATE_NEEDED = "Choose today or a later day, or No date.";
+/** Why a back-by date can't be set: a day gone by, or none typed (""). Null for one that can, no date (null) included. */
+export const backByWrong = async (backBy: string | null) => (backBy !== null && backBy < (await clubToday()) ? DATE_NEEDED : null);
 
 /** Gives a loan another back-by date, or none. `same`: it had that one already, so nothing was written. */
 export async function changeBackBy(loanId: string, backBy: string | null, o: LentOp): Promise<{ ok: true; message: string; same?: true } | { ok: false; errors: string[] }> {
