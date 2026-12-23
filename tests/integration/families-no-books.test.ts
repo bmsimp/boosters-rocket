@@ -287,7 +287,7 @@ describe("with no books, staff make a record active again (issue #254)", () => {
     const gone = await entry(f.id);
     for (const words of ["This family is inactive", "Make active again", "Make Oak Family active again", "Students to make active too", "Ana Oak will be able to sign in to it again, while parent sign-ins are on."]) expect(gone).toContain(words);
     expect(gone).not.toContain("checked=");
-    expect(rowNamed(gone, "Amy Oak")).toEqual(["Amy Oak", "", "Inactive"]);
+    expect(rowNamed(gone, "Amy Oak")).toEqual(["Amy Oak", "Not shown while inactive", "Inactive"]);
     expect(gone).not.toMatch(/QuickBooks|the books|customer/i);
     await activateFamilyAction("none", String(f.id), [], null);
     const back = await entry(f.id);

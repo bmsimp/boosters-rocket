@@ -90,7 +90,7 @@ describe.each([["with QuickBooks on", false], ["with no books", true]])("a famil
   it("shows no groups and no button for an inactive student", async () => {
     await db.update(student).set({ active: false }).where(eq(student.id, aurelio as never));
     const html = await page();
-    expect(rowNamed(html, AURELIO.name)![1]).toBe("");
+    expect(rowNamed(html, AURELIO.name)![1]).toBe("Not shown while inactive");
     expect(html).not.toContain(`Choose groups for ${AURELIO.name}`);
   });
 });

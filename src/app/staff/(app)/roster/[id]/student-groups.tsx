@@ -12,7 +12,7 @@ import { ChooseGroups } from "./choose-groups";
 
 type Row = { id: string; name: string; active: boolean };
 export type StudentGroups = {
-  /** The student's groups by name, or "None"; nothing for an inactive student. */
+  /** The student's groups by name, or "None"; an inactive student's aren't shown, and the cell says so. */
   names: (s: Row) => ReactNode;
   /** Choose groups: for an active student, to staff who may keep groups, while the club has an active group. */
   choose: (s: Row) => ReactNode;
@@ -23,7 +23,7 @@ export async function studentGroups({ ctx, familyId }: { ctx: StaffCtx; familyId
   const groups = await familyGroups(familyId);
   const [offered, lose] = can(ctx.effective, "Calendar.Groups.ReadWrite") ? await Promise.all([listGroups(), asksToLose(familyId, groups)]) : [[], new Map<string, never>()];
   return {
-    names: (s) => (s.active ? (groups.get(s.id) ?? []).map((g) => (g.active ? g.name : `${g.name} (inactive)`)).join(", ") || "None" : null),
+    names: (s) => (s.active ? (groups.get(s.id) ?? []).map((g) => (g.active ? g.name : `${g.name} (inactive)`)).join(", ") || "None" : "Not shown while inactive"),
     choose: (s) => {
       if (!s.active || offered.length === 0) return null;
       const mine = groups.get(s.id) ?? [];

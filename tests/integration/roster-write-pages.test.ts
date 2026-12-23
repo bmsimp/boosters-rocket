@@ -610,7 +610,7 @@ describe("a family with no link on the pages", () => {
     for (const words of ["This family is inactive", "Make Handmade Family active again", "Hal Handmade", "Leo Rivera is linked to QuickBooks, so not listed here."]) expect(card).toContain(words);
     expect(card.match(/type="checkbox"/g)).toHaveLength(1);
     expect(html).not.toContain('id="portal-changes-h"');
-    expect(rowNamed(html, "Hal Handmade")).toEqual(["Hal Handmade", "", expect.stringMatching(/^No customer\s*Inactive in the portal$/)]); // the family first
+    expect(rowNamed(html, "Hal Handmade")).toEqual(["Hal Handmade", "Not shown while inactive", expect.stringMatching(/^No customer\s*Inactive in the portal$/)]); // the family first
     asStaff(await staffWith("reader@club.org", ["Roster.Read"]));
     expect(await renderPage(RosterEntryPage, { params: { id: String(hand!.id) } })).not.toContain("Make active again");
   });

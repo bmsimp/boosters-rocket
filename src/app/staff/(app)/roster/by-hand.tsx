@@ -112,7 +112,7 @@ export async function FamilyByHand({ ctx, familyId }: { ctx: StaffCtx; familyId:
               { key: "name", header: "Student", rowHeader: true, cell: (s) => s.name },
               { key: "groups", header: "Groups", cell: groups.names },
               { key: "status", header: "Status", cell: (s) => <Standing active={s.active} /> },
-              ...(changes || choosing ? [{ key: "change", header: "Change", quiet: true, cell: (s: (typeof rows)[number]) => <div className="row-actions">
+              ...(changes || choosing ? [{ key: "change", header: "Change", quiet: true, cell: (s: (typeof rows)[number]) => <div className="row-actions student-actions">
                 {groups.choose(s)}
                 {!changes ? null : s.active ? <StudentChanges id={s.id} name={s.name} families={moveTo} />
                   : <ActivateStudentButton name={s.name} opens={returning?.student ?? null} act={activateStudentAction.bind(null, NO_BOOKS, s.id)} />}
