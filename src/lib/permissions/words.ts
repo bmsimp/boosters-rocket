@@ -81,10 +81,10 @@ export const PERMISSION_AREAS: { area: string; permissions: readonly Permission[
  * brings it (the roster's changes are made from the roster pages, behind Roster.Read; a family is made from a customer
  * on Reconciliation, a Roster.Read page too; the emails' words are changed on Settings, behind Settings.Club.Read; the groups of students list every family's
  * students, behind Roster.Read; who can't make an event is read on the event's page, behind Calendar.Event.Read; a message to one family is
- * written from the family's page, behind Roster.Read).
+ * written from the family's page, behind Roster.Read; fundraising credit is put back on a payment's progress page, behind Season.Progress.Read).
  */
 const SEE_WITH: Partial<Record<Permission, Permission>> = { "Roster.Family.ReadWrite": "Roster.Read", "Accounting.Link.ReadWrite": "Roster.Read", "Settings.Emails.ReadWrite": "Settings.Club.Read",
-  "Calendar.Groups.ReadWrite": "Roster.Read", "Calendar.Attendance.Read": "Calendar.Event.Read", "Messages.Family.ReadWrite": "Roster.Read" };
+  "Calendar.Groups.ReadWrite": "Roster.Read", "Calendar.Attendance.Read": "Calendar.Event.Read", "Messages.Family.ReadWrite": "Roster.Read", "Finance.Credit.ReadWrite": "Season.Progress.Read" };
 
 /**
  * The permission a ticked one brings with it: a ReadWrite brings its Read (rules.ts gives X.Read to a role that names
