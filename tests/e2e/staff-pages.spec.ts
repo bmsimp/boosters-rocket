@@ -5,6 +5,7 @@ import { E2E_VOLUNTEER } from "./volunteer-seed";
 import { E2E_MESSAGE } from "./messages-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
 import { E2E_REQUEST } from "./guardian-request-seed";
+import { E2E_REGISTRATION } from "./registration-seed";
 import { E2E_HEALTH } from "./health-seed";
 import { parentRoutes } from "./parent-routes";
 import { familyPages } from "./family-records";
@@ -30,6 +31,7 @@ const VISITS: Record<string, Visit[]> = {
   "/staff/parents/[id]": [{ from: "/staff/parents", links: ['main a[href^="/staff/parents/"]'] }],
   "/staff/roster/[id]/buyouts": [{ family: familyPages.buyouts, customer: "E2E-10" }],
   "/staff/roster/requests/[id]": [{ path: `/staff/roster/requests/${E2E_REQUEST.id}` }],
+  "/staff/roster/requests/new-family/[id]": [{ path: `/staff/roster/requests/new-family/${E2E_REGISTRATION.id}` }],
   "/staff/balances/[familyId]": [{ family: familyPages.balance, customer: "E2E-FAMILY" }],
   "/staff/seasons/[id]": [{ from: "/staff/seasons", links: [SEASON] }],
   "/staff/seasons/[id]/requirements/[requirementId]": [{ from: "/staff/seasons", links: [SEASON, 'main a[href*="/requirements/"]'] }],
@@ -76,9 +78,10 @@ async function withStore<T>(key: string | undefined, measure: () => Promise<T>):
 /**
  * Pages that are Not found in the seed: Square settings, there only while the club's store is in Square (opened by
  * tests/e2e/screenshots.spec.ts with the store turned to Square, which checks there that it doesn't scroll sideways), and
- * Add families from a spreadsheet, there only with no books (tests/e2e/roster-import.spec.ts, which checks the same).
+ * Add families from a spreadsheet, there only with no books (tests/e2e/roster-import.spec.ts, which checks the same), and
+ * the QR code of the club's link for new families, there only while registration is on (tests/e2e/registration.spec.ts, the same).
  */
-const OFF_IN_SEED = ["/staff/settings/square", "/staff/roster/import"];
+const OFF_IN_SEED = ["/staff/settings/square", "/staff/roster/import", "/staff/settings/new-families/code"];
 
 const staffRoutes = () => parentRoutes(STAFF_DIR).map((r) => (r === "/" ? "/staff" : `/staff${r}`)).filter((r) => !OFF_IN_SEED.includes(r));
 const visitsOf = (route: string): Visit[] => VISITS[route] ?? (route.includes("[") ? [] : [{ path: route }]);

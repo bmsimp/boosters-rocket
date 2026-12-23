@@ -66,6 +66,8 @@ const OTHER_FAMILIES = [
   "second-moving.example",
   // Ana Rivera's request for another guardian (tests/e2e/guardian-request-seed.ts): its id, the name and the address.
   "9a4d0000-0000-4000-8000-0000000000a1", "Quillon", "e2e-asked.example",
+  // A new family's registration (tests/e2e/registration-seed.ts): its id, the names and the addresses.
+  "9a4d0000-0000-4000-8000-0000000000b1", "Farrow", "e2e-registered.example",
   // Staff changes to other families waiting to reach QuickBooks (the write queue): a new student's name.
   "Pat Lee",
   // The Rivera family's refused buy-out (E2E_BUYOUT.refused, tests/e2e/buyout-seed.ts): its id; its requirement's title is above.

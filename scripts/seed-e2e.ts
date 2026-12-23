@@ -18,6 +18,7 @@ import { storeCalendar } from "../tests/e2e/calendar-seed";
 import { fixStudentIds, storeHealth } from "../tests/e2e/health-seed";
 import { storeStore } from "../tests/e2e/store-seed";
 import { E2E_REQUEST } from "../tests/e2e/guardian-request-seed";
+import { E2E_REGISTRATION } from "../tests/e2e/registration-seed";
 import { appRecordsFillStatements } from "../tests/helpers/app-records-fill";
 
 /**
@@ -410,6 +411,11 @@ async function main() {
   // A request for another guardian, waiting for staff (issue #275): Ana's, for the Rivera family.
   await sql`INSERT INTO guardian_request (id, family_id, asked_by, name, email, created_at)
           VALUES (${E2E_REQUEST.id}, ${await familyRecordOf("E2E-10")}, ${ana!.id}, ${E2E_REQUEST.name}, ${E2E_REQUEST.email}, now() - interval '1 day')`;
+  // A new family's registration, waiting for staff (issue #284). Registration itself is off: welcomes are.
+  const g = E2E_REGISTRATION;
+  await sql`INSERT INTO registration (id, email, name, family_name, other_name, other_email, created_at)
+          VALUES (${g.id}, ${g.email}, ${g.name}, ${g.familyName}, ${g.otherName}, ${g.otherEmail}, now() - interval '2 hours')`;
+  for (const [i, name] of g.students.entries()) await sql`INSERT INTO registration_student (registration_id, position, name) VALUES (${g.id}, ${i + 1}, ${name})`;
   // A change of sign-in address Zelda asked for and hasn't confirmed, under her link to the Quetzalcoatl family, and a
   // used one under her link to the second family (tests/e2e/email-seed.ts: fixed tokens, so the specs can open them).
   for (const [key, family, used] of [["own", "E2E-FAMILY", false], ["other", "E2E-FAMILY-2", true]] as const) {
