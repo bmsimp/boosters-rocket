@@ -83,7 +83,7 @@ describe("the disconnect action", () => {
 describe("a change of sign-in email", () => {
   it("says before its button that the account will be disconnected, to a parent who has one", async () => {
     const page = () => renderPage(ConfirmEmail, { params: { token: a.emailChange!.token } }).then(text);
-    expect(await page()).toContain("You'll sign in again with the new address, and the club's records update too. Your Google account will be disconnected.");
+    expect(await page()).toContain(`You sign in with ${a.identity.email} now. Once you say yes, sign in again with the new address; the club's records update too, and your Google account will be disconnected.`);
     await db.delete(parentConnectedAccount).where(mine(a));
     const html = await page();
     expect(html).toContain("to sign in from now on?"); expect(html).not.toContain("disconnected");

@@ -256,7 +256,7 @@ export const ACCOUNT_COPY = {
   disconnected: (name: string) => `${name} is disconnected.`,
   onlyWayIn: "Choose a password first, so you can still sign in.",
   /** Before a confirmed change of sign-in email, to a person with one or both connected, in place of the page's own words. */
-  emailChange: (names: string) => `You'll sign in again with the new address, and the club's records update too. Your ${names} will be disconnected.`,
+  emailChange: (email: string, names: string) => `You sign in with ${email} now. Once you say yes, sign in again with the new address; the club's records update too, and your ${names} will be disconnected.`,
 } as const;
 /** How a round trip ended. The refusal is one sentence whatever the reason: it never says that someone else has the account. */
 export const accountOutcomeWords = (name: string): Record<AccountOutcome, string> => ({
