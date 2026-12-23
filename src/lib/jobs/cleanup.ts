@@ -1,9 +1,10 @@
-import { and, eq, inArray, isNotNull, isNull, lt, ne, notExists, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lt, ne, not, notExists, notInArray, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { backupRequest, calendarMail, familyMoney, formReminderClaim, formReminderRound, guardianRequest, jobRun, messageFile, messageMail, messageVersion, messageVersionFile, parent, parentAuthSession, parentAuthUser, parentAuthVerification, parentDevice, parentEmailChange, parentSigninToken, qboCallCount, rateLimitEvent, requirementReminder, setting, signinCode, staffAuthSession, staffAuthVerification, staffSigninToken, storeItem, storePhoto, writeQueue } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { RATE_LIMITS, type RateLimitKind } from "@/lib/parents/rate-limit";
 import { CODE_TTL_MS, RESEND_AFTER_MS } from "@/lib/parents/signin-codes";
+import { waitsWithCreate } from "@/lib/store/catalog";
 import { cleanUpSecondSteps, secondStepPeopleToClean } from "@/lib/parents/authenticator";
 
 export const CLEANUP_JOB = "cleanup.daily";
@@ -183,7 +184,8 @@ export function describeCleanup(c: CleanupCounts): string {
  * - A file uploaded for a message and never posted, still held by whoever uploaded it, older than
  *   HELD_MESSAGE_FILE_HOURS: a post or an edit takes up only the files its form holds now. A posted file stays.
  * - A photo uploaded for a store item's form and never saved with an item, still held by whoever uploaded it, older than
- *   HELD_STORE_PHOTO_HOURS. A photo an item shows stays.
+ *   HELD_STORE_PHOTO_HOURS. A photo an item shows stays, and so does one an item on its way to QuickBooks waits with,
+ *   however long that takes.
  * - A staff set-up link STAFF_LINK_DAYS past its expiry.
  * - The mail rows of a message's version saved more than MESSAGE_MAIL_DAYS ago: staff read who a version was emailed
  *   to, and what failed, while it is news. The message and its versions stay.
@@ -281,7 +283,7 @@ export async function cleanUp(tx: Tx, now: Date = new Date()): Promise<CleanupCo
     notExists(tx.select({ one: sql`1` }).from(messageVersionFile).where(eq(messageVersionFile.fileId, messageFile.id))))).returning({ id: messageFile.id }));
   const heldStorePhotos = n(await tx.delete(storePhoto).where(and(isNotNull(storePhoto.heldBy),
     lt(storePhoto.uploadedAt, new Date(now.getTime() - HELD_STORE_PHOTO_HOURS * 3_600_000)),
-    notExists(tx.select({ one: sql`1` }).from(storeItem).where(eq(storeItem.photoId, storePhoto.id))))).returning({ id: storePhoto.id }));
+    notExists(tx.select({ one: sql`1` }).from(storeItem).where(eq(storeItem.photoId, storePhoto.id))), not(waitsWithCreate()))).returning({ id: storePhoto.id }));
   const mailGone = n(await tx.delete(messageMail).where(inArray(messageMail.versionId,
     tx.select({ id: messageVersion.id }).from(messageVersion).where(lt(messageVersion.savedAt, new Date(now.getTime() - MESSAGE_MAIL_DAYS * 86_400_000)))))
     .returning({ id: messageMail.id }));

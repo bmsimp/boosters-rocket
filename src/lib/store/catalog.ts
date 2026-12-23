@@ -5,9 +5,9 @@
 // it serves photos still held by a form, and changes what every family can buy. Every write is one transaction with
 // its audit row.
 import "server-only";
-import { and, asc, count, eq, inArray, isNull, notExists, sql } from "drizzle-orm";
+import { and, asc, count, eq, exists, inArray, isNotNull, isNull, not, notExists, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { storeItem, storeOption, storePhoto } from "@/lib/db/schema";
+import { auditLog, storeItem, storeOption, storePhoto, writeQueue, type StoreItemAdditions } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { typedCents } from "@/lib/seasons/setup";
 import { isUuid } from "@/lib/seasons/ids";
@@ -45,7 +45,7 @@ export async function uploadPhoto(o: { staffUserId: string; actor: Actor; ip: st
   if (!checked.ok) return { ok: false, errors: [checked.error] };
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`booster.store_photo_held:${o.staffUserId}`}))`);
-    const [held] = await tx.select({ n: count() }).from(storePhoto).where(and(eq(storePhoto.heldBy, o.staffUserId), notNamed()));
+    const [held] = await tx.select({ n: count() }).from(storePhoto).where(and(eq(storePhoto.heldBy, o.staffUserId), notNamed(), not(waitsWithCreate())));
     if ((held?.n ?? 0) >= PHOTOS_HELD_MAX) return { ok: false as const, errors: [`You have ${PHOTOS_HELD_MAX} photos waiting to be saved with an item. Save an item, or try again tomorrow.`] };
     const [p] = await tx.insert(storePhoto).values({ heldBy: o.staffUserId, type: checked.type, size: checked.bytes.byteLength, bytes: Buffer.from(checked.bytes) }).returning({ id: storePhoto.id });
     await writeAudit({ actor: o.actor, action: "store.photo.upload", permission: ITEMS_PERMISSION, targetType: "store_photo", targetId: p!.id,
@@ -56,6 +56,13 @@ export async function uploadPhoto(o: { staffUserId: string; actor: Actor; ip: st
 
 /** No item names the photo. */
 const notNamed = () => notExists(db.select({ one: sql`1` }).from(storeItem).where(eq(storeItem.photoId, storePhoto.id)));
+
+/**
+ * An item on its way to QuickBooks waits with the photo (`StoreItemWrite.additions`): it is that item's until the item
+ * is made, or is refused or given up, which lets the photo go by itself. The daily clean-up asks it too.
+ */
+export const waitsWithCreate = () => exists(db.select({ one: sql`1` }).from(writeQueue).where(and(inArray(writeQueue.state, ["waiting", "stuck"]),
+  sql`${writeQueue.request}->>'op' = 'store_item_create'`, sql`${writeQueue.request}->'additions'->>'photo' = ${storePhoto.id}::text`)));
 
 /** A size as Change this item draws it: its words, price and stock, and how many orders not yet paid hold. */
 export type EditSize = { id: string; name: string; priceCents: number; stock: number | null; held: number };
@@ -133,10 +140,19 @@ export function checkItem(input: ItemInput, follow: Follow | null = null): Check
   const description = sourceText(input.description, 4000);
   if (typeof input.description === "string" && input.description.trim().length > 4000) errors.push("The description is too long (4,000 characters at most).");
   if (input.sizes.length === 0) errors.push("Give the item at least one size, such as \"One size\".");
-  if (input.sizes.length > MAX_SIZES) errors.push(`An item has ${MAX_SIZES} sizes at most.`);
+  const c = checkSizes(input.sizes, follow);
+  errors.push(...c.errors);
+  if (errors.length) return { ok: false, errors };
+  return { ok: true, name, description, photo: input.photo, sizes: c.sizes };
+}
+
+/** The form's sizes alone, tidied and checked as checkItem() says; there may be none. */
+export function checkSizes(input: readonly SizeInput[], follow: Follow | null): { errors: string[]; sizes: CheckedSize[] } {
+  const errors: string[] = [];
+  if (input.length > MAX_SIZES) errors.push(`An item has ${MAX_SIZES} sizes at most.`);
   const seen = new Set<string>();
   const sizes: CheckedSize[] = [];
-  input.sizes.forEach((s, i) => {
+  input.forEach((s, i) => {
     const label = sourceText(s.name, 100, { oneLine: true });
     const called = label || `Size ${i + 1}`;
     if (!label) errors.push(`Give size ${i + 1} a name, such as "Youth M" or "One size".`);
@@ -151,8 +167,7 @@ export function checkItem(input: ItemInput, follow: Follow | null = null): Check
     const was = s.stockWas === null ? null : typedStock(s.stockWas);
     sizes.push({ id: s.id, name: label, priceCents: cents ?? 0, follows, stock: stock ?? null, stockWas: was ?? null, stockTyped: s.id === null || s.stock.trim() !== (s.stockWas ?? "").trim() });
   });
-  if (errors.length) return { ok: false, errors };
-  return { ok: true, name, description, photo: input.photo, sizes };
+  return { errors, sizes };
 }
 
 const described = (name: string, description: string, photoId: string | null, sizes: readonly { name: string; priceCents: number; stock: number | null }[]) =>
@@ -178,7 +193,7 @@ export async function saveItem(itemId: string | null, input: ItemInput, staffUse
       .where(and(eq(storeItem.id, itemId), eq(storeItem.source, "portal"), isNull(storeItem.goneAt))).for("update");
     if (item === undefined) return { ok: false as const, errors: [GONE] };
     if (c.photo !== null && c.photo !== item?.photoId && !(await photoHeld(tx, c.photo, staffUserId))) {
-      return { ok: false as const, errors: ["That photo isn't waiting to be saved any more. Add it again."] };
+      return { ok: false as const, errors: [PHOTO_NOT_HELD] };
     }
     // The item's sizes, in id order (the order checkout locks them in), so a save and a checkout never wait on each other in turn.
     const had = item ? await tx.select().from(storeOption).where(and(eq(storeOption.itemId, item.id), isNull(storeOption.goneAt))).orderBy(asc(storeOption.id)).for("update") : [];
@@ -289,7 +304,7 @@ export async function saveDetails(itemId: string, input: { description: string; 
     }) }, follow);
     if (!c.ok) return c;
     if (c.photo !== null && c.photo !== item.photoId && !(await photoHeld(tx, c.photo, staffUserId))) {
-      return { ok: false as const, errors: ["That photo isn't waiting to be saved any more. Add it again."] };
+      return { ok: false as const, errors: [PHOTO_NOT_HELD] };
     }
     for (const s of c.sizes) {
       if (s.id === null) continue;
@@ -341,12 +356,58 @@ export async function saveDetails(itemId: string, input: { description: string; 
   });
 }
 
+/**
+ * Adds what staff gave with a new item of the source (issue #343) to its row, in the transaction that makes the row or
+ * finds that a catalog read already made it: the photo, and the sizes, which are then kept here (`own_sizes`), the
+ * source's one size becoming the first. `priceCents`: the source's price, which a size with none of its own follows.
+ * Only while nobody has changed the row: it is hidden, as a read makes it, and no audit row names it. False when
+ * someone has, with nothing changed; the photo is then cleared by the daily clean-up. The caller holds the catalog
+ * read's lock. Audited as `store.item.saved`.
+ */
+export async function addToNewItem(tx: Tx, itemId: string, a: StoreItemAdditions, priceCents: number, actor: Actor): Promise<boolean> {
+  const had = await tx.select().from(storeOption).where(and(eq(storeOption.itemId, itemId), isNull(storeOption.goneAt))).orderBy(asc(storeOption.id)).for("update");
+  const [item] = await tx.select().from(storeItem).where(eq(storeItem.id, itemId)).for("update");
+  const one = had.length === 1 ? had[0]! : null;
+  if (!item || item.goneAt !== null || item.shown || item.ownSizes || item.photoId !== null || item.ownDescription !== "") return false;
+  if (one === null || one.sourceId !== item.sourceId || one.held > 0 || (one.stock !== null && !one.stockAtSource)) return false;
+  const [changed] = await tx.select({ id: auditLog.id }).from(auditLog).where(and(eq(auditLog.targetType, "store_item"), eq(auditLog.targetId, itemId))).limit(1);
+  if (changed) return false;
+  const now = new Date();
+  const [photo] = a.photo === null ? [] : await tx.select({ id: storePhoto.id }).from(storePhoto).where(and(eq(storePhoto.id, a.photo), isNotNull(storePhoto.heldBy), notNamed())).for("update");
+  if (photo) await tx.update(storePhoto).set({ heldBy: null }).where(eq(storePhoto.id, photo.id));
+  const here = a.sizes.length > 0;
+  await tx.update(storeItem).set({ photoId: photo?.id ?? null, ...(here ? { ownSizes: true, sourcePriceCents: sourcePriceOf(priceCents) } : {}), updatedAt: now }).where(eq(storeItem.id, itemId));
+  for (const [i, s] of a.sizes.entries()) {
+    const size = { sourceId: null, name: s.name, priceCents: s.priceCents ?? priceCents, priceFollows: s.priceCents === null, stock: s.stock, stockAtSource: false, place: i + 1 };
+    if (i === 0) await tx.update(storeOption).set({ ...size, updatedAt: now }).where(eq(storeOption.id, one.id));
+    else await tx.insert(storeOption).values({ itemId, ...size });
+  }
+  const after = await tx.select().from(storeOption).where(and(eq(storeOption.itemId, itemId), isNull(storeOption.goneAt))).orderBy(asc(storeOption.place));
+  await writeAudit({ actor, action: "store.item.saved", targetType: "store_item", targetId: itemId, before: null,
+    after: { ...described(item.name, "", photo?.id ?? null, after), sizes: withFollows(after), sizesHere: here } }, tx);
+  return true;
+}
 
-/** A photo this staff member's form holds, that no item shows (locked, so two saves can't both take it). */
+/** Said when the photo a form sends is another's, an item's already, or gone. */
+export const PHOTO_NOT_HELD = "That photo isn't waiting to be saved any more. Add it again.";
+
+/**
+ * Keeps a photo this staff member's form holds for an item about to wait for its source, in the transaction that
+ * queues it: false when it isn't theirs to take. Its day starts again, which also has a clean-up that was about to
+ * clear it look again, and leave it.
+ */
+export async function keepPhotoForCreate(tx: Tx, photoId: string, staffUserId: string): Promise<boolean> {
+  if (!(await photoHeld(tx, photoId, staffUserId))) return false;
+  await tx.update(storePhoto).set({ uploadedAt: sql`clock_timestamp()` }).where(eq(storePhoto.id, photoId));
+  return true;
+}
+
+/** A photo this staff member's form holds, that no item shows or waits with (locked, so two saves can't both take it). */
 async function photoHeld(tx: Tx, photoId: string, staffUserId: string): Promise<boolean> {
   if (!isUuid(photoId)) return false;
   const [p] = await tx.select({ id: storePhoto.id }).from(storePhoto).where(and(eq(storePhoto.id, photoId), eq(storePhoto.heldBy, staffUserId))).for("update");
   if (!p) return false;
-  const [named] = await tx.select({ id: storeItem.id }).from(storeItem).where(eq(storeItem.photoId, photoId)).limit(1);
-  return !named;
+  // Asked once the photo is locked: whoever held it before may have just saved it with an item, or sent one off with it.
+  const [free] = await tx.select({ id: storePhoto.id }).from(storePhoto).where(and(eq(storePhoto.id, photoId), notNamed(), not(waitsWithCreate())));
+  return free !== undefined;
 }

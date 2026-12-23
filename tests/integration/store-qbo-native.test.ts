@@ -10,33 +10,35 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 });
 
 import { AccessDenied } from "@/lib/guards";
+import { shirtPng } from "../e2e/store-photo";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, qboConnection, qboItem, qboStoreInvoice, setting, storeBagLine, storeItem, storeOption, storeOrder, storePhoto, writeQueue } from "@/lib/db/schema";
 import { syncCatalog } from "@/lib/store/sync";
 import { groupItems, ungroupItem } from "@/lib/store/groups";
-import { saveDetails, saveItem } from "@/lib/store/catalog";
+import { keepPhotoForCreate, PHOTOS_HELD_MAX, saveDetails, saveItem, uploadPhoto } from "@/lib/store/catalog";
+import { setItemShown, setStoreWhere } from "@/lib/store/staff";
 import { storeWhere } from "@/lib/store/where";
 import { myBag, shownItems } from "@/lib/store/my-store";
-import { setStoreWhere } from "@/lib/store/staff";
 import { sizeNamesOf } from "@/lib/store/size-names";
 import { quickbooks } from "@/plugins/quickbooks/plugin";
 import { storeBooks } from "@/plugins/quickbooks/store/catalog";
 import { askItemCreate, type ItemAsk } from "@/plugins/quickbooks/store/item-create";
 import { createStoreItemAction } from "@/plugins/quickbooks/store/item-actions";
-import { runWriteQueue } from "@/plugins/quickbooks/writes/queue";
+import { giveUp, runWriteQueue } from "@/plugins/quickbooks/writes/queue";
+import { HELD_STORE_PHOTO_HOURS, runCleanup } from "@/lib/jobs/cleanup";
 import { clearRosterOfOtherCompany } from "@/plugins/quickbooks/books/source";
 import { addToBagAction, checkoutAction } from "@/app/(parent)/store/actions";
 import BagPage from "@/app/(parent)/store/bag/page";
 import StoreItemPage from "@/app/(parent)/store/[itemId]/page";
 import StoreItemsPage from "@/app/staff/(app)/store/items/page";
-import { accountingOff, resetDb } from "../helpers/db";
+import { accountingOff, resetDb, untilALockIsAwaited } from "../helpers/db";
 import { RIVERA, connectCompany } from "../helpers/money";
 import { MONEY_REALM, seedSignedInParent } from "../helpers/parent";
 import { startQboStub, type QboStub } from "../helpers/qbo-stub";
 import { seedStoreItem, seedStoreWhere } from "../helpers/store";
 import { recordOfCustomer } from "../helpers/app-records";
-import { staffWith } from "../helpers/roster-writes";
+import { asOp, staffWith } from "../helpers/roster-writes";
 
 /**
  * The QuickBooks-native store, slice Q1 (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 9): the
@@ -492,6 +494,209 @@ describe("Create an item in QuickBooks", () => {
     await accountingOff();
     await expect(createStoreItemAction(null, { name: "X", price: "1", description: "", incomeAccount: "80", tax: "exempt", kind: "product", onHand: "" })).rejects.toBeInstanceOf(AccessDenied);
     expect(itemPosts()).toEqual([]);
+  });
+});
+
+describe("Create an item in QuickBooks with a photo and sizes", () => {
+  beforeEach(async () => { await syncCatalog(quickbooks); });
+
+  const held = async (who = keeper) => {
+    const r = await uploadPhoto({ staffUserId: who.id, actor: { door: "staff", id: who.id, label: who.email }, ip: null, bytes: shirtPng({ width: 8, height: 6 }) });
+    if (!r.ok) throw new Error(r.errors.join(" "));
+    return r.photo.id;
+  };
+  const photoRow = async (id: string) => (await db.select({ id: storePhoto.id, heldBy: storePhoto.heldBy }).from(storePhoto).where(eq(storePhoto.id, id)))[0];
+  /** Three sizes: one that follows QuickBooks' price and isn't counted, one at its own price, one at none of the two. */
+  const SIZES = [{ name: "Youth M", price: "", stock: "" }, { name: "Adult L", price: "34", stock: "12" }, { name: "Adult XL", price: "36.50", stock: "0" }];
+  const PLAIN = { Name: "Band hoodie", Type: "NonInventory", UnitPrice: 32, Description: "Gray, logo on the back.", IncomeAccountRef: { value: "80" }, Taxable: false };
+  const queued = async () => (await db.select().from(writeQueue))[0]!;
+  const nextTry = async () => {
+    await db.update(writeQueue).set({ nextTryAt: new Date(Date.now() - 1000) });
+    await runWriteQueue(new Date(Date.now() + 60_000));
+  };
+  /** The one store item of the name, hidden, with the photo and the three sizes, and the one item QuickBooks was sent. */
+  async function hasItAll(photo: string) {
+    const rows = await db.select().from(storeItem).where(eq(storeItem.name, "Band hoodie"));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ source: "quickbooks", shown: false, photoId: photo, ownSizes: true, sourcePriceCents: 3200, goneAt: null });
+    expect((await optionsOf(rows[0]!.id)).map((o) => [o.name, o.sourceId, o.priceCents, o.priceFollows, o.stock, o.stockAtSource, o.goneAt])).toEqual([
+      ["Youth M", null, 3200, true, null, false, null], ["Adult L", null, 3400, false, 12, false, null], ["Adult XL", null, 3650, false, 0, false, null]]);
+    expect(await photoRow(photo)).toMatchObject({ heldBy: null });
+    expect(itemPosts()).toEqual([PLAIN]); // nothing new is sent to QuickBooks
+    expect(await queued()).toMatchObject({ state: "done" });
+    return rows[0]!;
+  }
+
+  it("one press makes one QuickBooks item and one hidden store item with the photo and all three sizes", async () => {
+    asStaff(keeper);
+    const photo = await held();
+    const input = { name: "Band hoodie", price: "32", description: "Gray, logo on the back.", incomeAccount: "80", tax: "exempt", kind: "product", onHand: "", photo, sizes: SIZES };
+    expect(await createStoreItemAction(null, input)).toEqual({ ok: true, message: "Band hoodie is in QuickBooks. It's hidden in the store until you show it." });
+    const row = await hasItAll(photo);
+    expect((await audits("quickbooks.item.create.asked"))[0]!.after).toMatchObject({ photo: true, sizes: [{ name: "Youth M", priceCents: null }, { name: "Adult L" }, { name: "Adult XL" }] });
+    expect(await audits("store.item.saved")).toMatchObject([{ targetId: row.id, after: { photo: true, sizesHere: true, sizes: [{ name: "Youth M", priceFollows: true }, { name: "Adult L", stock: 12 }, { name: "Adult XL" }] } }]);
+    // The next read leaves the sizes, and moves the price that follows.
+    stub.items.find((i) => i.Name === "Band hoodie")!.UnitPrice = 33;
+    expect((await syncCatalog(quickbooks)).ok).toBe(true);
+    expect((await optionsOf(row.id)).map((o) => o.priceCents)).toEqual([3300, 3400, 3650]);
+  });
+
+  it("the worker finishes one whose first try never reached QuickBooks, with all of them", async () => {
+    const photo = await held();
+    stub.dropApi = true;
+    expect(await askItemCreate(ask({ photo, sizes: SIZES }), op())).toMatchObject({ ok: true, status: "waiting" });
+    expect(itemPosts()).toEqual([]);
+    stub.dropApi = false;
+    await nextTry();
+    await hasItAll(photo);
+  });
+
+  it("one found by its name after a lost answer has them all, whether or not a read made its row first", async () => {
+    for (const readFirst of [false, true]) {
+      await db.delete(writeQueue);
+      await db.delete(storeOption);
+      await db.delete(storeItem);
+      await db.delete(qboItem);
+      stub.items = stub.items.filter((i) => i.Name !== "Band hoodie");
+      const before = itemPosts().length;
+      const photo = await held();
+      stub.loseItemAnswer = true;
+      expect(await askItemCreate(ask({ photo, sizes: SIZES }), op())).toMatchObject({ ok: true, status: "waiting" });
+      stub.loseItemAnswer = false;
+      if (readFirst) {
+        await syncCatalog(quickbooks);
+        expect((await db.select().from(storeItem).where(eq(storeItem.name, "Band hoodie")))[0]).toMatchObject({ ownSizes: false, photoId: null });
+      }
+      await nextTry();
+      expect(itemPosts()).toHaveLength(before + 1);
+      const rows = await db.select().from(storeItem).where(eq(storeItem.name, "Band hoodie"));
+      expect(rows).toMatchObject([{ shown: false, photoId: photo, ownSizes: true }]);
+      expect((await optionsOf(rows[0]!.id)).map((o) => [o.name, o.priceCents, o.stock])).toEqual([["Youth M", 3200, null], ["Adult L", 3400, 12], ["Adult XL", 3650, 0]]);
+    }
+  });
+
+  it("leaves the row a read made alone once someone changed it, even if it reads as new again, and lets the photo go", async () => {
+    const photo = await held();
+    stub.loseItemAnswer = true;
+    await askItemCreate(ask({ photo, sizes: SIZES }), op());
+    await syncCatalog(quickbooks);
+    const row = (await db.select().from(storeItem).where(eq(storeItem.name, "Band hoodie")))[0]!;
+    expect((await setItemShown(row.id, true, op())).ok).toBe(true);
+    expect((await setItemShown(row.id, false, op())).ok).toBe(true);
+    await nextTry();
+    expect(await queued()).toMatchObject({ state: "done" });
+    expect((await db.select().from(storeItem).where(eq(storeItem.id, row.id)))[0]).toMatchObject({ photoId: null, ownSizes: false });
+    expect((await optionsOf(row.id)).map((o) => [o.name, o.priceCents])).toEqual([["One size", 3200]]);
+    expect((await audits("quickbooks.item.created"))[0]!.after).toMatchObject({ photoAndSizes: "not saved: the item was changed first" });
+    await runCleanup(new Date(Date.now() + (HELD_STORE_PHOTO_HOURS + 1) * 3_600_000));
+    expect(await photoRow(photo)).toBeUndefined();
+  });
+
+  it("keeps the photo of one that waits for days, from the clean-up and from any other item, until it is made", async () => {
+    const photo = await held();
+    stub.dropApi = true;
+    await askItemCreate(ask({ photo, sizes: SIZES }), op());
+    await runCleanup(new Date(Date.now() + 3 * 24 * 3_600_000));
+    expect(await photoRow(photo)).toMatchObject({ heldBy: keeper.id });
+    const gone = { ok: false, errors: ["That photo isn't waiting to be saved any more. Add it again."] };
+    const shirt = (await storeRow("11"))!, [one] = await optionsOf(shirt.id);
+    expect(await saveDetails(shirt.id, { description: "", photo, sizes: [{ id: one!.id, name: "One size", price: "18", stock: "", stockWas: "" }] }, keeper.id, op())).toEqual(gone);
+    expect(await askItemCreate(ask({ name: "Cap", photo }), op())).toEqual(gone);
+    // It is no longer one of the photos the staff member's forms hold.
+    for (let i = 0; i < PHOTOS_HELD_MAX; i++) await held();
+    await expect(held()).rejects.toThrow(`${PHOTOS_HELD_MAX} photos waiting`);
+    stub.dropApi = false;
+    await nextTry();
+    await hasItAll(photo);
+  });
+
+  it("a clean-up under way as the item is asked for leaves its photo", async () => {
+    const photo = await held();
+    await db.update(storePhoto).set({ uploadedAt: new Date(Date.now() - (HELD_STORE_PHOTO_HOURS + 1) * 3_600_000) }).where(eq(storePhoto.id, photo));
+    stub.dropApi = true;
+    let cleaning: Promise<unknown> = Promise.resolve();
+    await db.transaction(async (tx) => {
+      expect(await keepPhotoForCreate(tx, photo, keeper.id)).toBe(true);
+      cleaning = runCleanup();
+      await untilALockIsAwaited();
+    });
+    await cleaning;
+    expect(await photoRow(photo)).toMatchObject({ heldBy: keeper.id });
+  });
+
+  it("what QuickBooks refuses leaves the photo with the form, and the next press takes it", async () => {
+    const photo = await held();
+    stub.itemFault = "6240";
+    expect(await askItemCreate(ask({ photo, sizes: SIZES }), op())).toMatchObject({ ok: false });
+    expect(await photoRow(photo)).toMatchObject({ heldBy: keeper.id });
+    expect(await db.select().from(storeItem).where(eq(storeItem.photoId, photo))).toEqual([]);
+    stub.itemFault = null;
+    expect((await askItemCreate(ask({ name: "Band hoodie (2)", photo, sizes: SIZES }), op())).ok).toBe(true);
+    expect((await db.select().from(storeItem).where(eq(storeItem.photoId, photo)))[0]).toMatchObject({ name: "Band hoodie (2)", ownSizes: true });
+  });
+
+  it("one staff give up lets its photo go, and says the photo and sizes weren't kept", async () => {
+    const photo = await held();
+    stub.dropApi = true;
+    await askItemCreate(ask({ photo, sizes: SIZES }), op());
+    expect(await giveUp((await queued()).id, "Not needed.", asOp(keeper))).toEqual({ ok: true,
+      message: "Given up, so nothing more will be sent. If QuickBooks did make the item, it shows on Store items, hidden, after the next read. Its photo and sizes weren't kept." });
+    await runCleanup(new Date(Date.now() + (HELD_STORE_PHOTO_HOURS + 1) * 3_600_000));
+    expect(await photoRow(photo)).toBeUndefined();
+  });
+
+  it("refuses another staff member's photo and what isn't a size, with nothing queued", async () => {
+    const other = await staffWith("other@club.example", ["Store.Items.ReadWrite"]);
+    const theirs = await held(other);
+    expect(await askItemCreate(ask({ photo: theirs, sizes: SIZES }), op())).toEqual({ ok: false, errors: ["That photo isn't waiting to be saved any more. Add it again."] });
+    expect(await photoRow(theirs)).toMatchObject({ heldBy: other.id });
+    expect(await askItemCreate(ask({ sizes: [{ name: "", price: "", stock: "x" }, { name: "Adult L", price: "free", stock: "" }] }), op())).toEqual({ ok: false, errors: [
+      "Give size 1 a name, such as \"Youth M\" or \"One size\".", "Enter how many Size 1 are in stock as a whole number, or leave it blank to not count them.",
+      "Enter Adult L's price in dollars and cents, such as 18 or 18.00, up to $10,000."] });
+    // The item's own price, which a blank one follows, is refused once, not again for each size.
+    for (const price of ["0", "lots"]) {
+      expect(await askItemCreate(ask({ price, sizes: SIZES }), op())).toEqual({ ok: false, errors: ["Enter the price in dollars and cents, such as 18 or 18.00, up to $10,000."] });
+    }
+    const reload = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
+    expect(await askItemCreate(ask({ kind: "counted", onHand: "4", sizes: SIZES }), op())).toEqual(reload);
+    const lone = await seedStoreItem({ name: "Car magnet", options: [{ name: "Small", priceCents: 500 }] });
+    expect(await askItemCreate(ask({ name: "Car magnet", fromItemId: lone.itemId, sizes: SIZES }), op())).toEqual(reload);
+    asStaff(keeper);
+    const input = { name: "X", price: "1", description: "", incomeAccount: "80", tax: "exempt", kind: "product", onHand: "" };
+    for (const odd of [{ photo: "11" }, { sizes: "Youth M" }, { sizes: [{ name: "Youth M", price: "1" }] }, { sizes: [{ ...SIZES[0], id: "1" }] }, { sizes: Array(40).fill(SIZES[0]) }]) {
+      expect(await createStoreItemAction(null, { ...input, ...odd })).toEqual(reload);
+    }
+    expect(await db.select().from(writeQueue)).toEqual([]);
+    expect(itemPosts()).toEqual([]);
+  });
+
+  it("gives a product QuickBooks counts its photo alone, keeping its one size and QuickBooks' count", async () => {
+    const photo = await held();
+    expect((await askItemCreate(ask({ kind: "counted", onHand: "40", photo }), op())).ok).toBe(true);
+    const row = (await db.select().from(storeItem).where(eq(storeItem.photoId, photo)))[0]!;
+    expect(row).toMatchObject({ ownSizes: false, shown: false });
+    expect(await optionsOf(row.id)).toMatchObject([{ name: "One size", stock: 40, stockAtSource: true }]);
+  });
+
+  it("finishes one queued before the upgrade, with no photo or sizes in its request, as before", async () => {
+    stub.dropApi = true;
+    await askItemCreate(ask(), op());
+    expect((await queued()).request).not.toHaveProperty("additions"); // both left empty: the request is what it always was
+    stub.dropApi = false;
+    await nextTry();
+    const row = (await db.select().from(storeItem).where(eq(storeItem.name, "Band hoodie")))[0]!;
+    expect(row).toMatchObject({ shown: false, photoId: null, ownSizes: false, sourcePriceCents: null });
+    expect(await optionsOf(row.id)).toMatchObject([{ name: "One size", sourceId: row.sourceId, priceCents: 3200, priceFollows: false, stock: null }]);
+    expect(await audits("store.item.saved")).toEqual([]);
+    expect(itemPosts()).toEqual([PLAIN]);
+  });
+
+  it("draws the photo and sizes in the page's own Drawer, and in no item from before's", async () => {
+    await seedStoreItem({ name: "Car magnet", options: [{ name: "Small", priceCents: 500 }] });
+    asStaff(keeper);
+    const drawers = (await renderPage(StoreItemsPage)).split("<dialog").filter((d) => d.includes("Income account"));
+    expect(drawers).toHaveLength(2);
+    expect(drawers.map((d) => [d.includes("Photo (optional)"), d.includes("Sizes (optional)")]).sort()).toEqual([[false, false], [true, true]]);
   });
 });
 

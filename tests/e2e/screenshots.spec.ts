@@ -1549,7 +1549,7 @@ test("an order QuickBooks has no invoice for, for the owner to look at", async (
 
 // The QuickBooks-native store, slice Q1 (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 9): Items
 // from QuickBooks with the seed's portal items listed as items from before, three sweatpants ticked (light, dark and at
-// 2560), Group as sizes open on them, Change store details (with a price that follows QuickBooks' too), and Create an item in QuickBooks, at each project's width. The store is moved into QuickBooks here, its items,
+// 2560), Group as sizes open on them, Change store details (with a price that follows QuickBooks' too), and Create an item in QuickBooks (with a photo and sizes too), at each project's width. The store is moved into QuickBooks here, its items,
 // QuickBooks' list and accounts stored, and all of it put back after; nothing is pressed and nothing reaches Intuit.
 test("the store in QuickBooks, for the owner to look at", async ({ page }, info) => {
   // An open Drawer, slid all the way in, as the window shows it: a full-page picture resizes the page under it.
@@ -1635,6 +1635,41 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     const create = page.getByRole("dialog", { name: "Create an item in QuickBooks" });
     await expect(create.getByRole("group", { name: "Sales tax" })).toBeVisible();
     await drawerShot(create, "store-q1-create");
+    // Its photo and sizes (issue #343), pressed with no sales tax chosen, which the portal refuses before anything is
+    // queued or asked of QuickBooks: the photo and sizes stay in the form.
+    await create.getByLabel("Name", { exact: true }).fill("Band hoodie");
+    await create.getByLabel("Price", { exact: true }).fill("32");
+    const photoField = create.getByLabel("Photo (optional)");
+    await photoField.scrollIntoViewIfNeeded();
+    await drawerShot(create, "store-create-additions-empty");
+    await photoField.setInputFiles({ name: "hoodie.png", mimeType: "image/png", buffer: Buffer.from(shirtPng()) });
+    await expect(create.getByRole("img", { name: "The item's photo" })).toBeVisible();
+    for (const [i, [name, price, stock]] of [["Youth M", "", ""], ["Adult L", "34", "12"], ["Adult XL", "36.50", "8"]].entries()) {
+      await create.getByRole("button", { name: "Add a size" }).click();
+      await create.getByLabel(`Size ${i + 1}`, { exact: true }).fill(name!);
+      await create.getByLabel("Price", { exact: true }).nth(i + 1).fill(price!);
+      await create.getByLabel("In stock", { exact: true }).nth(i).fill(stock!);
+    }
+    await expect(create.getByText("Its photo and sizes stay in the store.")).toBeVisible();
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await photoField.scrollIntoViewIfNeeded();
+      await create.getByRole("img", { name: "The item's photo" }).evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await settle(page);
+      await drawerShot(create, `store-create-additions-${scheme}`);
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await create.getByRole("button", { name: "Create this item in QuickBooks" }).click();
+    await expect(create.getByText("Choose Taxable or Tax exempt.")).toBeVisible();
+    await expect(create.getByRole("img", { name: "The item's photo" })).toBeVisible();
+    await expect(create.getByLabel("Size 3", { exact: true })).toHaveValue("Adult XL");
+    await drawerShot(create, "store-create-additions-refused");
+    // A product QuickBooks counts has no sizes here; they are back once it isn't one.
+    await create.getByRole("radio", { name: /Product counted in QuickBooks/ }).check();
+    await expect(create.getByRole("group", { name: "Sizes (optional)" })).toHaveCount(0);
+    await create.getByRole("radio", { name: /^Service/ }).check();
+    await expect(create.getByLabel("Size 1", { exact: true })).toHaveValue("Youth M");
+    await sql`DELETE FROM store_photo WHERE held_by IS NOT NULL`;
 
     // Change in QuickBooks (docs/superpowers/specs/2026-12-22-quickbooks-item-changes-design.md): an item a season's payment uses too.
     await sql`UPDATE qbo_item SET description = 'Soft cotton tee in the club''s colors.' WHERE qbo_id = '9201' AND realm_id = ${REALM}`;
