@@ -162,8 +162,14 @@ export type PluginJob = { name: string; due: string };
 
 /** A new family, as the Families pages send it: `typeQboId`, the member type chosen, in books with several. */
 export type AddFamilyAsk = { role: "family" | "member"; name: string; typeQboId: string | null };
+/**
+ * For a caller that must remember the record an add makes (a family's registration, src/lib/registration/staff.ts):
+ * called with the new record's id inside the transaction that saves it, before anything goes to the books, so an add
+ * stopped at any moment leaves the record and the memory of it, or neither. Every way of adding calls it.
+ */
+export type OnSaved = { saved?: (tx: Tx, id: string) => Promise<void> };
 /** Who is adding, and whether they may also make the family in the books (the linking permission). */
-export type AddOp = {
+export type AddOp = OnSaved & {
   actor: { door: "staff"; id: string; label: string }; ip: string | null; permission: string; staffUserId: string; showAmounts?: boolean; mayLink: boolean;
   /** For a student: the family page's form pressed was the one for a family linked to the books (the core's way ignores it). */
   asLinked?: boolean;
@@ -309,6 +315,8 @@ export type StoreCheckoutOrder = {
   reference: string;
   lines: readonly { optionSourceId: string | null; itemName: string; optionName: string; quantity: number; priceCents: number; forName: string }[];
   totalCents: number;
+  /** What shipping it costs, in `totalCents` with the lines; null for an order to pick up. Only a plugin that `ships` is given one. */
+  shipCents: number | null;
   returnUrl: string;
 };
 
@@ -360,6 +368,9 @@ export type StoreCounts = {
 /** What the source says of one of its items, for Store items' table (slot `store.itemFacts`): its category and its sales tax, as text. */
 export type StoreItemFacts = { category: string | null; taxable: boolean | null };
 
+/** An item changed at the source from the portal, as the source answered; `retired`: made inactive there. */
+export type StoreChangedItem = { name: string; description: string; priceCents: number | null } | "retired";
+
 /** A product a store item's sales go to in the books (slot `store.itemProducts`): its id in the books and its name, as text. */
 export type StoreItemProduct = { value: string; label: string; active: boolean };
 
@@ -375,8 +386,10 @@ export type StoreOrderState = "paid" | "refunded" | "expired" | "open";
 /**
  * What the source says of one order: its state, and for a paid or refunded one the amount it took in cents (null when
  * it can't say). An amount below the order's total is never marked paid (a part payment is for the treasurer).
+ * `taxCents`: the sales tax in that amount, added or already in the prices, as the source gives it; 0 only when it says
+ * there was none, and null or left out when it doesn't say. Never worked out here.
  */
-export type StoreOrderStanding = { state: StoreOrderState; paidCents: number | null };
+export type StoreOrderStanding = { state: StoreOrderState; paidCents: number | null; taxCents?: number | null };
 
 /* ---- A signing service (docs/superpowers/specs/2026-12-21-signing-design.md, section 5) ---- */
 
@@ -631,9 +644,9 @@ export type Slots = {
     /**
      * The items the store took from the source one at a time since `at` (Change in QuickBooks), as the source answered:
      * their words and price stand over those of a read asked for before then, which may be the old ones, and one with a
-     * price isn't gone for being missing from that read.
+     * price isn't gone for being missing from that read. One retired there since stays gone, whatever that read says.
      */
-    changedSince?(tx: Tx, scope: string, at: string): Promise<Map<string, { name: string; description: string; priceCents: number | null }>>;
+    changedSince?(tx: Tx, scope: string, at: string): Promise<Map<string, StoreChangedItem>>;
     /** What part of the last read didn't work, in words for the staff member who pressed for it; null when all of it did. */
     problem?(): Promise<string | null>;
     /** Whether a host is the source's own for item photos: the core fetches a `photoUrl` from no other. Left out, it fetches none. */
@@ -681,6 +694,16 @@ export type Slots = {
    */
   "store.changeItem": (o: { itemIds: readonly string[]; e: Effective }) => Promise<Map<string, ReactNode>>;
   /**
+   * Making items inactive at the source from Store items, and bringing them back (the same spec's slice I2,
+   * QuickBooks'). `press`: Retire, one of the table's bulk actions, for the items listed. `list`: the items retired from
+   * the portal (`store_item.retired_at`) whose names hold `q`, with Bring back; it draws its own words when there are
+   * none. Their presses are the plugin's own actions.
+   */
+  "store.retireItems": {
+    press(o: { items: readonly { id: string; name: string }[] }): Promise<ReactNode>;
+    list(o: { q: string }): Promise<ReactNode>;
+  };
+  /**
    * Paying for one order (the store spec, section 4): a payment page for the whole order, made at the source, or a
    * refusal in words. Asked after the core's own transaction has made the order and held its stock, so nothing is held
    * across the outside call. The payment page is the source's: no card ever reaches the portal.
@@ -693,6 +716,20 @@ export type Slots = {
      * the booster table (a family with no link to the books, or an item no longer sold there). Left out: every family can.
      */
     offers?(ask: { familyId: AppFamilyId; itemIds: readonly string[] }, tx?: Tx): Promise<boolean>;
+    /**
+     * Whether the payment page may add sales tax to the order's total (docs/superpowers/specs/2026-12-22-store-sales-tax-design.md),
+     * asked for the words on the bag and a waiting order alone: "Total before tax". Left out: it adds none, or the
+     * page's own words stand (QuickBooks). Asks the source nothing: a parent's page calls it.
+     */
+    mayAddTax?(): Promise<boolean>;
+    /**
+     * Whether it can charge an order's shipping (docs/superpowers/specs/2026-12-22-store-shipping-design.md, section 6).
+     * Left out: it can't, so a club paid through it is offered no shipping. No installed plugin says so yet: Square and
+     * Stripe do in slice H3, QuickBooks in H4. One that says so checks, in `begin()`, that the shipping on what the source
+     * made is the portal's, and closes the page when it isn't: added sales tax can hide a missing amount from the check of
+     * what was paid.
+     */
+    ships?: true;
   };
   /**
    * Where orders stand at the source (the store spec, section 4), by its own ids: each id it knows, with its state.

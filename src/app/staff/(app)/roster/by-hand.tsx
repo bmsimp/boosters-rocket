@@ -79,7 +79,7 @@ function StudentChanges({ id, name, families }: { id: string; name: string; fami
         <p className="hint">Completed forms and earned credit stay where they are; unfinished forms start again and places on shifts still to come are given up.</p>
         <MoveForm families={families} note={<HealthNote />} act={moveAction.bind(null, NO_BOOKS, id)} />
       </>}
-      <DeactivateForm answerOnPage label={`Make ${name} inactive`} warning={`${name} is no longer counted in the family's season.`} note={<HealthNote />}
+      <DeactivateForm answerOnPage label={`Make ${name} inactive`} warning={`${name} is no longer counted in the family's season. Their places on volunteer shifts that haven't started are freed.`} note={<HealthNote />}
         act={deactivateHereAction.bind(null, NO_BOOKS, "student", id)} />
     </Drawer>
   );

@@ -9,7 +9,7 @@ vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password", 
 
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, family, familyMoney, guardian, parent, qboConnection, requirement, requirementProgress, requirementReminder, setting, student } from "@/lib/db/schema";
+import { auditLog, family, familyMoney, guardian, parent, qboConnection, requirement, requirementAnswer, requirementProgress, requirementReminder, setting, student } from "@/lib/db/schema";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { formatMoney } from "@/lib/cents";
 import { getParentSettings, putParentSettings } from "@/lib/parents/settings";
@@ -125,6 +125,24 @@ describe("the reminders before a due date", () => {
     const rows = await audits("season.due_reminders.sent");
     expect(rows).toMatchObject([{ door: "system", after: { clubDate: "2027-03-10", sent: 3, failed: 0 } }]);
     for (const email of [FAMILY_A.parent.email, FAMILY_B.parent.email]) expect(JSON.stringify(rows)).not.toContain(email);
+  });
+
+  it("asks about a required question nobody answered yet, and never one that is answered or waived, nor what was chosen", async () => {
+    const { a, b, ids } = await season();
+    await db.delete(requirementProgress);
+    for (const id of Object.values(ids)) await db.delete(requirement).where(eq(requirement.id, id));
+    const [handbook] = await db.select().from(requirement).where(eq(requirement.title, "Handbook read"));
+    const choiceId = crypto.randomUUID();
+    const [size] = await db.insert(requirement).values({ stepId: handbook!.stepId, kind: "question", title: "Shirt size QR31", appliesTo: "student", required: true, dueOn: "2027-03-13", position: 70,
+      question: { help: null, choices: [{ id: choiceId, label: "Adult M QR32" }, { id: crypto.randomUUID(), label: "Adult L" }] } }).returning();
+    await db.insert(requirementAnswer).values({ requirementId: size!.id, ...(await subjectColumns(AURELIO!.qboId, "student")), choiceId, answeredByParent: a.identity.parentId });
+    for (const s of FAMILY_B.students) await db.insert(requirementProgress).values({ requirementId: size!.id, ...(await subjectColumns(s.qboId, "student")), waivedAt: new Date(), waivedReason: WAIVER_REASON });
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 1, failed: 0 });
+    expect(to(b)).toEqual([]);
+    const [m] = to(a);
+    expect(m!.text).toContain(`Shirt size QR31 for ${AZALEA!.name}: Not answered yet.`);
+    expect(m!.text).not.toContain(AURELIO!.name);
+    expect(m!.text + m!.html).not.toContain("QR32");
   });
 
   it("fills the club's Family name field with each family's own name, never the other's, and leaves its line out for a family with none", async () => {

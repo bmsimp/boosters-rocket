@@ -1,6 +1,6 @@
 {
-  "id": "f1f396aa-a11a-423a-b5df-724eca9e41ac",
-  "prevId": "771e85a2-ac1f-4262-82b0-c3f3b7b9be2c",
+  "id": "b36b45a8-9609-4e66-a6c4-77f5ee3c9403",
+  "prevId": "47e1a704-166e-41fe-b1c0-40ef4b1892a9",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3118,16 +3118,10 @@
       "name": "form_withdrawal",
       "schema": "",
       "columns": {
-        "signed_in": {
-          "name": "signed_in",
+        "envelope_id": {
+          "name": "envelope_id",
           "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "document_id": {
-          "name": "document_id",
-          "type": "text",
-          "primaryKey": false,
+          "primaryKey": true,
           "notNull": true
         },
         "any_signed": {
@@ -3153,15 +3147,7 @@
       },
       "indexes": {},
       "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "form_withdrawal_pk": {
-          "name": "form_withdrawal_pk",
-          "columns": [
-            "signed_in",
-            "document_id"
-          ]
-        }
-      },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -7586,6 +7572,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "question": {
+          "name": "question",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -7650,6 +7642,228 @@
         "requirement_count_invoices_from": {
           "name": "requirement_count_invoices_from",
           "value": "\"requirement\".\"count_invoices_from\" is null or \"requirement\".\"kind\" = 'payment'"
+        },
+        "requirement_question": {
+          "name": "requirement_question",
+          "value": "(\"requirement\".\"kind\" = 'question') = (\"requirement\".\"question\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.requirement_answer": {
+      "name": "requirement_answer",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "requirement_id": {
+          "name": "requirement_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "family_id": {
+          "name": "family_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "student_id": {
+          "name": "student_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "choice_id": {
+          "name": "choice_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "answered_by_parent": {
+          "name": "answered_by_parent",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "answered_by_staff": {
+          "name": "answered_by_staff",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "requirement_answer_family_uq": {
+          "name": "requirement_answer_family_uq",
+          "columns": [
+            {
+              "expression": "requirement_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "family_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "requirement_answer_student_uq": {
+          "name": "requirement_answer_student_uq",
+          "columns": [
+            {
+              "expression": "requirement_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "student_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "requirement_answer_family_ix": {
+          "name": "requirement_answer_family_ix",
+          "columns": [
+            {
+              "expression": "family_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "requirement_answer_student_ix": {
+          "name": "requirement_answer_student_ix",
+          "columns": [
+            {
+              "expression": "student_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "requirement_answer_requirement_id_requirement_id_fk": {
+          "name": "requirement_answer_requirement_id_requirement_id_fk",
+          "tableFrom": "requirement_answer",
+          "tableTo": "requirement",
+          "columnsFrom": [
+            "requirement_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "requirement_answer_family_id_family_id_fk": {
+          "name": "requirement_answer_family_id_family_id_fk",
+          "tableFrom": "requirement_answer",
+          "tableTo": "family",
+          "columnsFrom": [
+            "family_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "requirement_answer_student_id_student_id_fk": {
+          "name": "requirement_answer_student_id_student_id_fk",
+          "tableFrom": "requirement_answer",
+          "tableTo": "student",
+          "columnsFrom": [
+            "student_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "requirement_answer_answered_by_parent_parent_id_fk": {
+          "name": "requirement_answer_answered_by_parent_parent_id_fk",
+          "tableFrom": "requirement_answer",
+          "tableTo": "parent",
+          "columnsFrom": [
+            "answered_by_parent"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "requirement_answer_answered_by_staff_staff_user_id_fk": {
+          "name": "requirement_answer_answered_by_staff_staff_user_id_fk",
+          "tableFrom": "requirement_answer",
+          "tableTo": "staff_user",
+          "columnsFrom": [
+            "answered_by_staff"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "requirement_answer_one_subject": {
+          "name": "requirement_answer_one_subject",
+          "value": "num_nonnulls(\"requirement_answer\".\"family_id\", \"requirement_answer\".\"student_id\") = 1"
+        },
+        "requirement_answer_one_answerer": {
+          "name": "requirement_answer_one_answerer",
+          "value": "num_nonnulls(\"requirement_answer\".\"answered_by_parent\", \"requirement_answer\".\"answered_by_staff\") = 1"
         }
       },
       "isRLSEnabled": false
@@ -8844,14 +9058,14 @@
           "primaryKey": false,
           "notNull": false
         },
-        "document_id": {
-          "name": "document_id",
+        "envelope_id": {
+          "name": "envelope_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "document_status": {
-          "name": "document_status",
+        "envelope_status": {
+          "name": "envelope_status",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -9015,24 +9229,18 @@
           "method": "btree",
           "with": {}
         },
-        "signature_request_document_uq": {
-          "name": "signature_request_document_uq",
+        "signature_request_envelope_uq": {
+          "name": "signature_request_envelope_uq",
           "columns": [
             {
-              "expression": "signed_in",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "document_id",
+              "expression": "envelope_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "where": "document_id is not null",
+          "where": "envelope_id is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -9136,11 +9344,7 @@
       "checkConstraints": {
         "signature_request_portal": {
           "name": "signature_request_portal",
-          "value": "\"signature_request\".\"signed_in\" is distinct from 'portal' or (\"signature_request\".\"document_id\" is null and \"signature_request\".\"state\" in ('waiting', 'complete'))"
-        },
-        "signature_request_document": {
-          "name": "signature_request_document",
-          "value": "\"signature_request\".\"document_id\" is null or \"signature_request\".\"signed_in\" is not null"
+          "value": "\"signature_request\".\"signed_in\" is distinct from 'portal' or (\"signature_request\".\"envelope_id\" is null and \"signature_request\".\"state\" in ('waiting', 'complete'))"
         }
       },
       "isRLSEnabled": false
@@ -9332,10 +9536,11 @@
           "name": "signed_in",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "'documenso'"
         },
-        "document_id": {
-          "name": "document_id",
+        "envelope_id": {
+          "name": "envelope_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -9508,7 +9713,7 @@
       "checkConstraints": {
         "signed_form_evidence_document": {
           "name": "signed_form_evidence_document",
-          "value": "(\"signed_form_evidence\".\"signed_in\" = 'portal') = (\"signed_form_evidence\".\"document_id\" is null)"
+          "value": "(\"signed_form_evidence\".\"signed_in\" = 'portal') = (\"signed_form_evidence\".\"envelope_id\" is null)"
         },
         "signed_form_evidence_app_records": {
           "name": "signed_form_evidence_app_records",
@@ -11287,6 +11492,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "taken_cents": {
+          "name": "taken_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tax_cents": {
+          "name": "tax_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "paid_at": {
           "name": "paid_at",
           "type": "timestamp with time zone",
@@ -11512,6 +11729,14 @@
         "store_order_paid_by_hand": {
           "name": "store_order_paid_by_hand",
           "value": "(\"store_order\".\"paid_by\" is null) = (\"store_order\".\"paid_cents\" is null) and (\"store_order\".\"paid_by\" is null) = (\"store_order\".\"paid_on\" is null) and (\"store_order\".\"paid_by\" is null or (\"store_order\".\"state\" in ('paid', 'refunded') and \"store_order\".\"pay_plugin\" is null and \"store_order\".\"paid_cents\" >= 0))"
+        },
+        "store_order_taken": {
+          "name": "store_order_taken",
+          "value": "\"store_order\".\"taken_cents\" is null or (\"store_order\".\"state\" in ('paid', 'refunded') and \"store_order\".\"pay_plugin\" is not null and \"store_order\".\"taken_cents\" >= 0)"
+        },
+        "store_order_tax": {
+          "name": "store_order_tax",
+          "value": "\"store_order\".\"tax_cents\" is null or (\"store_order\".\"taken_cents\" is not null and \"store_order\".\"tax_cents\" between 0 and \"store_order\".\"taken_cents\")"
         },
         "store_order_cancelled_by": {
           "name": "store_order_cancelled_by",

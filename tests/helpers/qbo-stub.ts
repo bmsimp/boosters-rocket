@@ -283,6 +283,8 @@ export async function startQboStub(): Promise<QboStub> {
           if (sent.SyncToken !== held.SyncToken) return json(400, fault("5010"));
           if (typeof sent.Name === "string" && stub.items.some((i) => i !== held && String(i.Name).toLowerCase() === String(sent.Name).toLowerCase())) return json(400, fault("6240"));
           const fields = Object.fromEntries(Object.entries(sent).filter(([k]) => !["Id", "SyncToken", "sparse"].includes(k)));
+          // As a customer's name was seen to in the sandbox; an item's hasn't been tried (ITEM_WRITES, note 9).
+          if (typeof sent.Active === "boolean") held.Name = sent.Active ? String(held.Name).replace(/ \(deleted\)$/, "") : `${String(held.Name).replace(/ \(deleted\)$/, "")} (deleted)`;
           Object.assign(held, fields, { SyncToken: String(Number(held.SyncToken) + 1) }, stub.itemUpdateKeeps ?? {});
           if (stub.loseItemAnswer) { stub.loseItemAnswer = false; return json(503, {}); }
           return json(200, { Item: held });
@@ -445,7 +447,9 @@ export async function startQboStub(): Promise<QboStub> {
         const inIds = /where Id in \(([^)]*)\)/i.exec(q)?.[1];
         // `where Name = '...'` (ITEM_NAMED_QUERY): that exact name, active or not, its escapes taken out.
         const named = /from Item where Name = '((?:[^'\\]|\\.)*)' and Active in \(true, false\)/i.exec(q)?.[1]?.replace(/\\(.)/g, "$1");
-        const byIds = (rows: Record<string, unknown>[]) => (named !== undefined ? rows.filter((r) => r.Name === named) : inIds === undefined ? rows
+        // `where Id = '1' and Active in (true, false)` (ITEM_ANY_QUERY): that one, active or not.
+        const anyId = /from Item where Id = '(\d+)' and Active in \(true, false\)/i.exec(q)?.[1];
+        const byIds = (rows: Record<string, unknown>[]) => (anyId !== undefined ? rows.filter((r) => r.Id === anyId) : named !== undefined ? rows.filter((r) => r.Name === named) : inIds === undefined ? rows
           : rows.filter((r) => [...inIds.matchAll(/'([^']*)'/g)].some((m) => m[1] === String(r.Id)) && r.Active !== false));
         if (entity === "Invoice") {
           // The two filters the portal sends: CustomerRef in ('1','2') and CustomerRef = '1'. Any other invoice query is refused.
@@ -463,7 +467,7 @@ export async function startQboStub(): Promise<QboStub> {
         } else if (entity === "Item") {
           if (stub.oddItemAnswer) return json(200, stub.oddItemAnswer.body);
           if (stub.failItems) return json(500, {});
-          matched = inIds === undefined && named === undefined && stub.beforeItemsAnswer ? await stub.beforeItemsAnswer() : byIds(stub.items);
+          matched = inIds === undefined && named === undefined && anyId === undefined && stub.beforeItemsAnswer ? await stub.beforeItemsAnswer() : byIds(stub.items);
         } else {
           const odd = stub.oddRosterAnswer ?? {};
           if (entity === "Customer" && "customers" in odd) return json(200, odd.customers);

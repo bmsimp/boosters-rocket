@@ -1,5 +1,5 @@
 -- A signing service is a plugin (docs/superpowers/specs/2026-12-21-signing-design.md, section 5): a document is kept by the
--- service's key and its id there, under names no one service owns. This adds the new columns and fills them; 0093 drops the
+-- service's key and its id there, under names no one service owns. This adds the new columns and fills them; 0102 drops the
 -- old ones. The two can't be undone by an older release: going back past them needs a restore of a backup made before.
 ALTER TABLE "form_withdrawal" ADD COLUMN "signed_in" text;--> statement-breakpoint
 ALTER TABLE "form_withdrawal" ADD COLUMN "document_id" text;--> statement-breakpoint

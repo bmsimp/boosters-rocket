@@ -8,9 +8,10 @@
 // tests/integration/page-guards.test.ts).
 import "server-only";
 import { and, asc, eq, exists, inArray, lt, or, sql, type SQL } from "drizzle-orm";
-import { db } from "@/lib/db/client";
-import { clubEvent, clubEventGroup, clubGroup, clubGroupMember, student } from "@/lib/db/schema";
-import type { AppFamilyId } from "@/lib/families/ids";
+import { db, type Tx } from "@/lib/db/client";
+import { clubEvent, clubEventGroup, clubGroup, clubGroupMember, family, student } from "@/lib/db/schema";
+import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
+import { recordNameWords } from "@/lib/families/words";
 
 /**
  * Whether a group counts for an event, joined beside `club_event`: an active group does, and an inactive one only for
@@ -27,6 +28,28 @@ export function seenBy(familyId: AppFamilyId): SQL {
     .innerJoin(student, and(eq(student.id, clubGroupMember.studentId), eq(student.active, true), eq(student.familyId, familyId)))
     .where(eq(clubEventGroup.eventId, clubEvent.id));
   return or(eq(clubEvent.audience, "everyone"), and(eq(clubEvent.audience, "groups"), exists(inAGroup)))!;
+}
+
+/**
+ * The condition that holds while an event is for a student, with `club_event`, `student` and `family` (the student's own)
+ * joined: an active student of an active family, each one for an Everyone event, else one in a group that counts for it.
+ * What a family is asked about, what staff see of who is out and who came all read students through it.
+ */
+export function isForStudent(): SQL {
+  const inAGroup = db.select({ one: sql`1` }).from(clubEventGroup)
+    .innerJoin(clubGroup, and(eq(clubGroup.id, clubEventGroup.groupId), groupCounts()))
+    .innerJoin(clubGroupMember, and(eq(clubGroupMember.groupId, clubGroup.id), eq(clubGroupMember.studentId, student.id)))
+    .where(eq(clubEventGroup.eventId, clubEvent.id));
+  return and(eq(student.active, true), eq(family.active, true), or(eq(clubEvent.audience, "everyone"), exists(inAGroup)))!;
+}
+
+/** This family's own students the event is for, by name, and no other family's. */
+export async function myStudentsFor(familyId: AppFamilyId, eventId: string, tx?: Tx): Promise<{ id: AppStudentId; name: string }[]> {
+  const rows = await (tx ?? db).select({ id: student.id, name: student.name }).from(student)
+    .innerJoin(family, eq(family.id, student.familyId)).innerJoin(clubEvent, eq(clubEvent.id, eventId))
+    .where(and(eq(student.familyId, familyId), isForStudent()));
+  return rows.map((r) => ({ id: r.id, name: recordNameWords(r.name, "student") }))
+    .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || String(a.id).localeCompare(String(b.id)));
 }
 
 /**

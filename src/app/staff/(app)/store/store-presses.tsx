@@ -7,6 +7,7 @@ import { ActionOutcome, Button, ConfirmDialog, Sheet, TextInput, useBulkSelectio
 import { BulkAction, type BulkAnswer } from "@/app/components/ui/bulk-action";
 import { PRESS_MAX } from "@/lib/bulk";
 import { MAX_SIZES } from "@/lib/store/limits";
+import { SHIPS_WORDS, type ItemShips } from "@/lib/store/shipping-rules";
 import { sizeNamesOf } from "@/lib/store/size-names";
 
 type Done = { ok: true; message: string; status?: "waiting" | "attention" } | { ok: false; errors: string[] };
@@ -22,6 +23,37 @@ export function ShowHideBulk({ rows, show, hide }: { rows: Row[]; show: (ids: st
         busyLabel="Showing…" done="Shown" description="Families see them in the store at once, after the items already shown." act={show} />
       <BulkAction rows={names("families no longer see it")} variant="outlined" cap={PRESS_MAX} label={(k) => `Hide ${n(k)}`} confirmLabel={(k) => `Hide ${n(k)} from families`}
         busyLabel="Hiding…" done="Hidden" description="Families stop seeing them in the store. What's already in a bag can't be checked out." act={hide} />
+    </>
+  );
+}
+
+/** Change shipping, a Store items bulk press while the club ships orders: one of the three, for every item ticked. None is chosen to start, so no heavy item loses its extra unmeant. */
+export function ShippingBulk({ rows, act }: { rows: (Row & { ships: ItemShips })[]; act: (ids: string[], values: Record<string, string>) => Promise<BulkAnswer> }) {
+  return (
+    <BulkAction rows={new Map(rows.map((r) => [r.id, { name: r.name, line: `${r.name}, ${SHIPS_WORDS[r.ships]} today` }]))} cap={PRESS_MAX}
+      label={() => "Change shipping"} confirmLabel={(k) => `Change shipping for ${k} ${k === 1 ? "item" : "items"}`} busyLabel="Changing…" done="Changed"
+      description="Families can have an order shipped when everything in it can ship."
+      fields={[{ name: "ships", label: "Shipping", kind: "choice", initial: "", maxLength: 5, options: [
+        { value: "no", label: SHIPS_WORDS.no }, { value: "yes", label: SHIPS_WORDS.yes }, { value: "heavy", label: SHIPS_WORDS.heavy, hint: "Pays the heavy extra for each piece" }] }]} act={act} />
+  );
+}
+
+/**
+ * Sell in the public shop and Stop selling there (docs/superpowers/specs/2026-12-22-public-shop-design.md, section 3),
+ * the Store items table's bulk presses while the store is in Square or Stripe. `open`: whether the shop is open now.
+ */
+export function PublicShopBulk({ rows, open, sell, stop }: {
+  rows: (Row & { shown: boolean })[]; open: boolean; sell: (ids: string[]) => Promise<BulkAnswer>; stop: (ids: string[]) => Promise<BulkAnswer>;
+}) {
+  const n = (k: number) => `${k} ${k === 1 ? "item" : "items"}`;
+  return (
+    <>
+      <BulkAction rows={new Map(rows.map((r) => [r.id, { name: r.name, line: r.shown ? r.name : `${r.name}: hidden from families, so not in the shop until you show it` }]))} cap={PRESS_MAX}
+        label={() => "Sell in the public shop"} confirmLabel={(k) => `Sell ${n(k)} in the public shop`} busyLabel="Saving…" done="Sold there"
+        description={open ? "Anyone with the shop's address can see them, with no sign-in." : "The public shop isn't open, so nobody sees them there yet."} act={sell} />
+      <BulkAction rows={new Map(rows.map((r) => [r.id, { name: r.name, line: r.name }]))} variant="outlined" cap={PRESS_MAX}
+        label={() => "Stop selling there"} confirmLabel={(k) => `Stop selling ${n(k)} in the public shop`} busyLabel="Saving…" done="Not sold there"
+        description="They leave the public shop. Nothing changes for families." act={stop} />
     </>
   );
 }

@@ -1,11 +1,13 @@
+import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { requireParentPage } from "@/lib/guards";
-import { myOrder } from "@/lib/store/my-store";
+import { myOrder, myOrderAddress } from "@/lib/store/my-store";
+import { addressLines } from "@/lib/store/shipping-rules";
 import { activeFamilyOf } from "@/lib/families/session-family";
-import { checkerName, payWayOf, possessive, storeWhere } from "@/lib/store/where";
+import { checkerName, mayAddTax, payWayOf, possessive, storeWhere } from "@/lib/store/where";
 import { installedPlugin } from "@/plugins/index";
 import { Card, LinkButton, List, ListRow, ListTotal, LocalTime, Notice, PageHeader } from "../../../../components/ui";
-import { OrderBadge, forWords, money } from "../../store-parts";
+import { OrderBadge, codeWords, forWords, money, offWords } from "../../store-parts";
 import { CheckAgain } from "./check-again";
 import { checkOrderAction } from "../../actions";
 
@@ -17,24 +19,35 @@ export const dynamic = "force-dynamic";
  * The id in the address is looked for only among the session family's orders (myOrder()): any other id is Not found,
  * the same answer whether it exists or not, and so is any order of a family whose record isn't active. It stays
  * readable when the club has no store any more: the order is the family's own record of what it bought. A payment page's return lands here; while the order waits for payment it
- * offers the way back to its payment page and Check again.
+ * offers the way back to its payment page and Check again. An order to ship shows what shipping cost and where it goes,
+ * until its address is removed (docs/superpowers/specs/2026-12-22-store-shipping-design.md).
  */
 export default async function StoreOrderPage({ params }: { params: Promise<{ orderId: string }> }) {
   const { orderId } = await params;
   const ctx = await requireParentPage(`/store/orders/${orderId}`);
   const order = (await activeFamilyOf(ctx.familyId)) ? await myOrder(ctx.familyId, orderId) : null;
   if (!order) notFound();
+  // An order refunded before it was sent goes nowhere.
+  const address = order.ship && (order.ship.sent || order.state !== "refunded") ? await myOrderAddress(ctx.familyId, order.id) : null;
   const way = await payWayOf(await storeWhere());
   const payPlugin = order.payPluginKey ? installedPlugin(order.payPluginKey) : null;
   const checker = payPlugin?.name ?? (way ? checkerName(way) : null) ?? "the club";
   // Paid through the books (QuickBooks' invoice, slice P3): its Pay online page doesn't bring the family back, so this page is the step.
   const byInvoice = payPlugin?.kind === "accounting";
+  const free = order.discount !== null && order.totalCents === 0;
   const books = payPlugin?.nouns?.books ?? checker;
+  const settled = order.state === "paid" || order.state === "refunded";
+  const tax = settled ? order.tax : null;
+  const beforeTax = order.state === "waiting" && (await mayAddTax(payPlugin));
+  // The service didn't say what tax it took (or, for the books' invoice, the page to pay on has it): never on an order closed unpaid.
+  const taxNotKnown = order.payPluginKey !== null && !tax && !beforeTax && order.state !== "expired" && order.state !== "cancelled";
   return (
     <main className="wrap single">
       <PageHeader title="Your order" back={{ href: "/store", label: "Back to the store" }}
-        lede={<><LocalTime iso={order.placedAt.toISOString()} dateOnly /> · <OrderBadge state={order.state} pickedUp={order.pickedUp} /></>} />
-      {order.state === "paid" && !order.pickedUp && <Notice tone="done" live="none" title="Paid" titleId="paid-h">Thank you. Your order is paid. Pick it up at the booster table.</Notice>}
+        lede={<><LocalTime iso={order.placedAt.toISOString()} dateOnly /> · <OrderBadge state={order.state} pickedUp={order.pickedUp} ship={order.ship} /></>} />
+      {order.state === "paid" && order.ship && !order.ship.sent && <Notice tone="done" live="none" title="Paid" titleId="paid-h">Thank you. Your order is paid. We&apos;ll email you when it&apos;s sent.</Notice>}
+      {order.state === "paid" && !order.pickedUp && !order.ship && free && <Notice tone="done" live="none" title="Your order is placed" titleId="paid-h">There was nothing to pay. Pick it up at the booster table.</Notice>}
+      {order.state === "paid" && !order.pickedUp && !order.ship && !free && <Notice tone="done" live="none" title="Paid" titleId="paid-h">Thank you. Your order is paid. Pick it up at the booster table.</Notice>}
       {order.state === "table" && <Notice tone="info" live="none">Your order is saved. Pay at the booster table when you pick it up.</Notice>}
       {order.state === "waiting" && byInvoice && order.payUrl && (
         <Notice tone="info" live="none" title="Pay online" titleId="pay-h">
@@ -68,10 +81,19 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ ord
           {order.lines.map((l, i) => (
             <ListRow key={i} title={`${l.itemName}, ${l.optionName}`} meta={[forWords(l.forName), `${l.quantity} at ${money(l.priceCents)}`]} amount={money(l.priceCents * l.quantity)} />
           ))}
+          {order.discount && <ListRow title={codeWords(order.discount)} amount={offWords(order.discount.cents)} />}
+          {order.shipCents !== null && <ListRow title="Shipping" amount={money(order.shipCents)} />}
+          {tax?.added && <ListRow title="Sales tax" amount={money(tax.taxCents)} />}
         </List>
-        <ListTotal label={order.state === "paid" || order.state === "refunded" ? "Total paid" : "Total"} amount={money(order.totalCents)} />
-        {order.payPluginKey && <p className="hint">Any sales tax was added on the payment page; your receipt has it.</p>}
+        <ListTotal label={free ? "Total" : settled ? "Total paid" : beforeTax ? "Total before tax" : "Total"} amount={money(tax ? tax.takenCents : order.totalCents)} />
+        {tax && !tax.added && tax.taxCents > 0 && <p className="hint">Includes {money(tax.taxCents)} sales tax.</p>}
+        {taxNotKnown && <p className="hint">Any sales tax was added on the payment page; your receipt has it.</p>}
       </Card>
+      {address && (
+        <Card title={order.ship?.sent ? "Shipped to" : "Shipping to"} titleId="ship-to-h">
+          <p>{addressLines(address).map((l, i) => <Fragment key={i}>{i > 0 && <br />}{l}</Fragment>)}</p>
+        </Card>
+      )}
     </main>
   );
 }

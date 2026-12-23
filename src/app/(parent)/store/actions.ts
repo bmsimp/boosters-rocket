@@ -2,9 +2,11 @@
 import { revalidatePath } from "next/cache";
 import { parentAction, type ParentCtx } from "@/lib/guards";
 import { isUuid } from "@/lib/seasons/ids";
-import { addToBag, checkoutBag, setBagQuantity, type Shopper } from "@/lib/store/bag";
+import { addToBag, checkoutBag, putCodeInBag, setBagQuantity, takeCodeOut, type Shopper } from "@/lib/store/bag";
 import { checkMyOrder } from "@/lib/store/states";
-import { MAX_QUANTITY } from "@/lib/store/rules";
+import { MAX_QUANTITY, sourceText } from "@/lib/store/rules";
+import { ADDRESS_FIELDS, checkAddress, NO_ADDRESS, startAddress, type ShipAddress } from "@/lib/store/shipping-rules";
+import { readMyDetails, whoseDetailsNow } from "@/lib/parents/my-family";
 
 // The club store's presses for the signed-in parent (docs/superpowers/specs/2026-11-29-store-plugin-design.md,
 // section 2). Whose bag and whose orders is decided from the session alone (ctx.familyId): no argument names a family.
@@ -39,10 +41,51 @@ export const setBagQuantityAction = parentAction(async (ctx, lineId: unknown, q:
   return r;
 });
 
-/** Checks out the family's whole bag. `seenStamp`: the bag's stamp as the Bag page drew it. Answers where to go next. */
-export const checkoutAction = parentAction(async (ctx, seenStamp: unknown): Promise<{ ok: true; go: string } | { ok: false; errors: string[] }> => {
+/** Keeps the discount code typed with the family's bag, if it works for it. */
+export const putCodeInBagAction = parentAction(async (ctx, typed: unknown): Promise<Done> => {
+  if (typeof typed !== "string" || typed.length > 100) return NOT_FROM_PAGE;
+  const r = await putCodeInBag(shopper(ctx), typed);
+  if (r.ok) refresh();
+  return r;
+});
+
+/** Takes the discount code out of the family's bag. */
+export const removeCodeAction = parentAction(async (ctx): Promise<Done> => {
+  const r = await takeCodeOut(shopper(ctx));
+  refresh();
+  return r;
+});
+
+/** The address typed on the Bag page, its parts as one line of plain text each; null for anything the page doesn't send. */
+function typedAddress(v: unknown): ShipAddress | null {
+  if (typeof v !== "object" || v === null || Array.isArray(v) || Object.keys(v).length !== ADDRESS_FIELDS.length) return null;
+  const given = v as Record<string, unknown>;
+  if (!ADDRESS_FIELDS.every((f) => typeof given[f] === "string" && (given[f] as string).length <= 400)) return null;
+  return Object.fromEntries(ADDRESS_FIELDS.map((f) => [f, sourceText(given[f], 400, { oneLine: true })])) as ShipAddress;
+}
+
+/** The address Ship it starts from: the signed-in guardian's own, as the portal holds it. Asked for once Ship it is chosen, so the page never carries one it doesn't show. */
+export const shipStartAction = parentAction(async (ctx): Promise<ShipAddress> => {
+  const mine = await readMyDetails(ctx, await whoseDetailsNow());
+  return mine ? startAddress(mine.name, mine.values) : NO_ADDRESS;
+});
+
+/**
+ * Checks out the family's whole bag. `seenStamp`: the bag's stamp as the Bag page drew it, for the choice made there.
+ * `shipTo`: the address to ship it to, or null to pick it up; it names no one's record, and is kept with this order
+ * alone. Answers where to go next.
+ */
+export const checkoutAction = parentAction(async (ctx, seenStamp: unknown, shipTo: unknown = null): Promise<{ ok: true; go: string } | { ok: false; errors: string[] }> => {
   if (typeof seenStamp !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(seenStamp)) return NOT_FROM_PAGE as { ok: false; errors: string[] };
-  const r = await checkoutBag(shopper(ctx), seenStamp);
+  let to: ShipAddress | null = null;
+  if (shipTo !== null) {
+    const typed = typedAddress(shipTo);
+    if (!typed) return NOT_FROM_PAGE as { ok: false; errors: string[] };
+    const checked = checkAddress(typed);
+    if (!checked.ok) return { ok: false, errors: Object.values(checked.errors) };
+    to = checked.address;
+  }
+  const r = await checkoutBag(shopper(ctx), seenStamp, to);
   refresh();
   return r.ok ? { ok: true, go: r.go } : r;
 });

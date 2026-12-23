@@ -23,6 +23,7 @@ import { portalSigninOn } from "@/lib/staff/signin/state";
 import { credentialStanding } from "@/lib/auth/secret-expiry";
 import type { PageKey, SettingsItem } from "./sections";
 import { registrationView } from "@/lib/connect/registration";
+import { registrationShown } from "@/lib/registration/link-settings";
 
 /**
  * Each Settings item's one-line status (the rail's, the Overview's), and the Integrations page's rows, read from what
@@ -239,12 +240,11 @@ export const RAIL_STATUS: Record<PageKey, (items: readonly SettingsItem[]) => Pr
     return (await readerChoices()).some((p) => p.reader) ? { tone: "done", words: "On" } : { tone: "due", words: "Nobody can read" };
   },
   async parts() {
-    // Coming soon may be by choice, so it is gray, never amber.
+    // Coming soon and off may be by choice, so none is gray, never amber.
     const p = await partsInUse();
-    return p.forms && p.volunteering ? { tone: "done", words: "Both in use" }
-      : p.forms ? { tone: "done", words: "Forms in use" }
-      : p.volunteering ? { tone: "done", words: "Volunteering in use" }
-      : { tone: "neutral", words: "Both coming soon" };
+    const used = [...(p.forms ? ["Forms"] : []), ...(p.volunteering ? ["Volunteering"] : []), ...(p.lending ? ["Lending"] : [])];
+    return used.length === 0 ? { tone: "neutral", words: "None in use" }
+      : { tone: "done", words: used.length === 3 ? "All in use" : used.length === 2 ? "2 of 3 in use" : `${used[0]} in use` };
   },
   async emails() {
     const standings = Object.values(await emailStandings());
@@ -264,6 +264,10 @@ export const RAIL_STATUS: Record<PageKey, (items: readonly SettingsItem[]) => Pr
     if (level === null) return { tone: "due", words: "Level unreadable" };
     if (!settings.signin) return { tone: "neutral", words: "Off" };
     return { tone: "done", words: level === "strict" ? "On, Strict" : "On, Standard" };
+  },
+  async "new-families"() {
+    const r = await registrationShown();
+    return !r.on ? { tone: "neutral", words: "Off" } : !r.works ? { tone: "due", words: "Not working" } : r.full ? { tone: "due", words: "Full" } : { tone: "done", words: "On" };
   },
   async integrations(items) {
     const systems = await systemStatuses(items);

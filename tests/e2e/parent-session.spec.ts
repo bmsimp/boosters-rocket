@@ -36,6 +36,15 @@ test("a cookie signed with another secret, or for a session that doesn't exist, 
   }
 });
 
+test("the public shop sends a signed-in parent nothing of theirs, even in the not-found page Next.js sends with every page", async ({ context }) => {
+  await context.addCookies([parentSessionCookie()]);
+  const theirs = ["Your account and display settings", "Zelda", "Quetzalcoatl"];
+  const found = async (address: string) => { const body = await (await context.request.get(address)).text(); return theirs.filter((t) => body.includes(t)); };
+  // An address of no page keeps the parent's frame, so what is looked for would be found.
+  expect(await found("/no-such-page")).toContain("Your account and display settings");
+  for (const address of ["/shop", "/shop/00000000-0000-4000-8000-000000000000", "/shop/no/such/page"]) expect(await found(address), address).toEqual([]);
+});
+
 // Every parent page, found on disk: a new page is covered without being listed here.
 const routes = parentRoutes();
 
@@ -50,6 +59,8 @@ const OTHER_FAMILIES = [
   "e2e00000-0000-4000-8000-000000000012", "Hallsigner",
   // The Rivera family's store order: its id and its total (tests/e2e/store-seed.ts).
   "57a0e000-0000-4000-8000-0000000000c3", "$72.00",
+  // What the club lent the second family's student, and its note for staff (tests/e2e/lent-seed.ts).
+  "Zephyr trombone", "Slide sticks", "1e470000-0000-4000-8000-0000000000b1",
   // The second family's student's health details: his id and what his family wrote (tests/e2e/health-seed.ts).
   "4ea17000-0000-4000-8000-0000000000b3", "Wolfsbane", "Waldemar Neighborly",
   "Rivera", "Okafor", "Lee Family", "Lincoln High", "onerror=alert", "Second Family", "Wolfgang", "Secondborn",
@@ -66,6 +77,8 @@ const OTHER_FAMILIES = [
   "second-moving.example",
   // Ana Rivera's request for another guardian (tests/e2e/guardian-request-seed.ts): its id, the name and the address.
   "9a4d0000-0000-4000-8000-0000000000a1", "Quillon", "e2e-asked.example",
+  // A new family's registration (tests/e2e/registration-seed.ts): its id, the names and the addresses.
+  "9a4d0000-0000-4000-8000-0000000000b1", "Farrow", "e2e-registered.example",
   // Staff changes to other families waiting to reach QuickBooks (the write queue): a new student's name.
   "Pat Lee",
   // The Rivera family's refused buy-out (E2E_BUYOUT.refused, tests/e2e/buyout-seed.ts): its id; its requirement's title is above.

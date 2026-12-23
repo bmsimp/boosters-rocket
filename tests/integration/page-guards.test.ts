@@ -162,11 +162,15 @@ const OTHER_PAGES: Record<string, string> = {
   "src/app/sign-in/password/page.tsx": "No session and no token: its guard is its limits and its one answer. The page asks for an email address and its action (askPasswordLinkAction, a beforeSignInAction in src/app/sign-in/password-actions.ts) answers the same words for every address and every outcome, limited per address (counted under a keyed hash) and per IP address, and mails a set-up or reset link only to a person the portal may mail; opening the page writes nothing, and it shows nothing of a person or family (tests/integration/password-request.test.ts).",
   "src/app/sign-in/reset/[token]/page.tsx": "No session: the reset link in its address is the guard, as the set-up page's (linkVerdict(), src/lib/parents/signin-links.ts). Opening it writes nothing; it shows the form or one message, the same for every refusal, and nothing of a person or family (tests/integration/password-links.test.ts).",
   "src/app/sign-in/email/[token]/page.tsx": "No session: the link of a staff change of a sign-in email is the guard (emailLinkVerdict(), src/lib/parents/email-link.ts). Opening it writes nothing; it shows one question or one message, the same for every refusal, and nothing of a person or a family; its action (confirmEmailLinkAction, a beforeSignInAction in src/app/sign-in/password-actions.ts) checks the link again under the person's lock (tests/integration/staff-email-change.test.ts, tests/integration/doors.test.ts, tests/e2e/public-pages.spec.ts).",
+  "src/app/sign-in/register/[token]/page.tsx": "No session: the club's registration link in its address is the guard (clubLinkWorks(), src/lib/registration/link.ts). Opening it writes nothing; it asks for an email address, or gives one of two messages, each the same for everyone, and reads no family, student or person. Its action (askToRegisterAction, a beforeSignInAction in src/app/sign-in/password-actions.ts) answers the same words for every address, limited per IP address, per address and per day (tests/integration/family-registration.test.ts).",
+  "src/app/sign-in/register/continue/[token]/page.tsx": "No session: the link mailed to an address someone typed is the guard (askedAddress(), src/lib/registration/send.ts). Opening it writes nothing; it shows the form with the one address the link was mailed to, or one message, the same for every refusal. Its action (sendRegistrationAction, there too) keeps what was typed for staff and makes and reads no family, student or person (tests/integration/family-registration.test.ts).",
   "src/app/staff/sign-in/page.tsx": "Public: the staff sign-in buttons. Shows no family data (tests/e2e/public-pages.spec.ts).",
   "src/app/staff/sign-in/set-up/[token]/page.tsx": "No session: the staff set-up link in its address is the guard (staffLinkVerdict(), src/lib/staff/signin/links.ts). Opening it writes nothing; it shows the one way to set up or one message, the same for every refusal, and names nobody. Its action (addStaffPasskeyAction, a beforeSignInAction in src/app/staff/sign-in/actions.ts) checks the link again under the person's row (tests/integration/staff-passkey.test.ts).",
   "src/app/refused/page.tsx": "Public: one fixed message, the same whoever is refused and whatever the reason.",
   "src/app/choose-family/page.tsx": "Reads getParentState() itself and redirects to /sign-in without a session; it lists only the signed-in parent's own families (tests/integration/choose-family-action.test.ts).",
   "src/app/one-more-step/page.tsx": "requireEnrolmentPage() (src/lib/guards.ts), its first line: only an enrolling session under Strict (the gate's `enrol`) sees it; a whole session goes home and none to /sign-in. It shows nothing of a person or a family, and its actions (enrolmentAction, src/app/one-more-step/actions.ts) only set up the session's own person's first second factor (tests/integration/enrolment.test.ts, tests/integration/parent-isolation.test.ts).",
+  "src/app/shop/page.tsx": "Public on purpose: the public shop (docs/superpowers/specs/2026-12-22-public-shop-design.md), for anyone with no sign-in. While it is closed, one fixed line; while open, only the items staff chose for it (publicItems()). It reads no session, family, student or guardian, and writes nothing (tests/integration/public-shop.test.ts, tests/integration/doors.test.ts).",
+  "src/app/shop/[itemId]/page.tsx": "Public on purpose, as the shop: the id is looked for only among the items staff chose for the open shop (publicItem()); a hidden or unchosen item's and an unknown one are the same Not found, and while the shop is closed every id gets the same line (tests/integration/public-shop.test.ts, tests/integration/doors.test.ts).",
   "src/app/setup/page.tsx": "Answers 404 once setup is finished; while it is open, everything past the unlock form needs the setup session cookie (tests/integration/setup-state.test.ts, tests/e2e/setup.spec.ts).",
 };
 
@@ -180,6 +184,7 @@ const ROUTE_HANDLERS: Record<string, string> = {
   "src/app/api/auth/parent/[...all]/route.ts": "Better Auth's own handler for the parent door; the routes a parent doesn't need answer 404 (PARENT_DISABLED_PATHS in src/lib/auth/parent-auth.ts, tests/integration/parent-door.test.ts).",
   "src/app/api/auth/staff/[...all]/route.ts": "Better Auth's own handler for the staff door (src/lib/auth/staff-auth.ts); the routes staff don't need answer 404 (STAFF_DISABLED_PATHS there), and portal sign-in's three do while it is off (tests/integration/staff-passkey.test.ts).",
   "src/app/api/documenso/webhook/route.ts": "The secret Documenso sends in X-Documenso-Secret, compared in constant time; without it, a bare 404. A message is only a hint: the handler stores what Documenso's API says about the portal's own request, never what the body says, and answers with no data (tests/integration/forms-webhook.test.ts).",
+  "src/app/staff/(app)/calendar/[id]/who-came/download/route.ts": "The staff session and Calendar.Attendance.ReadWrite, checked in the handler first; anyone else is redirected with no rows, and an event with no list is Not found (tests/integration/calendar-absence.test.ts)",
   "src/app/api/calendar/[file]/route.ts": "A family's private calendar link, fetched by a calendar service with no session: its guard is its token, 32 random bytes looked up by its keyed hash alone (answerFeed(), src/lib/calendar/feed.ts), answered only while its row stands, the club's switch is on, parent sign-ins are on, the person isn't blocked, the family's record is active and the person's guardian row in it counts at the gate, each read at every fetch, and only with that family's items from the one reader. 60 fetches an hour per link, and misses limited per IP address. Every refusal the same 404, byte for byte; text/calendar, no-store, no-referrer, noindex, nosniff and a fixed file name (tests/integration/calendar-feed.test.ts).",
   "src/app/api/store/webhook/[key]/route.ts": "A store service's notice that orders changed (the store spec, section 5): a bare 404 unless that plugin is the club's store and on, then the plugin's own check of the service's signature on the raw body (`store.webhook`), before anything is read; the notice only names orders to read again, and each is read back from the plugin before a row changes (readOrdersAgain()), so a forged one changes nothing. It returns no data, no-store (tests/integration/store.test.ts).",
   "src/app/api/health/route.ts": "Public on purpose: answers only {ok: true} or {ok: false} (tests/integration/health.test.ts).",
@@ -193,6 +198,7 @@ const ROUTE_HANDLERS: Record<string, string> = {
   "src/app/staff/(app)/settings/audit/export/route.ts": "A staff session with Audit.Log.Read, which only an Admin holds, checked in the handler before anything is read; anyone else is redirected with no rows. Each export is audited and sent no-store (tests/integration/audit-log.test.ts).",
   "src/app/(parent)/forms/[id]/signed/route.ts": "The parent session, checked first in the handler by requireParentPage() (signed out: to sign-in and back; refused: /refused). The request id is looked up within the session's app family (activeFamilyOf()) and its evidence by request, by that app family and by the roster's company, never an earlier company's (findMySignedPdf); an id that isn't a uuid, nobody's, another family's or one with no kept evidence all answer the same 404 with no bytes. Sent no-store with a fixed file name (tests/integration/signed-forms-downloads.test.ts).",
   "src/app/(parent)/store/photos/[id]/route.ts": "A store item's photo for a parent: the parent session (a family chosen), checked first in the handler by parentLayoutCtx(); without one, a staff session among them, the same 404 as for anything else, with no bytes. Only the photo of an item shown now in the club's store (shownPhoto()); a photo a staff member's form holds, a hidden item's, an unknown id: that 404. No-store, nosniff, the type read from the bytes and a fixed file name (tests/integration/store-portal.test.ts).",
+  "src/app/shop/photos/[id]/route.ts": "Public on purpose: a photo for the public shop, with no session. Only the photo of an item the open shop shows now (publicPhoto()); a hidden or unchosen item's, one a staff member's form holds, an unknown id, and every photo while the shop is closed: the same 404, with no bytes. No-store, nosniff, noindex, the type read from the bytes and a fixed file name (tests/integration/public-shop.test.ts).",
   "src/app/staff/(app)/store/photos/route.ts": "A store item form's photo upload (POST): a staff session with Store.Items.ReadWrite, checked in the handler before the body is read, anyone else refused in the same words; then the portal's own Origin; a Content-Length of at most 5 MB, the bytes counted as they arrive and dropped past it; then uploadPhoto()'s checks (JPEG or PNG by its bytes, its camera data stripped, ten held at most), held by the uploader, audited. JSON, no-store (tests/integration/store-portal.test.ts).",
   "src/app/staff/(app)/store/items/move/confirm/route.ts": "The confirmed move of the portal's store into the books (POST alone), the only way to it (tests/unit/store-move-press.test.ts): a 404 with no books to move into; refused while setup is open; then the portal's own Origin, and Sec-Fetch-Site same-origin where it is sent, and JSON alone, with no CORS headers; then staffAction() itself with Store.Items.ReadWrite, as a server action has it; then at most 256 bytes, counted as they arrive, that are one digest, worked out again under the locks. Every refusal answers the same words, none redirects, and every answer is JSON, no-store (tests/integration/store-move-route.test.ts).",
   "src/app/staff/(app)/store/photos/[id]/route.ts": "A staff session with Store.Items.ReadWrite, checked in the handler before anything is read; anyone else is redirected with no bytes. A photo an item shows, to anyone who may change items; a held one to the staff member whose form holds it alone; anything else the same 404. No-store, nosniff, the type read from the bytes and a fixed file name (tests/integration/store-portal.test.ts).",
@@ -233,6 +239,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/quickbooks/money/items", names: "all", why: "it is the staff choice of what a payment requirement is met by" },
   { module: "@/lib/volunteer/setup", names: "all", why: "a shift's sign-up list names people of every family" },
   { module: "@/lib/store/staff", names: "all", why: "every family's store orders with their families' names, and the store's settings (the store spec, section 3)" },
+  { module: "@/lib/store/shipping-staff", names: "all", why: "whether the club ships store orders, what it charges, and which items can go (the shipping spec, slice H1)" },
   { module: "@/lib/store/sync", names: "all", why: "the copy of a store plugin's whole catalog into the core's tables, for the worker and staff" },
   { module: "@/lib/store/photo-copy", names: "all", why: "the copy of a store plugin's item photos, hidden items' too, for the worker (issue #334)" },
   { module: "@/lib/store/read-back", names: "all", why: "the read-back of every family's orders from the plugins they were paid through, for the webhook and the worker" },
@@ -243,6 +250,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/quickbooks/store/close", names: "all", why: "staff cancel any family's store order that QuickBooks holds no invoice for (issue #188)" },
   { module: "@/plugins/quickbooks/store/item-create", names: "all", why: "Create an item in QuickBooks: a write to the books, through the queue (slice Q1)" },
   { module: "@/plugins/quickbooks/store/item-change", names: "all", why: "Change in QuickBooks: a write to the books, through the queue (the item changes spec's slice I1)" },
+  { module: "@/plugins/quickbooks/store/item-retire", names: "all", why: "Retire and Bring back: a write to the books, through the queue (the item changes spec's slice I2)" },
   { module: "@/plugins/stripe/connection", names: "all", why: "the Stripe store's connection opens the club's sealed Stripe key and its webhook secret (the store spec's slice P2)" },
   { module: "@/plugins/stripe/stock", names: "all", why: "staff set the stock of the Stripe store's sizes" },
   { module: "@/lib/store/job", names: "all", why: "the worker's store job: the catalog read and every family's waiting orders read back" },
@@ -260,8 +268,14 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/square/catalog", names: "all", why: "the read of the club's whole Square catalog, for the worker and staff" },
   { module: "@/plugins/square/webhook", names: "all", why: "the check of Square's notices, for the store's webhook route" },
   { module: "@/lib/store/catalog", names: "all", why: "the portal's own store's item form: photos still held by a staff member's form, and the items every family can buy (the store spec, slice C2)" },
+  { module: "@/lib/store/staff-codes", names: "all", why: "the club's discount codes, with how many orders of any family used each (the discount codes spec, section 3)" },
   { module: "@/lib/store/table", names: "all", why: "orders paid at the booster table: every family's orders, their staff notes and the orders' CSV (the store spec, slice C2)" },
   { module: "@/lib/calendar/staff", names: "all", why: "the club's events with their notes for staff, and how many families each reaches, counted across every family" },
+  { module: "@/lib/calendar/attendance", names: "all", why: "who can't make an event and who came: the students of every family it is for, with the reasons their families wrote" },
+  { module: "@/lib/calendar/absence-mail", names: "all", why: "the mail about who can't make an event reads a staff member's address and a guardian's, and clears every family's answers when the day moves" },
+  { module: "@/lib/lent/items", names: "all", why: "what the club lends: students of every family who have a piece, and staff notes" },
+  { module: "@/lib/lent/rules", names: "all", why: "the staff words and rules of the lent items pages" },
+  { module: "@/lib/lent/menu", names: "all", why: "the staff menu's entry for lent items" },
   { module: "@/lib/groups/requirements", names: "all", why: "which requirements every group is on, and what each of its students, of any family, is asked for only through it" },
   { module: "@/lib/groups/groups", names: "all", why: "a group lists students of every family with their families' names, and every active student who may be added" },
   { module: "@/lib/calendar/mail", names: "all", why: "the mail about a cancelled or changed club event reads the sign-in address of every guardian in the families it is for" },
@@ -281,6 +295,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/signed-forms/rules", names: "all", why: "the staff words and rules of the signed forms pages; parents read src/lib/forms/states.ts" },
   { module: "@/lib/volunteer/staff-credit", names: "all", why: "it reads staff notes and removal reasons, and loads every family for the credit pages" },
   { module: "@/lib/volunteer/reminders", names: "all", why: "the worker's reminders read every family's sign-ups and standings" },
+  { module: "@/lib/volunteer/inactive", names: "all", why: "the worker's step frees the places of any inactive family or student, and emails their guardians" },
   { module: "@/lib/volunteer/waitlist", names: "all", why: "the worker's step gives places to, and emails, people of every family" },
   { module: "@/lib/seasons/due-reminders", names: "all", why: "the worker's due-date reminders read every family's standings, figures and guardians" },
   { module: "@/lib/volunteer/moved-student", names: "all", why: "it is a roster write's, and reads the sign-up list of staff" },
@@ -305,6 +320,8 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/parents/guardians", names: "all", why: "staff add, remove and reinstate guardians: it gives any address a sign-in for any family" },
   { module: "@/lib/families/guardian-events", names: "all", why: "a guardian's save's event (records.events, slice P6): its handler queues writes to the books for any guardian row of any family" },
   { module: "@/lib/parents/guardian-request-answers", names: "all", why: "staff answer a parent's request for another guardian: it reads every family's requests, whoever has the address asked for and the staff note, and its add gives an address a family's sign-in" },
+  { module: "@/lib/registration/staff", names: "all", why: "staff answer a new family's registration (issue #284): it compares what was typed with every family, student and guardian, and its add makes a family and gives addresses its sign-in" },
+  { module: "@/lib/registration/link-settings", names: "all", why: "staff turn registration on and off (issue #284): it opens the club's sealed registration link" },
   { module: "@/lib/parents/people", names: "all", why: "staff block and rename people: a rename starts sends to QuickBooks for each membership's Parent customer (stage 3's slice 9h)" },
   ...["links", "setup", "passkey-signin", "state", "switch", "ways-in", "last-admin", "list", "release", "copy", "webauthn-input"].map((m) => (
     { module: `@/lib/staff/signin/${m}`, names: "all" as const, why: "staff portal sign-in: the staff door's own, never the parents' (issue #312)" })),
@@ -588,6 +605,12 @@ const PARENT_CODE_ELSEWHERE = [
   // A parent's own requests for another guardian of the session's family, and the words of an answered one (issue #275).
   "src/lib/parents/guardian-requests.ts",
   "src/lib/parents/guardian-request-words.ts",
+  // A new family registers itself, with no session (issue #284): the club's link, the ask, the form's press and their words.
+  "src/lib/registration/link.ts",
+  "src/lib/registration/ask.ts",
+  "src/lib/registration/send.ts",
+  "src/lib/registration/copy.ts",
+  "src/lib/registration/rules.ts",
   "src/lib/parents/contact-edits.ts",
   // Club files (issue #342): the session family's read of them, a file's answer, and the pure rules both doors share.
   "src/lib/files/club-parent.ts",
@@ -613,6 +636,10 @@ const PARENT_CODE_ELSEWHERE = [
   // The names of the person's own families, from the app's records, for the chooser and the frame.
   "src/lib/parents/my-family-names.ts",
   "src/lib/seasons/my-season.ts",
+  // The family's questions and the save of its answers, the answers for the families asked about, and the pure rules (issue #333).
+  "src/lib/seasons/my-questions.ts",
+  "src/lib/seasons/answers.ts",
+  "src/lib/seasons/question.ts",
   "src/lib/seasons/recorded.ts",
   "src/lib/seasons/kinds.ts",
   "src/lib/seasons/progress.ts",
@@ -716,12 +743,25 @@ const PARENT_CODE_ELSEWHERE = [
   // The club store for a parent (the store spec, section 2): the items shown, the session family's bag and orders, its
   // checkout, where the club's store is, the plain rules, and "Check again" on one of its own orders.
   "src/lib/store/my-store.ts",
+  // The items a store page shows, for a family or the public, and the public shop (docs/superpowers/specs/2026-12-22-public-shop-design.md).
+  "src/lib/store/shown.ts",
+  "src/lib/store/public-shop.ts",
   "src/lib/store/bag.ts",
   "src/lib/store/where.ts",
   "src/lib/store/rules.ts",
+  // The discount code in the session family's own bag (the discount codes spec), and its words.
+  "src/lib/store/codes.ts",
+  "src/lib/store/code-words.ts",
   "src/lib/store/states.ts",
   "src/lib/store/apply.ts",
+  "src/lib/store/shipping.ts",
+  "src/lib/store/shipping-rules.ts",
   "src/lib/calendar/audience.ts",
+  // Who can't make an event (docs/superpowers/specs/2026-12-22-cant-make-it-design.md): the session family's own presses,
+  // the name of the staff member an event names, and the pure rules.
+  "src/lib/calendar/my-absences.ts",
+  "src/lib/calendar/absence-told.ts",
+  "src/lib/calendar/absence-rules.ts",
   // Who a requirement asked of groups asks: loadCovers() passes the session's family and students, and only their own places come back.
   "src/lib/groups/rule.ts",
   // Students' health details (docs/agents/student-health.md): the session family's own, read, saved and deleted; the
@@ -744,7 +784,7 @@ const PARENT_CODE_ELSEWHERE = [
   "src/plugins/documenso/reading.ts",
   "src/plugins/documenso/template.ts",
   "src/plugins/documenso/template-help.tsx",
-  // Whether forms and volunteering are in use or coming soon (issue 214): read by the Forms, Volunteer and Display pages.
+  // Whether forms and volunteering are in use or coming soon (issue 214), and whether lending is on: read by the Forms, Volunteer and Display pages.
   "src/lib/settings/parts.ts",
 ];
 
@@ -756,6 +796,8 @@ const PARENT_CODE_ELSEWHERE = [
 const BEFORE_SIGN_IN_CODE = "src/app/sign-in/";
 /** Strict's enrolment (/one-more-step, slice SI-10a): its page, its client parts and its actions, scanned whole as parent code. */
 const ENROLMENT_CODE = "src/app/one-more-step/";
+/** The public shop, for anyone with no sign-in (docs/superpowers/specs/2026-12-22-public-shop-design.md): scanned whole as parent code. */
+const SHOP_CODE = "src/app/shop/";
 
 /**
  * Parent-facing folders under src/lib/ and a plugin's (src/plugins/quickbooks/money): code that parent pages call to read one family's data. The scan reads every
@@ -769,6 +811,7 @@ describe("parent code never imports the staff-only queries", () => {
     ...app.filter((f) => f.startsWith(PARENT_PAGES) && isSource(f)),
     ...app.filter((f) => f.startsWith(BEFORE_SIGN_IN_CODE) && isSource(f)),
     ...app.filter((f) => f.startsWith(ENROLMENT_CODE) && isSource(f)),
+    ...app.filter((f) => f.startsWith(SHOP_CODE) && isSource(f)),
     ...PARENT_CODE_ELSEWHERE,
     ...PARENT_FACING_LIB.flatMap(filesUnder).filter(isSource),
   ];
@@ -781,6 +824,7 @@ describe("parent code never imports the staff-only queries", () => {
       "src/app/sign-in/password-actions.ts", "src/app/sign-in/set-up/[token]/page.tsx", "src/app/sign-in/reset/[token]/page.tsx",
       "src/app/sign-in/password/page.tsx", "src/app/sign-in/password-request-form.tsx"]));
     expect(parentCode).toEqual(expect.arrayContaining(["src/app/one-more-step/page.tsx", "src/app/one-more-step/actions.ts", "src/app/one-more-step/enrolment-steps.tsx"]));
+    expect(parentCode).toEqual(expect.arrayContaining(["src/app/shop/page.tsx", "src/app/shop/[itemId]/page.tsx", "src/app/shop/photos/[id]/route.ts", "src/app/shop/layout.tsx"]));
     // read() throws for a file that is gone, so a module renamed or removed can't stay listed and unscanned.
     for (const file of PARENT_CODE_ELSEWHERE) expect(read(file).length, file).toBeGreaterThan(0);
   });

@@ -61,7 +61,8 @@ async function askerStanding(familyId: AppFamilyId, askedBy: string, tx?: Tx): P
  */
 export type Holder = { id: string; name: string; blocked: boolean; here: boolean; before: boolean; welcomed: boolean; families: { id: AppFamilyId; name: string }[] };
 
-async function holderOf(email: string, familyId: AppFamilyId): Promise<Holder | null> {
+/** Whoever has the address, as staff are shown them; `familyId`, the family they may join, or null while it isn't made. */
+export async function holderOf(email: string, familyId: AppFamilyId | null): Promise<Holder | null> {
   const [p] = await db.select({ id: parent.id, name: parent.name, blocked: parent.blocked, welcomedAt: parent.welcomedAt }).from(parent).where(eq(parent.email, email));
   if (!p) return null;
   const rows = await db.select({ id: family.id, name: family.name, status: guardian.status }).from(guardian).innerJoin(family, eq(family.id, guardian.familyId))
@@ -136,11 +137,12 @@ async function answering<T>(id: string, work: (tx: Tx, r: Held) => Promise<T>): 
 
 let lastAdd: Promise<unknown> = Promise.resolve();
 /**
- * Runs the adds from requests one after another in this process. Each holds the ask's row on one database connection
+ * Runs the adds from requests, and from families' registrations (src/lib/registration/staff.ts), one after another in
+ * this process. Each holds the ask's row on one database connection
  * and the guardian's "being sent" lock on another while addGuardian() saves on a third: a few different asks added at
  * once could hold every connection of the pool with each waiting for one more, and nothing would ever let go.
  */
-function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+export function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
   const run = lastAdd.then(work);
   lastAdd = run.catch(() => undefined);
   return run;

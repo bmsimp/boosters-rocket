@@ -1,6 +1,7 @@
 # Questions for families — design
 
-**Status:** the owner answered its questions on 2026-12-22 (section 11). Nothing is built until he merges it.
+**Status:** the owner answered its questions on 2026-12-22 (section 11). Built in one pull request, slices Q1 to Q3,
+with the column in "Download this list" (#341) added as it was merged.
 **Issue:** #333. **Research:** #318, section 1.
 **Mock:** `design/mocks/questions/index.html` (the parent's Home and answering page; staff writing a question and reading the
 answers), with the real words.

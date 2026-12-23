@@ -6,13 +6,16 @@
 import "server-only";
 import { asc, eq, inArray } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { family, requirement, requirementProgress, season, seasonStep, staffUser, student } from "@/lib/db/schema";
+import { family, requirement, requirementAnswer, requirementProgress, season, seasonStep, staffUser, student, type QuestionSetting } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { KIND_RULES, pairKey, trackedOnly } from "./kinds";
 import { isCalendarDate, lineFor, type LineState, type Requirement, type SeasonStanding, type SubjectId } from "./progress";
 import { loadFamilyStanding, toRequirement } from "./recorded";
-import { everyCover, everyonesFacts } from "./everyone";
+import { everyAnswer, everyCover, everyonesFacts } from "./everyone";
+import { loadAnswers, type AnswerRow } from "./answers";
+import { ANSWERED_SINCE, choiceLabel } from "./question";
+import { subjectOf } from "./season-rows";
 import { getRequirementSetup, typedCents, type Refused, type RequirementSetup, type SeasonOp } from "./setup";
 import { clubToday } from "@/lib/settings/club";
 import { paymentTracking, type PaymentTracking } from "@/lib/settings/payments";
@@ -33,13 +36,17 @@ export type ProgressRow = SeasonSubject & {
   waivedAt: string | null; waivedBy: string | null; waivedReason: string | null;
   /** A payment marked paid by hand: the amount, the club's date, the staff note (for staff alone), and who marked it. */
   paid: Mark | null;
+  /** A question's answer, in the choice's words of now. */
+  answer: Answer | null;
 };
+/** `byStaff`: the staff member who gave it for the family; null when a parent did, or their name isn't known. */
+export type Answer = { choiceId: string; words: string; byClub: boolean; byStaff: string | null; at: string };
 export type Mark = { cents: number | null; on: string | null; note: string | null; by: string | null };
 /**
- * A tick or waiver recorded for someone the roster no longer lists under this requirement: kept, and shown apart.
+ * A tick, waiver or answer recorded for someone the roster no longer lists under this requirement: kept, and shown apart.
  * `name` is the record's, null when the portal never knew one (recordNameWords() says so).
  */
-export type LeftRow = { subjectId: SubjectId; kind: "family" | "student"; name: string | null; metAt: string | null; waivedAt: string | null; waivedReason: string | null; paid: Mark | null };
+export type LeftRow = { subjectId: SubjectId; kind: "family" | "student"; name: string | null; metAt: string | null; waivedAt: string | null; waivedReason: string | null; paid: Mark | null; answer: Answer | null };
 export type RequirementProgress = RequirementSetup & {
   /** True for a kind staff meet by hand (a checklist item). */
   ticked: boolean;
@@ -51,6 +58,8 @@ export type RequirementProgress = RequirementSetup & {
   rosterTag: string;
   /** A payment requirement: how the club tracks payments now (src/lib/settings/payments.ts); null for the other kinds. */
   payments: PaymentTracking["kind"] | null;
+  /** A question: each choice in its order with how many of those asked now chose it, and how many have no answer; null for the other kinds. */
+  answers: { choices: { id: string; label: string; count: number }[]; none: number; waived: number } | null;
   /** The club's date, for a mark's date to start at. */
   today: string;
 };
@@ -76,6 +85,12 @@ async function recordNames(kind: "family" | "student", ids: readonly SubjectId[]
   return new Map(rows.map((r) => [String(r.id), r.name]));
 }
 
+/** The choice a question's list is filtered by, from the address: one of its choices, or "none" (not answered); "" for anything else, which is everyone. */
+export const choiceAsked = (answers: { choices: { id: string }[] } | null, raw: unknown): string =>
+  answers && typeof raw === "string" && (raw === "none" || answers.choices.some((c) => c.id === raw)) ? raw : "";
+/** What that filter compares: the choice a row's answer is, "waived" or "none". */
+export const choiceOf = (row: Pick<ProgressRow, "answer" | "waivedAt">): string => row.answer?.choiceId ?? (row.waivedAt ? "waived" : "none");
+
 /**
  * One requirement and how it stands for everyone it is asked of; null when there is no such requirement. `amounts`
  * is "all" for staff who may read what families owe (Finance.Balance.Read), else "none": a payment then reads "Not
@@ -89,9 +104,12 @@ export async function loadRequirementProgress(requirementId: string, amounts: "a
   // Read before the roster: a roster read from another company in between makes the tag the older one, and a write is refused.
   const rosterTag = await currentRosterTag();
   const isPayment = setup.requirement.kind === "payment";
-  const [families, { facts, recorded }, payments, marks, today] = await Promise.all([loadSeasonFamilies(), everyonesFacts([setup.requirement], { amounts, parentId: null }),
-    isPayment ? paymentTracking().then((p) => p.kind) : null, isPayment ? marksOf(setup.requirement.id) : new Map<string, Omit<Mark, "by"> & { byId: string | null }>(), clubToday()]);
-  const who = await staffNames(recorded.flatMap((r) => [r.metBy, r.waivedBy]));
+  const [families, { facts, recorded }, payments, marks, today, given] = await Promise.all([loadSeasonFamilies(), everyonesFacts([setup.requirement], { amounts, parentId: null }),
+    isPayment ? paymentTracking().then((p) => p.kind) : null, isPayment ? marksOf(setup.requirement.id) : new Map<string, Omit<Mark, "by"> & { byId: string | null }>(), clubToday(),
+    setup.requirement.kind === "question" ? everyAnswer([setup.requirement.id]) : []]);
+  const who = await staffNames([...recorded.flatMap((r) => [r.metBy, r.waivedBy]), ...given.map((a) => a.answeredByStaff)]);
+  const givenBy = new Map(given.map((a) => [String(subjectOf(a)), a]));
+  const answerOf = (subject: SubjectId): Answer | null => answerFrom(setup.requirement.question, givenBy.get(String(subject)), who);
   const markOf = (subject: SubjectId): Mark | null => {
     const m = marks.get(String(subject));
     return m ? { cents: m.cents, on: m.on, note: m.note, by: m.byId ? who.get(m.byId) ?? null : null } : null;
@@ -101,17 +119,30 @@ export async function loadRequirementProgress(requirementId: string, amounts: "a
   const rows = covered.map((s): ProgressRow => {
     const line = lineFor(setup.requirement, s.id, facts), r = by.get(String(s.id));
     return { ...s, state: line.state, words: line.words, metAt: iso(r?.metAt ?? null), metBy: r?.metBy ? who.get(r.metBy) ?? null : null,
-      waivedAt: iso(r?.waivedAt ?? null), waivedBy: r?.waivedBy ? who.get(r.waivedBy) ?? null : null, waivedReason: r?.waivedReason ?? null, paid: markOf(s.id) };
+      waivedAt: iso(r?.waivedAt ?? null), waivedBy: r?.waivedBy ? who.get(r.waivedBy) ?? null : null, waivedReason: r?.waivedReason ?? null, paid: markOf(s.id), answer: answerOf(s.id) };
   });
   // Recorded for someone not asked now: they left the roster, or a chosen list no longer names them.
   const shown = new Set(covered.map((s) => String(s.id)));
-  const gone = recorded.filter((r) => !shown.has(String(r.subjectId)));
+  const goneIds = new Map([...recorded.map((r) => r.subjectId), ...given.map(subjectOf)].filter((id) => !shown.has(String(id))).map((id) => [String(id), id]));
+  const gone = [...goneIds.values()];
   const kind = setup.requirement.appliesTo;
-  const names = await recordNames(kind, gone.map((r) => r.subjectId));
-  const left = gone.map((r): LeftRow => ({ subjectId: r.subjectId, kind, name: names.get(String(r.subjectId)) ?? null, metAt: iso(r.metAt), waivedAt: iso(r.waivedAt), waivedReason: r.waivedReason,
-    paid: markOf(r.subjectId) }));
-  return { ...setup, ticked: KIND_RULES[setup.requirement.kind]?.ticked ?? false, rows, left, counts: countsOf(rows), rosterTag, payments, today };
+  const names = await recordNames(kind, gone);
+  const left = gone.map((id): LeftRow => {
+    const r = by.get(String(id));
+    return { subjectId: id, kind, name: names.get(String(id)) ?? null, metAt: iso(r?.metAt ?? null), waivedAt: iso(r?.waivedAt ?? null), waivedReason: r?.waivedReason ?? null, paid: markOf(id), answer: answerOf(id) };
+  });
+  const answers = setup.requirement.question && {
+    choices: setup.requirement.question.choices.map((c) => ({ ...c, count: rows.filter((r) => r.answer?.choiceId === c.id).length })),
+    // Someone waived without an answer is excused, not waited for.
+    none: rows.filter((r) => r.answer === null && r.waivedAt === null).length,
+    waived: rows.filter((r) => r.answer === null && r.waivedAt !== null).length,
+  };
+  return { ...setup, ticked: KIND_RULES[setup.requirement.kind]?.ticked ?? false, rows, left, counts: countsOf(rows), rosterTag, payments, today, answers };
 }
+
+/** An answer as staff read it, in the words its choice has now. `who`: staff names by id. */
+const answerFrom = (q: QuestionSetting | null, row: AnswerRow | undefined, who: Map<string, string>): Answer | null => row === undefined ? null
+  : { choiceId: row.choiceId, words: choiceLabel(q, row.choiceId) ?? "", byClub: row.answeredByStaff !== null, byStaff: row.answeredByStaff ? who.get(row.answeredByStaff) ?? null : null, at: row.updatedAt.toISOString() };
 
 /** A payment requirement's marks made by hand, by the subject's id as text: what staff read on its progress page. */
 async function marksOf(requirementId: string): Promise<Map<string, Omit<Mark, "by"> & { byId: string | null }>> {
@@ -162,6 +193,8 @@ export type FamilyProgress = SeasonStanding & {
   today: string;
   /** Each waiver recorded for the family or one of its students, by pairKey(requirementId, subjectId): staff see the reason. */
   waivers: Map<string, { reason: string; at: string; by: string | null }>;
+  /** Each answer of the family or one of its students, by the same key, in the choice's words. */
+  answers: Map<string, string>;
 };
 
 /**
@@ -178,7 +211,13 @@ export async function loadFamilyProgress(familyId: AppFamilyId, seasonId: string
   const who = await staffNames(recorded.map((r) => r.waivedBy));
   const waivers = new Map(recorded.filter((r) => r.waivedAt !== null).map((r) => [pairKey(r.requirementId, r.subjectId),
     { reason: r.waivedReason ?? "", at: r.waivedAt!.toISOString(), by: r.waivedBy ? who.get(r.waivedBy) ?? null : null }]));
-  return { ...standing, family: { id: found.id, name: found.name }, season: { id: s.id, name: s.name, isCurrent: s.isCurrent }, today, waivers };
+  const questions = [...new Set(standing.steps.flatMap((x) => [...x.family, ...x.students.flatMap((y) => y.lines)]).filter((l) => l.kind === "question").map((l) => l.requirementId))];
+  const [settings, given] = questions.length === 0 ? [[], new Map<string, AnswerRow>()] : await Promise.all([
+    db.select({ id: requirement.id, question: requirement.question }).from(requirement).where(inArray(requirement.id, questions)),
+    loadAnswers(questions, { families: [found.id], students: found.students.map((x) => x.id) }),
+  ]);
+  const answers = new Map([...given].map(([key, a]) => [key, choiceLabel(settings.find((q) => q.id === a.requirementId)?.question ?? null, a.choiceId) ?? ""]));
+  return { ...standing, family: { id: found.id, name: found.name }, season: { id: s.id, name: s.name, isCurrent: s.isCurrent }, today, waivers, answers };
 }
 
 type Target = { setup: RequirementSetup; families: SeasonFamily[] };
@@ -364,6 +403,39 @@ export async function unmarkPaid(requirementId: string, rosterTag: string, subje
       before: { ...described(t.setup, subject, recordedFor), paid: true, markedAt: row.metAt.toISOString(), markedBy: row.metBy,
         ...(row.paidCents !== null ? { amountCents: row.paidCents, paidOn: row.paidOn } : {}), ...(row.paidNote ? { note: row.paidNote } : {}) },
       after: { paid: false } }, tx);
+    return { ok: true as const, changed: true };
+  });
+}
+
+/* ---- Questions (docs/superpowers/specs/2026-12-22-questions-for-families-design.md) ---- */
+
+/**
+ * Answers a question for one family or student, or changes their answer, by the app's own id (`season.answer.change`,
+ * in the same transaction): for the family that emailed instead, after the due date too, and in an old season. Someone
+ * asked now may be answered for; an answer already recorded may be changed whoever it is for, so a choice picked only
+ * by someone no longer asked can still be freed. `seen` is the choice the page showed, null for none: a newer answer
+ * is never written over. The family then reads "The club chose".
+ */
+export async function answerFor(requirementId: string, rosterTag: string, subjectId: string, choiceId: string, seen: string | null, o: SeasonOp): Promise<Done<{ changed: boolean }>> {
+  return db.transaction(async (tx) => {
+    if (!(await lockRosterAs(tx, rosterTag))) return refuse(await rosterMovedWords(tx));
+    const [r] = await tx.select().from(requirement).where(eq(requirement.id, requirementId)).for("update");
+    const t = r && await target(requirementId, tx);
+    if (!r || !t) return refuse(GONE);
+    if (r.kind !== "question") return refuse("Only a question is answered.");
+    if (choiceLabel(r.question, choiceId) === null) return refuse("That choice isn't there any more. Reload the page.");
+    const subject = coveredBy(t.setup.requirement, t.families).find((s) => String(s.id) === subjectId);
+    const row = (await everyAnswer([r.id], tx)).find((a) => String(subjectOf(a)) === subjectId);
+    if (!subject && !row) return refuse(NOT_COVERED);
+    const stands = row?.choiceId ?? null;
+    if (stands === choiceId) return { ok: true as const, changed: false };
+    if (stands !== seen) return refuse(ANSWERED_SINCE);
+    const values = { choiceId, answeredByStaff: o.actor.id, answeredByParent: null };
+    if (row) await tx.update(requirementAnswer).set({ ...values, updatedAt: new Date() }).where(eq(requirementAnswer.id, row.id));
+    else await tx.insert(requirementAnswer).values({ requirementId: r.id, ...columnsOf(subject!), ...values });
+    const whose = row ? subjectOf(row) : subject!.id;
+    await writeAudit({ actor: o.actor, action: "season.answer.change", permission: o.permission, ip: o.ip, targetType: "requirement_answer", targetId: auditTarget(r.id, whose),
+      before: { ...described(t.setup, subject, whose), choiceId: stands }, after: { choiceId } }, tx);
     return { ok: true as const, changed: true };
   });
 }

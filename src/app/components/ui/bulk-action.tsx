@@ -1,6 +1,7 @@
 "use client";
 import { createContext, startTransition, useContext, useId, useState, type ReactNode } from "react";
 import { ACTION_FAILED, safely } from "../action-error";
+import { ChoiceGroup } from "../choice-group";
 import { ActionOutcome, Notice } from "../notice";
 import { Button, type ButtonVariant } from "./button";
 import { TextArea, TextInput } from "./field";
@@ -9,7 +10,7 @@ import { useBulkSelection } from "./bulk-select";
 
 /** What a bulk press answers (src/lib/bulk.ts's BulkDone): every row tried, and the ids it left untried past its cap. */
 export type BulkAnswer =
-  | { ok: true; message: string; rows: ({ id: string; outcome: "done" } | { id: string; outcome: "skipped" | "failed"; why: string })[]; left: string[] }
+  | { ok: true; message: string; rows: ({ id: string; outcome: "done"; said?: string } | { id: string; outcome: "skipped" | "failed"; why: string })[]; left: string[] }
   | { ok: false; errors: string[] };
 type Tried = Extract<BulkAnswer, { ok: true }>;
 
@@ -65,7 +66,7 @@ function ResultsSheet({ shown, onClose, onNext }: { shown: Shown | null; onClose
         <div className="stack">
           <Notice tone={tried.rows.every((x) => x.outcome === "done") && tried.left.length === 0 ? "done" : "warning"}>{tried.message}</Notice>
           <ul>{tried.rows.map((x) => (
-            <li key={x.id}>{s.names.get(x.id) ?? "A row no longer shown"}: {x.outcome === "done" ? s.done : x.outcome === "skipped" ? `Skipped. ${x.why}` : `Didn't go through. ${x.why}`}</li>
+            <li key={x.id}>{s.names.get(x.id) ?? "A row no longer shown"}: {x.outcome === "done" ? x.said ?? s.done : x.outcome === "skipped" ? `Skipped. ${x.why}` : `Didn't go through. ${x.why}`}</li>
           ))}</ul>
           {tried.rows.some((x) => x.outcome !== "done") && <p>The rows skipped are still ticked.</p>}
           {refused && !refused.ok && <ActionOutcome state={refused} />}
@@ -77,9 +78,9 @@ function ResultsSheet({ shown, onClose, onNext }: { shown: Shown | null; onClose
 
 /**
  * A field a bulk press takes, the same for every row (Mark paid's amount and date): sent with the ids as `values`, by
- * `name`. Its words and limits are the page's; the server checks what it is sent again.
+ * `name`. A `choice` is one of its `options`. Its words and limits are the page's; the server checks what it is sent again.
  */
-export type BulkField = { name: string; label: string; kind?: "text" | "date" | "note"; initial: string; maxLength: number; hint?: string; inputMode?: "decimal" | "text" };
+export type BulkField = { name: string; label: string; kind?: "text" | "date" | "note" | "choice"; options?: { value: string; label: string; hint?: string }[]; initial: string; maxLength: number; hint?: string; inputMode?: "decimal" | "text" };
 
 /**
  * One bulk action in BulkSelect's bar (`actions`): a button naming what it does to how many ("Create 3 families"), and
@@ -89,7 +90,7 @@ export type BulkField = { name: string; label: string; kind?: "text" | "date" | 
  * stay ticked, and "Do the next N" sends the ones not tried yet. `act` is the server action, sent only the ids (and the
  * one note `reason` asks for): it checks every id again, and works each row through the single row's own press.
  */
-export function BulkAction({ rows, label, confirmLabel, busyLabel = "Working…", description, done, reason, fields, variant = "filled", cap = 200, act }: {
+export function BulkAction({ rows, label, confirmLabel, busyLabel = "Working…", description, done, reason, fields, variant = "filled", cap = 200, title = label, cancelLabel, act }: {
   /** Each row a press can take, by its id: its name, and what the press would do to it, in the page's words. */
   rows: ReadonlyMap<string, { name: string; line: string }>;
   /** The bar's button and the Drawer's title, for this many rows: a verb and its object. */
@@ -97,8 +98,8 @@ export function BulkAction({ rows, label, confirmLabel, busyLabel = "Working…"
   /** The press inside the Drawer: a verb and its object. */
   confirmLabel: (n: number) => string;
   busyLabel?: string;
-  /** One sentence: what follows, before pressing. */
-  description: string;
+  /** One sentence: what follows, before pressing; by how many when its words change with one. */
+  description: string | ((n: number) => string);
   /** The word for a row done ("Linked"). */
   done: string;
   reason?: { label: string; maxLength: number };
@@ -107,6 +108,10 @@ export function BulkAction({ rows, label, confirmLabel, busyLabel = "Working…"
   variant?: ButtonVariant;
   /** At most this many rows are tried in one press (src/lib/bulk.ts's PRESS_MAX). */
   cap?: number;
+  /** The Drawer's title, when it asks ("Retire 3 items?"); the button's label otherwise. */
+  title?: (n: number) => string;
+  /** The way out, when it says what is kept ("Keep them"); Cancel otherwise. */
+  cancelLabel?: (n: number) => string;
   act: ((ids: string[]) => Promise<BulkAnswer>) | ((ids: string[], note: string) => Promise<BulkAnswer>) | ((ids: string[], values: Record<string, string>) => Promise<BulkAnswer>);
 }) {
   const b = useBulkSelection();
@@ -153,10 +158,10 @@ export function BulkAction({ rows, label, confirmLabel, busyLabel = "Working…"
   return (
     <>
       <Button variant={variant === "danger" ? "danger" : "tonal"} size="sm" onClick={() => { setRefused(null); setTitleN(n); setOpen(true); }} aria-disabled={n === 0 || undefined}>{label(n)}</Button>
-      <Sheet open={open} busy={pending} onClose={close} title={label(titleN)} description={description} footer={n > 0 && (
+      <Sheet open={open} busy={pending} onClose={close} title={title(titleN)} description={typeof description === "string" ? description : description(titleN)} footer={n > 0 && (
         <>
           <Button variant={pressVariant(variant)} busy={pending} onClick={send}>{pending ? busyLabel : confirmLabel(Math.min(n, cap))}</Button>
-          <Button variant="text" onClick={close}>Cancel</Button>
+          <Button variant="text" onClick={close}>{cancelLabel?.(n) ?? "Cancel"}</Button>
         </>
       )}>
         <div className="stack">
@@ -167,6 +172,7 @@ export function BulkAction({ rows, label, confirmLabel, busyLabel = "Working…"
               {reason && <TextArea id={noteId} label={reason.label} rows={2} maxLength={reason.maxLength} value={note} onChange={(e) => setNote(e.target.value)} />}
               {fields?.map((f) => {
                 const id = `${fieldsId}-${f.name}`, set = (v: string) => setValues((old) => ({ ...old, [f.name]: v }));
+                if (f.kind === "choice") return <ChoiceGroup key={f.name} name={id} legend={f.label} hint={f.hint} options={f.options ?? []} value={values[f.name] ?? ""} onChange={set} cols={1} />;
                 return f.kind === "note"
                   ? <TextArea key={f.name} id={id} label={f.label} hint={f.hint} rows={2} maxLength={f.maxLength} value={values[f.name] ?? ""} onChange={(e) => set(e.target.value)} />
                   : <TextInput key={f.name} id={id} label={f.label} hint={f.hint} type={f.kind === "date" ? "date" : "text"} inputMode={f.inputMode} maxLength={f.maxLength}

@@ -116,6 +116,8 @@ const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   "/payments": (family) => [family.spec.family.name, ...moneyMarkers(family.spec)],
   // Every step of the current season, the family's own requirements among them, and its students by name.
   "/season": (family) => [family.spec.family.name, ...family.spec.students.map((s) => s.name), ...family.season!.page],
+  // The question asked of the family's own student alone, with its answer.
+  "/season/questions": (family) => family.season!.questions,
   // The event both families signed up for, the one count every family sees, and the family's own sign-up.
   "/volunteer": (family) => [family.spec.family.name, ...family.volunteer!.page, ...family.buyout!.page],
   // The family's own buy-out: the requirement and where it stands, A's invoiced and B's paid.
@@ -134,6 +136,8 @@ const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   "/family/email/[token]": (family) => [`Use ${family.emailChange!.newEmail} to sign in from now on?`, family.spec.parent.email],
   // The address the parent signs in with now, and, since the sign-in release's slice SI-5a, what comes before the new
   // address: the seeded parents have no password yet, so the offer of a link to choose one.
+  // The family's own order, what shipping it cost and where it goes.
+  "/store/orders/[orderId]": (family) => ["Shipping to", "$5.00", ...family.store!.markers.filter((m) => m.includes("Shipping Way") || m.startsWith("Parcel for"))],
   "/family/email": (family) => [family.spec.parent.email, "Email me a link to choose a password"],
   "/forms/[id]/record": (family) => ["Band room rules", "We will leave the band room as we found it.", family.spec.parent.name, family.forms!.portal.typedName, "Print the signed form"],
   "/forms/[id]": (family) => ["Uniform agreement", family.spec.students[1]!.name, "nothing more to do for this form", `${family.spec.parent.name} (you)`],

@@ -2,9 +2,9 @@ import type { StaffCtx } from "@/lib/guards";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { can } from "@/lib/permissions/effective";
 import { writeAudit } from "@/lib/audit/log";
-import { formatMoney } from "@/lib/cents";
 import { orderWords } from "@/lib/store/rules";
 import { familyOrdersForStaff } from "@/lib/store/table";
+import { OrderTotal } from "../../store/order-total";
 import { Card, DataTable, LinkButton, LocalTime, StatusBadge, type Tone } from "@/app/components/ui";
 
 /**
@@ -26,8 +26,8 @@ export async function familyStoreOrders({ ctx, familyId }: { ctx: StaffCtx; fami
         { key: "when", header: "Placed", cell: (o) => <LocalTime iso={o.placedAt.toISOString()} dateOnly /> },
         { key: "items", header: "Items", rowHeader: true, cell: (o) => o.items },
         { key: "for", header: "For", cell: (o) => o.forNames },
-        { key: "total", header: "Total", numeric: true, cell: (o) => formatMoney(o.totalCents) },
-        { key: "state", header: "State", cell: (o) => { const w = orderWords(o.state, o.pickedUp); return <StatusBadge tone={w.tone as Tone}>{w.words}</StatusBadge>; } },
+        { key: "total", header: "Total", numeric: true, cell: (o) => <OrderTotal totalCents={o.totalCents} tax={o.tax} /> },
+        { key: "state", header: "State", cell: (o) => { const w = orderWords(o.state, o.pickedUp, o.ship); return <StatusBadge tone={w.tone as Tone}>{w.words}</StatusBadge>; } },
         { key: "note", header: "Note for staff", cell: (o) => o.staffNote ?? "" },
       ]} />
     </Card>

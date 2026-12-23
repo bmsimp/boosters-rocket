@@ -517,6 +517,13 @@ it to Strict and check 43 back; where a check says what happens at Strict too, i
     and after it **Open** beside the picture.
     **Pass:** the PDF opens or saves, the picture opens, and after each you can get back to the portal without closing the app.
     **If not:** note the phone, its version, what the screen showed and a screenshot.
+49. **A new family registers itself from a printed code,** with real mail and a real phone. As an Admin, open Settings,
+    **New families**, press **Turn on registration**, then **Print a QR code** and print it. Scan it with the phone, enter
+    an address the portal doesn't have, open the emailed link and send a made-up family. As staff, open **Requests** and
+    press **Add this family**. Then **Turn off registration** and scan the paper again.
+    **Pass:** the code prints on one page; the emailed link arrives and opens the form; the family gets its welcome email
+    after the add and can sign in; and the paper now opens "This link isn't working now".
+    **If not:** note the phone, the step and a screenshot. Make the made-up family inactive when you are done.
 
 Checks 23 to 34, 42 and 45 are what Playwright's own authenticator can't show (`tests/e2e/passkey-signin.spec.ts`,
 `tests/e2e/passkeys.spec.ts` and `tests/e2e/strict-enrolment.spec.ts` say so in their heads): a real authenticator, a
@@ -807,15 +814,16 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
 1. **Connect it.** Choose **Square** and **Use Square**. Under **Change how Square connects**, choose **Square's
    sandbox** and **Save how Square connects**, then **Connect Square** and sign in to a sandbox seller. Through Boosters
    Rocket, the portal must be registered first (**Register this portal**); with the club's own Square app, its keys must
-   be saved first, and that page shows the two addresses to give the app.
+   be saved first, and that page shows the two addresses to give the app. Set a sales tax in Square on one item.
    **Pass:** Square brings you back, and Store settings names the account and location and says "Sandbox: no money
    moves". Within 15 minutes Store items lists the location's items with their sizes, prices and stock, all hidden.
    An item whose first photo in Square is a JPEG or PNG of 5 MB or less shows it there too, the right way up.
    **If not:** note the words shown, and Health's Square line.
-2. **Pay for an order.** Show an item with two sizes. As a test guardian, put both sizes in the bag, one for a student
-   and one for the family, press **Pay** … **on Square**, and pay on Square's page.
-   **Pass:** Square's page shows both lines and the same total, plus any sales tax set in Square; it brings you back to
-   the order, which reads **Paid** within a few minutes (15 at most); Store orders has it under **Ready to pick up**; and
+2. **Pay for an order.** Show the taxed item, with two sizes. As a test guardian, put both sizes in the bag, one for a
+   student and one for the family, press **Pay on Square**, and pay on Square's page.
+   **Pass:** Square's page shows both lines and the same total, plus the sales tax set in Square; it brings you back to
+   the order, which reads **Paid** within a few minutes (15 at most) with the same tax and total as Square's page; an
+   order of an untaxed item says nothing of tax; Store orders has it under **Ready to pick up**; and
    the other family's Store page doesn't show it. In Square, the order names the student by first name only, and no
    family name or email the portal sent. **If not:** press **Check again** on the order, and note what it says.
 3. **Refund one, and leave one unpaid.** Refund the paid order in Square. Make another order and don't pay it.
@@ -858,6 +866,12 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
    Drawer: it says someone changed the item there, and QuickBooks keeps its own. Give one the other's name: it says the
    name is taken. Empty its description: QuickBooks' is empty too. **If not:** note the words shown, and look at the item
    in QuickBooks and at Reconciliation.
+   Then tick one and press **Retire 1 item**.
+   **Pass:** it is inactive in QuickBooks and gone from Store items. Choose **Retired items** under Show, tick it and
+   press **Bring back 1 item**: it is active in QuickBooks again, with its price, income account and sales tax as they
+   were, and hidden in the store under the name it had, with nothing added to it. Retire a product QuickBooks counts:
+   with some left it is refused; at 0 it is retired, and QuickBooks' inventory reports show no adjustment made for it.
+   **If not:** note the words shown, the item's name in QuickBooks, and any adjustment.
 9. **Order both and pay.** Show both. As a guardian of a family linked to a customer, buy one of each and press **Pay** …
    **online**; then receive the payment in full on that invoice in QuickBooks.
    **Pass:** one invoice is on that family's customer, with a line for each and tax on the taxable one alone (if the

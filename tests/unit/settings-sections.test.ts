@@ -39,7 +39,7 @@ describe("the Settings items", () => {
     for (const g of SETTINGS_GROUPS) expect(g.slice(1), g).toBe(g.slice(1).toLowerCase());
     const order = railItems(ADMIN).map((s) => SETTINGS_GROUPS.indexOf(s.group));
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(rail(ADMIN)).toEqual(["club", "messages", "emails", "calendar", "parts", "student-health", "staff", "roles", "parents", "integrations", "store", "audit", "health", "backups", "design-system"]);
+    expect(rail(ADMIN)).toEqual(["club", "messages", "emails", "calendar", "parts", "student-health", "staff", "roles", "parents", "new-families", "integrations", "store", "audit", "health", "backups", "design-system"]);
     expect(integrationItems(ADMIN, []).map((s) => s.key)).toEqual(["quickbooks", "forms", "mail", "sign-in", "parent-google", "parent-microsoft", "square", "connect"]);
   });
 
@@ -65,7 +65,7 @@ describe("the Settings items", () => {
     expect(keys(ADMIN)).toEqual(SETTINGS_ITEMS.map((s) => s.key));
   });
 
-  it("keeps every Admin-only item Admin only: the widest custom role sees the Club, Messages, Emails, Calendar links, Forms and volunteering, Staff and the design system", () => {
+  it("keeps every Admin-only item Admin only: the widest custom role sees the Club, Messages, Emails, Calendar links, Forms, volunteering and lending, Staff and the design system", () => {
     expect(rail(WIDEST)).toEqual(["club", "messages", "emails", "calendar", "parts", "staff", "design-system"]);
     for (const s of SETTINGS_ITEMS.filter((x) => !["club", "messages", "emails", "calendar", "parts", "staff", "design-system"].includes(x.key))) expect(ADMIN_ONLY, s.key).toContain(s.see);
     // Messages is seen with the Club's read, but only an Admin may switch emailing on (club messages, spec section 10).
@@ -79,7 +79,7 @@ describe("the Settings items", () => {
     expect(calendar.change).toBe("Settings.Calendar.ReadWrite");
     expect(ADMIN_ONLY).toContain(calendar.change);
     expect(WIDEST.permissions.has("Settings.Calendar.ReadWrite")).toBe(false);
-    // Forms and volunteering likewise: seen with the Club's read, put in use or set to coming soon by an Admin alone (issue 214).
+    // Forms, volunteering and lending likewise: seen with the Club's read, put in use or set to coming soon by an Admin alone (issue 214).
     const parts = SETTINGS_ITEMS.find((x) => x.key === "parts")!;
     expect(parts.see).toBe("Settings.Club.Read");
     expect(parts.change).toBe("Settings.Parts.ReadWrite");
@@ -107,7 +107,7 @@ describe("the Settings items", () => {
     for (const s of integrationItems(ADMIN, [])) expect(ADMIN_ONLY, s.key).toContain(s.see);
   });
 
-  it("splits seeing from changing only for the Club, Messages, Emails, Calendar links, Forms and volunteering and Staff", () => {
+  it("splits seeing from changing only for the Club, Messages, Emails, Calendar links, Forms, volunteering and lending and Staff", () => {
     const split = SETTINGS_ITEMS.filter((s) => s.change !== null && s.change !== s.see).map((s) => s.key);
     expect(split).toEqual(["club", "messages", "emails", "calendar", "parts", "staff"]);
     // A role that gives Settings.Club.ReadWrite gives Settings.Club.Read with it.

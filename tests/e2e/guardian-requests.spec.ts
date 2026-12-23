@@ -63,9 +63,9 @@ test("a parent asks, takes it back, asks again, and sees the answer staff gave",
   await expect(drawer.getByText("Sent. The club will look at it.")).toBeVisible();
 
   await page.goto("/staff");
-  await expect(page.getByText("2 requests from families are waiting")).toBeVisible(); // and the seeded one
+  await expect(page.getByText("3 requests from families are waiting")).toBeVisible(); // and the seeded one, and a new family's
   await page.getByRole("link", { name: "Open Requests" }).click();
-  await page.getByRole("link", { name: /^Look at this request\s*: Umberto Vale/ }).click();
+  await page.getByRole("link", { name: /^Look at this request\s*: Another guardian, Umberto Vale/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Add Umberto Vale to");
   await expect(page.getByText("Nobody in the portal has this address.")).toBeVisible();
   await page.getByRole("button", { name: "Decline this request" }).click();

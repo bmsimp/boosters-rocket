@@ -8,7 +8,8 @@
 // twice. What QuickBooks refuses is told in words and not queued; a refusal the portal made (not connected, waiting for
 // an Admin, another company) waits to be tried again. Once made, the item is the store's at once, hidden, from
 // QuickBooks' answer; one from before the store moved into QuickBooks (`fromItemId`, section 9.5) becomes it, keeping
-// its sizes, photo and orders. It is the only module that may name the client's item write
+// its sizes, photo and orders. A photo and sizes given with a new one (issue #343) are checked before anything is
+// queued, wait with it, and are saved in the transaction that makes the store's row; QuickBooks is never sent them. It is the only module that may name the client's item write
 // (tests/unit/quickbooks-writes.test.ts). No parent code may import it (STAFF_ONLY_IMPORTS).
 import "server-only";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -19,6 +20,7 @@ import { clubToday } from "@/lib/settings/club";
 import { typedCents } from "@/lib/seasons/setup";
 import { isUuid } from "@/lib/seasons/ids";
 import { formatMoney, toCents } from "@/lib/cents";
+import { addToNewItem, checkSizes, keepPhotoForCreate, PHOTO_NOT_HELD } from "@/lib/store/catalog";
 import { sourcePriceOf, sourceText } from "@/lib/store/rules";
 import { storeWhere } from "@/lib/store/where";
 import { isItemName, isQboId, qboAccountsById, qboCreateItem, qboItemsById, qboItemsNamed, WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
@@ -32,8 +34,10 @@ import { type BooksAccount, INCOME_KEY, storeBooks } from "./catalog";
 
 type Item = typeof writeQueue.$inferSelect;
 export type ItemStep = "done" | "waiting" | "stuck" | "refused";
-/** What the Drawer sends: every field as typed, checked again here. */
-export type ItemAsk = { name: string; price: string; description: string; incomeAccount: string; tax: string; kind: string; onHand: string; fromItemId: string | null };
+/** A size as typed in the Drawer: a blank price follows QuickBooks', a blank stock isn't counted. */
+export type NewSize = { name: string; price: string; stock: string };
+/** What the Drawer sends: every field as typed, checked again here. `photo` (a held one's id) and `sizes`: the store's own, for a new item alone. */
+export type ItemAsk = { photo?: string | null; sizes?: NewSize[]; name: string; price: string; description: string; incomeAccount: string; tax: string; kind: string; onHand: string; fromItemId: string | null };
 export type ItemOp = { actor: Actor; ip: string | null; permission: string; staffUserId: string };
 type Done = { ok: true; message: string; status?: "waiting" } | { ok: false; errors: string[] };
 
@@ -120,9 +124,15 @@ async function checkAsk(a: ItemAsk, realmId: string): Promise<{ ok: true; write:
     const [taken] = await db.select({ name: qboItem.name }).from(qboItem).where(and(eq(qboItem.realmId, realmId), sql`lower(${qboItem.name}) = lower(${name})`));
     if (taken) errors.push(ITEM_COPY.taken(name, await freeName(name, realmId)));
   }
+  // The store's own: a blank price follows the item's, always above 0. One that couldn't be read is said once, above.
+  const sizes = checkSizes((a.sizes ?? []).map((s) => ({ id: null, name: s.name, price: s.price, stock: s.stock, stockWas: null })), { booksName: "QuickBooks", priceCents: cents ?? 1, last: new Map() });
+  errors.push(...sizes.errors);
   if (errors.length || cents === null || !income) return { ok: false, errors };
+  const photo = a.photo ?? null;
+  const additions = photo === null && sizes.sizes.length === 0 ? {}
+    : { additions: { photo, sizes: sizes.sizes.map((s) => ({ name: s.name, priceCents: s.follows ? null : s.priceCents, stock: s.stock })) } };
   return { ok: true, write: { op: "store_item_create", name, type: a.kind === "service" ? "Service" : a.kind === "counted" ? "Inventory" : "NonInventory", priceCents: cents,
-    description, incomeAccountQboId: income.id, incomeAccountName: income.name, taxable: a.tax === "taxable", inventory, fromItemId: a.fromItemId } };
+    description, incomeAccountQboId: income.id, incomeAccountName: income.name, taxable: a.tax === "taxable", inventory, fromItemId: a.fromItemId, ...additions } };
 }
 
 /**
@@ -135,6 +145,9 @@ export async function askItemCreate(a: ItemAsk, o: ItemOp): Promise<Done> {
   const realmId = await writableCompany();
   if (realmId === null) return refuse("QuickBooks needs to be connected before an item can be made there. See QuickBooks under Settings.");
   if (a.fromItemId !== null && !isUuid(a.fromItemId)) return refuse("That item isn't waiting to be made in QuickBooks any more. Reload the page.");
+  // The form has no such fields: an item from before keeps its own, and QuickBooks counts a counted product as one size.
+  const sized = (a.sizes ?? []).length > 0;
+  if ((a.fromItemId !== null && (sized || (a.photo ?? null) !== null)) || (a.kind === "counted" && sized)) return refuse("That didn't go through. Reload the page and try again.");
   const c = await checkAsk(a, realmId);
   if (!c.ok) return c;
   const queued = await db.transaction(async (tx): Promise<Item | Done> => {
@@ -156,6 +169,7 @@ export async function askItemCreate(a: ItemAsk, o: ItemOp): Promise<Done> {
       const [from] = await tx.select({ id: storeItem.id }).from(storeItem).where(and(eq(storeItem.id, c.write.fromItemId), eq(storeItem.source, "portal"), isNull(storeItem.goneAt)));
       if (!from) return refuse("That item isn't waiting to be made in QuickBooks any more. Reload the page.");
     }
+    if (c.write.additions?.photo && !(await keepPhotoForCreate(tx, c.write.additions.photo, o.staffUserId))) return refuse(PHOTO_NOT_HELD);
     const [item] = await tx.insert(writeQueue).values({ realmId, request: c.write, targetQboId: null, familyId: null, studentId: null, sent: false, tries: 0, lastCode: null,
       nextTryAt: new Date(Date.now() + LEASE_MS), askedBy: o.staffUserId, askedByLabel: o.actor.label }).returning();
     await writeAudit({ actor: o.actor, action: "quickbooks.item.create.asked", permission: o.permission, targetType: "write_queue", targetId: item!.id, ip: o.ip,
@@ -172,9 +186,9 @@ export async function askItemCreate(a: ItemAsk, o: ItemOp): Promise<Done> {
   return { ok: true, status: "waiting", message: ITEM_COPY.waiting };
 }
 
-/** What an audit row keeps of a create: its words, kind, price, account and sales tax. */
+/** What an audit row keeps of a create: its words, kind, price, account and sales tax, and what the store adds. */
 const described = (w: StoreItemWrite) => ({ name: w.name, type: w.type, price: formatMoney(w.priceCents), incomeAccount: w.incomeAccountName, taxable: w.taxable,
-  ...(w.inventory ? { onHand: w.inventory.qtyOnHand } : {}), ...(w.fromItemId ? { fromItem: w.fromItemId } : {}) });
+  ...(w.inventory ? { onHand: w.inventory.qtyOnHand } : {}), ...(w.fromItemId ? { fromItem: w.fromItemId } : {}), ...(w.additions ? { photo: w.additions.photo !== null, sizes: w.additions.sizes } : {}) });
 
 /** The roster lock shared, then the queue item: whether it is still waiting. A change of company holds the lock alone. */
 export async function lockForFinish(tx: Tx, item: Item): Promise<boolean> {
@@ -262,7 +276,8 @@ function itemOf(raw: Record<string, unknown>) {
 /**
  * The item is made: the queue item done, QuickBooks' answer kept in its list, and the store's item made from it,
  * hidden (or the item from before made into it), with the income account kept as the next one's start, in one
- * transaction. An item given up meanwhile changes nothing: the next read of QuickBooks brings it in, hidden.
+ * transaction. The photo and sizes staff gave with it are saved there too, unless a catalog read made the row first and
+ * someone has changed it since. An item given up meanwhile changes nothing: the next read of QuickBooks brings it in, hidden.
  */
 async function made(item: Item, w: StoreItemWrite, raw: Record<string, unknown>, how: "sent" | "found", actor: Actor, askedAt: string | null = null): Promise<{ step: ItemStep }> {
   const got = itemOf(raw);
@@ -314,9 +329,10 @@ async function made(item: Item, w: StoreItemWrite, raw: Record<string, unknown>,
       storeItemId = row!.id;
       await tx.insert(storeOption).values({ itemId: storeItemId, sourceId: got.qboId, name: "One size", priceCents: got.unitPriceCents ?? w.priceCents, stock, stockAtSource: counted, place: 1 });
     }
+    const added = w.additions && w.fromItemId === null ? await addToNewItem(tx, storeItemId, w.additions, actor) : null;
     const income = { realmId: item.realmId, accountId: w.incomeAccountQboId };
     await tx.insert(setting).values({ key: INCOME_KEY, value: income }).onConflictDoUpdate({ target: setting.key, set: { value: income, updatedAt: now } });
-    await writeAudit({ actor, action: "quickbooks.item.created", targetType: "store_item", targetId: storeItemId, after: { ...described(w), itemQboId: got.qboId, how, queueId: item.id } }, tx);
+    await writeAudit({ actor, action: "quickbooks.item.created", targetType: "store_item", targetId: storeItemId, after: { ...described(w), itemQboId: got.qboId, how, queueId: item.id, ...(added === "changed" ? { photoAndSizes: "not saved: the item was changed first" } : added === "no_photo" ? { photo: false } : {}) } }, tx);
     return { step: "done" as const };
   });
 }

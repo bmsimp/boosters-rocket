@@ -1,6 +1,6 @@
 # Sales tax on Stripe and Square store orders — design
 
-**Status:** draft for the owner's review (2026-12-22). Nothing is built until he merges it. His answer is in section 9.
+**Status:** approved by the owner on 2026-12-22 (his answer is in section 9). T1 is built, but for its two sandbox orders.
 **Issue:** [#349](https://github.com/bmsimp/boosters-rocket/issues/349). Research: [#317](https://github.com/bmsimp/boosters-rocket/issues/317), section 3a.
 **Builds on:** `2026-11-29-store-plugin-design.md`, sections 1, 2 and 4 (Square, Stripe and the way back).
 **Changes, once built:** that spec's Tax row. Square's tax is asked for, not assumed, and Stripe Tax is an Admin's

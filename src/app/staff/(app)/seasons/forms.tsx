@@ -1,10 +1,11 @@
 "use client";
-import { startTransition, useActionState, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { startTransition, useActionState, useEffect, useId, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome } from "@/app/components/notice";
 import { ChoiceGroup } from "@/app/components/choice-group";
-import { Button, ConfirmDialog, LinkButton } from "@/app/components/ui";
+import { Button, ConfirmDialog, LinkButton, Select, TextArea, TextInput } from "@/app/components/ui";
+import { CHOICES_MAX, CHOICE_MAX, HELP_MAX, type QuestionInput } from "@/lib/seasons/question";
 import { GroupTicks, reachOf, type GroupOffer } from "../group-ticks";
 
 // The forms of the season pages. No form `action` on a form with a field: React resets a form after one, and what was
@@ -122,7 +123,47 @@ export function StepForm({ initial, save }: { initial: { name: string; startsOn:
   );
 }
 
-export type RequirementFields = { title: string; required: boolean; amount: number | null; amountUnit: "shifts" | "hours" | null; dueOn: string | null };
+export type RequirementFields = { title: string; required: boolean; amount: number | null; amountUnit: "shifts" | "hours" | null; dueOn: string | null; question?: QuestionInput | null };
+
+const NOT_HEALTH = "Don't ask about health, allergies or medicines here.";
+type ChoiceRow = { key: number; id: string | null; label: string };
+/**
+ * A question's choices, to change: each with its own words, its place and a way out. A choice keeps its id whatever
+ * its words become, so fixing them fixes them on every answer. One somebody picked is refused by the save, in words.
+ */
+function ChoicesEditor({ rows, onChange }: { rows: ChoiceRow[]; onChange: (rows: ChoiceRow[]) => void }) {
+  const id = useId();
+  const next = useRef(rows.length);
+  // Taking a choice out takes the pressed button with it, so the focus goes to the choice in its place, else to Add; a new choice's field takes it too.
+  const goTo = useRef<string | null>(null);
+  useEffect(() => { if (goTo.current) document.getElementById(goTo.current)?.focus(); goTo.current = null; }, [rows]);
+  const remove = (i: number) => { const near = rows[i + 1] ?? rows[i - 1]; goTo.current = near ? `${id}-${near.key}` : `${id}-add`; onChange(rows.filter((_, x) => x !== i)); };
+  const addOne = () => { const key = ++next.current; goTo.current = `${id}-${key}`; onChange([...rows, { key, id: null, label: "" }]); };
+  const move = (i: number, by: -1 | 1) => { const to = [...rows]; [to[i], to[i + by]] = [to[i + by]!, to[i]!]; onChange(to); };
+  return (
+    <fieldset className="setting">
+      <legend>Choices</legend>
+      <p className="hint">{NOT_HEALTH} Fixing a choice&apos;s words fixes them on every answer.</p>
+      <div className="stack">
+        {rows.map((c, i) => {
+          const named = <span className="visually-hidden"> {c.label || `choice ${i + 1}`}</span>;
+          return (
+            <div key={c.key}>
+              <TextInput id={`${id}-${c.key}`} label={`Choice ${i + 1}`} maxLength={CHOICE_MAX} value={c.label} onChange={(e) => onChange(rows.map((x) => (x.key === c.key ? { ...x, label: e.target.value } : x)))} />
+              <div className="row-actions">
+                <Button size="sm" variant="text" aria-disabled={i === 0} onClick={() => { if (i > 0) move(i, -1); }}>Move up{named}</Button>
+                <Button size="sm" variant="text" aria-disabled={i === rows.length - 1} onClick={() => { if (i < rows.length - 1) move(i, 1); }}>Move down{named}</Button>
+                <Button size="sm" variant="text" onClick={() => remove(i)}>Remove{named}</Button>
+              </div>
+            </div>
+          );
+        })}
+        {rows.length < CHOICES_MAX && <Button id={`${id}-add`} variant="outlined" onClick={addOne}>Add a choice</Button>}
+      </div>
+    </fieldset>
+  );
+}
+
 /** `why`: a few words for a kind that can't be chosen now ("coming later" when none is given). */
 export type KindChoice = { value: string; label: string; available: boolean; why?: string };
 
@@ -135,8 +176,9 @@ export type KindChoice = { value: string; label: string; available: boolean; why
 export function RequirementForm({ kinds, kind, initial, perStudent = true, add, save }: {
   kinds?: KindChoice[]; kind?: string; initial?: RequirementFields; perStudent?: boolean;
   add?: (kind: string, appliesTo: "family" | "student", fields: RequirementFields) => Promise<Done>;
-  save?: (fields: RequirementFields) => Promise<Done>;
+  save?: (fields: RequirementFields) => Promise<Done & { choices?: { id: string; label: string }[] }>;
 }) {
+  const formId = useId();
   const [chosenKind, setKind] = useState(kind ?? kinds?.find((k) => k.available)?.value ?? "checklist");
   const [appliesTo, setAppliesTo] = useState<"family" | "student">(perStudent ? "student" : "family");
   const [title, setTitle] = useState(initial?.title ?? "");
@@ -144,11 +186,21 @@ export function RequirementForm({ kinds, kind, initial, perStudent = true, add, 
   const [amount, setAmount] = useState(initial?.amount === null || initial?.amount === undefined ? "" : String(initial.amount));
   const [unit, setUnit] = useState<"shifts" | "hours">(initial?.amountUnit ?? "shifts");
   const [dueOn, setDueOn] = useState(initial?.dueOn ?? "");
-  const volunteer = chosenKind === "volunteer";
+  // A question's choices: typed one on each line for a new one, each with its own field once it is made.
+  const [lines, setLines] = useState("");
+  const [choices, setChoices] = useState<ChoiceRow[]>(() => (initial?.question?.choices ?? []).map((c, key) => ({ ...c, key })));
+  // The choices as the page showed them, sent back so a save never undoes what someone else changed meanwhile.
+  const [shown, setShown] = useState(() => (initial?.question?.choices ?? []).flatMap((c) => (c.id === null ? [] : [{ id: c.id, label: c.label }])));
+  const [help, setHelp] = useState(initial?.question?.help ?? "");
+  const volunteer = chosenKind === "volunteer", asks = chosenKind === "question";
   const [state, run, pending] = useActionState(async () => {
-    const fields: RequirementFields = { title, required, amount: volunteer ? Number(amount) : null, amountUnit: volunteer ? unit : null, dueOn: dueOn || null };
-    const r = await safely(() => (add ? add(chosenKind, appliesTo, fields) : save!(fields)), failed);
-    if (r.ok && add) { setTitle(""); setDueOn(""); }
+    const fields: RequirementFields = { title, required, amount: volunteer ? Number(amount) : null, amountUnit: volunteer ? unit : null, dueOn: dueOn || null,
+      question: asks ? { help: help || null, choices: add ? lines.split("\n").map((label) => ({ id: null, label })) : choices.map((c) => ({ id: c.id, label: c.label })), ...(add ? {} : { shown }) } : null };
+    const r: Done & { choices?: { id: string; label: string }[] } = await safely(() => (add ? add(chosenKind, appliesTo, fields) : save!(fields)), failed);
+    if (r.ok && add) { setTitle(""); setDueOn(""); setLines(""); setHelp(""); }
+    // The choices as saved, each with its id: a new one is then changed, not added again, by the next save.
+    if (r.ok && r.choices) setShown(r.choices.map((c) => ({ id: c.id, label: c.label })));
+    if (r.ok && r.choices) setChoices((old) => r.choices!.map((c, i) => ({ ...c, key: old.filter((x) => x.label.trim() !== "")[i]?.key ?? 1000 + i })));
     return r;
   }, null);
   return (
@@ -160,6 +212,9 @@ export function RequirementForm({ kinds, kind, initial, perStudent = true, add, 
           </select></label>
       )}
       <label className="field"><span>What it is, in your club&apos;s words</span><input maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
+      {asks && add && <TextArea id={`${formId}-choices`} label="Choices, one on each line" hint={NOT_HEALTH} rows={7} value={lines} onChange={(e) => setLines(e.target.value)} />}
+      {asks && !add && <ChoicesEditor rows={choices} onChange={setChoices} />}
+      {asks && <TextInput id={`${formId}-help`} label="A line of help (optional)" maxLength={HELP_MAX} value={help} onChange={(e) => setHelp(e.target.value)} />}
       {add && (
         <ChoiceGroup name="applies-to" legend="Asked of" value={appliesTo} onChange={(v) => setAppliesTo(v === "family" ? "family" : "student")}
           options={[...(perStudent ? [{ value: "student", label: "Each student" }] : []), { value: "family", label: "Each family, once" }]} />
@@ -219,6 +274,36 @@ export function CoverageForm({ covers, chosen, candidates, noun, everyone, group
       <p className="hint" aria-live="polite">Asks {asks} {asks === 1 ? (students ? "student" : "family") : noun}.</p>
       <Outcome state={state} />
       <p><Button size="lg" busy={pending} onClick={() => { if (!pending) startTransition(() => run()); }}>{pending ? "Saving…" : "Save who it is asked of"}</Button></p>
+    </form>
+  );
+}
+
+type AnswerFor = { choices: { id: string; label: string }[]; seen: string | null; save: (choiceId: string, seen: string | null) => Promise<Done> };
+/**
+ * A question answered for one family or student, `who`, inside its Drawer (`?answer=who`): its choices and one button.
+ * `seen` is the answer that stands, if any. It is drawn only while its Drawer is open: a page lists hundreds of
+ * students, and each would otherwise bring every choice.
+ */
+export function AnswerForForm({ who, ...form }: AnswerFor & { who: string }) {
+  return useSearchParams()?.get("answer") === who ? <AnswerFields {...form} /> : null;
+}
+function AnswerFields({ choices, seen: given, save }: AnswerFor) {
+  const id = useId();
+  const [pick, setPick] = useState(given ?? "");
+  const [seen, setSeen] = useState(given);
+  const [state, run, pending] = useActionState(async () => {
+    const r = await safely(() => save(pick, seen), failed);
+    if (r.ok) setSeen(pick);
+    return r;
+  }, null);
+  return (
+    <form onSubmit={noSubmit} className="stack">
+      <Select id={id} label="Answer" value={pick} onChange={(e) => setPick(e.target.value)}>
+        {pick === "" && <option value="">Choose one</option>}
+        {choices.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+      </Select>
+      <Outcome state={state} />
+      <Button size="lg" busy={pending} onClick={() => { if (!pending) startTransition(() => run()); }}>{pending ? "Saving…" : "Save this answer"}</Button>
     </form>
   );
 }

@@ -407,7 +407,8 @@ reminders, the money cache.
 
 A spreadsheet import; parents registering themselves or inviting a second guardian; more than one accounting system at
 once; staff raising other invoices; a second accounting system (the interface only makes room for one). *(A parent asking the
-club for a second guardian came later: `2026-12-21-guardian-requests-design.md`.)*
+club for a second guardian came later: `2026-12-21-guardian-requests-design.md`; and so did a new family registering itself:
+`2026-12-21-family-registration-design.md`.)*
 *(Proposed:)* parents signing in with a Google, Apple or Microsoft account, or with a code by text message; staff
 signing in with a password or a passkey.
 

@@ -5,7 +5,7 @@
 // S11e, the email update of a person's sign-in email changed in the portal first: the staff roster actions and the
 // write queue's job reach QuickBooks through it.
 import "server-only";
-import type { PortalChange } from "@/plugins/types";
+import type { OnSaved, PortalChange } from "@/plugins/types";
 import type { GuardianOp } from "@/lib/families/guardian-events";
 import { SAVED_LEASE_MS, STAFF_DETAILS_COPY } from "@/lib/parents/staff-details";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
@@ -2016,7 +2016,7 @@ type NotSent = "no_permission" | "not_connected";
  * QuickBooks and link". An answer after the save is `ok`, with `unlinked` where QuickBooks doesn't have it: the family
  * is saved, so its form never offers to send the add again.
  */
-export async function addFamily(ask: AddFamilyAsk, rosterTag: string, o: WriteOp & { staffUserId: string; mayLink: boolean }): Promise<WriteResult> {
+export async function addFamily(ask: AddFamilyAsk, rosterTag: string, o: WriteOp & OnSaved & { staffUserId: string; mayLink: boolean }): Promise<WriteResult> {
   // The new record's id is chosen here, so its "being made" lock (whileMaking()) is held from before the record exists
   // until its create is answered or queued: nobody can change the family while QuickBooks may be making its customer.
   const id = asAppFamilyId(randomUUID());
@@ -2024,7 +2024,7 @@ export async function addFamily(ask: AddFamilyAsk, rosterTag: string, o: WriteOp
 }
 
 /** addFamily()'s save and send, holding the new record's "being made" lock; `id` is the record's id, chosen beforehand. */
-async function saveAndSend(id: AppFamilyId, ask: AddFamilyAsk, rosterTag: string, o: WriteOp & { staffUserId: string; mayLink: boolean }): Promise<WriteResult> {
+async function saveAndSend(id: AppFamilyId, ask: AddFamilyAsk, rosterTag: string, o: WriteOp & OnSaved & { staffUserId: string; mayLink: boolean }): Promise<WriteResult> {
   const noun = ask.role === "member" ? "member" : "family";
   type Saved = { ok: true; familyId: AppFamilyId; name: string; notSent: NotSent | null; typeQboId: string | null } | { ok: false; result: WriteResult };
   const saved = await db.transaction(async (tx): Promise<Saved> => {
@@ -2045,6 +2045,7 @@ async function saveAndSend(id: AppFamilyId, ask: AddFamilyAsk, rosterTag: string
     const [made] = await tx.insert(family).values({ id, name: name.name, active: true }).returning({ id: family.id });
     await writeAudit({ actor: o.actor, action: "roster.family.added", permission: o.permission, ip: o.ip, targetType: "family", targetId: String(made!.id),
       after: { familyId: String(made!.id), name: name.name, role: ask.role, quickbooks: notSent ?? "sending" } }, tx);
+    await o.saved?.(tx, String(made!.id));
     return { ok: true, familyId: made!.id, name: name.name, notSent, typeQboId };
   });
   if (!saved.ok) return saved.result;
@@ -2379,7 +2380,7 @@ export const booksKeepNoStudents = (shape: MembershipShape | null): boolean => s
  * Accounting links (takeActive()), and so is a family whose ticked students hold a linked one. A student with no link
  * comes back in an active family, linked or not. `roster.record.made_active`; nothing is sent or queued.
  */
-export async function changeInPortal(ask: PortalChange, rosterTag: string, o: WriteOp): Promise<WriteResult> {
+export async function changeInPortal(ask: PortalChange, rosterTag: string, o: WriteOp & OnSaved): Promise<WriteResult> {
   return db.transaction(async (tx): Promise<WriteResult> => {
     if (!(await lockBooksAs(tx, rosterTag))) return refuse(ROSTER_MOVED);
     const [shape, source, holds, other] = await Promise.all([getShape(tx), getRosterSource(tx), shapeHolds(tx), connectedToAnotherCompany(tx)]);
@@ -2437,6 +2438,7 @@ export async function changeInPortal(ask: PortalChange, rosterTag: string, o: Wr
         if (!name.ok) return refuse(name.error);
         const [made] = await tx.insert(student).values({ familyId: f.id, name: name.name, active: true }).returning({ id: student.id });
         await audit("roster.student.added", "student", String(made!.id), null, { studentId: String(made!.id), familyId: String(f.id), name: name.name });
+        await o.saved?.(tx, String(made!.id));
         return { ok: true, message: `${name.name} is added to ${familyName} in the portal.` };
       }
       if (ask.op === "rename_family") {
@@ -4011,13 +4013,13 @@ async function renameHolding(kind: "family" | "student", recordId: string, rawNa
  * saved record is linked with the answer's version (changeOwnRecord()); unreachable: it waits on the queue, and the
  * found-done path links it; refused: the student stays, active and unlinked, and the item is kept refused.
  */
-export async function addStudentToLinked(rawFamilyId: string, rawName: string, rosterTag: string, o: WriteOp & { staffUserId: string }): Promise<WriteResult> {
+export async function addStudentToLinked(rawFamilyId: string, rawName: string, rosterTag: string, o: WriteOp & OnSaved & { staffUserId: string }): Promise<WriteResult> {
   if (!isUuid(rawFamilyId)) return refuse(WRITE_COPY.gone);
   const familyId = asAppFamilyId(rawFamilyId.toLowerCase());
   return (await whileMaking(familyId, () => addStudentHolding(familyId, rawName, rosterTag, o))) ?? refuse(FAMILY_SENDING);
 }
 
-async function addStudentHolding(familyId: AppFamilyId, rawName: string, rosterTag: string, o: WriteOp & { staffUserId: string }): Promise<WriteResult> {
+async function addStudentHolding(familyId: AppFamilyId, rawName: string, rosterTag: string, o: WriteOp & OnSaved & { staffUserId: string }): Promise<WriteResult> {
   type Saved = { ok: true; write: CreateWrite; item: QueueRow; familyName: string } | { ok: false; result: WriteResult };
   const saved = await db.transaction(async (tx): Promise<Saved> => {
     const no = (error: string): Saved => ({ ok: false, result: refuse(error) });
@@ -4047,6 +4049,7 @@ async function addStudentHolding(familyId: AppFamilyId, rawName: string, rosterT
     const item = await queueSaved(tx, write, source, { familyId: f.id, studentId: made!.id }, o);
     await writeAudit({ actor: o.actor, action: "roster.student.added", permission: o.permission, ip: o.ip, targetType: "student", targetId: String(made!.id),
       before: null, after: { studentId: String(made!.id), familyId: String(f.id), name: name.name, quickbooks: "sending", queueId: item.id } }, tx);
+    await o.saved?.(tx, String(made!.id));
     return { ok: true, write, item, familyName: recordNameWords(f.name, "family") };
   });
   if (!saved.ok) return saved.result;

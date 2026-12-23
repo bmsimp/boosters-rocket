@@ -12,11 +12,13 @@ import type { Permission } from "@/lib/permissions/registry";
 import { isUuid } from "@/lib/seasons/ids";
 import { clubToday } from "@/lib/settings/club";
 import { clockOf } from "@/lib/volunteer/clock";
+import { clearForNewDay, clearedByNewDay } from "./absence-mail";
+import { mayBeTold } from "./absence-told";
 import { forWords, groupCounts } from "./audience";
 import { groupsOf, groupsStand } from "@/lib/groups/groups";
 import { dropChangeMail, queueCancelMail, queueChangeMail } from "./mail";
 import { messagesEmailAllowed } from "@/lib/settings/messages";
-import { CANCEL_WORDS_MAX, KIND_WORDS, checkEvent, daysBetween, isPast, movedBy, shownChanged, whenOrWhereChanged, type Audience, type ClubEventKind, type EventFacts, type EventInput } from "./rules";
+import { CANCEL_WORDS_MAX, KIND_WORDS, checkEvent, daysBetween, isPast, movedBy, shownChanged, whenOrWhereChanged, type Asks, type Audience, type ClubEventKind, type EventFacts, type EventInput } from "./rules";
 
 export type CalendarOp = { actor: Actor; ip: string | null; permission: Permission };
 type Done<T = object> = ({ ok: true; message: string } & T) | { ok: false; errors: string[] };
@@ -27,6 +29,7 @@ const PAST = "That event has passed, so it can't be changed or cancelled.";
 const CANCELLED = "That event is cancelled, so it can't be changed.";
 const CHANGED_SINCE = "Someone changed this event since you opened it. Reload the page to see it, then make your change again.";
 const GROUPS_GONE = "One of the groups ticked isn't there any more. Reload the page and tick them again.";
+const NOT_TOLD = "The person to email can't see who can't make it any more. Choose someone else, or No one.";
 
 type EventRow = typeof clubEvent.$inferSelect;
 /** An event's facts with its times as "HH:MM", as the form and the rules read them. */
@@ -35,7 +38,7 @@ const factsOf = (e: EventRow): EventFacts => ({
   place: e.place, details: e.details, staffNote: e.staffNote,
 });
 /** What an audit row keeps of an event: its facts, the staff note among them (the audit log is Admin-only), and the groups it is for. */
-const audited = (e: EventRow, groupIds: readonly string[]) => ({ ...factsOf(e), seriesId: e.seriesId, audience: e.audience, groupIds: [...groupIds], revision: e.revision });
+const audited = (e: EventRow, groupIds: readonly string[]) => ({ ...factsOf(e), seriesId: e.seriesId, audience: e.audience, groupIds: [...groupIds], asksAbsence: e.asksAbsence, absenceToldTo: e.absenceToldTo, revision: e.revision });
 
 /** Stores who an event is for: its groups, in place of any it had. */
 async function setGroups(tx: Tx, eventId: string, a: Audience): Promise<void> {
@@ -106,6 +109,8 @@ export type StaffEvent = StaffEventRow & {
   audience: Audience;
   reach: number;
   facts: EventFacts;
+  /** Whether it asks families to say if a student can't make it, and whom each answer is emailed to. */
+  asks: Asks;
 };
 
 const nameOf = (s: { name: string | null; email: string } | undefined) => (s ? s.name || s.email : "A staff member");
@@ -126,7 +131,7 @@ export async function staffClubEvent(id: unknown): Promise<StaffEvent | null> {
     cancelled: e.cancelledAt !== null, today: e.startsOn <= today && today <= e.endsOn, weeklyUntil: series.get(e.seriesId) ?? null,
     details: e.details, staffNote: e.staffNote, revision: e.revision, past: isPast(e, today), updatedAt: e.updatedAt.toISOString(),
     addedBy: nameOf(people.find((p) => p.id === e.createdBy)), cancelledBy: e.cancelledBy ? nameOf(people.find((p) => p.id === e.cancelledBy)) : null,
-    cancelledAt: e.cancelledAt, cancelWords: e.cancelWords, laterInSeries: later.length, laterIds: later.map((r) => r.id), reach, facts: factsOf(e),
+    cancelledAt: e.cancelledAt, cancelWords: e.cancelWords, laterInSeries: later.length, laterIds: later.map((r) => r.id), reach, facts: factsOf(e), asks: { asksAbsence: e.asksAbsence, absenceToldTo: e.absenceToldTo },
     audience: e.audience === "groups" ? { audience: "groups", groupIds: groups.get(e.id) ?? [] } : { audience: "everyone", groupIds: [] },
   };
 }
@@ -134,7 +139,8 @@ export async function staffClubEvent(id: unknown): Promise<StaffEvent | null> {
 /**
  * Adds an event for everyone or for the groups ticked (each read again here: one gone since the form was drawn refuses
  * the whole write), and with a weekly repeat one more each week until the day given, all in one series and one
- * transaction, each with its audit row. Families it is for see each at once.
+ * transaction, each with its audit row. Families it is for see each at once. Asking who can't make it, and whom to
+ * email, apply to every week.
  */
 export async function createClubEvent(input: EventInput, o: CalendarOp): Promise<Done<{ eventId: string; made: number }>> {
   const checked = checkEvent(input, await clubToday(), { repeats: true });
@@ -142,11 +148,12 @@ export async function createClubEvent(input: EventInput, o: CalendarOp): Promise
   const seriesId = randomUUID();
   const all = [checked.value, ...checked.repeats.map((d) => movedBy(checked.value, daysBetween(checked.value.startsOn, d)))];
   const a = checked.audience;
+  if (checked.asks.absenceToldTo !== null && !(await mayBeTold(checked.asks.absenceToldTo))) return refuse(NOT_TOLD);
   return db.transaction(async (tx) => {
     if (a.audience === "groups" && !(await groupsStand(tx, a.groupIds))) return refuse(GROUPS_GONE);
     for (const [n, facts] of all.entries()) {
       // The series is named by its first event's id.
-      const [made] = await tx.insert(clubEvent).values({ ...facts, ...(n === 0 ? { id: seriesId } : {}), seriesId, audience: a.audience, createdBy: o.actor.id! }).returning();
+      const [made] = await tx.insert(clubEvent).values({ ...facts, ...checked.asks, ...(n === 0 ? { id: seriesId } : {}), seriesId, audience: a.audience, createdBy: o.actor.id! }).returning();
       await setGroups(tx, made!.id, a);
       await writeAudit({ actor: o.actor, action: "calendar.event.create", permission: o.permission, targetType: "club_event", targetId: made!.id, ip: o.ip, after: audited(made!, a.groupIds) }, tx);
     }
@@ -154,18 +161,27 @@ export async function createClubEvent(input: EventInput, o: CalendarOp): Promise
   });
 }
 
+/** A new day that would clear what was said or marked, asked about before it is saved: how many families, who can't be emailed, and how many marks. */
+export type NewDayAsks = { ok: false; errors: string[]; families: number; marks: number; cantEmail: number; cantEmailNames: string[] };
+
 /**
  * Changes one event: never a past one or a cancelled one, and only as it was when the form was opened (`seen`, its
  * `updated_at`). A change of anything a calendar shows of it (shownChanged(): not the note for staff) raises its
  * revision, so a calendar that holds it takes the new copy; only a new day, time or place is emailed about; a new
  * choice of who it's for takes it off the calendars of families it no longer reaches at once. Only this event changes,
  * even in a series.
+ *
+ * A new first day clears what families said of the old one (docs/superpowers/specs/2026-12-22-cant-make-it-design.md,
+ * section 3), and each guardian who said it is emailed to be asked again, whatever `email` and the club's switch say.
+ * With any to ask, or marks of who came to clear, the change is refused with the count of families (`families`, `marks`, and those no email reaches, by name for staff who may see the list: `names`)
+ * until that count comes back as `clearing`: what the dialog said is what happens.
  */
-export async function updateClubEvent(id: string, seen: string, input: EventInput, o: CalendarOp & { email?: boolean }): Promise<Done> {
+export async function updateClubEvent(id: string, seen: string, input: EventInput, o: CalendarOp & { email?: boolean; clearing?: number; names?: boolean }): Promise<Done | NewDayAsks> {
   const today = await clubToday();
   const [stored] = await db.select({ startsOn: clubEvent.startsOn }).from(clubEvent).where(eq(clubEvent.id, id));
   const checked = checkEvent(input, today, { repeats: false, startedOn: stored?.startsOn });
   if (!checked.ok) return checked;
+  if (checked.asks.absenceToldTo !== null && !(await mayBeTold(checked.asks.absenceToldTo))) return refuse(NOT_TOLD);
   return db.transaction(async (tx) => {
     const [e] = await tx.select().from(clubEvent).where(eq(clubEvent.id, id)).for("update");
     if (!e) return refuse(GONE);
@@ -179,16 +195,25 @@ export async function updateClubEvent(id: string, seen: string, input: EventInpu
     if (a.audience === "groups" && !(await groupsStand(tx, a.groupIds))) return refuse(GROUPS_GONE);
     const had = (await groupsOf([e.id], tx)).get(e.id) ?? [];
     const moved = whenOrWhereChanged(factsOf(e), checked.value);
+    const newDay = e.startsOn !== checked.value.startsOn;
+    const clears = newDay ? await clearedByNewDay(tx, e.id) : { families: 0, unreached: [], marks: 0 };
+    const families = checked.asks.asksAbsence ? clears.families : 0, unreached = families > 0 ? clears.unreached : [], { marks } = clears;
+    if ((families > 0 || marks > 0) && o.clearing !== families) {
+      return { ok: false as const, families, marks, cantEmail: unreached.length, cantEmailNames: o.names ? unreached : [], errors: ["Moving the day clears what the club was told about it. Press Save the event again to see it."] };
+    }
     const shown = shownChanged({ ...factsOf(e), audience: e.audience, groupIds: had }, { ...checked.value, ...a });
-    const [after] = await tx.update(clubEvent).set({ ...checked.value, audience: a.audience, revision: shown ? e.revision + 1 : e.revision, updatedAt: new Date() })
+    const [after] = await tx.update(clubEvent).set({ ...checked.value, ...checked.asks, audience: a.audience, revision: shown ? e.revision + 1 : e.revision, updatedAt: new Date() })
       .where(eq(clubEvent.id, e.id)).returning();
     await setGroups(tx, e.id, a);
+    const cleared = newDay ? await clearForNewDay(tx, e.id, checked.asks.asksAbsence) : null;
     // Email about it only for a new day, time or place, while the club allows email (read again here) and the box was ticked.
     const emailed = moved && o.email === true && (await messagesEmailAllowed(tx));
     const addresses = emailed ? await queueChangeMail(tx, e, after!) : 0;
     await writeAudit({ actor: o.actor, action: "calendar.event.update", permission: o.permission, targetType: "club_event", targetId: e.id, ip: o.ip,
-      before: audited(e, had), after: { ...audited(after!, a.groupIds), emailed, addresses } }, tx);
-    return { ok: true as const, message: emailed ? `Saved. Families see the change on their calendar now, and ${mailedWords(addresses)}.` : "Saved. Families see the change on their calendar now." };
+      before: audited(e, had), after: { ...audited(after!, a.groupIds), emailed, addresses, ...(cleared ?? {}) } }, tx);
+    const reached = families - unreached.length;
+    const asked = reached > 0 ? ` We're emailing the ${reached === 1 ? "family" : `${reached} families`} who told you, to ask again.` : "";
+    return { ok: true as const, message: (emailed ? `Saved. Families see the change on their calendar now, and ${mailedWords(addresses)}.` : "Saved. Families see the change on their calendar now.") + asked };
   });
 }
 

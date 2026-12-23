@@ -1,0 +1,4 @@
+ALTER TABLE "store_order" ADD COLUMN "taken_cents" integer;--> statement-breakpoint
+ALTER TABLE "store_order" ADD COLUMN "tax_cents" integer;--> statement-breakpoint
+ALTER TABLE "store_order" ADD CONSTRAINT "store_order_taken" CHECK ("store_order"."taken_cents" is null or ("store_order"."state" in ('paid', 'refunded') and "store_order"."pay_plugin" is not null and "store_order"."taken_cents" >= 0));--> statement-breakpoint
+ALTER TABLE "store_order" ADD CONSTRAINT "store_order_tax" CHECK ("store_order"."tax_cents" is null or ("store_order"."taken_cents" is not null and "store_order"."tax_cents" between 0 and "store_order"."taken_cents"));

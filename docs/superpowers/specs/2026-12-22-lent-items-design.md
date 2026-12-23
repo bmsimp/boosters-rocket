@@ -1,7 +1,7 @@
 # Uniforms and instruments lent to students — design
 
-**Status:** draft for the owner's review (2026-12-22). Nothing is built until he merges it. His answers are in
-section 11.
+**Status:** approved by the owner, who merged it on 2026-12-22. Slice L1 (the list) is built, issue #365; L2 to L6 are not.
+His answers are in section 11.
 **Mock:** `design/mocks/lent-items/index.html`, with the real words.
 **Issue:** [#337](https://github.com/bmsimp/boosters-rocket/issues/337). Research:
 [#313](https://github.com/bmsimp/boosters-rocket/issues/313).

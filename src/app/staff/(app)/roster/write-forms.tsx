@@ -150,7 +150,7 @@ export function FamilyInactiveForm({ familyName, names, note, act }: { familyNam
               <ul className="notice-list">{names.map((n, i) => <li key={`${i}-${n}`}>{n}</li>)}</ul>
             </>
           ) : <p>Nobody under {familyName} is active in QuickBooks, so this makes {familyName} alone inactive.</p>}
-          <p>Its parents lose access at once. The portal first asks QuickBooks what each of them owes. If anyone has a balance, owed or a credit, or it can&apos;t be read, nobody is made inactive until it&apos;s settled.</p>
+          <p>Its places on shifts that haven&apos;t started are freed. Its parents lose access at once. The portal first asks QuickBooks what each of them owes. If anyone has a balance, owed or a credit, or it can&apos;t be read, nobody is made inactive until it&apos;s settled.</p>
           {note}
           <Outcome state={state} pending={pending} />
           <div className="row-actions">

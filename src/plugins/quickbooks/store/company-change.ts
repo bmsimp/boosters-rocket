@@ -27,7 +27,7 @@ export async function endStoreInvoicesOfEarlierCompany(tx: Tx, o: { fromRealmId:
     // Held in id order, as checkout and a payment hold them.
     await tx.select({ id: storeOption.id }).from(storeOption).where(inArray(storeOption.itemId, ids)).orderBy(asc(storeOption.id)).for("update");
     await tx.update(storeOption).set({ sourceId: null, stockAtSource: false, goneAt: sql`coalesce(${storeOption.goneAt}, ${now.toISOString()}::timestamptz)`, updatedAt: now }).where(inArray(storeOption.itemId, ids));
-    await tx.update(storeItem).set({ sourceId: sql`'ended-' || ${storeItem.id}::text`, shown: false, goneAt: sql`coalesce(${storeItem.goneAt}, ${now.toISOString()}::timestamptz)`, updatedAt: now }).where(inArray(storeItem.id, ids));
+    await tx.update(storeItem).set({ sourceId: sql`'ended-' || ${storeItem.id}::text`, shown: false, retiredAt: null, goneAt: sql`coalesce(${storeItem.goneAt}, ${now.toISOString()}::timestamptz)`, updatedAt: now }).where(inArray(storeItem.id, ids));
   }
   // A portal item's product (kept after the move of section 9.5 too) is an id of the earlier company's: cleared, as before.
   const products = await tx.delete(qboStoreItem).where(eq(qboStoreItem.realmId, o.fromRealmId)).returning({ itemId: qboStoreItem.itemId });

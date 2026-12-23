@@ -1,5 +1,8 @@
 import { requireStaffPage } from "@/lib/guards";
 import { itemsFromBefore, storeItemsForStaff } from "@/lib/store/staff";
+import { canSellPublicly, openShop } from "@/lib/store/public-shop";
+import { clubShips } from "@/lib/store/shipping";
+import { SHIPS_WORDS } from "@/lib/store/shipping-rules";
 import { possessive, storeWhere } from "@/lib/store/where";
 import { PageAnswer } from "@/app/components/page-answer";
 import { formatMoney } from "@/lib/cents";
@@ -10,8 +13,8 @@ import { itemsForDetails, portalItemsForEditing, productField, type DetailItem, 
 import { BulkResults, BulkSelect, Button, Card, DataTable, Drawer, EmptyState, LinkButton, List, ListRow, Notice, PageHeader, Select, StatusBadge, TextInput, Toolbar, type Column } from "@/app/components/ui";
 import type { StaffItem } from "@/lib/store/staff";
 import type { StoreItemFacts } from "@/plugins/types";
-import { GroupBulk, RowPress, ShowHideBulk, Ungroup } from "../store-presses";
-import { groupItemsAction, hideItemsAction, moveItemAction, readItemsAction, saveDetailsAction, saveItemAction, showItemsAction, ungroupItemAction } from "../actions";
+import { GroupBulk, PublicShopBulk, RowPress, ShippingBulk, ShowHideBulk, Ungroup } from "../store-presses";
+import { changeShippingAction, groupItemsAction, hideItemsAction, moveItemAction, readItemsAction, saveDetailsAction, saveItemAction, sellInPublicShopAction, showItemsAction, stopPublicShopAction, ungroupItemAction } from "../actions";
 import { ItemForm } from "./item-form";
 import { sizeRow, type ProductStart } from "./rows";
 import { BagIcon } from "@/app/(parent)/store/store-parts";
@@ -29,22 +32,28 @@ export const dynamic = "force-dynamic";
  * With the store in the club's books (QuickBooks, section 9, slice Q1: the plugin's `store.catalog` with
  * `portalAdditions`): Items from QuickBooks, each with its category and sales tax (`store.itemFacts`); Create an item
  * in QuickBooks, the page's main press (`store.createItem`); Read items from QuickBooks; each row's Change store details
- * (photo, sizes and stock) and Change in QuickBooks (`store.changeItem`); Group as sizes in bulk, and Ungroup on a group's row; and the items from before the store
- * moved into the books, each with Create it in QuickBooks. It shows no family's data.
+ * (photo, sizes and stock) and Change in QuickBooks (`store.changeItem`); Group as sizes in bulk, and Ungroup on a group's row; Retire in bulk, and Retired items under the filter's Show (`store.retireItems`); and the items from before the store
+ * moved into the books, each with Create it in QuickBooks. While the club ships orders, each item's Shipping and its bulk press. It shows no family's data.
  */
 export default async function StoreItemsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await requireStaffPage("Store.Items.ReadWrite");
   const sp = await searchParams;
   const w = await storeWhere();
   const { items } = await storeItemsForStaff();
+  const ships = await clubShips(w);
   const catalog = w.kind === "provider" ? w.plugin.slots["store.catalog"] : undefined;
   const adds = catalog?.portalAdditions === true;
   const books = w.kind === "provider" ? (w.plugin.nouns?.books ?? w.plugin.name) : "";
+  // The public shop (docs/superpowers/specs/2026-12-22-public-shop-design.md): only a store in Square or Stripe has one.
+  const hasShop = canSellPublicly(w);
+  const shopOpen = hasShop && (await openShop()) !== null;
   const editing = w.kind === "portal" ? new Map((await portalItemsForEditing()).map((e) => [e.id, e])) : new Map<string, EditItem>();
   const details = adds ? new Map((await itemsForDetails()).map((e) => [e.id, e])) : new Map<string, DetailItem>();
   const facts: Map<string, StoreItemFacts> = adds && w.kind === "provider" ? await (w.plugin.slots["store.itemFacts"]?.(items.flatMap(factIds)) ?? Promise.resolve(new Map())) : new Map();
   const create = adds && w.kind === "provider" ? w.plugin.slots["store.createItem"] : undefined;
   const changeAtSource = adds && w.kind === "provider" ? await (w.plugin.slots["store.changeItem"]?.({ itemIds: items.map((i) => i.id), e: ctx.effective }) ?? Promise.resolve(new Map())) : new Map();
+  const retire = adds && w.kind === "provider" ? w.plugin.slots["store.retireItems"] : undefined;
+  const onRetired = retire !== undefined && sp.show === "retired";
   const before = adds ? await itemsFromBefore() : [];
   const createMain = create ? await create.drawer({ from: null, e: ctx.effective }) : null;
   const createFrom = create ? new Map(await Promise.all(before.map(async (b) => [b.id, await create.drawer({ from: b, e: ctx.effective })] as const))) : new Map();
@@ -87,6 +96,10 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
     { key: "left", header: "Left", numeric: true, cell: (i) => (i.left === null ? "Not counted" : i.sizes === 0 ? "None" : i.countedAtSource === "none" ? i.left : <>{i.left}<span className="when">{i.countedAtSource === "all" ? "In" : "Some in"} {books}</span></>) },
     { key: "shown", header: "In the store", cell: (i) => (adds && i.sizes === 0 ? <StatusBadge tone="due">Can&apos;t be sold now</StatusBadge>
       : <><StatusBadge tone={i.shown ? "done" : "neutral"}>{i.shown ? "Shown" : "Hidden"}</StatusBadge>{wouldHide.has(i.id) && <span className="when">Would be hidden by the move</span>}</>) },
+    ...(hasShop ? [{ key: "public", header: "Public shop", cell: (i: StaffItem) => (
+      <><StatusBadge tone={i.publicShop && i.shown && shopOpen ? "done" : "neutral"}>{i.publicShop ? "Sold there" : "Not sold there"}</StatusBadge>{i.publicShop && !i.shown && <span className="when">Once it&apos;s shown</span>}</>
+    ) }] : []),
+    ...(ships ? [{ key: "ships", header: "Shipping", cell: (i: StaffItem) => SHIPS_WORDS[i.ships] }] : []),
     ...(w.kind === "portal" ? [{ key: "change", header: "Change", quiet: true, cell: (i: StaffItem) => {
       const e = editing.get(i.id);
       return e ? <ChangeItem item={e} product={productStart(products, e.id)} /> : null;
@@ -140,19 +153,25 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
         </Notice>
       )}
       {create && await create.open({ e: ctx.effective })}
-      {before.length > 0 && (
+      {before.length > 0 && !onRetired && (
         <Notice tone="info" live="none" title={`${before.length === 1 ? "1 item" : `${before.length} items`} from the portal's old store ${before.length === 1 ? "isn't" : "aren't"} linked to ${books}`} titleId="before-h">
           {before.length === 1 ? "Create it only if you still sell it. It stays hidden until you show it." : "Create only the ones you still sell. They stay hidden until you show them."}
           <div className="box-foot"><LinkButton variant="tonal" href="#old-items-h">{before.length === 1 ? "See the item" : `See the ${before.length} items`}</LinkButton></div>
         </Notice>
       )}
       {w.kind !== "none" && (
-        <Card title={adds ? `Items from ${books}` : "Items"} titleId="items-h" description={`${shown.length} of ${items.length} shown to families.${adds ? ` To add an item with no price, give it one in ${books}.` : ""}`}>
-          {adds && items.length > 0 && (
+        <Card title={onRetired ? "Retired items" : adds ? `Items from ${books}` : "Items"} titleId="items-h" description={onRetired ? "Tick items to bring them back. They come back hidden." : `${shown.length} of ${items.length} shown to families.${adds ? ` To add an item with no price, give it one in ${books}.` : ""}${hasShop && !shopOpen ? " The public shop isn't open yet." : ""}`}>
+          {adds && (items.length > 0 || retire) && (
             <form method="get" action="/staff/store/items" role="search">
               <Toolbar label="Filter the items">
                 <TextInput id="items-q" label="Search" name="q" type="search" maxLength={100} defaultValue={q} autoComplete="off" />
-                {categories.length > 0 && (
+                {retire && (
+                  <Select id="items-show" label="Show" name="show" defaultValue={onRetired ? "retired" : ""}>
+                    <option value="">Items for sale</option>
+                    <option value="retired">Retired items</option>
+                  </Select>
+                )}
+                {categories.length > 0 && !onRetired && (
                   <Select id="items-category" label="Category" name="category" defaultValue={category}>
                     <option value="">All categories</option>
                     {categories.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -160,22 +179,25 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
                   </Select>
                 )}
                 <Button type="submit" variant="outlined">Find items</Button>
-                {filtered && <LinkButton variant="text" href="/staff/store/items">Show every item</LinkButton>}
+                {onRetired ? q !== "" && <LinkButton variant="text" href="/staff/store/items?show=retired">Show every retired item</LinkButton> : filtered && <LinkButton variant="text" href="/staff/store/items">Show every item</LinkButton>}
               </Toolbar>
             </form>
           )}
-          {items.length > 0 && listed.length === 0 ? <Notice tone="info">No item matches that.</Notice> : items.length === 0 ? <EmptyState title="No items yet.">{adds ? `Create one in ${books}, or read the items again.` : w.kind === "provider" ? `Items you add in ${w.plugin.name} show here within 15 minutes, hidden until you show them.` : w.kind === "portal" ? "Add the first one with Add an item." : "Items show here once they are added."}</EmptyState> : (
+          {onRetired ? await retire.list({ q }) : items.length > 0 && listed.length === 0 ? <Notice tone="info">No item matches that.</Notice> : items.length === 0 ? <EmptyState title="No items yet.">{adds ? `Create one in ${books}, or read the items again.` : w.kind === "provider" ? `Items you add in ${w.plugin.name} show here within 15 minutes, hidden until you show them.` : w.kind === "portal" ? "Add the first one with Add an item." : "Items show here once they are added."}</EmptyState> : (
             <BulkSelect pageIds={listed.map((i) => i.id)} noun={{ one: "item", many: "items" }}
               actions={<>
                 <ShowHideBulk rows={listed.map((i) => ({ id: i.id, name: i.name }))} show={showItemsAction} hide={hideItemsAction} />
+                {hasShop && <PublicShopBulk rows={listed.map((i) => ({ id: i.id, name: i.name, shown: i.shown }))} open={shopOpen} sell={sellInPublicShopAction} stop={stopPublicShopAction} />}
+                {ships && <ShippingBulk rows={listed.map((i) => ({ id: i.id, name: i.name, ships: i.ships }))} act={changeShippingAction} />}
                 {adds && <GroupBulk rows={listed.filter((i) => i.sizesAre === "source").map((i) => ({ id: i.id, name: i.name, shown: i.shown, photo: i.photoId !== null }))} books={books} act={groupItemsAction} />}
+                {retire && await retire.press({ items: listed.map((i) => ({ id: i.id, name: i.name })) })}
               </>}>
               <DataTable caption="Store items, shown ones first in the order families see them" captionHidden className={adds ? "store-table" : undefined} rows={listed} rowKey={(i) => i.id} select={{ label: (i) => i.name }} columns={columns} />
             </BulkSelect>
           )}
         </Card>
       )}
-      {before.length > 0 && (
+      {before.length > 0 && !onRetired && (
         <Card title="Items from the portal's old store" titleId="old-items-h" description={`After you create each one in ${books}, tick it in the items above to show it to families.`}>
           <List label="Items from the portal's old store" className="store-before">
             {before.map((b) => <ListRow key={b.id} title={b.name} action={createFrom.get(b.id)} />)}

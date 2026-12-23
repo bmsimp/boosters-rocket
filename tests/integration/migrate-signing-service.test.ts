@@ -9,7 +9,7 @@ import { scratchDatabase } from "../setup/database-url";
 import { dropScratchDatabase, makeScratchDatabase } from "../setup/worker-databases";
 
 /**
- * Migrations 0092 and 0093 (the signing spec's slice 5): a document is kept by its signing service's key and its id there.
+ * Migrations 0101 and 0102 (the signing spec's slice 5): a document is kept by its signing service's key and its id there.
  * Every document there is, is Documenso's; a signer's id in the service becomes text; and Documenso is on for a club that
  * has connected it, and for no other.
  */
@@ -34,14 +34,14 @@ const q = async <T>(f: (pg: postgres.Sql) => Promise<T>) => {
   try { return await f(pg); } finally { await pg.end(); }
 };
 const migrateWith = (folder: string) => q((pg) => migrate(drizzle(pg), { migrationsFolder: folder }));
-/** The fill of `plugins.on`, as 0092 runs it. */
-const PLUGINS_FILL = readFileSync("drizzle/0092_signing_service_additive.sql", "utf8").split("--> statement-breakpoint").at(-1)!;
+/** The fill of `plugins.on`, as 0101 runs it. */
+const PLUGINS_FILL = readFileSync("drizzle/0101_signing_service_additive.sql", "utf8").split("--> statement-breakpoint").at(-1)!;
 
 const at = "2026-11-10T15:00:00.000Z";
 const ana = { parentId: "p-ana", name: "Ana Ash", email: "ana@kept.example" }, ben = { parentId: "p-ben", name: "Ben Ash", email: "ben@kept.example" };
 let ids: Record<string, string> = {};
 
-describe("migrations 0092 and 0093: a document is kept by its signing service", { timeout: 60_000 }, () => {
+describe("migrations 0101 and 0102: a document is kept by its signing service", { timeout: 60_000 }, () => {
   beforeAll(async () => {
     await makeScratchDatabase("migrate_signing");
     await migrateWith(migrationsBefore("signing_service_additive"));

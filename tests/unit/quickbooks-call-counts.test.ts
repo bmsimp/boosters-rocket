@@ -102,12 +102,12 @@ describe("every request to the QuickBooks data API is counted", () => {
   });
 
   it("every call for the store's items, and only those, is the store items'", () => {
-    for (const file of ["store/catalog.ts", "store/counts.ts", "store/item-change.ts", "store/item-create.ts"]) {
+    for (const file of ["store/catalog.ts", "store/counts.ts", "store/item-change.ts", "store/item-create.ts", "store/item-retire.ts"]) {
       const store = stripped("x.ts", sources.find((s) => s.file === `${PLUGIN}${file}`)!.text);
       expect([...new Set([...store.matchAll(/reason: "(\w+)"/g)].map((m) => m[1]))], file).toEqual(["store_items"]);
     }
     expect(sources.filter((s) => s.file.startsWith(PLUGIN) && /reason: "store_items"/.test(stripped(s.file, s.text))).map((s) => s.file).sort())
-      .toEqual([`${PLUGIN}store/catalog.ts`, `${PLUGIN}store/counts.ts`, `${PLUGIN}store/item-change.ts`, `${PLUGIN}store/item-create.ts`]);
+      .toEqual([`${PLUGIN}store/catalog.ts`, `${PLUGIN}store/counts.ts`, `${PLUGIN}store/item-change.ts`, `${PLUGIN}store/item-create.ts`, `${PLUGIN}store/item-retire.ts`]);
   });
 
   it("every kind but a write is one Intuit meters, and every reason has words", () => {

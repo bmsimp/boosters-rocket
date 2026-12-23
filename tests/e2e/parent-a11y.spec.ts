@@ -8,6 +8,9 @@ import { PARAMS } from "./parent-params";
 import { MIN_TARGET, focusStop, layoutProblems } from "./a11y-checks";
 import { mintZeldaLink, NO_SUCH_LINK, removeZeldaLinks, resetPasskeyOffer, takeZeldaPassword, type LinkPurpose } from "./signin-links";
 import { E2E_SIGNIN } from "./signin-seed";
+import { clearRegistrations, mintAskLink, registrationOn } from "./registration-seed";
+import { openShop } from "./shop-seed";
+import { E2E_STORE } from "./store-seed";
 import { makeMover, mintMoverLink, removeMover } from "./email-link-seed";
 import { appCodeAt, clearZeldaCounts, keepZeldaProof, proveZeldaSinceHerApp, removeZeldaSecondSteps, setUpAppOnPage, setZeldaProof } from "./authenticator-steps";
 import { enrollingSession, makeStrictParent, removeStrictParent, storeLevel } from "./strict-seed";
@@ -67,8 +70,8 @@ const summary = (text: string | undefined) => (text ?? "").replace(/\s+/g, " ").
  * a set-up or reset link made for Zelda just before the page is opened (tests/e2e/signin-links.ts), its token added to
  * the end of `address`; the links are removed as each page is closed (and after the run), so the seed is as it was.
  */
-type Target = { label: string; address: string; signedIn: boolean; deviceStore?: Record<string, string>; status?: number; link?: LinkPurpose | "email"; app?: AppState;
-  offer?: true; enrol?: EnrolState; notify?: "turn-on" | "steps" };
+type Target = { label: string; address: string; signedIn: boolean; deviceStore?: Record<string, string>; status?: number; link?: LinkPurpose | "email" | "register" | "register-continue"; app?: AppState;
+  offer?: true; enrol?: EnrolState; notify?: "turn-on" | "steps"; shop?: true };
 /**
  * A state of the "Authenticator app" box of /family/sign-in that only presses reach (the sign-in release, slice SI-6b):
  * the set-up shown (the QR code, the key and its copy press, the code field), the backup codes shown once, the box with
@@ -117,8 +120,18 @@ const BEFORE_SIGN_IN: Target[] = [
   // The page the link of a staff change of a sign-in email opens (issue #192): the question, and the one message.
   { label: "/sign-in/email/[token]", address: "/sign-in/email/", signedIn: false, link: "email" },
   { label: "/sign-in/email/[token], a link that can't be used", address: `/sign-in/email/${NO_SUCH_LINK}`, signedIn: false },
+  // A new family registers itself (issue #284): the club's link and the emailed one, each live and refused. Nothing is sent.
+  { label: "/sign-in/register/[token]", address: "/sign-in/register/", signedIn: false, link: "register" },
+  { label: "/sign-in/register/[token], a link that isn't working", address: `/sign-in/register/${NO_SUCH_LINK}`, signedIn: false },
+  { label: "/sign-in/register/continue/[token]", address: "/sign-in/register/continue/", signedIn: false, link: "register-continue" },
+  { label: "/sign-in/register/continue/[token], a link that can't be used", address: `/sign-in/register/continue/${NO_SUCH_LINK}`, signedIn: false },
   // "Set up or reset my password" (slice SI-3a): the form, never submitted here.
   { label: "/sign-in/password", address: "/sign-in/password", signedIn: false },
+  // The public shop (issue #351), open for the opening alone (tests/e2e/shop-seed.ts), and closed as the seed has it.
+  { label: "/shop", address: "/shop", signedIn: false, shop: true },
+  { label: "/shop/[itemId]", address: `/shop/${E2E_STORE.shirt}`, signedIn: false, shop: true },
+  { label: "/shop/[itemId], not sold there", address: `/shop/${E2E_STORE.hidden}`, signedIn: false, shop: true, status: 404 },
+  { label: "/shop, closed", address: "/shop", signedIn: false },
   { label: "/offline.html", address: "/offline.html", signedIn: false },
   // An address with no page: a signed-in parent keeps the frame around it (src/app/not-found.tsx), anyone else gets it plain.
   { label: "not found, signed in", address: "/no-such-page", signedIn: true, status: 404 },
@@ -183,18 +196,20 @@ const ENROL_SESSION_TOKEN = "e2e-a11y-enrolling-session-token";
 const TARGETS = [...parentTargets(), ...APP_TARGETS, ...OFFER_TARGETS, ...NOTIFY_TARGETS, ...ENROL_TARGETS, ...BEFORE_SIGN_IN];
 
 /** The pages under src/app/sign-in, from disk: "set-up/[token]/page.tsx" is "/sign-in/set-up/[token]". */
+/** The pages under src/app/shop, from disk. */
+const shopRoutes = () => parentRoutes("src/app/shop").map((route) => (route === "/" ? "/shop" : `/shop${route}`));
 const signInRoutes = () => parentRoutes("src/app/sign-in").map((route) => (route === "/" ? "/sign-in" : `/sign-in${route}`));
 
-test("every page under src/app/sign-in is opened here", () => {
+test("every page under src/app/sign-in and src/app/shop is opened here", () => {
   const labels = BEFORE_SIGN_IN.map((t) => t.label);
-  const missing = signInRoutes().filter((route) => !labels.some((l) => l === route || l.startsWith(`${route} `) || l.startsWith(`${route},`)));
+  const missing = [...signInRoutes(), ...shopRoutes()].filter((route) => !labels.some((l) => l === route || l.startsWith(`${route} `) || l.startsWith(`${route},`)));
   expect(missing, "A page a visitor reaches before signing in is checked here: add it to BEFORE_SIGN_IN, labelled with its route.").toEqual([]);
 });
 
 test.skip(({ viewport }) => (viewport?.width ?? 0) < 840, "one pass, in the desktop project, at its own widths: the phone project would repeat it");
 test.describe.configure({ timeout: 120_000 });
 let putProofBack: () => Promise<void> = async () => undefined;
-test.afterAll(async () => { await removeZeldaLinks(sql); await removeMover(sql); await removeZeldaSecondSteps(sql); await clearZeldaCounts(sql); await putProofBack();
+test.afterAll(async () => { await removeZeldaLinks(sql); await removeMover(sql); await clearRegistrations(sql); await removeZeldaSecondSteps(sql); await clearZeldaCounts(sql); await putProofBack();
   await removeStrictParent(sql); await storeLevel(sql, "standard"); await sql.end(); });
 // A run cut off in the gold pass leaves the club gold: put the seeded color back first.
 test.beforeAll(async () => {
@@ -279,13 +294,16 @@ async function open(browser: Browser, target: Target, width: number): Promise<{ 
       }
     }, target.deviceStore);
   }
+  const closeShop = target.shop ? await openShop(sql) : null;
   const page = await context.newPage();
   // A set-up link works only for a person with no password: the seed's of Zelda's is taken away for it, and put back
   // as the page is closed (removeZeldaLinks()). A reset link works with it, or without.
   if (target.link === "setup") await takeZeldaPassword(sql);
   // An app state starts from none, in a session proved just now, with no count of an earlier opening in the way.
   if (target.app) { await removeZeldaSecondSteps(sql); await clearZeldaCounts(sql); await setZeldaProof(sql, true); }
-  const address = target.link ? `${target.address}${target.link === "email" ? await mintMoverLink(sql, await makeMover(sql, { setUp: true })) : await mintZeldaLink(sql, target.link)}` : target.address;
+  const minted = async (link: NonNullable<Target["link"]>) => (link === "email" ? mintMoverLink(sql, await makeMover(sql, { setUp: true }))
+    : link === "register" ? registrationOn(sql) : link === "register-continue" ? mintAskLink(sql) : mintZeldaLink(sql, link));
+  const address = target.link ? `${target.address}${await minted(target.link)}` : target.address;
   const res = await page.goto(address);
   expect(res?.status(), `${target.label} answered ${res?.status()} at ${address}: it can't be checked with the seeded data. `
     + `A dynamic parent page needs its ids in PARAMS (tests/e2e/parent-params.ts).`).toBe(target.status ?? 200);
@@ -300,9 +318,10 @@ async function open(browser: Browser, target: Target, width: number): Promise<{ 
     // A link's page leaves nothing behind for the next target: its link goes, and the password a set-up link took is
     // put back, or every target after it (the gold pass's /family/sign-in and its app states among them) would find
     // Zelda with none.
-    if (target.link) { await removeZeldaLinks(sql); await removeMover(sql); }
+    if (target.link) { await removeZeldaLinks(sql); await removeMover(sql); await clearRegistrations(sql); }
     if (target.app) { await removeZeldaSecondSteps(sql); await clearZeldaCounts(sql); await putProofBack(); }
     if (removeOffer) await removeOffer();
+    if (closeShop) await closeShop();
     if (target.enrol) { await removeStrictParent(sql); await storeLevel(sql, "standard"); }
   };
   return { page, close };

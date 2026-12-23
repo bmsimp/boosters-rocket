@@ -15,9 +15,11 @@ import { E2E_DETAILS } from "../tests/e2e/details-seed";
 import { E2E_MESSAGE } from "../tests/e2e/messages-seed";
 import { storeClubFiles } from "../tests/e2e/club-files-seed";
 import { storeCalendar } from "../tests/e2e/calendar-seed";
+import { storeLent } from "../tests/e2e/lent-seed";
 import { fixStudentIds, storeHealth } from "../tests/e2e/health-seed";
 import { storeStore } from "../tests/e2e/store-seed";
 import { E2E_REQUEST } from "../tests/e2e/guardian-request-seed";
+import { E2E_REGISTRATION } from "../tests/e2e/registration-seed";
 import { appRecordsFillStatements } from "../tests/helpers/app-records-fill";
 
 /**
@@ -92,8 +94,8 @@ async function main() {
           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
   // A QuickBooks club whose Documenso is on (stage 5's plugins.on). The specs that turn QuickBooks off put it back.
   await sql`INSERT INTO setting (key, value) VALUES ('plugins.on', ${sql.json(["quickbooks", "documenso"])}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
-  // A club that uses forms and volunteering (issue 214: a new installation starts with both coming soon).
-  await sql`INSERT INTO setting (key, value) VALUES ('parts.in_use', ${sql.json({ forms: true, volunteering: true })}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+  // A club that uses forms and volunteering (issue 214: a new installation starts with both coming soon) and lends things.
+  await sql`INSERT INTO setting (key, value) VALUES ('parts.in_use', ${sql.json({ forms: true, volunteering: true, lending: true })}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
 
   // An Admin with a live staff session, so the e2e run can open staff pages (tests/e2e/staff-session.ts makes the cookie).
   // resolveStaff finds the staff_user by auth_user_id and needs it active; the Admin role gives every permission.
@@ -218,7 +220,7 @@ async function main() {
     const [step] = await sql`INSERT INTO season_step (season_id, name, position) VALUES (${fall!.id}, ${name}, ${position}) RETURNING id`;
     stepIds[name] = step!.id as string;
   }
-  type SeedRequirement = { step: string; title: string; appliesTo: "family" | "student"; required?: boolean; due?: number; chosen?: string[]; ticked?: string[]; waived?: Record<string, string>; item?: string };
+  type SeedRequirement = { step: string; title: string; appliesTo: "family" | "student"; required?: boolean; due?: number; chosen?: string[]; ticked?: string[]; waived?: Record<string, string>; item?: string; choices?: string[] };
   // The chosen lists, ticks and waivers name the app's own families and students (stage 2 of the app-owned families
   // spec), which the fill at the end makes: they are kept here, by QuickBooks id, and stored once the fill has run.
   type SeasonRow = { table: "cover" | "progress"; requirementId: string; kind: "family" | "student"; customer: string; ticked?: boolean; reason?: string };
@@ -232,10 +234,13 @@ async function main() {
     { step: "Wrap-up", title: "Banquet RSVP", appliesTo: "family", due: 30 },
     // A payment, met by the band fee on the Quetzalcoatl family's paid invoice: it reads "Paid" (tests/e2e/balances.spec.ts).
     { step: "Wrap-up", title: "Band fee", appliesTo: "family", required: false, item: BAND_FEE_ITEM },
+    // A question with set choices, optional so it holds no step open: what the Questions page shows (issue #333).
+    { step: "Wrap-up", title: "Banquet T-shirt size", appliesTo: "student", required: false, choices: ["Youth M", "Youth L", "Adult S", "Adult M", "Adult L", "Adult XL", "Adult 2XL"] },
   ];
   for (const [position, r] of requirements.entries()) {
-    const [row] = await sql`INSERT INTO requirement (step_id, kind, item_qbo_id, title, required, applies_to, due_on, covers, position)
-            VALUES (${stepIds[r.step]!}, ${r.item ? "payment" : "checklist"}, ${r.item ?? null}, ${r.title}, ${r.required ?? true}, ${r.appliesTo}, ${r.due === undefined ? null : day(r.due)}, ${r.chosen ? "chosen" : "everyone"}, ${position}) RETURNING id`;
+    const [row] = await sql`INSERT INTO requirement (step_id, kind, item_qbo_id, title, required, applies_to, due_on, covers, question, position)
+            VALUES (${stepIds[r.step]!}, ${r.item ? "payment" : r.choices ? "question" : "checklist"}, ${r.item ?? null}, ${r.title}, ${r.required ?? true}, ${r.appliesTo}, ${r.due === undefined ? null : day(r.due)}, ${r.chosen ? "chosen" : "everyone"},
+              ${r.choices ? sql.json({ help: null, choices: r.choices.map((label) => ({ id: crypto.randomUUID(), label })) }) : null}, ${position}) RETURNING id`;
     for (const customer of r.chosen ?? []) seasonRows.push({ table: "cover", requirementId: row!.id as string, kind: r.appliesTo, customer });
     for (const customer of r.ticked ?? []) seasonRows.push({ table: "progress", requirementId: row!.id as string, kind: r.appliesTo, customer, ticked: true });
     for (const [customer, reason] of Object.entries(r.waived ?? {})) seasonRows.push({ table: "progress", requirementId: row!.id as string, kind: r.appliesTo, customer, reason });
@@ -410,6 +415,11 @@ async function main() {
   // A request for another guardian, waiting for staff (issue #275): Ana's, for the Rivera family.
   await sql`INSERT INTO guardian_request (id, family_id, asked_by, name, email, created_at)
           VALUES (${E2E_REQUEST.id}, ${await familyRecordOf("E2E-10")}, ${ana!.id}, ${E2E_REQUEST.name}, ${E2E_REQUEST.email}, now() - interval '1 day')`;
+  // A new family's registration, waiting for staff (issue #284). Registration itself is off: welcomes are.
+  const g = E2E_REGISTRATION;
+  await sql`INSERT INTO registration (id, email, name, family_name, other_name, other_email, created_at)
+          VALUES (${g.id}, ${g.email}, ${g.name}, ${g.familyName}, ${g.otherName}, ${g.otherEmail}, now() - interval '2 hours')`;
+  for (const [i, name] of g.students.entries()) await sql`INSERT INTO registration_student (registration_id, position, name) VALUES (${g.id}, ${i + 1}, ${name})`;
   // A change of sign-in address Zelda asked for and hasn't confirmed, under her link to the Quetzalcoatl family, and a
   // used one under her link to the second family (tests/e2e/email-seed.ts: fixed tokens, so the specs can open them).
   for (const [key, family, used] of [["own", "E2E-FAMILY", false], ["other", "E2E-FAMILY-2", true]] as const) {
@@ -446,6 +456,8 @@ async function main() {
     await storeMoney(tx, (customer) => recordOf("family", customer, "a family's stored figures"));
     // The club calendar (tests/e2e/calendar-seed.ts): its groups name the app's students.
     await storeCalendar(tx, staff!.id as string, stepIds["Wrap-up"]!, (customer) => recordOf("student", customer, "a calendar group"));
+    // What the club lends (tests/e2e/lent-seed.ts): its loans name the app's students.
+    await storeLent(tx, staff!.id as string, (customer) => recordOf("student", customer, "a loan"));
     // The club store (tests/e2e/store-seed.ts): the portal's own, open, with the Quetzalcoatl family's bag and orders.
     await storeStore(tx, { zeldaId: p!.id as string, anaId: ana!.id as string, staffId: staff!.id as string,
       familyOf: (customer) => recordOf("family", customer, "a store order"), studentOf: (customer) => recordOf("student", customer, "a store line") });

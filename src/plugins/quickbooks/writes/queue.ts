@@ -4,7 +4,7 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { buyout, family, guardian, jobRun, parent, qboCustomer, qboStoreInvoice, setting, student, writeQueue, type QueuedWrite, type RosterWrite } from "@/lib/db/schema";
+import { buyout, family, guardian, jobRun, parent, qboCustomer, qboStoreInvoice, setting, student, writeQueue, type QueuedWrite, type RosterWrite, type StoreItemAdditions } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { eachRow, type RowDone } from "@/lib/bulk";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
@@ -24,6 +24,7 @@ import { isBuyoutWrite, sendBuyoutWrite } from "@/plugins/quickbooks/buyouts/wri
 import { isStoreWrite, sendStoreWrite } from "@/plugins/quickbooks/store/writes";
 import { isItemWrite, sendItemCreate } from "@/plugins/quickbooks/store/item-create";
 import { describeItemChange, isItemChange, sendItemChange } from "@/plugins/quickbooks/store/item-change";
+import { describeItemActive, isItemActive, sendItemActive } from "@/plugins/quickbooks/store/item-retire";
 import { formatMoney } from "@/lib/cents";
 import { customerOfFamily, familyLinkedTo, linksOf, linksOfCustomers } from "@/plugins/quickbooks/links/links";
 import { asAppStudentId, type AppFamilyId, type AppStudentId } from "@/lib/families/ids";
@@ -129,6 +130,11 @@ async function tryItem(item: Item, now: Date, refreshedAt: Date | null): Promise
   // A change to a store item (the item changes spec's slice I1) likewise: it reads that one item before it sends.
   if (isItemChange(item.request)) {
     const { step } = await sendItemChange(item, now, { mayWait: true });
+    return step === "waiting" || step === "stuck" ? step : "done";
+  }
+  // One retired or brought back (slice I2) likewise.
+  if (isItemActive(item.request)) {
+    const { step } = await sendItemActive(item, now, { mayWait: true });
     return step === "waiting" || step === "stuck" ? step : "done";
   }
   const w = item.request as RosterWrite;
@@ -390,7 +396,7 @@ async function giveUpOtherCompanys(): Promise<number> {
 }
 
 /** Whether an item's try reads what it needs itself (a buy-out's or a store order's invoices, a new store item by its name, a changed one by its id), never the roster. */
-const readsForItself = (i: Item) => isBuyoutWrite(i.request) || isStoreWrite(i.request) || isItemWrite(i.request) || isItemChange(i.request);
+const readsForItself = (i: Item) => isBuyoutWrite(i.request) || isStoreWrite(i.request) || isItemWrite(i.request) || isItemChange(i.request) || isItemActive(i.request);
 /** Whether an item can't be tried before another roster read: QuickBooks may already have it, and no good read has started since its last try. */
 const needsRead = (i: Item, refreshedAt: Date | null) => !readsForItself(i) && i.sent && (!refreshedAt || refreshedAt <= i.lastTriedAt);
 
@@ -605,6 +611,7 @@ export function describeWrite(w: QueuedWrite, names: Map<string, string>, o: { s
     // All that is compared with an item already there by its name (isWhatWasAsked()), so staff can make the two match.
     case "store_item_create": return `Make the store item “${w.name}” in QuickBooks: ${{ Service: "service", NonInventory: "product", Inventory: "product counted in QuickBooks" }[w.type]}, ${formatMoney(w.priceCents)}, ${w.taxable ? "taxable" : "tax exempt"}, income account ${w.incomeAccountName}${w.inventory ? `, stock account ${w.inventory.assetAccountName}, cost account ${w.inventory.expenseAccountName}` : ""}`;
     case "store_item_update": return describeItemChange(w);
+    case "store_item_active": return describeItemActive(w);
   }
 }
 
@@ -1003,11 +1010,18 @@ export async function giveUpIn(tx: Tx, id: string, note: string, o: QueueOp): Pr
   // A store order's invoice (slice P3): its order waits for payment until it is settled; nothing looks for the invoice again.
   if (isStoreWrite(item.request)) return { ok: true as const, message: STORE_GIVEN_UP };
   // A new store item (slice Q1): if QuickBooks made it, the next read of its items brings it into the store, hidden.
-  if (isItemWrite(item.request)) return { ok: true as const, message: "Given up, so nothing more will be sent. If QuickBooks did make the item, it shows on Store items, hidden, after the next read." };
-  if (isItemChange(item.request)) return { ok: true as const, message: "Given up, so nothing more will be sent. If QuickBooks did make the change, it shows on Store items after the next read." };
+  if (isItemWrite(item.request)) return { ok: true as const, message: "Given up, so nothing more will be sent. If QuickBooks did make the item, it shows on Store items, hidden, after the next read."
+    + givenUpAdditions(item.request.additions) };
+  // A retire that landed leaves no mark once it is given up: the read takes the item out as one made inactive there.
+  if (isItemActive(item.request) && !item.request.active) return { ok: true as const, message: "Given up, so nothing more will be sent. If QuickBooks did make the item inactive, it leaves the store after the next read, and isn't under Retired items: to bring it back, make it active in QuickBooks." };
+  if (isItemChange(item.request) || isItemActive(item.request)) return { ok: true as const, message: "Given up, so nothing more will be sent. If QuickBooks did make the change, it shows on Store items after the next read." };
   return { ok: true as const, message: isBuyoutWrite(item.request) ? "Given up. Nothing more will be sent for it; if QuickBooks did make the change, the next roster refresh shows it."
     : `Given up. Nothing more will be sent for it. If QuickBooks did make the change, the roster's copy of QuickBooks shows it after its next read, but the portal's own family or student stays as it was. ${givenUpNext(item)}`.trim() };
 }
+
+/** What giving up a new store item says of the photo and sizes given with it, which go with it. */
+const givenUpAdditions = (a: StoreItemAdditions | undefined): string => (!a ? "" : a.sizes.length === 0 ? " Its photo wasn't kept."
+  : ` Its ${a.photo === null ? "sizes" : "photo and sizes"} weren't kept.`);
 
 /**
  * What staff can do next once a create is given up, by what it was made for: a family or member, or a student, the

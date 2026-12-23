@@ -23,6 +23,9 @@ const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22
 let title = "";
 test.afterEach(async () => {
   if (title) {
+    await sql`DELETE FROM absence_mail WHERE event_id IN (SELECT id FROM club_event WHERE title LIKE ${`${title}%`})`;
+    await sql`DELETE FROM event_absence WHERE event_id IN (SELECT id FROM club_event WHERE title LIKE ${`${title}%`})`;
+    await sql`DELETE FROM event_attendance WHERE event_id IN (SELECT id FROM club_event WHERE title LIKE ${`${title}%`})`;
     await sql`DELETE FROM calendar_mail WHERE event_id IN (SELECT id FROM club_event WHERE title LIKE ${`${title}%`})`;
     await sql`DELETE FROM club_event WHERE title LIKE ${`${title}%`}`;
   }
@@ -114,6 +117,72 @@ test("staff add a weekly event, change and cancel one, and the parent sees it on
     if (was) await sql`UPDATE setting SET value = ${sql.json(was.value as never)} WHERE key = 'messages.email_allowed'`;
     else await sql`DELETE FROM setting WHERE key = 'messages.email_allowed'`;
   }
+});
+
+// Issue #344: Zelda says Xochitl can't make an event that asks, with a reason staff read on its page; staff move its day, are
+// asked first, and she says it again; once the event is over (its day moved back in the database), staff mark who came, and
+// she reads her own students' marks. Each page is checked with axe and for sideways scrolling.
+test("a parent says a student can't make it, staff move the day and mark who came, and the parent reads it", async ({ browser, baseURL }, info) => {
+  test.setTimeout(90_000);
+  title = `Rehearsal for the ${info.project.name} pass`;
+  const [made] = await sql<{ id: string }[]>`INSERT INTO club_event (series_id, title, kind, starts_on, ends_on, all_day, starts_at, ends_at, audience, asks_absence, created_by)
+    SELECT gen_random_uuid(), ${title}, 'practice', current_date + 5, current_date + 5, false, '18:00', '20:00', 'everyone', true, created_by FROM club_event WHERE id = ${E2E_CALENDAR.game} RETURNING id`;
+  const id = made!.id, kid = "Xochitl Quetzalcoatl";
+  const open = async (cookie: ReturnType<typeof parentSessionCookie>) => {
+    const p = await (await browser.newContext({ baseURL, viewport: info.project.use.viewport ?? undefined })).newPage();
+    await p.context().addCookies([cookie]);
+    return p;
+  };
+  const parent = await open(parentSessionCookie()), staff = await open(staffSessionCookie());
+
+  await parent.goto(`/calendar/${id}`);
+  const main = parent.getByRole("main");
+  await expect(main).not.toContainText("Wolfgang");
+  await main.getByRole("button", { name: `${kid} can't make it` }).click();
+  await expect(main).toContainText(`The club knows ${kid} can't make it.`);
+  await main.getByRole("link", { name: `Add a reason for ${kid}` }).click();
+  const why = parent.getByRole("dialog", { name: `Why ${kid} can't make it` });
+  await why.getByLabel("Reason (optional)", { exact: true }).fill("Away that week");
+  await checked(parent, "the reason Drawer");
+  await why.getByRole("button", { name: "Save this reason" }).click();
+  await expect(main).toContainText("Reason: Away that week");
+  await parent.keyboard.press("Escape");
+  await checked(parent, "an event that asks");
+
+  await staff.goto(`/staff/calendar/${id}`);
+  await expect(staff.getByRole("main")).toContainText("Away that week");
+  await checked(staff, "the staff page of an event that asks");
+  await staff.getByRole("link", { name: "Change this event" }).click();
+  const change = staff.getByRole("dialog", { name: "Change this event" });
+  await change.getByLabel("Day", { exact: true }).fill(inDays(7));
+  await change.getByRole("button", { name: "Save the event" }).click();
+  const move = staff.getByRole("dialog", { name: new RegExp(`^Move ${title} to `) });
+  await expect(move).toContainText("Moving the day clears what 1 family told you, and we'll email them to ask again.");
+  await expect(move.getByRole("button", { name: "Keep the old day" })).toBeFocused();
+  await checked(staff, "the Move dialog");
+  await move.getByRole("button", { name: "Move this event" }).click();
+  await expect(change.getByText("We're emailing the family who told you, to ask again.")).toBeVisible();
+
+  await parent.goto(`/calendar/${id}`);
+  await expect(main).toContainText(`Expected. The day changed. If ${kid} can't make the new one, please tell us again.`);
+  await expect(main).not.toContainText("Away that week");
+  await main.getByRole("button", { name: `${kid} can't make it` }).click();
+  await expect(main).toContainText(`The club knows ${kid} can't make it.`);
+
+  await sql`UPDATE club_event SET starts_on = current_date - 1, ends_on = current_date - 1 WHERE id = ${id}`;
+  await staff.goto(`/staff/calendar/${id}`);
+  await staff.getByRole("link", { name: "Mark who came" }).click();
+  await expect(staff.getByRole("heading", { level: 1 })).toHaveText("Mark who came");
+  await expect(staff.getByRole("checkbox", { name: `${kid} (said they can't make it)` })).not.toBeChecked();
+  await expect(staff.getByRole("checkbox", { name: "Yaretzi Quetzalcoatl" })).toBeChecked();
+  await checked(staff, "Mark who came");
+  await staff.getByRole("button", { name: "Save who came" }).click();
+  await expect(staff.getByRole("status").filter({ hasText: /Saved\. \d+ of \d+ came\./ })).toBeVisible();
+
+  await parent.goto(`/calendar/${id}`);
+  await expect(main).toContainText(`${kid} was marked as not there. You told us ${kid} couldn't make it.`);
+  await expect(main).toContainText("Yaretzi Quetzalcoatl was marked as there.");
+  await checked(parent, "who came, on the parent's page");
 });
 
 // Slice C2: the Month and Home's Coming up. Zelda switches to Month by its link (Back brings the Agenda again), finds

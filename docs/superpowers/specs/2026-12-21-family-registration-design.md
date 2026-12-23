@@ -1,6 +1,6 @@
 # A new family registers itself — design
 
-**Status:** approved by the owner, 2026-12-22. Nothing is built.
+**Status:** approved by the owner, 2026-12-22. Every slice built (`docs/agents/app-records.md`, "A new family registers itself"). Two details differ: the ways to add hand the new record's id to a `saved` callback inside the save's own transaction, not in their answer (section 4), so a stop between the two can't lose it; and refused presses are audited as `registration.refused` (section 6).
 **Issue:** #284. **Research:** #247.
 **Mock:** `design/mocks/getting-families-in/index.html`, screens 8 to 13, with the real words.
 **Needs first:** the Requests page of `2026-12-21-guardian-requests-design.md`.

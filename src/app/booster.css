@@ -188,10 +188,11 @@ main.wrap.single { display: block; padding-top: var(--s2); }
 main.wrap.single > .box { margin-top: var(--s4); }
 main.wrap.single > p[role="status"] { margin-top: var(--s5); }
 /* Staff pages use the whole content width, so a table or grid has room; prose keeps a readable measure. A parent page
-   (the one with the tab bar) keeps its cards to one 760px column. */
+   (the one with the tab bar) keeps its cards to one 760px column, and so does an item's page in the public shop. */
 main.wrap.single > p, .box > p, .box > .help, .notice-body { max-width: 70ch; }
-html:has(nav.tabs:not(.staff-tabs)) main.wrap.single > :is(.box, .notice, p[role="status"]) { max-width: 760px; }
+html:has(nav.tabs:not(.staff-tabs)) main.wrap.single > :is(.box, .notice, p[role="status"]), main.wrap.single.shop > .box { max-width: 760px; }
 .stack { display: grid; gap: var(--s4); margin-top: var(--s3); max-width: 520px; }
+.stack-wide { max-width: none; grid-template-columns: minmax(0, 1fr); } /* a card's own parts, as wide as the card */
 .stack > .btn { justify-self: start; } /* a button in a stack is as wide as its words, not the column */
 ul.stack { list-style: none; padding: 0; } /* the family chooser lists families as buttons, not bullets */
 footer.wrap { padding-top: var(--s5); padding-bottom: var(--s5); color: var(--on-surface-variant); font-size: var(--text-sm); }
@@ -524,6 +525,8 @@ dialog.sheet[open]:not(:modal) { position: static; display: block; width: auto; 
 .bulk-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .bulk-bar .btn-text:not(dialog .btn) { --btn-fg: var(--on-primary-container); }
 .bulk-actions .btn:not(.btn-danger):not(dialog .btn) { --btn-bg: var(--primary); --btn-fg: var(--on-primary); } /* the toolbar's action is its filled button */
+.bulk-actions .btn-danger:not(dialog .btn) { --btn-bg: var(--late-container); } /* its words don't reach 4.5:1 on the bar's own color in dark */
+.bulk-actions .btn-danger:not(dialog .btn):hover { background-color: color-mix(in srgb, var(--late) var(--sl-hover), var(--late-container)); }
 .bulk-menu { display: none; }
 .bulk-note { font: var(--body-m); } /* what the press will do, in one sentence, given with the action: on the bar's first line, and in the phone's sheet */
 @media (min-width: 840px) {
@@ -614,6 +617,8 @@ div.checks > .hint { margin-top: -8px; padding-left: calc(var(--target) - 15px);
 .list { --seg: var(--card); list-style: none; padding: 0; display: grid; gap: 2px; }
 .box > .list, .box > .stack > .list { --seg: var(--surface-container); margin-top: var(--s3); }
 .staff-pane .box > .list, .staff-pane .box > .stack > .list { --seg: var(--surface); }
+.box > .stack-wide > .list { margin-top: 0; }
+.box > .stack-wide > h3 + .list { margin-top: calc(-1 * var(--s2)); } /* close to the heading over it */
 .list-row { display: flex; align-items: center; gap: var(--s4); min-height: 72px; padding: var(--s3) var(--s4); background: var(--seg); border-radius: var(--shape-xs); }
 .list-row:first-child { border-top-left-radius: var(--shape-l-inc); border-top-right-radius: var(--shape-l-inc); }
 .list-row:last-child { border-bottom-left-radius: var(--shape-l-inc); border-bottom-right-radius: var(--shape-l-inc); }
@@ -648,6 +653,12 @@ main.wrap.single > .page-head + .list { margin-top: var(--s4); max-width: 760px;
 .list-subrow:last-child { padding-bottom: 0; }
 /* What belongs under a row at its full width (ListRow's detail): a note, or the small form in place of its action. */
 .list-detail { flex: 1 0 100%; min-width: 0; display: grid; gap: var(--s2); justify-items: start; }
+/* `.list-under`: rows whose button names something long, put under their words on a phone. */
+@media (max-width: 599.98px) {
+  .list-under > .list-row { flex-wrap: wrap; }
+  .list-under > .list-row > .list-main { flex: 1 1 0; }
+  .list-under > .list-row > .list-trail { flex: 1 0 100%; flex-direction: row; justify-content: flex-start; padding-left: calc(40px + var(--s4)); }
+}
 .list-row:has(> .status-icon) > .list-detail { padding-left: calc(40px + var(--s4)); }
 .list-detail > .help, .list-detail > p { margin-top: 0; }
 .list-title strong, .list-meta strong { font-weight: 600; }
@@ -681,7 +692,7 @@ main.wrap.single > .page-head + .list { margin-top: var(--s4); max-width: 760px;
   .list-row:has(> .list-logo) > .list-logo { grid-row: 1 / span 2; align-self: start; }
   .list-row:has(> .list-logo) > .list-trail { grid-column: 2; grid-row: 2; justify-self: start; flex-direction: row; }
 }
-@media (min-width: 480px) { .list:has(+ .list-total) .list-trail { flex-direction: row-reverse; } }
+@media (min-width: 480px) { :is(.list:has(+ .list-total, + .bag-code), .store-bag) .list-trail { flex-direction: row-reverse; } }
 
 /* --- Navigation. The parent bar's top links from 840px (D6): each a 48px link, the current one on M3's pill in the
    secondary container. The staff rail from 1200px (D5): M3's expanded navigation rail, always open, every group's pages
@@ -1007,6 +1018,8 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .lines.progress-rows li { grid-template-columns: minmax(0, 1fr); align-items: start; }
 .progress-rows .state { margin-top: 2px; }
 .progress-rows .when a { display: inline-block; padding: var(--s2) 0; color: var(--primary); } /* room to tap the way to a family's page, above the row's buttons */
+.questions { display: grid; gap: var(--s4); margin-top: var(--s4); }
+.questions .setting { margin-top: 0; }
 .everyone-shown { margin-top: var(--s3); } /* stands clear of the search above it */
 /* ---- End of Season ---- */
 
@@ -1034,21 +1047,28 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .checkin-qr { display: block; width: min(100%, 20rem); height: auto; margin: var(--s4) auto; background: white; forced-color-adjust: none; }
 .checkin-address { overflow-wrap: anywhere; font-size: var(--text-md); }
 .checkin-sheet .row-actions { justify-content: center; }
+.register-sheet > .checkin-sheet { margin-top: var(--s4); }
+.register-sheet .box > p { margin-inline: auto; }
+/* A new family's page: its groups of fields, each under a heading of its own. */
+fieldset.register-part { border: 0; padding: 0; min-width: 0; }
+.register-part > legend { font: var(--title-m); padding: 0; margin-bottom: var(--s2); }
 @media print {
   .bar, .checkin-tools { display: none; }
   .checkin-sheet .box { border: 0; box-shadow: none; }
 }
-/* Students' health details: as typed, and a trip sheet that prints black on white, whatever the theme, a student never split. */
+/* Students' health details, and the registration code (.register-sheet): as typed, and a sheet that prints black on white, whatever the theme, a student never split. */
 .health-facts dd { white-space: pre-line; overflow-wrap: anywhere; }
 .sheet-ticks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .health-presses { display: grid; gap: var(--s2); justify-items: start; margin-top: var(--s4); }
 @media print {
-  .staff-frame:has(.health-sheet) :is(.staff-rail, .compact-rail, .hub-back, .page-back, .page-actions, footer), body:has(.health-sheet) :is(.bar, .staff-tabs) { display: none; }
-  /* The menu's column goes with the menu, so the sheet has the whole paper. */
-  .staff-frame:has(.health-sheet) { display: block; }
-  .staff-frame:has(.health-sheet) .staff-pane { margin: 0; padding: 0; border-radius: 0; background: none; }
-  :root:has(.health-sheet) { color-scheme: light; background: white; }
-  body:has(.health-sheet) { background: none; }
+  .staff-frame:has(:is(.health-sheet, .register-sheet)) :is(.staff-rail, .compact-rail, .settings-rail, .hub-back, .page-back, .page-actions, footer), body:has(:is(.health-sheet, .register-sheet)) :is(.bar, .staff-tabs) { display: none; }
+  /* The menus' columns go with the menus, so the sheet has the whole paper. */
+  .settings-layout:has(.register-sheet) { display: block; }
+  .register-sheet, .register-sheet * { color: black; }
+  .staff-frame:has(:is(.health-sheet, .register-sheet)) { display: block; }
+  .staff-frame:has(:is(.health-sheet, .register-sheet)) .staff-pane { margin: 0; padding: 0; border-radius: 0; background: none; }
+  :root:has(:is(.health-sheet, .register-sheet)) { color-scheme: light; background: white; }
+  body:has(:is(.health-sheet, .register-sheet)) { background: none; }
   .health-sheet, .health-sheet *, .health-sheet dl.details dt { color: black; background: none; } /* the labels' own gray is more specific */
   .health-sheet .box { border: 0; box-shadow: none; padding-inline: 0; break-inside: avoid; }
 }
@@ -1140,6 +1160,16 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 /* ---- Calendar: the parent's calendar and an event's page, and the staff calendar pages. FullCalendar's own look on our
    tokens is src/app/(parent)/calendar/calendar.scss. Keep new rules for them inside this block. ---- */
 .calendar-details { white-space: pre-line; margin-top: var(--s4); max-width: 70ch; }
+/* A button that holds a student's name goes under the row on a phone, where it can wrap. */
+@media (max-width: 599.98px) { .absence-row { flex-wrap: wrap; } .absence-row > .list-trail { flex: 1 0 100%; align-items: flex-start; } .absence-row .btn { padding-block: var(--s2); } }
+/* Mark who came, on a phone in a full room: large names, each row its own target, and the save kept in reach above the tab bar. */
+.who-came form { margin-top: var(--s4); max-width: 1280px; }
+.who-came .checks { display: grid; gap: var(--s3); margin-top: var(--s4); }
+.who-came-note { font: var(--body-m); color: var(--on-surface-variant); }
+.who-came .checks label { min-height: 56px; font: var(--title-l); }
+.who-came-foot { position: sticky; bottom: 0; z-index: 5; display: grid; gap: var(--s3); justify-items: start; margin-top: var(--s4); padding: var(--s3) var(--s4); border-radius: var(--shape-l) var(--shape-l) 0 0; background: var(--card); box-shadow: var(--shadow-3); }
+.who-came-foot > * { margin: 0; }
+@media (max-width: 1199.98px) { html:has(nav.staff-tabs) .who-came-foot { bottom: calc(80px + env(safe-area-inset-bottom)); } }
 .home-coming-up > p { margin-top: var(--s2); }
 .home-coming-up .calendar-cancelled .list-title { text-decoration: line-through; text-decoration-thickness: 1px; }
 /* ---- End of Calendar ---- */
@@ -1179,6 +1209,10 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .store-description { white-space: pre-line; max-width: 70ch; margin-top: var(--s4); overflow-wrap: anywhere; }
 .store-bag-qty { width: 7rem; }
 .store-row-buttons .btn { white-space: nowrap; }
+@media (max-width: 839.98px) { .table .t-quiet .code-row-buttons .btn:not(dialog *) { white-space: nowrap; max-width: none; } }
+/* The field for a discount code parts the bag's list from its total, so the total under it is a tile of its own. */
+.bag-code { margin-block: var(--s4); }
+.bag-code + .list-total { border-radius: var(--shape-l-inc); }
 .move-locked label { color: var(--on-surface-variant); cursor: not-allowed; } /* its box can't be changed while the store moves */
 .checks.move-locked input { cursor: not-allowed; }
 .checks.move-locked label:hover input:not(:focus-visible) { background: transparent; }
@@ -1225,6 +1259,7 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
   }
 }
 @media (max-width: 599.98px) { .store-before > .list-row { flex-wrap: wrap; } .store-before .list-trail { flex: 1 0 100%; } }
+.store-bag ~ .stack + .list-total { margin-top: var(--s4); border-radius: var(--shape-l-inc); } /* the shipping choice, or why there is none, sits between: the total stands alone */
 .store-bag > .list-row { flex-wrap: wrap; }
 .store-bag .list-trail { flex: 1 0 100%; justify-content: flex-start; padding-left: calc(40px + var(--s4)); }
 .store-bag .list-row:not(:has(.status-lead)) .list-trail { padding-left: 0; }
@@ -1640,10 +1675,10 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
    it, never left under it (WCAG 2.4.11): the same room the body keeps below the page. */
 @media (max-width: 839.98px) { html:has(nav.tabs) { scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom)); } }
 /* A selection's bar floats over the rows: a row reached by the keyboard stops above it. */
-html:has(.bulk-bar:not([hidden])) { scroll-padding-bottom: 120px; }
+html:has(.bulk-bar:not([hidden])), html:has(.who-came-foot) { scroll-padding-bottom: 120px; }
 @media (max-width: 1199.98px) {
   html:has(nav.staff-tabs) { scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
-  html:has(nav.staff-tabs):has(.bulk-bar:not([hidden])) { scroll-padding-bottom: calc(200px + env(safe-area-inset-bottom)); }
+  html:has(nav.staff-tabs):has(.bulk-bar:not([hidden])), html:has(nav.staff-tabs):has(.who-came-foot) { scroll-padding-bottom: calc(200px + env(safe-area-inset-bottom)); }
 }
 /* "Skip to the page" (src/app/components/club-bar.tsx), the club bar's first Tab stop, on the staff bar too: read out
    but not drawn until it has the focus, then a secondary button at the top of the bar, in the page's flow, so it covers

@@ -1,9 +1,9 @@
 // Staff only: QuickBooks' products and services, read for staff to choose what a payment requirement is met by
 // (v1 spec §10.2), and the choice itself. Every write is one transaction with its audit row.
 import "server-only";
-import { and, asc, eq, ne, notInArray, or, sql, type AnyColumn } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, ne, notInArray, or, sql, type AnyColumn } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { qboItem, requirement, setting, writeQueue, type QboCallReason } from "@/lib/db/schema";
+import { qboItem, requirement, setting, storeItem, writeQueue, type QboCallReason } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { isQboId, qboItems } from "@/plugins/quickbooks/connection/client";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
@@ -57,12 +57,16 @@ export async function listItems(tx?: Tx): Promise<Item[]> {
 /**
  * The items whose words the store took from QuickBooks since `at` for a change staff asked for (Change in QuickBooks,
  * ../store/item-change.ts), whether it was made or refused as someone had changed the item there, by the database's clock: an answer asked for before then may still hold their old words and price, so it never takes the
- * place of what QuickBooks answered then. A time ahead of the clock counts for nothing.
+ * place of what QuickBooks answered then. A time ahead of the clock counts for nothing. `retired`: those made inactive
+ * from the portal since, and not brought back after (../store/item-retire.ts); `kept`: every other.
  */
-export async function itemsChangedSince(tx: Tx, realmId: string, at: string): Promise<string[]> {
-  const rows = await tx.select({ id: sql<string>`${writeQueue.request}->>'itemQboId'` }).from(writeQueue).where(and(eq(writeQueue.realmId, realmId),
-    sql`${writeQueue.request}->>'op' = 'store_item_update'`, sql`(${writeQueue.request}->>'keptAt')::timestamptz > ${at}::timestamptz`, sql`(${writeQueue.request}->>'keptAt')::timestamptz <= clock_timestamp()`));
-  return [...new Set(rows.map((r) => r.id))];
+export async function itemsChangedSince(tx: Tx, realmId: string, at: string): Promise<{ kept: string[]; retired: string[] }> {
+  const rows = await tx.select({ id: sql<string>`${writeQueue.request}->>'itemQboId'`, active: sql<string | null>`${writeQueue.request}->>'active'` }).from(writeQueue).where(and(eq(writeQueue.realmId, realmId),
+    sql`${writeQueue.request}->>'op' in ('store_item_update', 'store_item_active')`, sql`(${writeQueue.request}->>'keptAt')::timestamptz > ${at}::timestamptz`, sql`(${writeQueue.request}->>'keptAt')::timestamptz <= clock_timestamp()`))
+    .orderBy(sql`(${writeQueue.request}->>'keptAt')::timestamptz`);
+  const last = new Map<string, boolean>();
+  for (const r of rows) last.set(r.id, r.active === null ? (last.get(r.id) ?? true) : r.active === "true");
+  return { kept: [...last].filter(([, active]) => active).map(([id]) => id), retired: [...last].filter(([, active]) => !active).map(([id]) => id) };
 }
 
 /** When the whole list was last read, or null: its oldest row's, as a checkout or a new item can make one of them newer. */
@@ -100,7 +104,7 @@ export async function readItems(o: ItemOp & { reason: QboCallReason; pace?: () =
     return refuse(`QuickBooks couldn't be asked for its products and services just now. Try again in a little while. (${code})`);
   }
   const seen = new Set<string>();
-  const rows = raw.flatMap((r) => {
+  const answered = raw.flatMap((r) => {
     const qboId = text(r.Id, 32), type = text(r.Type, 40);
     if (qboId === null || !isQboId(qboId) || seen.has(qboId) || (type !== null && NOT_SOLD.has(type))) return [];
     seen.add(qboId);
@@ -120,9 +124,13 @@ export async function readItems(o: ItemOp & { reason: QboCallReason; pace?: () =
       const kept = await tx.select().from(qboItem).where(eq(qboItem.realmId, realmId));
       return { ok: true, count: kept.length, rows: kept };
     }
+    // What staff changed there from the portal since this was asked for stands: its words, and whether it is active.
+    const changed = await itemsChangedSince(tx, realmId, clock!.at);
+    const retired = new Set(changed.retired);
+    const rows = answered.map((r) => (retired.has(r.qboId) ? { ...r, active: false } : r));
     if (rows.length === 0) {
-      const [held] = await tx.select({ n: sql<number>`count(*)::int` }).from(qboItem).where(eq(qboItem.realmId, realmId));
-      if ((held?.n ?? 0) > 0) {
+      const [held] = await tx.select({ n: sql<number>`count(*)::int`, active: sql<number>`(count(*) filter (where ${qboItem.active}))::int` }).from(qboItem).where(eq(qboItem.realmId, realmId));
+      if ((held?.active ?? 0) > 0) { // a list whose every item is inactive is answered with none
         await writeAudit({ actor: o.actor, action: "money.items.read.failed", permission: o.permission, targetType: "qbo_item", ip: o.ip, after: { code: "no_items", kept: held!.n } }, tx);
         return refuse("QuickBooks answered with no products or services, though the portal has a list read from it before. The list was kept as it was. Try again in a little while. (no_items)");
       }
@@ -131,10 +139,8 @@ export async function readItems(o: ItemOp & { reason: QboCallReason; pace?: () =
     const stale = sql`(${qboItem.readAt} < ${began} or ${qboItem.readAt} > clock_timestamp())`;
     // Held in one order, the one a checkout's counts are kept in (store/counts.ts), so neither waits on the other in turn.
     await tx.select({ id: qboItem.qboId }).from(qboItem).orderBy(sql`length(${qboItem.qboId})`, sql`${qboItem.qboId} collate "C"`).for("update");
-    await tx.delete(qboItem).where(or(ne(qboItem.realmId, realmId), and(stale, notInArray(qboItem.qboId, rows.map((r) => r.qboId)))));
-    // One the portal changed there since this was asked for keeps QuickBooks' answer to that change.
-    const changed = await itemsChangedSince(tx, realmId, clock!.at);
-    const newer = changed.length ? sql`${qboItem.qboId} in (${sql.join(changed.map((id) => sql`${id}`), sql`, `)})` : sql`false`;
+    await tx.delete(qboItem).where(or(ne(qboItem.realmId, realmId), and(stale, notInArray(qboItem.qboId, [...rows.map((r) => r.qboId), ...changed.kept])))); // one brought back since isn't in this answer
+    const newer = changed.kept.length ? sql`${qboItem.qboId} in (${sql.join(changed.kept.map((id) => sql`${id}`), sql`, `)})` : sql`false`;
     const words = (kept: AnyColumn, given: string) => sql`case when ${newer} then ${kept} else ${sql.raw(`excluded.${given}`)} end`;
     for (let i = 0; i < rows.length; i += 500) {
       await tx.insert(qboItem).values(rows.slice(i, i + 500).map((r) => ({ ...r, readAt: began }))).onConflictDoUpdate({ target: qboItem.qboId, set: { // a count asked for since (a checkout's) stays; its words are this list's
@@ -143,6 +149,10 @@ export async function readItems(o: ItemOp & { reason: QboCallReason; pace?: () =
         unitPriceCents: words(qboItem.unitPriceCents, "unit_price_cents"), taxable: words(qboItem.taxable, "taxable"), category: sql`excluded.category`,
         qtyOnHand: sql`case when ${stale} then excluded.qty_on_hand else ${qboItem.qtyOnHand} end`, readAt: sql`case when ${stale} then excluded.read_at else ${qboItem.readAt} end` } });
     }
+    // One retired from the portal that QuickBooks has active again (made so there) is no longer a retired item.
+    const marked = await tx.select({ id: storeItem.id, sourceId: storeItem.sourceId }).from(storeItem).where(and(eq(storeItem.source, "quickbooks"), isNotNull(storeItem.retiredAt)));
+    const active = new Set(rows.filter((r) => r.active).map((r) => r.qboId)), again = marked.filter((m) => m.sourceId !== null && active.has(m.sourceId)).map((m) => m.id);
+    if (again.length) await tx.update(storeItem).set({ retiredAt: null, updatedAt: new Date() }).where(inArray(storeItem.id, again));
     await writeAudit({ actor: o.actor, action: "money.items.read", permission: o.permission, targetType: "qbo_item", ip: o.ip, after: { items: rows.length } }, tx);
     return { ok: true, count: rows.length, rows };
   });
