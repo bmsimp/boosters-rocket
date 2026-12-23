@@ -12,7 +12,7 @@ import { E2E_EMAIL, emailTokenHash } from "../tests/e2e/email-seed";
 import { E2E_SIGNIN, deviceTokenHash } from "../tests/e2e/signin-seed";
 import { hashPassword } from "better-auth/crypto";
 import { E2E_DETAILS } from "../tests/e2e/details-seed";
-import { E2E_MESSAGE } from "../tests/e2e/messages-seed";
+import { E2E_MESSAGE, E2E_OTHER_FAMILY_MESSAGE } from "../tests/e2e/messages-seed";
 import { storeClubFiles } from "../tests/e2e/club-files-seed";
 import { storeCalendar } from "../tests/e2e/calendar-seed";
 import { storeLent } from "../tests/e2e/lent-seed";
@@ -400,6 +400,10 @@ async function main() {
               SELECT 'quickbooks', '9130000000000001', ${own}, ${row.id}, 'carried_over', c.sync_token, now() FROM qbo_customer c WHERE c.qbo_id = ${own}`;
     }
   }
+  // A message to the Rivera family alone (issue #277): staff pages list it, and Zelda, no guardian of theirs, never meets it.
+  await sql`INSERT INTO message (id, posted_by, audience, family_id) VALUES (${E2E_OTHER_FAMILY_MESSAGE.id}, ${staff!.id}, 'family', ${await familyRecordOf("E2E-10")})`;
+  await sql`INSERT INTO message_version (message_id, n, title, body) VALUES (${E2E_OTHER_FAMILY_MESSAGE.id}, 1, ${E2E_OTHER_FAMILY_MESSAGE.title},
+          ${sql.json({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: E2E_OTHER_FAMILY_MESSAGE.text }] }] })})`;
   // Zelda's guardian row in a family, by her family's record: a session and a change of sign-in address name the family
   // by that record, as the sign-in stores it and migration 0037 carried them over.
   const zeldaIn = async (family: string): Promise<{ id: string; familyId: string }> => {

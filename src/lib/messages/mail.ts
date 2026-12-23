@@ -9,6 +9,7 @@ import { mailWorking } from "@/lib/mail/settings";
 import { messagesEmailAllowed } from "@/lib/settings/messages";
 import { guardianRowCounts, studentsRuleInForce } from "@/lib/parents/sessions";
 import { dealtOut } from "@/lib/groups/groups";
+import type { AppFamilyId } from "@/lib/families/ids";
 import { seenByParent } from "./audience";
 import { bodyMail, storedBody } from "./body";
 import { isPicture } from "./file-types";
@@ -59,6 +60,19 @@ async function recipients(messageId: string | null, { tx, address }: { tx?: Tx; 
  */
 export async function emailReach(messageId: string | null = null): Promise<number | null> {
   return (await messagesEmailAllowed()) ? (await recipients(messageId)).length : null;
+}
+
+/**
+ * For the form of a message to one family: how many of its guardians can sign in and so read it, by the rule its email
+ * goes by, and how many addresses it would be emailed to; null while the club doesn't allow it, or with nobody to email.
+ */
+export async function familyReach(familyId: AppFamilyId): Promise<{ parents: number; addresses: number | null }> {
+  const rule = await studentsRuleInForce();
+  const rows = await db.selectDistinct({ id: parent.id, email: sql<string>`lower(btrim(${parent.email}))` }).from(guardian)
+    .innerJoin(parent, and(eq(parent.id, guardian.parentId), eq(parent.blocked, false)))
+    .where(and(eq(guardian.familyId, familyId), guardianRowCounts(rule)));
+  const addresses = new Set(rows.map((r) => r.email).filter((e) => e.length > 0)).size;
+  return { parents: new Set(rows.map((r) => r.id)).size, addresses: addresses > 0 && (await messagesEmailAllowed()) ? addresses : null };
 }
 
 /**
@@ -174,7 +188,7 @@ export function mailWords(c: MailCounts): string {
  */
 async function mailOf(versionId: string) {
   const [v] = await db.select({ id: messageVersion.id, n: messageVersion.n, emailed: messageVersion.emailed, title: messageVersion.title, body: messageVersion.body,
-    messageId: clubMessage.id, poster: staffUser.name, deletedAt: clubMessage.deletedAt })
+    messageId: clubMessage.id, audience: clubMessage.audience, poster: staffUser.name, deletedAt: clubMessage.deletedAt })
     .from(messageVersion).innerJoin(clubMessage, eq(clubMessage.id, messageVersion.messageId)).innerJoin(staffUser, eq(staffUser.id, clubMessage.postedBy))
     .where(eq(messageVersion.id, versionId));
   if (!v || v.deletedAt) return null;
@@ -187,7 +201,7 @@ async function mailOf(versionId: string) {
   const walk = (blocks: typeof body.content) => { for (const b of blocks) { if (b.type === "image") inBody.add(b.attrs.attachment); else if (b.type === "bulletList" || b.type === "orderedList") for (const li of b.content) walk(li.content); } };
   walk(body.content);
   return {
-    messageId: v.messageId, update: v.n > 1 && v.emailed, poster: v.poster, title: v.title, body: bodyMail(body),
+    messageId: v.messageId, update: v.n > 1 && v.emailed, oneFamily: v.audience === "family", poster: v.poster, title: v.title, body: bodyMail(body),
     // The files a parent downloads: every file of the version but the pictures already shown, as lines, in the body.
     files: files.filter((f) => !inBody.has(f.id)).map((f) => f.name),
     link: `${env.APP_URL.replace(/\/+$/, "")}/messages/${v.messageId}`,

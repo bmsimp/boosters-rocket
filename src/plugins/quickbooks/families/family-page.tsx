@@ -34,6 +34,7 @@ import { Card, DataTable, EmptyState, KeyValue, LocalTime, Notice, PageHeader, S
 import { Elsewhere, SignIns } from "@/app/staff/(app)/roster/[id]/family-parts";
 import { familyLent } from "@/app/staff/(app)/roster/[id]/family-lent";
 import { familyStoreOrders } from "@/app/staff/(app)/roster/[id]/family-store";
+import { messageFamily } from "@/app/staff/(app)/roster/[id]/message-family";
 import { studentGroups } from "@/app/staff/(app)/roster/[id]/student-groups";
 
 
@@ -244,7 +245,7 @@ export async function quickbooksFamilyPage({ ctx, familyId }: { ctx: StaffCtx; f
         ? `A change to ${s.name} is still on its way to QuickBooks. They can be moved once it goes through or is given up on Reconciliation.` : null })) : [];
   return (
     <main className="wrap single">
-      <PageAnswer head={<PageHeader title={fam.name} back={{ href: "/staff/roster", label: "Back to the roster" }} lede={<>{entry.kind === "family" ? "A family" : "A member"}{customer ? <> linked to its QuickBooks customer{customer.active ? "" : ", which is inactive there"}</>
+      <PageAnswer head={<PageHeader title={fam.name} back={{ href: "/staff/roster", label: "Back to the roster" }} actions={messageFamily({ ctx, familyId, active: fam.active })} lede={<>{entry.kind === "family" ? "A family" : "A member"}{customer ? <> linked to its QuickBooks customer{customer.active ? "" : ", which is inactive there"}</>
         : !fam.linked && !fam.active ? " that is inactive in the portal, not linked to QuickBooks"
         : fam.linked ? ` the portal keeps, linked to a customer QuickBooks doesn't list as a ${entry.kind} now`
         : making ? " the portal keeps, not linked to QuickBooks yet: its customer is being made there"

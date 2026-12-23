@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { staffAction } from "@/lib/guards";
-import { deleteMessage, editMessage, postMessage, removeHeldFile } from "@/lib/messages/staff";
+import { staffAction, type StaffCtx } from "@/lib/guards";
+import { deleteMessage, editMessage, postMessage, removeHeldFile, seesOneFamily } from "@/lib/messages/staff";
 import { isUuid } from "@/lib/seasons/ids";
 
 type Fail = { ok: false; errors: string[] };
@@ -15,14 +15,16 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "obj
  * checks every value again, whatever the browser sent.
  */
 type Draft = { title: unknown; body: unknown; files: unknown; email: boolean };
-const whoFor = (v: unknown) => (isObject(v) ? { audience: v.audience, groupIds: v.groupIds } : { audience: null, groupIds: null });
+const whoFor = (v: unknown) => (isObject(v) ? { audience: v.audience, groupIds: v.groupIds, familyId: v.familyId } : { audience: null, groupIds: null });
+/** Who presses, from the session alone, and whether a message to one family is there for them. */
+const whoOf = (ctx: StaffCtx) => ({ staffUserId: ctx.staffUserId, actor: { door: "staff" as const, id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, oneFamily: seesOneFamily(ctx.effective) });
 const draftOf = (v: unknown): Draft | null => (isObject(v) ? { title: v.title, body: v.body, files: v.files, email: v.email === true } : null);
 
-/** Posts a message to everyone, or to chosen groups. */
+/** Posts a message to everyone, to chosen groups, or to one family for staff who may message one (postMessage() asks). */
 export const postMessageAction = staffAction("Messages.Post.ReadWrite", async (ctx, input: unknown): Promise<{ ok: true; message: string; id: string } | Fail> => {
   const draft = draftOf(input);
   if (!draft) return NOT_FROM_PAGE;
-  const r = await postMessage({ staffUserId: ctx.staffUserId, actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, ...draft, ...whoFor(input) });
+  const r = await postMessage({ ...whoOf(ctx), ...draft, ...whoFor(input) });
   if (r.ok) revalidatePath("/staff/messages");
   return r;
 });
@@ -31,7 +33,7 @@ export const postMessageAction = staffAction("Messages.Post.ReadWrite", async (c
 export const editMessageAction = staffAction("Messages.Post.ReadWrite", async (ctx, messageId: unknown, input: unknown): Promise<{ ok: true; message: string } | Fail> => {
   const draft = draftOf(input);
   if (!draft || !isUuid(messageId)) return NOT_FROM_PAGE;
-  const r = await editMessage({ staffUserId: ctx.staffUserId, actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, messageId, ...draft });
+  const r = await editMessage({ ...whoOf(ctx), messageId, ...draft });
   if (!r.ok) return r;
   revalidatePath("/staff/messages");
   revalidatePath(`/staff/messages/${messageId}`);
@@ -40,12 +42,12 @@ export const editMessageAction = staffAction("Messages.Post.ReadWrite", async (c
 
 /** Removes a file the form holds and hasn't saved: the session's own, never one a version lists. */
 export const removeHeldFileAction = staffAction("Messages.Post.ReadWrite", async (ctx, fileId: unknown): Promise<{ ok: true; message: string } | Fail> =>
-  removeHeldFile({ staffUserId: ctx.staffUserId, actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, fileId }));
+  removeHeldFile({ ...whoOf(ctx), fileId }));
 
 /** An Admin's delete of a message: every version's content and files erased, its email not yet sent dropped, no mail sent. */
 export const deleteMessageAction = staffAction("Messages.Delete.ReadWrite", async (ctx, messageId: unknown): Promise<{ ok: true; message: string } | Fail> => {
   if (!isUuid(messageId)) return NOT_FROM_PAGE;
-  const r = await deleteMessage({ staffUserId: ctx.staffUserId, actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, messageId });
+  const r = await deleteMessage({ ...whoOf(ctx), messageId });
   if (!r.ok) return r;
   revalidatePath("/staff/messages");
   revalidatePath(`/staff/messages/${messageId}`);
