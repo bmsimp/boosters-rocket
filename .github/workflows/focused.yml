@@ -2,9 +2,9 @@ name: focused
 # A focused test run, by hand only: typecheck and lint, then only the test files named, on the branch it is dispatched
 # on (gh workflow run focused.yml --ref <branch> -f vitest="tests/unit/a.test.ts tests/integration/b.test.ts" -f e2e="",
 # or scripts/focused-run.sh). It lets a slice's own tests run on a work-in-progress branch before its one pull
-# request; it never replaces that pull request's full run of ci.yml. Its job is ci.yml's test job cut down: the same
-# runner, Postgres service, setup steps and env. The inputs are read only through env and checked in the script, never
-# written into one.
+# request; it never replaces that pull request's full run of ci.yml. Its job is ci.yml's test jobs cut down to
+# one: the same runner, Postgres service, setup steps and env. The inputs are read only through env and checked in the
+# script, never written into one.
 on:
   workflow_dispatch:
     inputs:
