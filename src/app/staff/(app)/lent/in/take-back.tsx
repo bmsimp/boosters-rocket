@@ -13,10 +13,10 @@ const BOX = "take-back-find";
 /** As many students as are worth reading before typing another letter. */
 const SHOWN = 5;
 
-/** A piece that is out, with who has it, when it is due back, and its own press. */
-function PieceOutRow({ piece: p, busy, onTake }: { piece: PieceOut; busy: boolean; onTake: () => void }) {
+/** A piece that is out, with when it is due back, its own press, and who has it unless its card is that student's. */
+function PieceOutRow({ piece: p, named, busy, onTake }: { piece: PieceOut; named: boolean; busy: boolean; onTake: () => void }) {
   return (
-    <ListRow title={`${p.item} ${p.number}`} meta={[p.family ? `${p.student}, ${p.family}` : p.student, !p.active && "No longer active", p.backBy && <>Back by <BackBy backBy={p.backBy} late={p.late} /></>]}
+    <ListRow title={`${p.item} ${p.number}`} meta={[!named && (p.family ? `${p.student}, ${p.family}` : p.student), !p.active && "No longer active", p.backBy && <>Back by <BackBy backBy={p.backBy} late={p.late} /></>]}
       action={<Button variant="tonal" size="sm" busy={busy} onClick={onTake}>Take back {p.number}<span className="visually-hidden"> from {p.student}, {p.item}</span></Button>} />
   );
 }
@@ -63,7 +63,7 @@ export function TakeBack({ out, justBack, start, takeBack, undo }: {
   };
   const rows = (pieces: PieceOut[], card: string, whole: boolean) => pieces.map((p) => {
     const key = `${card} ${p.loanId}`;
-    return <PieceOutRow key={p.loanId} piece={p} busy={pending && busy === key} onTake={() => press(key, [p.loanId], whole ? pieces : [p])} />;
+    return <PieceOutRow key={p.loanId} piece={p} named={whole} busy={pending && busy === key} onTake={() => press(key, [p.loanId], whole ? pieces : [p])} />;
   });
   return (
     <>
@@ -83,7 +83,7 @@ export function TakeBack({ out, justBack, start, takeBack, undo }: {
       )}
       {shown.map((s, i) => (
         <Card key={s.id} title={<span ref={i === 0 && numbered.length === 0 ? foundRef : undefined} tabIndex={-1}>{s.family ? `${s.name}, ${s.family}` : s.name}</span>} titleId={`found-${s.id}`}
-          actions={s.pieces.length > 1 ? <Button size="lg" busy={pending && busy === s.id} onClick={() => press(s.id, s.pieces.map((p) => p.loanId), s.pieces)}>
+          headActions={s.pieces.length > 1 ? <Button size="lg" busy={pending && busy === s.id} onClick={() => press(s.id, s.pieces.map((p) => p.loanId), s.pieces)}>
             Take back all {piecesWords(s.pieces.length)}<span className="visually-hidden"> from {s.name}</span></Button> : undefined}>
           <List label={s.name}>{rows(s.pieces, s.id, true)}</List>
         </Card>

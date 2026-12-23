@@ -27,7 +27,7 @@ export function LentPresses({ rows, takeBack, changeDate }: {
         description={(n) => (n === 1 ? "It can be lent again at once." : "They can be lent again at once.")} act={takeBack} />
       <BulkAction rows={toDate} label={() => "Change the back-by date"} confirmLabel={(n) => `Change the date for ${piecesWords(n)}`} busyLabel="Changing…" done="Date changed"
         description={(n) => (n === 1 ? "This piece gets the date you choose." : "Every piece listed gets the date you choose.")}
-        fields={[{ name: "backBy", label: "Back by", kind: "date", initial: shared, maxLength: 10, hint: "Leave it empty to take the date off." }]} act={changeDate} />
+        fields={[{ name: "backBy", label: "Back by", kind: "date", initial: shared, maxLength: 10, hint: "Today or later. Leave it empty to take the date off." }]} act={changeDate} />
     </>
   );
 }
