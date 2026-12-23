@@ -785,6 +785,12 @@ assessment, and that can take weeks. Start it as early as you like; it doesn't w
 4. **Watch while they do:** Health, the staff home and the audit log.
    **Pass:** nothing on Health needs attention because of them, and the audit log shows their sign-ins and changes.
    **If not:** [Health page warnings](health-warnings.md).
+5. **Show families a school's calendar, if the club wants one.** Settings, Integrations, **Turn on outside calendars**, then
+   **Add a calendar** with the address of a real public one (the school's website or a public Google calendar). Look over
+   what it found, leave out what families don't need, and **Show** it. Then sign in as a parent and open **Calendar**.
+   **Pass:** its next events are in the Agenda and the Month at the times the school's own calendar gives, each marked
+   with the name you gave it; one opened says when it was last read; and Home shows none of them.
+   **If not:** note the event, the time it showed and the time the school's calendar gives.
 
 ## 8. Switch welcome emails on
 
