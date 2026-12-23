@@ -679,13 +679,13 @@ export const requirementDue: EmailDef<RequirementDueData> = {
   sample: (b) => ({ familyName: FAMILY_NAME.sample, dueWords: DUE.sample, daysLeft: 7, items: [{ title: "Band fee", forName: "Maya Ortiz", standing: "Not paid yet" }], season: sampleLink(b, "/season"), payments: sampleLink(b, "/payments") }),
 };
 
-type ClubMessageData = { poster: string; title: string; update: boolean; body: ClubMessageBody; files: string[]; link: string };
+type ClubMessageData = { poster: string; title: string; update: boolean; /** For a message to one family. */ oneFamily?: boolean; body: ClubMessageBody; files: string[]; link: string };
 export const clubMessage: EmailDef<ClubMessageData> = {
   key: "club_message", group: "Season and messages", title: "Club message", sentWhen: "When staff post or update a message and email families.",
   fields: [...COMMON, { id: "poster", label: "Posted by", sample: "Dana Reyes" }, { id: "title", label: "Message title", sample: "Uniform fittings on Saturday" }],
   values: (d, b) => ({ ...common(b), poster: d.poster, title: d.title }),
   fixed: [
-    { id: "lead", label: "who posted it", render: (o, b) => lines([`${o.poster} ${o.update ? "updated a message" : "posted a message"} for the families of ${b.clubName}.`]) },
+    { id: "lead", label: "who posted it", render: (o, b) => lines([`${o.poster} ${o.update ? "updated a message" : "posted a message"} for ${o.oneFamily ? "your family" : `the families of ${b.clubName}`}.`]) },
     { id: "message", label: "the message, with its title and files", render: (o) => {
       const download = "Open the message in the portal to download them.";
       return [

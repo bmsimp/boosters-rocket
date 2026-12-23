@@ -17,6 +17,7 @@ import { LentNote } from "./lent-note";
 import { ActivateStudentButton, DeactivateForm, MoveForm, NameForm } from "./write-forms";
 import { activateStudentAction, createAction, deactivateHereAction, moveAction, renameHereAction } from "./write-actions";
 import { Elsewhere, SignIns } from "./[id]/family-parts";
+import { messageFamily } from "./[id]/message-family";
 import { studentGroups } from "./[id]/student-groups";
 
 // The Families pages with no books (stage 5's slice P2, docs/superpowers/specs/2026-11-28-accounting-plugin-design.md
@@ -105,7 +106,7 @@ export async function FamilyByHand({ ctx, familyId }: { ctx: StaffCtx; familyId:
   const moveTo = changes && active.length ? await moveTargetsHere(familyId) : [];
   return (
     <main className="wrap single">
-      <PageAnswer head={<PageHeader title={fam.name} back={{ href: "/staff/roster", label: "Back to the roster" }} lede={fam.active ? undefined : <Standing active={false} />} />}>
+      <PageAnswer head={<PageHeader title={fam.name} back={{ href: "/staff/roster", label: "Back to the roster" }} lede={fam.active ? undefined : <Standing active={false} />} actions={messageFamily({ ctx, familyId, active: fam.active })} />}>
       {returning && !fam.active && <MakeFamilyActive familyId={String(familyId)} name={fam.name} noun="family" students={fam.students.map((s) => ({ id: String(s.id), name: s.name }))}
         signins={returning.family} rosterTag={NO_BOOKS} />}
       <Card title="Students" titleId="entry-students-h">

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, type Tx } from "@/lib/db/client";
 import { clubGroup, clubMessage, family, messageFile, messageGroup, messageMail, messageRead, messageVersion, messageVersionFile, staffUser } from "@/lib/db/schema";
@@ -6,9 +6,12 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { checkAudience, type Audience } from "@/lib/calendar/rules";
 import { groupsStand } from "@/lib/groups/groups";
 import { groupsWords } from "@/lib/groups/words";
+import { asAppFamilyId, type AppFamilyId } from "@/lib/families/ids";
+import { can, type Effective } from "@/lib/permissions/effective";
 import { isUuid } from "@/lib/seasons/ids";
 import { checkBody, hasContent, NO_BODY, storedBody, type MessageBody } from "./body";
 import { isPicture, MESSAGE_FILES_MAX, MESSAGE_HELD_MAX_BYTES, type MessageFileType } from "./file-types";
+import { theFamily } from "./family-words";
 import { checkUpload } from "./files";
 import { carryUnsentMail, queueMail } from "./mail";
 import { queueMessagePush } from "@/lib/push/queue";
@@ -20,13 +23,25 @@ import { messagesEmailAllowed } from "@/lib/settings/messages";
  * tests/integration/page-guards.test.ts): a held file is another staff member's draft, and slice 4 reads every parent's
  * address here. Every write is audited in its own transaction, and no audit row holds a title, a body or a file's name:
  * an Admin's delete erases those, and the audit log keeps what it is given.
+ *
+ * A message to one family (docs/superpowers/specs/2026-12-21-messages-next-design.md, section 3) is there only for staff
+ * who may message one family (seesOneFamily()). Every read and write here is told whether its caller may, and for anyone
+ * else such a message, its poster's own included, is what an id that isn't a message is.
  */
 export const POST_PERMISSION = "Messages.Post.ReadWrite" as const;
+/** With POST_PERMISSION: one without the other opens no message to one family. */
+export const FAMILY_PERMISSION = "Messages.Family.ReadWrite" as const;
 export const DELETE_PERMISSION = "Messages.Delete.ReadWrite" as const;
 export const TITLE_MAX = 120;
 
 type Fail = { ok: false; errors: string[] };
-type Who = { staffUserId: string; actor: Actor; ip: string | null };
+/** `oneFamily`: whether this person may message one family, and so see those messages (seesOneFamily()). */
+type Who = { staffUserId: string; actor: Actor; ip: string | null; oneFamily: boolean };
+
+/** Whether this person sends and reads messages to one family: both permissions, since the pages are the messages' own. */
+export const seesOneFamily = (e: Effective): boolean => can(e, POST_PERMISSION) && can(e, FAMILY_PERMISSION);
+/** The messages this person may see, deleted or not: every one, or every one but those to one family. */
+const visible = (oneFamily: boolean) => (oneFamily ? undefined : ne(clubMessage.audience, "family"));
 
 const NOT_FROM_PAGE: Fail = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
 const FILE_GONE: Fail = { ok: false, errors: ["One of the files is no longer here: a file not posted within a day is removed. Add it again, then save."] };
@@ -37,20 +52,23 @@ const NOT_POSTER: Fail = { ok: false, errors: ["Only the person who posted a mes
 const groupsGone = (inactive: string[]): Fail => ({ ok: false, errors: [inactive.length === 0
   ? "One of the groups ticked isn't there any more. Untick it, then post again."
   : `${groupsWords(inactive.map((name) => ({ name, active: true })))} ${inactive.length === 1 ? "is inactive now. Untick it" : "are inactive now. Untick them"}, then post again.`] });
+const familyInactive = (name: string | null): Fail => ({ ok: false, errors: [`${theFamily(name)?.replace(/^t/, "T") ?? "This family"} is inactive now, so this message can't be posted.`] });
 const DELETED: Fail = { ok: false, errors: ["This message was deleted, so it can't be changed."] };
 
 export type StaffFile = { id: string; name: string; type: MessageFileType; size: number; picture: boolean };
 export type StaffVersion = { id: string; n: number; title: string; body: MessageBody; savedAt: Date; files: StaffFile[] };
 /** Who a message is for: null for everyone, else its groups by name, an inactive one among them. */
 export type ForGroups = { name: string; active: boolean }[] | null;
+/** The one family a message is for, by the name it has now; both null once the message is deleted, and null for any other message. */
+export type ForFamily = { id: string | null; name: string | null } | null;
 export type StaffMessage = {
-  id: string; postedBy: { id: string; name: string }; postedAt: Date; forGroups: ForGroups;
+  id: string; postedBy: { id: string; name: string }; postedAt: Date; forGroups: ForGroups; forFamily: ForFamily;
   deleted: { at: Date; by: string | null } | null;
   /** Newest first: the first is the current version. Empty for a deleted message, whose content is gone. */
   versions: StaffVersion[];
 };
 export type StaffMessageRow = {
-  id: string; title: string | null; poster: string; postedAt: Date; versions: number; editedAt: Date | null; forGroups: ForGroups;
+  id: string; title: string | null; poster: string; postedAt: Date; versions: number; editedAt: Date | null; forGroups: ForGroups; forFamily: ForFamily;
   deleted: { at: Date; by: string | null } | null;
 };
 
@@ -58,18 +76,22 @@ const fileOf = (f: { id: string; name: string; type: MessageFileType; size: numb
   ({ id: f.id, name: f.name, type: f.type, size: f.size, picture: isPicture(f.type) });
 
 /** Who each of these messages is for, by its id. */
-async function forGroupsOf(messages: readonly { id: string; audience: Audience["audience"] }[]): Promise<Map<string, ForGroups>> {
+async function forGroupsOf(messages: readonly { id: string; audience: Audience["audience"] | "family" }[]): Promise<Map<string, ForGroups>> {
   const grouped = messages.filter((m) => m.audience === "groups").map((m) => m.id);
   const rows = grouped.length === 0 ? [] : await db.select({ messageId: messageGroup.messageId, name: clubGroup.name, active: clubGroup.active }).from(messageGroup)
     .innerJoin(clubGroup, eq(clubGroup.id, messageGroup.groupId)).where(inArray(messageGroup.messageId, grouped)).orderBy(asc(sql`lower(${clubGroup.name})`), asc(clubGroup.id));
-  return new Map(messages.map((m) => [m.id, m.audience === "everyone" ? null : rows.filter((r) => r.messageId === m.id).map(({ name, active }) => ({ name, active }))]));
+  return new Map(messages.map((m) => [m.id, m.audience !== "groups" ? null : rows.filter((r) => r.messageId === m.id).map(({ name, active }) => ({ name, active }))]));
 }
 
-/** Every message, newest first, with its current title, poster, who it is for and whether it was edited or deleted. */
-export async function listMessages(): Promise<StaffMessageRow[]> {
+const forFamilyOf = (m: { audience: string; familyId: AppFamilyId | null; familyName: string | null }): ForFamily =>
+  (m.audience === "family" ? { id: m.familyId === null ? null : String(m.familyId), name: m.familyName } : null);
+
+/** Every message this person may see, newest first, with its current title, poster, who it is for and whether it was edited or deleted. */
+export async function listMessages(oneFamily: boolean): Promise<StaffMessageRow[]> {
   const deleter = alias(staffUser, "deleter");
-  const rows = await db.select({ id: clubMessage.id, postedAt: clubMessage.postedAt, audience: clubMessage.audience, poster: staffUser.name, deletedAt: clubMessage.deletedAt, deletedBy: deleter.name })
-    .from(clubMessage).innerJoin(staffUser, eq(staffUser.id, clubMessage.postedBy)).leftJoin(deleter, eq(deleter.id, clubMessage.deletedBy));
+  const rows = await db.select({ id: clubMessage.id, postedAt: clubMessage.postedAt, audience: clubMessage.audience, familyId: clubMessage.familyId, familyName: family.name, poster: staffUser.name, deletedAt: clubMessage.deletedAt, deletedBy: deleter.name })
+    .from(clubMessage).innerJoin(staffUser, eq(staffUser.id, clubMessage.postedBy)).leftJoin(deleter, eq(deleter.id, clubMessage.deletedBy))
+    .leftJoin(family, eq(family.id, clubMessage.familyId)).where(visible(oneFamily));
   const versions = await db.select({ messageId: messageVersion.messageId, n: messageVersion.n, title: messageVersion.title, savedAt: messageVersion.savedAt })
     .from(messageVersion).orderBy(asc(messageVersion.n));
   const groups = await forGroupsOf(rows);
@@ -79,7 +101,7 @@ export async function listMessages(): Promise<StaffMessageRow[]> {
     const vs = byMessage.get(r.id) ?? [], last = vs.at(-1);
     return {
       id: r.id, title: r.deletedAt ? null : last?.title ?? null, poster: r.poster, postedAt: r.postedAt, versions: vs.length,
-      editedAt: vs.length > 1 ? last!.savedAt : null, forGroups: groups.get(r.id) ?? null,
+      editedAt: vs.length > 1 ? last!.savedAt : null, forGroups: groups.get(r.id) ?? null, forFamily: forFamilyOf(r),
       deleted: r.deletedAt ? { at: r.deletedAt, by: r.deletedBy } : null,
     };
   }).sort((a, b) => b.postedAt.getTime() - a.postedAt.getTime() || (a.id < b.id ? 1 : -1));
@@ -96,18 +118,18 @@ async function filesOfVersions(ids: string[], tx: Tx | typeof db = db): Promise<
   return out;
 }
 
-/** One message with every version, newest first, or null for an id that isn't one. */
-export async function staffMessage(id: unknown): Promise<StaffMessage | null> {
+/** One message with every version, newest first, or null for an id that isn't one, or is one to a family this person may not see. */
+export async function staffMessage(id: unknown, oneFamily: boolean): Promise<StaffMessage | null> {
   if (!isUuid(id)) return null;
   const deleter = alias(staffUser, "deleter");
-  const [m] = await db.select({ id: clubMessage.id, postedAt: clubMessage.postedAt, audience: clubMessage.audience, posterId: staffUser.id, poster: staffUser.name, deletedAt: clubMessage.deletedAt, deletedBy: deleter.name })
+  const [m] = await db.select({ id: clubMessage.id, postedAt: clubMessage.postedAt, audience: clubMessage.audience, familyId: clubMessage.familyId, familyName: family.name, posterId: staffUser.id, poster: staffUser.name, deletedAt: clubMessage.deletedAt, deletedBy: deleter.name })
     .from(clubMessage).innerJoin(staffUser, eq(staffUser.id, clubMessage.postedBy)).leftJoin(deleter, eq(deleter.id, clubMessage.deletedBy))
-    .where(eq(clubMessage.id, id));
+    .leftJoin(family, eq(family.id, clubMessage.familyId)).where(and(eq(clubMessage.id, id), visible(oneFamily)));
   if (!m) return null;
   const versions = m.deletedAt ? [] : await db.select().from(messageVersion).where(eq(messageVersion.messageId, id)).orderBy(asc(messageVersion.n));
   const files = await filesOfVersions(versions.map((v) => v.id));
   return {
-    id: m.id, postedBy: { id: m.posterId, name: m.poster }, postedAt: m.postedAt, forGroups: (await forGroupsOf([m])).get(m.id) ?? null,
+    id: m.id, postedBy: { id: m.posterId, name: m.poster }, postedAt: m.postedAt, forGroups: (await forGroupsOf([m])).get(m.id) ?? null, forFamily: forFamilyOf(m),
     deleted: m.deletedAt ? { at: m.deletedAt, by: m.deletedBy } : null,
     versions: versions.reverse().map((v) => {
       const fs = files.get(v.id) ?? [];
@@ -116,27 +138,34 @@ export async function staffMessage(id: unknown): Promise<StaffMessage | null> {
   };
 }
 
+/** For the form of a message to one family: its name as it is now (null with none known), or null for one that isn't active. */
+export async function familyToMessage(familyId: AppFamilyId): Promise<{ name: string | null } | null> {
+  const [f] = await db.select({ name: family.name }).from(family).where(and(eq(family.id, familyId), eq(family.active, true)));
+  return f ?? null;
+}
+
 /** How many families a message for everyone goes to: every active family in the club. */
 export async function familiesReached(): Promise<number> {
   const [r] = await db.select({ n: count() }).from(family).where(eq(family.active, true));
   return r?.n ?? 0;
 }
 
-/** How many messages are posted and not deleted, and when the newest was: the Settings Overview's Messages card. */
-export async function messageCounts(): Promise<{ posted: number; latestAt: Date | null }> {
-  const [r] = await db.select({ n: count(), at: sql<Date | null>`max(${clubMessage.postedAt})` }).from(clubMessage).where(isNull(clubMessage.deletedAt));
+/** How many messages this person may see are posted and not deleted, and when the newest was: the Settings Overview's Messages card. */
+export async function messageCounts(oneFamily: boolean): Promise<{ posted: number; latestAt: Date | null }> {
+  const [r] = await db.select({ n: count(), at: sql<Date | null>`max(${clubMessage.postedAt})` }).from(clubMessage).where(and(isNull(clubMessage.deletedAt), visible(oneFamily)));
   return { posted: r?.n ?? 0, latestAt: r?.at ? new Date(r.at) : null };
 }
 
 /**
  * A file for the staff file route: a posted file of a message that isn't deleted, for anyone who may see messages, or
- * a held one for the staff member whose form holds it alone. Null for anything else.
+ * a held one for the staff member whose form holds it alone. Null for anything else, a file of a message to one family
+ * this person may not see among them, held for its edit or posted.
  */
-export async function staffFile(id: unknown, staffUserId: string): Promise<{ type: MessageFileType; bytes: Uint8Array } | null> {
+export async function staffFile(id: unknown, staffUserId: string, oneFamily: boolean): Promise<{ type: MessageFileType; bytes: Uint8Array } | null> {
   if (!isUuid(id)) return null;
-  const [f] = await db.select({ type: messageFile.type, bytes: messageFile.bytes, heldBy: messageFile.heldBy, messageId: messageFile.messageId, deletedAt: clubMessage.deletedAt })
+  const [f] = await db.select({ type: messageFile.type, bytes: messageFile.bytes, heldBy: messageFile.heldBy, messageId: messageFile.messageId, deletedAt: clubMessage.deletedAt, audience: clubMessage.audience })
     .from(messageFile).leftJoin(clubMessage, eq(clubMessage.id, messageFile.messageId)).where(eq(messageFile.id, id));
-  if (!f || f.deletedAt) return null;
+  if (!f || f.deletedAt || (f.audience === "family" && !oneFamily)) return null;
   if (f.heldBy !== null ? f.heldBy !== staffUserId : f.messageId === null) return null;
   return { type: f.type, bytes: f.bytes };
 }
@@ -159,20 +188,29 @@ function checkFileList(raw: unknown): { ok: true; ids: string[] } | Fail {
   return ids.length > MESSAGE_FILES_MAX ? TOO_MANY : { ok: true, ids };
 }
 
-/** Who the form says a message is for: everyone, or at least one group. Never taken as everyone when it doesn't say. */
-function checkFor(audience: unknown, groupIds: unknown): { ok: true; value: Audience } | Fail {
+/** Who a message is stored as being for. */
+type For = { audience: "everyone" | "groups" | "family"; groupIds: string[]; familyId: string | null };
+
+/**
+ * Who the form says a message is for: everyone, at least one group, or one family. Never taken as everyone when it
+ * doesn't say, and a family's id beside anything but `family` is refused: whichever the browser meant, someone would read it who shouldn't.
+ */
+function checkFor(audience: unknown, groupIds: unknown, familyId: unknown): { ok: true; value: For } | Fail {
+  if (audience === "family") return isUuid(familyId) && Array.isArray(groupIds) && groupIds.length === 0 ? { ok: true, value: { audience, groupIds: [], familyId: familyId.toLowerCase() } } : NOT_FROM_PAGE;
+  if (familyId !== undefined && familyId !== null) return NOT_FROM_PAGE;
   if (typeof audience !== "string" || !Array.isArray(groupIds) || groupIds.length > 1000 || !groupIds.every(isUuid)) return NOT_FROM_PAGE;
   const r = checkAudience(audience, (groupIds as string[]).map((id) => id.toLowerCase()));
-  return r.ok ? r : { ok: false, errors: [r.error] };
+  return r.ok ? { ok: true, value: { ...r.value, familyId: null } } : { ok: false, errors: [r.error] };
 }
 
-/** The poster's message, locked, for an edit or a file held for one: null with why when it can't be. */
-async function ownMessage(tx: Tx, messageId: string, staffUserId: string): Promise<{ ok: true } | Fail> {
-  const [m] = await tx.select({ postedBy: clubMessage.postedBy, deletedAt: clubMessage.deletedAt }).from(clubMessage).where(eq(clubMessage.id, messageId)).for("update");
+/** The poster's message, locked, for an edit or a file held for one, and the one family it is for; or why it can't be. */
+async function ownMessage(tx: Tx, messageId: string, { staffUserId, oneFamily }: Who): Promise<{ ok: true; toFamily: boolean; familyId: string | null } | Fail> {
+  const [m] = await tx.select({ postedBy: clubMessage.postedBy, deletedAt: clubMessage.deletedAt, audience: clubMessage.audience, familyId: clubMessage.familyId }).from(clubMessage)
+    .where(and(eq(clubMessage.id, messageId), visible(oneFamily))).for("update");
   if (!m) return NOT_FROM_PAGE;
   if (m.deletedAt) return DELETED;
   if (m.postedBy !== staffUserId) return NOT_POSTER;
-  return { ok: true };
+  return { ok: true, toFamily: m.audience === "family", familyId: m.familyId === null ? null : String(m.familyId) };
 }
 
 /** The current (highest) version of a message, with its files. */
@@ -198,7 +236,7 @@ export async function uploadFile(o: Who & { messageId: string | null; name: stri
   if (!checked.ok) return { ok: false, errors: [checked.error] };
   return db.transaction(async (tx) => {
     if (o.messageId !== null) {
-      const own = await ownMessage(tx, o.messageId, o.staffUserId);
+      const own = await ownMessage(tx, o.messageId, o);
       if (!own.ok) return own;
     }
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`booster.message_held:${o.staffUserId}`}))`);
@@ -218,16 +256,18 @@ export async function uploadFile(o: Who & { messageId: string | null; name: stri
 /**
  * Removes a file the staff member's form holds and no version lists (they took it out before saving), audited
  * `message.file.remove`. A file that isn't theirs, or is posted, is left as it is: a posted file stays with the versions
- * that have it, and an edit simply leaves it out of the next one.
+ * that have it, and an edit simply leaves it out of the next one. So is one held for a message to one family this
+ * person may no longer see: the daily clean-up takes it.
  */
 export async function removeHeldFile(o: Who & { fileId: unknown }): Promise<{ ok: true; message: string } | Fail> {
   if (!isUuid(o.fileId)) return NOT_FROM_PAGE;
   const fileId = o.fileId;
   return db.transaction(async (tx) => {
-    const [f] = await tx.select({ id: messageFile.id, messageId: messageFile.messageId, type: messageFile.type, size: messageFile.size }).from(messageFile)
-      .where(and(eq(messageFile.id, fileId), eq(messageFile.heldBy, o.staffUserId))).for("update");
+    const [f] = await tx.select({ id: messageFile.id, messageId: messageFile.messageId, type: messageFile.type, size: messageFile.size, audience: clubMessage.audience }).from(messageFile)
+      .leftJoin(clubMessage, eq(clubMessage.id, messageFile.messageId))
+      .where(and(eq(messageFile.id, fileId), eq(messageFile.heldBy, o.staffUserId))).for("update", { of: messageFile });
     const listed = f ? await tx.select({ id: messageVersionFile.id }).from(messageVersionFile).where(eq(messageVersionFile.fileId, fileId)).limit(1) : [];
-    if (f && listed.length === 0) {
+    if (f && listed.length === 0 && (f.audience !== "family" || o.oneFamily)) {
       await tx.delete(messageFile).where(eq(messageFile.id, fileId));
       await writeAudit({ actor: o.actor, action: "message.file.remove", permission: POST_PERMISSION, targetType: "message_file", targetId: fileId,
         before: { type: f.type, size: f.size, messageId: f.messageId }, ip: o.ip }, tx);
@@ -256,19 +296,34 @@ async function saveFiles(tx: Tx, versionId: string, messageId: string, ids: stri
  * the groups' ids), how many files it has and how many addresses it is emailed to, never its title. With `email` true, and only while the club allows it (read in this
  * transaction, whatever the form sent), its email is queued in the same transaction (./mail.ts). An edit's body is
  * held to the same.
+ *
+ * Or to one family, from its page alone (`familyId`, untrusted): only for staff who may message one family, asked here
+ * whatever the caller asked, and refused, audited, before the id is looked at. The family is read again in the
+ * transaction, its row held until the post commits: one that isn't there is refused as a bad request is, an inactive
+ * one in words, and the form keeps what was written.
  */
-export async function postMessage(o: Who & { title: unknown; body: unknown; files: unknown; audience: unknown; groupIds: unknown; email?: unknown }): Promise<{ ok: true; message: string; id: string } | Fail> {
+export async function postMessage(o: Who & { title: unknown; body: unknown; files: unknown; audience: unknown; groupIds: unknown; familyId?: unknown; email?: unknown }): Promise<{ ok: true; message: string; id: string } | Fail> {
   const title = checkTitle(o.title);
   if (!title.ok) return title;
   const list = checkFileList(o.files);
   if (!list.ok) return list;
-  const whoFor = checkFor(o.audience, o.groupIds);
+  const whoFor = checkFor(o.audience, o.groupIds, o.familyId);
   if (!whoFor.ok) return whoFor;
   const { audience, groupIds } = whoFor.value;
+  const familyId = whoFor.value.familyId === null ? null : asAppFamilyId(whoFor.value.familyId);
+  if (familyId !== null && !o.oneFamily) {
+    await writeAudit({ actor: o.actor, action: "access.refused", permission: FAMILY_PERMISSION, ip: o.ip });
+    return NOT_FROM_PAGE;
+  }
   return db.transaction(async (tx) => {
     if (audience === "groups" && !(await groupsStand(tx, groupIds))) {
       const off = await tx.select({ name: clubGroup.name }).from(clubGroup).where(and(inArray(clubGroup.id, groupIds), eq(clubGroup.active, false))).orderBy(asc(clubGroup.name));
       return groupsGone(off.map((g) => g.name));
+    }
+    if (familyId !== null) {
+      const [f] = await tx.select({ name: family.name, active: family.active }).from(family).where(eq(family.id, familyId)).for("share");
+      if (!f) return NOT_FROM_PAGE;
+      if (!f.active) return familyInactive(f.name);
     }
     const files = list.ids.length ? await tx.select({ id: messageFile.id, type: messageFile.type }).from(messageFile)
       .where(and(inArray(messageFile.id, list.ids), eq(messageFile.heldBy, o.staffUserId), isNull(messageFile.messageId))).for("update") : [];
@@ -277,7 +332,7 @@ export async function postMessage(o: Who & { title: unknown; body: unknown; file
     if (!body.ok) return { ok: false as const, errors: [body.error] };
     if (!hasContent(body.body)) return { ok: false as const, errors: [NO_BODY] };
     const emailed = o.email === true && (await messagesEmailAllowed(tx));
-    const [m] = await tx.insert(clubMessage).values({ postedBy: o.staffUserId, audience }).returning({ id: clubMessage.id });
+    const [m] = await tx.insert(clubMessage).values({ postedBy: o.staffUserId, audience, familyId }).returning({ id: clubMessage.id });
     if (groupIds.length) await tx.insert(messageGroup).values(groupIds.map((groupId) => ({ messageId: m!.id, groupId })));
     const [v] = await tx.insert(messageVersion).values({ messageId: m!.id, n: 1, title: title.title, body: body.body, emailed }).returning({ id: messageVersion.id });
     await saveFiles(tx, v!.id, m!.id, list.ids);
@@ -285,8 +340,8 @@ export async function postMessage(o: Who & { title: unknown; body: unknown; file
     // Every new message is pushed to the devices of those it is for that chose messages, emailed or not (docs/agents/push.md).
     await queueMessagePush(tx, m!.id, false);
     await writeAudit({ actor: o.actor, action: "message.post", permission: POST_PERMISSION, targetType: "message", targetId: m!.id,
-      after: { version: 1, audience, groupIds, files: list.ids.length, emailed, ...(emailed ? { addresses } : {}) }, ip: o.ip }, tx);
-    return { ok: true as const, message: `Posted. ${audience === "everyone" ? "Every family" : "Families in the groups you chose"} can read it in the portal${emailed ? `, and it is being emailed to ${addressWords(addresses)}` : ""}.`, id: m!.id };
+      after: { version: 1, audience, groupIds, ...(familyId ? { familyId } : {}), files: list.ids.length, emailed, ...(emailed ? { addresses } : {}) }, ip: o.ip }, tx);
+    return { ok: true as const, message: `Posted. ${audience === "everyone" ? "Every family" : audience === "family" ? "This family" : "Families in the groups you chose"} can read it in the portal${emailed ? `, and it is being emailed to ${addressWords(addresses)}` : ""}.`, id: m!.id };
   });
 }
 
@@ -307,7 +362,7 @@ export async function editMessage(o: Who & { messageId: unknown; title: unknown;
   const list = checkFileList(o.files);
   if (!list.ok) return list;
   return db.transaction(async (tx) => {
-    const own = await ownMessage(tx, messageId, o.staffUserId);
+    const own = await ownMessage(tx, messageId, o);
     if (!own.ok) {
       if (own === NOT_POSTER) {
         await writeAudit({ actor: o.actor, action: "access.refused", permission: POST_PERMISSION, targetType: "message", targetId: messageId,
@@ -336,10 +391,11 @@ export async function editMessage(o: Who & { messageId: unknown; title: unknown;
     // An edit is pushed only when it is emailed, which marks the message new again for everyone it is for.
     if (emailed) await queueMessagePush(tx, messageId, true);
     await writeAudit({ actor: o.actor, action: "message.edit", permission: POST_PERMISSION, targetType: "message", targetId: messageId,
-      after: { version: n, files: list.ids.length, emailed, ...(emailed ? { addresses } : {}) }, ip: o.ip }, tx);
+      after: { version: n, ...(own.familyId ? { familyId: own.familyId } : {}), files: list.ids.length, emailed, ...(emailed ? { addresses } : {}) }, ip: o.ip }, tx);
+    const see = own.toFamily ? "This family now sees" : "Families now see";
     return { ok: true as const, n, message: emailed
-      ? `Saved. Families now see this version, marked new again, and it is being emailed to ${addressWords(addresses)} as an update.`
-      : "Saved. Families now see this version, and can still open the earlier ones." };
+      ? `Saved. ${see} this version, marked new again, and it is being emailed to ${addressWords(addresses)} as an update.`
+      : `Saved. ${see} this version, and can still open the earlier ones.` };
   });
 }
 
@@ -350,13 +406,15 @@ const addressWords = (n: number) => `${n} ${n === 1 ? "address" : "addresses"}`;
  * erased (the versions and files themselves removed, and with them the mail rows, sent or still queued, so nothing more
  * is sent, and every parent's read row), the message row kept with who deleted it and when, so the staff list can say
  * so. Audited `message.delete` with the number of versions, files and emails not yet sent: never its title or any of
- * its content, since a title can hold what had to be removed. No mail is sent. There is no undo.
+ * its content, since a title can hold what had to be removed. The row of a message to one family names it no more: the
+ * audit row keeps its id. No mail is sent. There is no undo.
  */
 export async function deleteMessage(o: Who & { messageId: unknown }): Promise<{ ok: true; message: string } | Fail> {
   if (!isUuid(o.messageId)) return NOT_FROM_PAGE;
   const messageId = o.messageId;
   return db.transaction(async (tx) => {
-    const [m] = await tx.select({ deletedAt: clubMessage.deletedAt }).from(clubMessage).where(eq(clubMessage.id, messageId)).for("update");
+    const [m] = await tx.select({ deletedAt: clubMessage.deletedAt, audience: clubMessage.audience, familyId: clubMessage.familyId }).from(clubMessage)
+      .where(and(eq(clubMessage.id, messageId), visible(o.oneFamily))).for("update");
     if (!m) return NOT_FROM_PAGE;
     if (m.deletedAt) return { ok: false as const, errors: ["This message was already deleted."] };
     const versions = await tx.select({ id: messageVersion.id }).from(messageVersion).where(eq(messageVersion.messageId, messageId));
@@ -366,9 +424,9 @@ export async function deleteMessage(o: Who & { messageId: unknown }): Promise<{ 
     await tx.delete(messageVersion).where(eq(messageVersion.messageId, messageId));
     const files = await tx.delete(messageFile).where(eq(messageFile.messageId, messageId)).returning({ id: messageFile.id });
     await tx.delete(messageRead).where(eq(messageRead.messageId, messageId));
-    await tx.update(clubMessage).set({ deletedAt: new Date(), deletedBy: o.staffUserId }).where(eq(clubMessage.id, messageId));
+    await tx.update(clubMessage).set({ deletedAt: new Date(), deletedBy: o.staffUserId, familyId: null }).where(eq(clubMessage.id, messageId));
     await writeAudit({ actor: o.actor, action: "message.delete", permission: DELETE_PERMISSION, targetType: "message", targetId: messageId,
-      before: { versions: versions.length, files: files.length }, after: { unsentEmails: unsent?.n ?? 0 }, ip: o.ip }, tx);
-    return { ok: true as const, message: "Deleted. Families no longer see it, and no more of its email is sent." };
+      before: { versions: versions.length, files: files.length, ...(m.familyId ? { familyId: m.familyId } : {}) }, after: { unsentEmails: unsent?.n ?? 0 }, ip: o.ip }, tx);
+    return { ok: true as const, message: `Deleted. ${m.audience === "family" ? "This family no longer sees" : "Families no longer see"} it, and no more of its email is sent.` };
   });
 }

@@ -2036,10 +2036,14 @@ export const clubMessage = pgTable("message", {
   id: uuid("id").primaryKey().defaultRandom(),
   postedBy: uuid("posted_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
   postedAt: timestamp("posted_at", { withTimezone: true }).notNull().defaultNow(),
-  audience: text("audience", { enum: ["everyone", "groups"] }).notNull().default("everyone"),
+  audience: text("audience", { enum: ["everyone", "groups", "family"] }).notNull().default("everyone"),
+  /** The one family a message with `audience = 'family'` is for (issue #277); an Admin's delete clears it. */
+  familyId: uuid("family_id").$type<AppFamilyId>().references(() => family.id, { onDelete: "restrict" }),
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
   deletedBy: uuid("deleted_by"), // staff_user.id of the Admin who deleted it
 }, (t) => [
+  check("message_family_with_audience", sql`(${t.audience} = 'family') = (${t.familyId} is not null) or (${t.familyId} is null and ${t.deletedAt} is not null)`),
+  index("message_family_ix").on(t.familyId),
   index("message_posted_at_ix").on(t.postedAt),
   index("message_posted_by_ix").on(t.postedBy),
   check("message_deleted_by_with_at", sql`(${t.deletedBy} is null) = (${t.deletedAt} is null)`),

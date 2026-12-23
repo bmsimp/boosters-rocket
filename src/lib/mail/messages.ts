@@ -103,8 +103,8 @@ export const volunteerDueMessage = (b: Brand, to: string, o: { familyName?: stri
 /** A reminder before a due date of payments and checklist items. Nothing about any other family, and no note staff wrote. */
 export const requirementDueMessage = (b: Brand, to: string, o: { familyName?: string | null; dueWords: string; daysLeft: number; items: RequirementDueWords[]; season: string; payments: string | null }): MailMessage =>
   renderEmail(T.requirementDue, b, to, o);
-/** A club message, or an edit of one, to one parent's sign-in address. Nothing is attached and nothing is loaded. */
-export const clubMessageMail = (b: Brand, to: string, o: { poster: string; title: string; update: boolean; body: ClubMessageBody; files: string[]; link: string }): MailMessage =>
+/** A club message, or an edit of one, to one parent's sign-in address; `oneFamily` for one their family alone can read. Nothing is attached and nothing is loaded. */
+export const clubMessageMail = (b: Brand, to: string, o: { poster: string; title: string; update: boolean; oneFamily?: boolean; body: ClubMessageBody; files: string[]; link: string }): MailMessage =>
   renderEmail(T.clubMessage, b, to, o);
 
 /** A club event staff cancelled (one, or it and the later ones of its series), with a calendar file that takes it out. Nothing about any family. */
