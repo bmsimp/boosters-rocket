@@ -12,6 +12,7 @@ import { writeAudit } from "@/lib/audit/log";
 import { secretBox } from "@/lib/crypto/secret-box";
 import { giveBackRateLimit, takeRateLimit, takeRateLimitPlace } from "@/lib/parents/rate-limit";
 import { clubToday } from "@/lib/settings/club";
+import { pluginsOn } from "@/plugins";
 import type { SettingsStatus } from "@/plugins/types";
 import { checkAddress, googleFile } from "./address";
 import { isLate, underWay } from "./health";
@@ -25,7 +26,10 @@ type Done = { ok: true; message: string } | Refused;
 const refused = (words: string): Refused => ({ ok: false, errors: [words] });
 const GONE = refused("This calendar isn't here any more. Go back to Outside calendars.");
 const MEANWHILE = refused("This calendar was changed while it was being read. Reload the page and look again.");
-const FULL = refused(`The portal keeps ${CALENDARS_MAX} outside calendars at most. Remove one to add another.`);
+const FULL = refused(`The portal keeps ${CALENDARS_MAX} outside calendars at most. Stop showing and remove one to add another.`);
+const READING = refused("The portal is reading this calendar now. Reload the page in a minute.");
+const BUSY = refused("The portal is reading another calendar now. Try again in a minute.");
+const OFF = refused("Outside calendars were turned off meanwhile, so nothing was saved.");
 
 const COULD_NOT = "We couldn't read a calendar at that address. Check that it's public, then try again.";
 const TOO_BIG = "That calendar is too big to show here.", TOO_MANY = "That calendar has too many events to show here.";
@@ -45,6 +49,13 @@ const ASKED: Partial<Record<ReadFailure, string>> = {
   address_sealed: "The portal can't open this calendar's saved address. Change this calendar and give its address again.",
 };
 const askedWords = (code: string): string => ASKED[code as ReadFailure] ?? COULD_NOT;
+/** The same on a calendar's own page, where nothing was typed: what to press there. */
+function failingWords(code: string, shown: boolean): string {
+  const said = ASKED[code as ReadFailure];
+  if (code === "address_sealed") return "Change this calendar and give its address again.";
+  if (said === TOO_BIG || said === TOO_MANY) return "It's too big to show here now.";
+  return shown ? "Read it again, or change its address if it has moved." : "Change its address if it has moved.";
+}
 
 /** The name families will see: one line, with nothing invisible in it. */
 const oneLine = (raw: string) => raw.replace(/\s+/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").trim();
@@ -67,6 +78,17 @@ async function overLimit(id: string | null, o: Op): Promise<Refused | null> {
   return refused("The portal has read 20 calendars for staff in the last hour. Try again in an hour.");
 }
 
+let reading = false;
+/**
+ * One read of staff's at a time in this process: each holds a file and a thread of its own, and the hour's count alone
+ * would let 20 run together. Another press meanwhile is refused before anything is counted.
+ */
+async function alone<T>(read: () => Promise<T>): Promise<T | Refused> {
+  if (reading) return BUSY;
+  reading = true;
+  try { return await read(); } finally { reading = false; }
+}
+
 type Asked = { ok: true; found: Found; host: string; sealed: { addressCiphertext: string; addressKeyId: string } } | Refused;
 
 /** Checks a typed address, asks it and reads what came back. Saves nothing but the count, and an audit row when it was refused. */
@@ -87,6 +109,8 @@ async function ask(typed: string, id: string, isNew: boolean, o: Op): Promise<As
 }
 
 const lockList = (tx: Tx) => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('booster.outside_calendars'))`);
+/** Whether the plugin was turned off while the address was read. Held as it is until the save ends. */
+const turnedOff = async (tx: Tx) => !(await pluginsOn(tx, { hold: true })).some((p) => p.key === "outside-calendars");
 const full = async (tx: Tx | typeof db) => (await tx.$count(outsideCalendar)) >= CALENDARS_MAX;
 
 /** Find its events, for a new calendar: read at once and kept with its copy, shown to no family yet. */
@@ -94,9 +118,10 @@ export async function addCalendar(f: { name: string; address: string }, o: Op): 
   const named = nameOf(f.name);
   if (!named.ok) return named;
   if (await full(db)) return FULL;
-  const id = crypto.randomUUID(), a = await ask(f.address, id, true, o);
+  const id = crypto.randomUUID(), a = await alone(() => ask(f.address, id, true, o));
   if (!a.ok) return a;
   return db.transaction(async (tx) => {
+    if (await turnedOff(tx)) return OFF;
     await lockList(tx); // two added at once are counted in turn
     if (await full(tx)) return FULL;
     const now = new Date();
@@ -112,25 +137,28 @@ const lockCalendar = async (tx: Tx, id: string) => (await tx.select().from(outsi
 /**
  * Change this calendar. With no address typed, its name alone. With one, that address is read first and takes the old
  * one's place only once it worked, with its copy: until then families keep what they see. The new one owes nothing to the
- * old one's failures, so the worker reads it at its next wake.
+ * old one's failures, so the worker reads it at its next wake. `was` is the name the Drawer opened with: a name left as
+ * it was is not written, so it never undoes a rename made meanwhile.
  */
-export async function changeCalendar(id: string, f: { name: string; address: string }, o: Op): Promise<Done> {
+export async function changeCalendar(id: string, f: { name: string; address: string; was?: string }, o: Op): Promise<Done> {
   const named = nameOf(f.name);
   if (!named.ok) return named;
   const [was] = await db.select().from(outsideCalendar).where(eq(outsideCalendar.id, id));
   if (!was) return GONE;
-  const a = f.address.trim() ? await ask(f.address, id, false, o) : null;
+  const a = f.address.trim() ? await alone(() => ask(f.address, id, false, o)) : null;
   if (a && !a.ok) return a;
   return db.transaction(async (tx) => {
+    if (await turnedOff(tx)) return OFF;
     const c = await lockCalendar(tx, id);
     if (!c) return GONE;
+    const name = f.was !== undefined && oneLine(f.was) === named.name ? c.name : named.name;
     if (a && c.addressCiphertext !== was.addressCiphertext) return MEANWHILE;
-    if (!a && c.name === named.name) return { ok: true as const, message: "Nothing changed." };
+    if (!a && c.name === name) return { ok: true as const, message: "Nothing changed." };
     const now = new Date();
-    await tx.update(outsideCalendar).set({ name: named.name, updatedAt: now,
+    await tx.update(outsideCalendar).set({ name, updatedAt: now,
       ...(a ? { host: a.host, ...a.sealed, triedAt: null, readAt: now, failures: 0, lastCode: null, eventsFound: a.found.rows.length, eventsLeftOff: a.found.leftOff } : {}) }).where(eq(outsideCalendar.id, id));
     if (a) await putCopy(tx, id, a.found.rows);
-    await writeAudit({ ...about(o, id), action: "outside_calendar.change", before: { name: c.name, host: c.host }, after: { name: named.name, host: a?.host ?? c.host, addressChanged: a !== null } }, tx);
+    await writeAudit({ ...about(o, id), action: "outside_calendar.change", before: { name: c.name, host: c.host }, after: { name, host: a?.host ?? c.host, addressChanged: a !== null } }, tx);
     return { ok: true as const, message: a ? "Saved. These are the events at the new address." : "Saved." };
   });
 }
@@ -139,10 +167,10 @@ export async function changeCalendar(id: string, f: { name: string; address: str
 export async function readAgain(id: string, o: Op): Promise<Done> {
   const [c] = await db.select().from(outsideCalendar).where(eq(outsideCalendar.id, id));
   if (!c) return GONE;
-  const over = await overLimit(id, o);
-  if (over) return over;
-  const r = await readCalendar(c, new Date());
-  if (r === null) return refused("The portal is reading this calendar now. Reload the page in a minute.");
+  if (underWay(c, new Date())) return READING; // the worker has it: taking it over would throw its read away
+  const r = await alone(async () => (await overLimit(id, o)) ?? readCalendar(c, new Date()));
+  if (r === null) return READING;
+  if ("errors" in r) return r;
   if (!r.ok) return refused(askedWords(r.code));
   return r.kept ? { ok: true, message: "Read. These are its events now." } : MEANWHILE;
 }
@@ -240,7 +268,7 @@ export async function calendarPage(id: string, page: number, now = new Date()): 
   for (const r of all) of.set(r.title, (of.get(r.title) ?? 0) + 1);
   const pages = Math.max(1, Math.ceil(all.length / EVENTS_A_PAGE)), at = Math.min(Math.max(1, page), pages);
   return { id: c.id, name: c.name, host: c.host, readAt: c.readAt, state: stateOf(c, now), found: c.eventsFound, leftOff: c.eventsLeftOff,
-    failing: c.lastCode && !underWay(c, now) ? askedWords(c.lastCode) : null, page: at, pages,
+    failing: c.lastCode && !underWay(c, now) ? failingWords(c.lastCode, c.shownAt !== null) : null, page: at, pages,
     events: all.slice((at - 1) * EVENTS_A_PAGE, at * EVENTS_A_PAGE).map((r) => ({ ...r, leftOutWith: left.has(r.title) ? of.get(r.title)! - 1 : null })) };
 }
 

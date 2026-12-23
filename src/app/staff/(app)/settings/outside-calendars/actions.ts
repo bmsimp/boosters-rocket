@@ -12,10 +12,10 @@ const refresh = () => revalidatePath("/staff/settings", "layout"); // the rail a
 // Each argument is checked here, whatever the type says: it comes from the browser.
 const NOT_FROM_PAGE: Done = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
 const text = (v: unknown): v is string => typeof v === "string" && v.length <= 4000 && !v.includes("\0");
-function fields(v: unknown): { name: string; address: string } | null {
+function fields(v: unknown): { name: string; address: string; was?: string } | null {
   if (typeof v !== "object" || v === null) return null;
-  const { name, address } = v as Record<string, unknown>;
-  return text(name) && text(address) ? { name, address } : null;
+  const { name, address, was } = v as Record<string, unknown>;
+  return text(name) && text(address) && (was === undefined || text(was)) ? { name, address, was } : null;
 }
 
 /** Find its events: reads the address at once, and answers with the new calendar's id, for its page. */

@@ -3129,11 +3129,30 @@ test("outside calendars, for the owner to look at", async ({ page }, info) => {
     await expect(page.getByRole("dialog", { name: "Stop showing Westfield Public Library?" })).toBeVisible();
     await both("stop", false);
     await page.goto(`${base}/${ids[0]}?change=calendar`);
-    await expect(page.getByRole("dialog", { name: "Change this calendar" })).toBeVisible();
+    const change = page.getByRole("dialog", { name: "Change this calendar" });
+    await change.getByLabel("New address of the calendar").fill("https://new.example.org/calendar.ics");
+    await expect(change.getByText("Families see the new events as soon as they're found.")).toBeVisible();
     await both("change", false);
+    // What was typed and cancelled is gone; a new name says it was saved, in the Drawer, and the page has it.
+    await change.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("link", { name: "Change this calendar" }).click();
+    await expect(change.getByLabel("New address of the calendar")).toHaveValue("");
+    await change.getByLabel("Name families will see").fill("Westfield");
+    await change.getByRole("button", { name: "Save the name" }).click();
+    await expect(change.getByText("Saved.")).toBeVisible();
+    await expect(page.locator("h1", { hasText: "Westfield" })).toHaveText("Westfield");
+    await both("changed", false);
     await page.goto(`${base}/${ids[2]}`);
     await expect(page.getByRole("heading", { name: "Can't be read" })).toBeVisible();
     await both("cant-be-read");
+    // Removed: the list says so.
+    await page.goto(`${base}/${ids[3]}`);
+    await page.getByRole("button", { name: "Stop showing this calendar" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Stop showing this calendar" }).click();
+    await page.getByRole("button", { name: "Remove this calendar" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove this calendar" }).click();
+    await expect(page.getByText("The calendar is removed.")).toBeVisible();
+    await both("removed");
     // Turned off by its own button: Integrations says so, and the page is gone.
     await page.goto(base);
     await page.getByRole("button", { name: "Turn off outside calendars" }).click();

@@ -6,6 +6,7 @@ vi.mock("@/plugins/outside-calendars/fetch", () => ({ fetchCalendar: (a: string)
 
 import { asStaff, pageOutcome, renderPage, type Page } from "../helpers/signed-in";
 import { accountingOff, resetDb, seedStaff } from "../helpers/db";
+import { env } from "@/env";
 import { db } from "@/lib/db/client";
 import { auditLog, outsideCalendar, outsideCalendarEvent, outsideCalendarLeftOut, rateLimitEvent, role, roleAssignment, roleRule, setting } from "@/lib/db/schema";
 import { secretBox } from "@/lib/crypto/secret-box";
@@ -130,12 +131,9 @@ describe("Find its events", () => {
   });
 
   it("refuses the portal's own address in words of its own", async () => {
-    vi.resetModules();
-    const { env } = await import("@/env");
-    const own = env.APP_URL.replace(/^http:/, "https:").replace(/:\d+$/, "");
-    const r = await addCalendarAction({ name: "Ours", address: `${own}/x.ics` });
-    // A test portal at a bare name such as localhost is no whole name, so it is refused as no address at all.
-    expect(r).toEqual(said(/\/\/[^/]*\./.test(own) ? "That's this portal's own address. Paste the address of the calendar you want to show." : "Paste the calendar's address. It starts with https:// or webcal://."));
+    const was = env.APP_URL;
+    env.APP_URL = "https://portal.example.org";
+    try { expect(await addCalendarAction({ name: "Ours", address: "https://portal.example.org/x.ics" })).toEqual(said("That's this portal's own address. Paste the address of the calendar you want to show.")); } finally { env.APP_URL = was; }
     expect(outside.asked).toEqual([]);
   });
 
@@ -163,12 +161,15 @@ describe("Find its events", () => {
     expect(outside.asked).toEqual([]);
   });
 
-  it("keeps 10 calendars at most, two added at once counted in turn, and says so in place of the button", async () => {
+  it("keeps 10 calendars at most, one added while another is read counted, and says so in place of the button", async () => {
     for (let i = 0; i < 9; i += 1) await add(`Calendar ${i}`);
-    const both = await Promise.all([addCalendarAction({ name: "Tenth", address: ADDRESS }), addCalendarAction({ name: "Eleventh", address: ADDRESS })]);
-    expect(both.filter((r) => r.ok)).toHaveLength(1);
+    // Another process adds the tenth while this one reads.
+    const answer = outside.answer, [one] = await db.select().from(outsideCalendar).limit(1);
+    outside.answer = async (a) => { await db.insert(outsideCalendar).values({ ...one!, id: crypto.randomUUID() }); return answer(a); };
+    expect(await addCalendarAction({ name: "Eleventh", address: ADDRESS })).toEqual(said("The portal keeps 10 outside calendars at most. Stop showing and remove one to add another."));
+    expect(await db.$count(outsideCalendar)).toBe(10);
     outside.asked = [];
-    expect(await addCalendarAction({ name: "Another", address: ADDRESS })).toEqual(said("The portal keeps 10 outside calendars at most. Remove one to add another."));
+    expect(await addCalendarAction({ name: "Another", address: ADDRESS })).toEqual(said("The portal keeps 10 outside calendars at most. Stop showing and remove one to add another."));
     expect(outside.asked).toEqual([]);
     const html = await list();
     expect(html).toContain("The portal keeps");
@@ -196,6 +197,49 @@ describe("how often staff may ask", () => {
   }, 60_000);
 });
 
+describe("one read at a time", () => {
+  it("refuses a second press while one is read, asking and counting nothing, and reads again after", async () => {
+    const id = await add(), answer = outside.answer;
+    let go = () => {};
+    const held = new Promise<void>((r) => { go = r; });
+    outside.asked = [];
+    outside.answer = async (a) => { await held; return answer(a); };
+    const first = addCalendarAction({ name: "First", address: ADDRESS });
+    await vi.waitFor(() => expect(outside.asked).toHaveLength(1));
+    const counted = await db.$count(rateLimitEvent);
+    const busy = said("The portal is reading another calendar now. Try again in a minute.");
+    for (const press of [() => addCalendarAction({ name: "Second", address: ADDRESS }), () => readAgainAction(id), () => changeCalendarAction(id, { name: "x", address: ADDRESS })]) expect(await press()).toEqual(busy);
+    expect(outside.asked).toHaveLength(1);
+    expect(await db.$count(rateLimitEvent)).toBe(counted);
+    go();
+    expect(await first).toMatchObject({ ok: true });
+    expect(await readAgainAction(id)).toMatchObject({ ok: true });
+  });
+
+  it("leaves a calendar the worker is reading to the worker", async () => {
+    const id = await add();
+    let pressed: unknown;
+    outside.answer = async () => { pressed = await readAgainAction(id); return { ok: true, text: file(["From the worker", 1]) }; };
+    await db.update(outsideCalendar).set({ triedAt: null });
+    await runOutsideCalendarsJob(new Date());
+    expect(pressed).toEqual(said("The portal is reading this calendar now. Reload the page in a minute."));
+    expect(await titles()).toEqual(["From the worker"]);
+    expect(await rowOf(id)).toMatchObject({ failures: 0, lastCode: null });
+    expect(await db.$count(rateLimitEvent, eq(rateLimitEvent.kind, "outside_calendar_read"))).toBe(0);
+  });
+
+  it("saves nothing when the plugin is turned off while the address is read", async () => {
+    const id = await add(), was = await rowOf(id), text_ = file(["Late", 1]);
+    outside.answer = async () => { await turnOffIntegration("outside-calendars", { actor: { door: "staff", id: admin.id, label: admin.email }, ip: null }); return { ok: true, text: text_ }; };
+    const off = said("Outside calendars were turned off meanwhile, so nothing was saved.");
+    expect(await addCalendarAction({ name: "Late", address: ADDRESS })).toEqual(off);
+    await db.update(setting).set({ value: ["outside-calendars"] }).where(eq(setting.key, PLUGINS_ON_KEY));
+    expect(await changeCalendarAction(id, { name: "Late", address: ADDRESS })).toEqual(off);
+    expect(await db.select().from(outsideCalendar)).toEqual([was]);
+    expect(await titles()).not.toContain("Late");
+  });
+});
+
 describe("a calendar's page", () => {
   it("lists what is still to come, with Show, Change and Remove until families see it, then Read it again, Change and Stop", async () => {
     const id = await add();
@@ -204,6 +248,8 @@ describe("a calendar's page", () => {
     expect(before).toContain("Not shown to families yet Every family will see these events. Show to families");
     expect(before).toContain("Remove Westfield Schools? You'd need its address to add it again. Keep this calendar Remove this calendar");
     expect(before).toContain("Early release day");
+    expect(before).toContain("Leave out hides every event with the same title.");
+    expect(before).toContain("Not given");
     expect(before).not.toContain("Last week");
     expect(before).not.toContain("Read it again");
     expect(await showCalendarAction(id)).toEqual({ ok: true, message: "Westfield Schools is shown to families." });
@@ -224,7 +270,7 @@ describe("a calendar's page", () => {
     expect(await leaveOutAction(id, "School board meeting")).toEqual({ ok: true, message: 'Left out: every "School board meeting".' });
     await leaveOutAction(id, "School board meeting");
     expect(await db.select({ calendarId: outsideCalendarLeftOut.calendarId, title: outsideCalendarLeftOut.title }).from(outsideCalendarLeftOut)).toEqual([{ calendarId: id, title: "School board meeting" }]);
-    expect(text(await page(id)).match(/Left out, with 1 more of the same title/g)).toHaveLength(2);
+    expect(text(await page(id)).match(/Left out with 1 more of the same title/g)).toHaveLength(2);
     expect(await page(other)).not.toContain("Left out");
     await runOutsideCalendarsJob(new Date(Date.now() + 7 * HOUR));
     await runOutsideCalendarsJob(new Date(Date.now() + 7 * HOUR));
@@ -259,6 +305,19 @@ describe("Change this calendar", () => {
     expect(await rowOf(id)).toMatchObject({ name: "Westfield", addressCiphertext: was.addressCiphertext, readAt: was.readAt });
     expect(outside.asked).toEqual([]);
     expect(await audits("outside_calendar.change")).toMatchObject([{ before: { name: "Westfield Schools", host: "www.westfield.example" }, after: { name: "Westfield", host: "www.westfield.example", addressChanged: false } }]);
+  });
+
+  it("keeps a rename made meanwhile when the name was left alone, and says what a press on another page did", async () => {
+    const id = await add();
+    await changeCalendarAction(id, { name: "Westfield", address: "" });
+    expect(await changeCalendarAction(id, { name: "Westfield Schools", was: "Westfield Schools", address: "" })).toEqual({ ok: true, message: "Nothing changed." });
+    expect(await changeCalendarAction(id, { name: "Westfield Schools", was: "Westfield Schools", address: "https://new.example.org/a.ics" })).toMatchObject({ ok: true });
+    expect(await rowOf(id)).toMatchObject({ name: "Westfield", host: "new.example.org" });
+    expect(await changeCalendarAction(id, { name: "x", was: 1, address: "" })).toMatchObject({ ok: false });
+    expect(text(await page(id, { was: "added" }))).toContain("Added. Look over its events, then show it to families.");
+    expect(text(await renderPage(ListPage as Page, { searchParams: { was: "removed" } }))).toContain("The calendar is removed.");
+    await showCalendarAction(id);
+    expect(await page(id, { was: "added" })).not.toContain("Look over its events");
   });
 
   it("reads a new address before it takes the old one's place, and keeps the old copy, name and address when it can't be read", async () => {
@@ -297,11 +356,11 @@ describe("a calendar that can't be read", () => {
     const id = await add(), day = new Date(Date.now() - 49 * HOUR);
     await db.update(outsideCalendar).set({ readAt: day, triedAt: day, failures: 4, lastCode: "not_public" }).where(eq(outsideCalendar.id, id));
     expect(text(await list())).toContain("Not shown yet");
-    expect(text(await page(id))).toContain(`The last read didn't work ${COULD_NOT}`);
+    expect(text(await page(id))).toContain("The last read didn't work Change its address if it has moved.");
     expect(await outsideCalendarsStatus()).toMatchObject({ status: { tone: "neutral", words: "None shown yet" } });
     await showCalendarAction(id);
     expect(text(await list())).toMatch(/Can't be read Families still see its events as of/);
-    expect(text(await page(id))).toMatch(new RegExp(`Can't be read ${COULD_NOT} Families still see its events as of`));
+    expect(text(await page(id))).toMatch(/Can't be read Read it again, or change its address if it has moved\. Families still see its events as of/);
     expect(await page(id)).not.toContain("open to everyone"); // Health's reason, never said here
     expect(await outsideCalendarsStatus()).toMatchObject({ status: { tone: "due", words: "1 can't be read" } });
     expect((await outsideCalendarsHealthLines(new Date()))[0]).toMatchObject({ state: "attention", fix: { href: `/staff/settings/outside-calendars/${id}`, label: "Open this calendar" } });

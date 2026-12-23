@@ -3,7 +3,7 @@ import { requirePluginPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { CALENDARS_MAX } from "@/plugins/outside-calendars/limits";
 import { listCalendars, shownCount, type CalendarRow } from "@/plugins/outside-calendars/staff";
-import { Card, DataTable, EmptyState, LocalTime, Notice, StatusBadge } from "@/app/components/ui";
+import { ActionOutcome, Card, DataTable, EmptyState, LocalTime, Notice, StatusBadge } from "@/app/components/ui";
 import { turnOffIntegrationAction } from "../integrations/actions";
 import { IntegrationHead } from "../integration-head";
 import { calendarsRow } from "../statuses";
@@ -26,15 +26,17 @@ function State({ c }: { c: CalendarRow }) {
  * and Turn off, the Integrations page's own permission. Admin only. No family's data, so opening it isn't audited, and
  * no address: it is sealed, and never sent here.
  */
-export default async function OutsideCalendarsPage() {
+export default async function OutsideCalendarsPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await requirePluginPage("outside-calendars", "Settings.OutsideCalendars.ReadWrite");
   const [calendars, shown, row] = await Promise.all([listCalendars(), shownCount(), calendarsRow()]);
+  const removed = (await searchParams)?.was === "removed"; // said here, since the calendar's own page is gone
   const full = calendars.length >= CALENDARS_MAX;
   return (
     <main className="wrap single">
       <IntegrationHead of="outside-calendars" title="Outside calendars" status={row!.status} lede="Families see these beside the club's events. Each is read again every 6 hours."
         action={full ? undefined : <CalendarDrawer save={addCalendarAction} />} />
-      {full && <Notice tone="info" live="none">The portal keeps {CALENDARS_MAX} outside calendars at most. Remove one to add another.</Notice>}
+      {removed && <ActionOutcome state={{ ok: true, message: "The calendar is removed." }} />}
+      {full && <Notice tone="info" live="none">The portal keeps {CALENDARS_MAX} outside calendars at most. Stop showing and remove one to add another.</Notice>}
       <Card title="Calendars" titleId="calendars-h">
         {calendars.length === 0 ? <EmptyState title="No calendars yet.">Add a school&apos;s or another public calendar.</EmptyState> : (
           <DataTable caption="Outside calendars, in the order they were added" captionHidden rows={calendars} rowKey={(c) => c.id} columns={[
