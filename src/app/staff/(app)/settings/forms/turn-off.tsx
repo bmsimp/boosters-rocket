@@ -23,7 +23,7 @@ const formsWords = (n: number): string => n === 0 ? "No form uses Documenso now.
 
 /** What turning it off without waiting loses, in one sentence. */
 function leftWords({ unfinished, copies }: { unfinished: number; copies: number }): string {
-  const signatures = `loses any signatures on ${unfinished === 1 ? "1 unfinished form" : `${unfinished} unfinished forms`}`;
+  const signatures = `loses any signatures on ${unfinished === 1 ? "1 form" : `${unfinished} forms`} Documenso hasn't finished`;
   const kept = copies === 1 ? "won't have the signed copy of 1 form, which still counts" : `won't have the signed copies of ${copies} forms, which still count`;
   if (unfinished > 0 && copies > 0) return `The portal ${signatures} and ${kept}.`;
   return unfinished > 0 ? `The portal ${signatures}.` : copies > 0 ? `The portal ${kept}.` : "Anything unfinished there stays in Documenso.";
@@ -52,8 +52,9 @@ export function TurnOffSigning({ blockers, forms, left, act, actAnyway }: { bloc
         ))}</ul>
       </Notice>
       <p>{TURN_OFF_WORDS.gone}</p>
-      <ConfirmDialog label={TURN_OFF_WORDS.anyway} title={TURN_OFF_WORDS.anywayTitle} consequence={formsWords(forms)} cancelLabel={TURN_OFF_WORDS.keep} busyLabel="Turning off…" act={press(actAnyway)}>
-        <p>{leftWords(left)}</p>
+      <ConfirmDialog label={TURN_OFF_WORDS.anyway} title={TURN_OFF_WORDS.anywayTitle} consequence={forms === 0 ? leftWords(left) : formsWords(forms)} cancelLabel={TURN_OFF_WORDS.keep} busyLabel="Turning off…" act={press(actAnyway)}>
+        {/* With none this season, what is left is an earlier season's: "No form uses it" would contradict it. */}
+        {forms > 0 && <p>{leftWords(left)}</p>}
       </ConfirmDialog>
       </>
     );

@@ -737,7 +737,7 @@ main.wrap.single > [data-step-focus] { display: grid; gap: var(--s3); margin-top
 /* A titled notice that is one line: its title, then its words beside it (a part with nothing in it, Accounting links). */
 .notice-inline .notice-body { max-width: none; }
 .notice-inline .notice-title { display: inline; margin-right: var(--s2); }
-.box > .notice, .box > form + .notice, .box > p + .notice { margin-top: var(--s3); }
+.box > .notice, .box > form + .notice, .box > p + .notice, .box > .notice + p { margin-top: var(--s3); }
 
 /* --- Page header: the page's title in headline-large (display-small from 840px), emphasized; one quiet line under it in
    body-medium; its actions (Medium buttons) and the way back, a 48px label-large link with a chevron. --- */

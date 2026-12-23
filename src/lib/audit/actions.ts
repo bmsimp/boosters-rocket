@@ -193,7 +193,7 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "plugins.accounting.on": "An accounting system turned on, to be connected next",
   "plugins.accounting.off": "An accounting system turned off and disconnected, its links and figures kept",
   "plugins.signing.on": "A signing service turned on, to be connected next",
-  "plugins.signing.off": "A signing service turned off, its settings and every signed form kept",
+  "plugins.signing.off": "A signing service turned off",
   "quickbooks.check.cut_off": "An unfinished check of the portal's QuickBooks requests was found cut off",
   "quickbooks.check.end": "Check of the portal's QuickBooks requests finished",
   "quickbooks.check.record.asked": "The request check asked QuickBooks to make one of its test records",

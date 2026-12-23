@@ -265,8 +265,17 @@ describe("turned off anyway, for a service that is gone for good", () => {
     await halfDone();
     expect(await page()).toContain("If Documenso is gone for good, you can turn it off without waiting.");
     expect(await page()).toContain("Turn off Documenso anyway");
-    expect(await page()).toContain("The portal loses any signatures on 2 unfinished forms and won't have the signed copy of 1 form, which still counts.");
+    expect(await page()).toContain("The portal loses any signatures on 2 forms Documenso hasn't finished and won't have the signed copy of 1 form, which still counts.");
     expect(await leftBehind("documenso")).toEqual({ unfinished: 2, copies: 1 });
+  });
+
+  it("never says no form uses it while an earlier season's is waiting there", async () => {
+    await request({ state: "waiting", signers: [{ ...guardianOfA(), signedAt: signed }, { ...guardianOfA(), recipientId: "2" }] });
+    await db.update(seasonTable).set({ isCurrent: false });
+    await seedSeason({ name: "Next", steps: [{ name: "Forms" }] });
+    const html = (await renderPage(FormsSettingsPage as Page)).replaceAll("&#x27;", "'");
+    expect(html).toContain("The portal loses any signatures on 1 form Documenso hasn't finished.");
+    expect(html).not.toContain("No form uses Documenso now.");
   });
 
   it("frees every unfinished form, keeps a signed one counting, asks the service nothing, and audits each", async () => {

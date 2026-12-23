@@ -42,7 +42,7 @@ test("Documenso is refused off while a form waits there, then turned off, and on
     // The way out for a Documenso that is gone for good says what is lost; it is looked at here, never pressed.
     await page.getByRole("button", { name: "Turn off Documenso anyway" }).click();
     const anyway = page.getByRole("dialog", { name: "Turn off Documenso anyway?" });
-    await expect(anyway).toContainText(/The portal loses any signatures on \d+ unfinished forms?/);
+    await expect(anyway).toContainText(/The portal loses any signatures on \d+ forms? Documenso hasn't finished/);
     await expect(anyway.getByRole("button", { name: "Keep it on" })).toBeFocused();
     await look(page, "anyway", info.project.name);
     await anyway.getByRole("button", { name: "Keep it on" }).click();
