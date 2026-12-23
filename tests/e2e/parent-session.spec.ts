@@ -66,6 +66,9 @@ const OTHER_FAMILIES = [
   "57a0e000-0000-4000-8000-0000000000c3", "$72.00",
   // The Rivera family's dues payment: its id and what it paid (tests/e2e/dues-seed.ts).
   "d0e50000-0000-4000-8000-0000000000a2", "$43.21",
+  // Its fundraising credit: the use's id, what was used and what is left (tests/e2e/fundraising-seed.ts); and the
+  // fundraisers' names and the club's totals, which no family reads.
+  "f0c40000-0000-4000-8000-0000000000b1", "$17.29", "$82.71", "Marigold flower sale", "Snowcap car wash", "$1,234.56", "$987.65",
   // Its order still to ship: its id, and where it goes.
   "57a0e000-0000-4000-8000-0000000000c4", "Larkspur Parcel",
   // What the club lent the second family's student, and its note for staff (tests/e2e/lent-seed.ts).

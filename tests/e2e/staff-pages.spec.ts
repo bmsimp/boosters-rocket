@@ -4,6 +4,7 @@ import { staffSessionCookie } from "./staff-session";
 import { E2E_VOLUNTEER } from "./volunteer-seed";
 import { E2E_MESSAGE, E2E_SCHEDULED } from "./messages-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
+import { E2E_FUNDRAISING } from "./fundraising-seed";
 import { E2E_LENT } from "./lent-seed";
 import { E2E_STORE } from "./store-seed";
 import { E2E_REQUEST } from "./guardian-request-seed";
@@ -49,6 +50,8 @@ const VISITS: Record<string, Visit[]> = {
   "/staff/calendar/[id]": [{ path: `/staff/calendar/${E2E_CALENDAR.game}` }, { path: `/staff/calendar/${E2E_CALENDAR.meeting}` }, { path: `/staff/calendar/${E2E_CALENDAR.practice}` }, { path: `/staff/calendar/${E2E_CALENDAR.rehearsal}` }],
   "/staff/calendar/[id]/who-came": [{ path: `/staff/calendar/${E2E_CALENDAR.rehearsal}/who-came` }],
   "/staff/groups/[id]": [{ path: `/staff/groups/${E2E_CALENDAR.ownGroup}` }],
+  "/staff/fundraising/[id]": [{ path: `/staff/fundraising/${E2E_FUNDRAISING.given}` }, { path: `/staff/fundraising/${E2E_FUNDRAISING.notGiven}` }],
+  "/staff/fundraising/[id]/give": [{ path: `/staff/fundraising/${E2E_FUNDRAISING.notGiven}/give` }],
   "/staff/lent/[itemId]": [{ path: `/staff/lent/${E2E_LENT.jacket}` }, { path: `/staff/lent/${E2E_LENT.plume}` }],
   "/staff/lent/in": [{ path: "/staff/lent/in" }, { path: "/staff/lent/in?q=102" }, { path: "/staff/lent/in?q=999" }],
   "/staff/lent/out": [{ path: "/staff/lent/out" }, { path: `/staff/lent/out?item=${E2E_LENT.jacket}&item=${E2E_LENT.trombone}` }],

@@ -96,6 +96,11 @@ describe("every permission has words", () => {
     expect(withReadTwins(["Messages.Post.ReadWrite"])).toEqual(["Messages.Post.ReadWrite"]);
   });
 
+  it("has the fundraising credit permission a custom role (a treasurer's) may be given, which brings the page credit is put back on", () => {
+    expect(GRANTABLE).toContain("Finance.Credit.ReadWrite");
+    expect(withReadTwins(["Finance.Credit.ReadWrite"]).sort()).toEqual(["Finance.Credit.ReadWrite", "Season.Progress.Read"]);
+  });
+
   it("puts every permission a role may hold in exactly one area, and no Admin-only one in any", () => {
     const listed = PERMISSION_AREAS.flatMap((a) => a.permissions);
     expect([...listed].sort()).toEqual([...GRANTABLE].sort());

@@ -7,6 +7,7 @@ import { clubGroup, duesPaymentLine, requirement, requirementCover, requirementC
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { RECORDS_LOCK } from "@/lib/families/records-lock";
+import { creditAwaitsDues, creditHeld, lockCreditOn, returnExcess } from "@/lib/fundraising/using";
 import { dropUnopenedForms, formsHolding, formsHoldingWords, lockRequests, seasonFormsHeld, wordsHeld } from "@/lib/forms/removal";
 import { copyWords } from "@/lib/forms/words";
 import { linkedShifts, lockLinkedShifts, placesRefusal, volunteerRecords } from "@/lib/volunteer/removal";
@@ -56,21 +57,26 @@ export function typedCents(raw: string): number | null {
 /**
  * The amount a payment requirement asks of each family or student while payments are tracked by hand ("$150 owed"),
  * or none (an empty field): parents then read "Not paid yet". Audited as the requirement's change, before and after.
+ * Fundraising credit on it that is more than the new amount goes back to families' balances, in the same transaction
+ * (`returnedCents`, returnExcess()).
  */
-export async function setRequirementOwed(requirementId: string, raw: string, o: SeasonOp): Promise<Done> {
+export async function setRequirementOwed(requirementId: string, raw: string, o: SeasonOp): Promise<Done<{ returnedCents: number }>> {
   const typed = raw.trim();
   const owedCents = typed === "" ? null : typedCents(typed);
   if (typed !== "" && (owedCents === null || owedCents > MAX_OWED_CENTS)) return refuse("Enter the amount in dollars and cents, such as 150 or 150.00, up to $100,000.");
   return db.transaction(async (tx) => {
+    // The records and the balances before the payment: the one lock order (docs/agents/fundraising.md).
+    await lockCreditOn(tx, requirementId);
     const [r] = await tx.select().from(requirement).where(eq(requirement.id, requirementId)).for("update");
     if (!r) return refuse(GONE);
     if (r.kind !== "payment") return refuse("Only a payment has an amount owed.");
     if ((await paymentTracking(tx)).kind !== "byHand") return refuse("An amount owed is set only while payments are tracked by hand. Reload the page.");
-    if (r.owedCents === owedCents) return { ok: true as const };
+    if (r.owedCents === owedCents) return { ok: true as const, returnedCents: 0 };
+    if (owedCents !== null && (await creditAwaitsDues(tx, r.id, owedCents))) return refuse("Someone with fundraising credit on this payment is paying it online now. Lower the amount once that is paid or canceled.");
     const [after] = await tx.update(requirement).set({ owedCents, updatedAt: new Date() }).where(eq(requirement.id, r.id)).returning();
     await writeAudit({ actor: o.actor, action: "season.requirement.update", permission: o.permission, targetType: "requirement", targetId: r.id, ip: o.ip,
       before: { ...requirementFacts(r), owedCents: r.owedCents }, after: { ...requirementFacts(after!), owedCents: after!.owedCents } }, tx);
-    return { ok: true as const };
+    return { ok: true as const, returnedCents: await returnExcess(tx, after!, o.permission, o) };
   });
 }
 
@@ -250,9 +256,9 @@ async function recordedInSeason(requirementIds: string[], tx: Tx): Promise<strin
   // An answer to a question is history too, whoever gave it and whether its student is still asked.
   const answered = await tx.select({ id: requirementAnswer.id }).from(requirementAnswer).where(inArray(requirementAnswer.requirementId, requirementIds)).limit(1);
   const forms = await seasonFormsHeld(requirementIds, tx), v = await volunteerRecords(requirementIds, tx);
-  const paidOnline = await duesHeld(requirementIds, tx);
+  const paidOnline = await duesHeld(requirementIds, tx), credit = await creditHeld(requirementIds, tx);
   return [
-    ...(p?.ticks ? ["ticks"] : []), ...(p?.waivers ? ["waivers"] : []), ...(p?.marks ? ["payments marked paid"] : []), ...(paidOnline > 0 ? ["online payments"] : []), ...(answered.length > 0 ? ["answers to questions"] : []), ...(forms ? ["forms made for families to sign"] : []),
+    ...(p?.ticks ? ["ticks"] : []), ...(p?.waivers ? ["waivers"] : []), ...(p?.marks ? ["payments marked paid"] : []), ...(paidOnline > 0 ? ["online payments"] : []), ...(credit > 0 ? ["fundraising credit"] : []), ...(answered.length > 0 ? ["answers to questions"] : []), ...(forms ? ["forms made for families to sign"] : []),
     ...(v.places > 0 ? ["volunteer places"] : []), ...(v.credits > 0 ? ["volunteer credit"] : v.removedOutside + v.removedCheckIns > 0 ? ["removed volunteer credit"] : []),
     ...(v.buyouts > 0 ? ["buy-outs"] : []),
   ];
@@ -397,6 +403,8 @@ export async function removeStep(stepId: string, o: SeasonOp): Promise<Done> {
     // So is a payment a family started online, whatever became of it.
     const paid = await duesHeld(rows.map((r) => r.id), tx);
     if (paid > 0) return refuse(`${s.name} can't be removed: ${paid === 1 ? "an online payment is" : `${paid} online payments are`} on record for it. You can rename the step and keep it.`);
+    // And fundraising credit used on one, put back or not.
+    if ((await creditHeld(rows.map((r) => r.id), tx)) > 0) return refuse(`${s.name} can't be removed: fundraising credit was used on its payments. You can rename the step and keep it.`);
     const shifts = await linkedShifts(rows.map((r) => r.id), tx);
     await dropUnopenedForms(rows.map((r) => r.id), tx);
     await tx.delete(seasonStep).where(eq(seasonStep.id, s.id)); // its requirements and their chosen lists go with it
@@ -577,6 +585,7 @@ export async function removeRequirement(requirementId: string, o: SeasonOp): Pro
     if (places !== null) return refuse(places);
     const paid = await duesHeld([r.id], tx);
     if (paid > 0) return refuse(`${r.title} can't be removed: ${paid === 1 ? "an online payment is" : `${paid} online payments are`} on record for it. Make it optional so it no longer holds the step open.`);
+    if ((await creditHeld([r.id], tx)) > 0) return refuse(`${r.title} can't be removed: fundraising credit was used on it. Make it optional so it no longer holds the step open.`);
     const shifts = (await linkedShifts([r.id], tx)).get(r.id);
     await dropUnopenedForms([r.id], tx);
     const covered = (await tx.select({ familyId: requirementCover.familyId, studentId: requirementCover.studentId }).from(requirementCover).where(eq(requirementCover.requirementId, r.id))).map(coverText).sort();

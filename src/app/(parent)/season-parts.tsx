@@ -1,5 +1,6 @@
 import type { MySeason } from "@/lib/seasons/my-season";
 import { linesLeft, type Line, type StepStanding } from "@/lib/seasons/progress";
+import { formatMoney } from "@/lib/cents";
 import { dueState } from "@/lib/due";
 import { CalendarDate } from "../components/calendar-date";
 import { StateWords } from "../components/state-words";
@@ -74,12 +75,18 @@ export function RequirementTitle({ line }: { line: Line }) {
   return <>{line.title}{!line.required && <span className="optional"> (optional)</span>}</>;
 }
 
+/** The family's own fundraising credit already off a payment, under what is left of it; nothing otherwise. */
+export function CreditOff({ line }: { line: Pick<Line, "creditCents"> }) {
+  return line.creditCents ? <span className="when">Fundraising credit: {formatMoney(line.creditCents)} off.</span> : null;
+}
+
 /** One requirement as it stands: its title, the state in words with its icon, and the due date while something is left. */
 function RequirementLine({ line, today }: { line: Line; today: string }) {
   return (
     <li>
       <span className="what"><RequirementTitle line={line} /></span>
       <StateWords state={line.state} words={line.words} />
+      <CreditOff line={line} />
       <RequirementDue line={line} today={today} />
     </li>
   );

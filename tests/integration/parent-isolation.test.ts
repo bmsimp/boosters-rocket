@@ -305,6 +305,8 @@ describe("one family never sees another's data on a parent page", () => {
         if (!("html" in season)) expect.fail("/season must render with payments by hand");
         expect(season.html).toContain(BAND_CAMP);
         expect(season.html).toContain("Paid");
+        // Its own fundraising credit: its balance, and what came off its own payment (docs/agents/fundraising.md).
+        for (const words of viewer.credit!.page) expect(season.html).toContain(words);
       }
       await db.insert(setting).values({ key: PAYMENTS_SETTING, value: { byHand: false } }).onConflictDoUpdate({ target: setting.key, set: { value: { byHand: false } } });
       for (const [viewer, other] of [[a, b], [b, a]] as const) {

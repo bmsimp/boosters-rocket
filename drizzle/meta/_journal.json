@@ -778,6 +778,13 @@
       "when": 1798067979405,
       "tag": "0110_staff_session_proved_at",
       "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1798068015975,
+      "tag": "0111_fundraising_credit",
+      "breakpoints": true
     }
   ]
 }

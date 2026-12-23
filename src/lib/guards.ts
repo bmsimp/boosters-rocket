@@ -151,7 +151,7 @@ export async function requirePluginPage(key: string, permission?: Permission): P
 }
 
 /**
- * The guard of a page accounting plugins share (the Xero spec, section 5: Balances, Accounting links, the Money hub),
+ * The guard of a page accounting plugins share (the Xero spec, section 5: Balances, Accounting links),
  * by the page's own address: `notFound()` unless a plugin that is on names it in its manifest, before anything about the
  * visitor is read; then requireStaffPage() with the page's permission, the same whichever plugin draws it.
  */

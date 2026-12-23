@@ -27,6 +27,7 @@ export const PERMISSIONS = [
   "Season.Progress.Read",          // see which families and students have met each requirement
   "Season.Progress.ReadWrite",     // tick checklist items off, answer a question for a family, and waive a requirement for a family or student
   "Finance.Balance.Read",          // see what every family owes and each family's invoices, and ask for every family to be read from QuickBooks again
+  "Finance.Credit.ReadWrite",      // fundraising credit: add fundraisers, give every family or student the same share, use families' balances on a payment, put it back and take it back; it shows every family's balance (not Admin-only)
   "Volunteer.Event.Read",          // see volunteer events and shifts, and who has signed up for each shift
   "Volunteer.Event.ReadWrite",     // create, change, copy and cancel events and shifts, and set the cancelling cut-off
   "Forms.Signature.Read",          // see who has signed each form, and open and download signed forms with their evidence (the Earlier company archive too)
@@ -37,6 +38,7 @@ export const PERMISSIONS = [
   "Calendar.Attendance.ReadWrite", // mark who came to such an event, and see and download the list
   "Settings.Calendar.ReadWrite",   // admin-only: turn families' private calendar links off, or on again (Settings, Calendar links)
   "Settings.StudentHealth.ReadWrite", // admin-only: turn students' health details on or off, pick the day they are deleted and name who can read them; it lets nobody read them (health_reader)
+  "Settings.Fundraising.ReadWrite", // admin-only: choose whether the club gives fundraising credit, and how it is split (a tax question for a 501(c)(3))
   "Settings.Parts.ReadWrite",      // admin-only: choose whether forms and volunteering are each in use or coming soon, and turn lending on or off (Settings, Forms, volunteering and lending)
   "Calendar.Groups.ReadWrite",     // keep the groups of students (Families, Groups) an event or a requirement can be for: make and rename them, add and remove students; seen with Roster.Read, since a group lists every family's students
   "Lent.Items.Read",               // see the uniforms and instruments the club lends and which students have them, by name (never a guardian's contact details)
@@ -61,7 +63,7 @@ export const PERMISSIONS = [
 export type Permission = (typeof PERMISSIONS)[number];
 
 /** Never grantable through a custom role; only the built-in Admin holds them. */
-export const ADMIN_ONLY: readonly Permission[] = ["Admin.Roles.ReadWrite", "Staff.Users.ReadWrite", "Settings.SignIn.ReadWrite", "Settings.Mail.ReadWrite", "Settings.QuickBooks.ReadWrite", "Settings.OutsideCalendars.ReadWrite", "Settings.Integrations.ReadWrite", "Settings.Parents.ReadWrite", "Audit.Log.Read", "Admin.Health.Read", "Settings.Forms.ReadWrite", "Parents.SignInReset.ReadWrite", "Messages.Delete.ReadWrite", "Settings.Messages.ReadWrite", "Settings.Calendar.ReadWrite", "Settings.StudentHealth.ReadWrite", "Settings.Parts.ReadWrite", "Admin.Backups.ReadWrite", "Settings.Store.ReadWrite"];
+export const ADMIN_ONLY: readonly Permission[] = ["Admin.Roles.ReadWrite", "Staff.Users.ReadWrite", "Settings.SignIn.ReadWrite", "Settings.Mail.ReadWrite", "Settings.QuickBooks.ReadWrite", "Settings.OutsideCalendars.ReadWrite", "Settings.Integrations.ReadWrite", "Settings.Parents.ReadWrite", "Audit.Log.Read", "Admin.Health.Read", "Settings.Forms.ReadWrite", "Parents.SignInReset.ReadWrite", "Messages.Delete.ReadWrite", "Settings.Messages.ReadWrite", "Settings.Calendar.ReadWrite", "Settings.StudentHealth.ReadWrite", "Settings.Parts.ReadWrite", "Settings.Fundraising.ReadWrite", "Admin.Backups.ReadWrite", "Settings.Store.ReadWrite"];
 
 /**
  * Given to a role by its exact name alone, never by a pattern: a role saved as `*` or `Messages.*` before this one was

@@ -14,8 +14,9 @@ import { formRule } from "@/lib/forms/kind";
 import { NOT_TRACKED_WORDS, paymentTracking } from "@/lib/settings/payments";
 import { clubToday } from "@/lib/settings/club";
 import { paidOnline } from "@/lib/dues/standings";
+import { creditUsed } from "@/lib/fundraising/standings";
 import { answeredStandings } from "./answers";
-import { markedStandings, onlineStanding, owedStanding } from "./by-hand";
+import { markedStandings, owedStanding, partStanding } from "./by-hand";
 import type { Requirement, RequirementFields, Standing, SubjectId, SubjectsAsked } from "./progress";
 import { unanswered } from "./question";
 
@@ -83,19 +84,20 @@ const checklist: AppKindRule = {
  * carrying the requirement's product or service, none still open); with none, by staff marking a family or student
  * paid (./by-hand.ts); while the club doesn't track payments, never, and then it counts neither for nor against a step
  * (trackedOnly() makes it optional) and parents don't see it (loadFamilyStanding()). A mark made by hand counts with the
- * books on too: a payment the club recorded stays recorded. What families paid online (src/lib/dues/standings.ts) counts
- * beside the marks: by hand, it is met once that reaches the amount owed, and reads what is left before; with the books
- * on, one paid in full stays paid, as a mark does, and a part is left to the books' words. In the words a parent reads
- * ("fresh": their pages and the reminders), a part a student's earlier family paid is never told: only what is owed now.
+ * books on too: a payment the club recorded stays recorded. What families paid online (src/lib/dues/standings.ts) and the
+ * fundraising credit used on it (src/lib/fundraising/standings.ts) count beside the marks: by hand, it is met once the
+ * two reach the amount owed, and reads what is left before (partStanding()); with the books on, one covered in full stays
+ * paid, as a mark does, and a part is left to the books' words. In the words a parent reads ("fresh": their pages and
+ * the reminders), a part that came from a student's earlier family is never told: only what is owed now.
  */
 const payment: AppKindRule = {
   standings: async ({ requirements, asked, recorded, viewing }) => {
     const how = await paymentTracking();
     if (how.kind === "none") return new Map();
     const standings = how.kind === "books" ? await how.source.standings({ requirements, asked, viewing }) : new Map<string, Standing>();
-    const paid = await paidOnline(requirements.map((r) => r.id), asked);
-    for (const r of requirements) for (const [key, { cents, byOthers }] of paid) {
-      const standing = key.startsWith(`${r.id}|`) ? onlineStanding(r, cents, viewing.amounts === "fresh" ? byOthers : 0) : null;
+    const ids = requirements.map((r) => r.id), paid = await paidOnline(ids, asked), credit = await creditUsed(ids, asked);
+    for (const r of requirements) for (const key of new Set([...paid.keys(), ...credit.keys()])) {
+      const standing = key.startsWith(`${r.id}|`) ? partStanding(r, { paid: paid.get(key), credit: credit.get(key) }, viewing.amounts === "fresh" ? "parent" : "staff") : null;
       if (standing && (standing.met || how.kind === "byHand")) standings.set(key, standing);
     }
     for (const [key, standing] of markedStandings(recorded)) standings.set(key, standing);

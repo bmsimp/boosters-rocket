@@ -86,7 +86,7 @@ const PLUGIN_PAGES = new Map(INSTALLED.flatMap((p) => p.pages.filter((g) => g.do
  * The pages accounting plugins share (the Xero spec, section 5), by address: thin, drawn by a slot of the plugin that is
  * on, so guarded by requireBooksPage() with the address and the permission every manifest that names it gives.
  */
-const BOOKS_PAGES = ["/staff/balances", "/staff/links", "/staff/money"];
+const BOOKS_PAGES = ["/staff/balances", "/staff/links"];
 const booksPageOf = (file: string) => BOOKS_PAGES.find((p) => file === `${STAFF_PAGES}${p.slice("/staff/".length)}/page.tsx`);
 
 /** The arguments of a guard's call written out as strings, or null for one the scan can't read. */
@@ -287,6 +287,10 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/lent/on-records", names: "all", why: "what any family's students have from the club, for its staff page" },
   { module: "@/lib/lent/rules", names: "all", why: "the staff words and rules of the lent items pages" },
   { module: "@/lib/lent/menu", names: "all", why: "the staff menu's entry for lent items" },
+  { module: "@/lib/fundraising/fundraisers", names: "all", why: "every fundraiser and its total, and every family's share and balance (the fundraising credit spec, slice F1)" },
+  { module: "@/lib/fundraising/using", names: "all", why: "it reads every family's balance and what each owes, and uses or returns it" },
+  { module: "@/lib/fundraising/setting", names: "all", why: "whether the club gives fundraising credit, and the locks of its writes" },
+  { module: "@/lib/fundraising/menu", names: "all", why: "the staff menu's entry for Fundraising" },
   { module: "@/lib/groups/requirements", names: "all", why: "which requirements every group is on, and what each of its students, of any family, is asked for only through it" },
   { module: "@/lib/groups/student-groups", names: "all", why: "it reads which requirements every group is on, and changes any student's groups by id" },
   { module: "@/lib/groups/groups", names: "all", why: "a group lists students of every family with their families' names, and every active student who may be added" },
@@ -397,7 +401,8 @@ describe("every page guards itself", () => {
     expect(PLUGIN_PAGES.size).toBeGreaterThan(5);
     for (const file of PLUGIN_PAGES.keys()) expect(existsSync(path.join(root, file)), file).toBe(true);
     expect(PLUGIN_PAGES.get("src/app/staff/(app)/balances/page.tsx")).toEqual({ key: "quickbooks", permission: "Finance.Balance.Read" });
-    expect(PLUGIN_PAGES.get("src/app/staff/(app)/money/page.tsx")).toEqual({ key: "quickbooks", permission: null });
+    // The Money hub is the core's, as the other hubs are: Fundraising is on it with no books at all.
+    expect(PLUGIN_PAGES.has("src/app/staff/(app)/money/page.tsx")).toBe(false);
   });
 
   // The scan itself, on sources written here: what it accepts and what it catches.
@@ -480,9 +485,8 @@ describe("every page guards itself", () => {
       expect(staffPageProblem(CHECK, `${PLUGIN_IMPORT}export default async function P() { await ${call}; return null; }`), call).toContain("must be given the plugin's key and the permission its manifest names");
     }
     // A page accounting plugins share is guarded by its own address: another page's, another permission or one plugin's guard is caught.
-    const BALANCES = "src/app/staff/(app)/balances/page.tsx", MONEY = "src/app/staff/(app)/money/page.tsx";
+    const BALANCES = "src/app/staff/(app)/balances/page.tsx";
     expect(staffPageProblem(BALANCES, `${BOOKS_IMPORT}export default async function P() { const ctx = await requireBooksPage("/staff/balances", "Finance.Balance.Read"); return null; }`)).toBeNull();
-    expect(staffPageProblem(MONEY, `${BOOKS_IMPORT}export default async function P() { const ctx = await requireBooksPage('/staff/money'); return null; }`)).toBeNull();
     expect(staffPageProblem(BALANCES, `${PLUGIN_IMPORT}export default async function P() { await requirePluginPage("quickbooks", "Finance.Balance.Read"); return null; }`)).toContain(`must call requireBooksPage("/staff/balances", "Finance.Balance.Read") itself`);
     expect(staffPageProblem(BALANCES, `${STAFF_IMPORT}export default async function P() { await requireStaffPage("Finance.Balance.Read"); return null; }`)).toContain("must call requireBooksPage(");
     for (const call of [`requireBooksPage("/staff/balances")`, `requireBooksPage("/staff/balances", "Roster.Read")`, `requireBooksPage("/staff/links", "Finance.Balance.Read")`]) {
@@ -798,6 +802,11 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/dues/service.ts",
   "src/lib/dues/stored.ts",
   "src/lib/dues/rules.ts",
+  // Fundraising credit (docs/superpowers/specs/2026-12-22-fundraising-credit-design.md): the session family's own
+  // balance, the credit on the payments of the families and students asked about, and the pure rules.
+  "src/lib/fundraising/my-credit.ts",
+  "src/lib/fundraising/standings.ts",
+  "src/lib/fundraising/rules.ts",
   "src/lib/calendar/audience.ts",
   // Who can't make an event (docs/superpowers/specs/2026-12-22-cant-make-it-design.md): the session family's own presses,
   // the name of the staff member an event names, and the pure rules.

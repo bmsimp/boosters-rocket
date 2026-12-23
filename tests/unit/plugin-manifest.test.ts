@@ -33,6 +33,7 @@ const CORE_TABLES = [
   "backup_request", "backup_file", "email_template_version",
   "club_event", "club_group", "club_group_member", "club_event_group", "calendar_feed", "calendar_mail",
   "lent_item", "lent_piece", "lent_loan",
+  "fundraiser", "fundraising_credit", "fundraising_use",
   "student_health", "health_reader", "health_sheet", "event_absence", "event_attendance", "absence_mail",
   "push_subscription", "push_send",
   // The portal's one registration with Boosters Rocket Connect, whatever it connects through the relay (src/lib/connect/):
@@ -56,7 +57,7 @@ function filesIn(dir: string): string[] {
 }
 
 /** The pages accounting plugins share, each drawn by a slot of the one that is on (issue #355): guarded by address, not by one plugin's key. */
-const BOOKS_PAGES = ["/staff/balances", "/staff/links", "/staff/money"];
+const BOOKS_PAGES = ["/staff/balances", "/staff/links"];
 
 /** The route folder under src/app for an address: "/staff/links" is src/app/staff/(app)/links, "/payments" src/app/(parent)/payments. */
 function pageFile(p: string): string | null {

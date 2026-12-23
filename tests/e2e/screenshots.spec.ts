@@ -423,17 +423,18 @@ test("Parents and a person's page, with books and without, for the owner to look
  * on a phone, and Integrations, at each project's width.
  */
 test("the staff menu and Integrations with no books, for the owner to look at", async ({ page }, info) => {
-  // No books and no store: the Money group is all QuickBooks' and the store's (tests/e2e/store-seed.ts opens one).
+  // No books and no store: all that is left of the Money group is Fundraising, which needs neither (tests/e2e/fundraising-seed.ts).
   await sql`UPDATE setting SET value = ${sql.json(["documenso"])} WHERE key = 'plugins.on'`;
   await sql`UPDATE setting SET value = ${sql.json({ where: "none" })} WHERE key = 'store.where'`;
   try {
     await page.goto("/staff");
     if (info.project.name === "phone") {
       await expect(page.locator("nav.staff-tabs")).toBeVisible();
-      await expect(page.locator("nav.staff-tabs").getByRole("link", { name: "Money" })).toHaveCount(0);
+      await expect(page.locator("nav.staff-tabs").getByRole("link", { name: "Money" })).toBeVisible();
     } else {
       await expect(page.locator("nav.staff-rail")).toBeVisible();
       await expect(page.locator("nav.staff-rail").getByRole("link", { name: "Balances" })).toHaveCount(0);
+      await expect(page.locator("nav.staff-rail").getByRole("link", { name: "Fundraising" })).toBeVisible();
     }
     await settle(page);
     await page.screenshot(shot("no-books-staff-menu", info.project.name));

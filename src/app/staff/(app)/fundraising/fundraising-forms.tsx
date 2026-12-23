@@ -1,0 +1,141 @@
+"use client";
+import { startTransition, useActionState, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ACTION_FAILED, safely } from "@/app/components/action-error";
+import { usePageAnswer } from "@/app/components/page-answer";
+import { ActionOutcome, BulkSelect, Button, Card, ConfirmDialog, DataTable, Select, TextInput, useBulkSelection, type Column } from "@/app/components/ui";
+import { isSelected } from "@/app/components/ui/selection";
+import { formatMoney } from "@/lib/cents";
+import { typedCents } from "@/lib/dues/rules";
+import { FUNDRAISER_NAME_MAX, comesOff, counted, type OwingLine, type ShareKind } from "@/lib/fundraising/rules";
+
+// The Fundraising pages' forms and presses (docs/superpowers/specs/2026-12-22-fundraising-credit-design.md, section 2).
+// Each is given only what it shows, and the bound action, which carries the id and the stamp of what the page showed.
+type Done = { ok: true; message: string; id?: string } | { ok: false; errors: string[] };
+const failed: Done = { ok: false, errors: [ACTION_FAILED] };
+
+export type FundraiserStart = { name: string; heldOn: string; raised: string };
+
+/** A fundraiser: a new one opens its page, where its shares are given; a change says what it did here. */
+export function FundraiserForm({ id, initial, today, label, save }: { id: string; initial: FundraiserStart; today: string; label: string; save: (f: FundraiserStart) => Promise<Done> }) {
+  const router = useRouter();
+  const [f, setF] = useState(initial);
+  const set = (k: keyof FundraiserStart) => (e: { target: { value: string } }) => setF((old) => ({ ...old, [k]: e.target.value }));
+  const [state, run, pending] = useActionState(async () => {
+    const r = await safely(() => save(f), failed);
+    if (r.ok && r.id) router.push(`/staff/fundraising/${r.id}`);
+    return r;
+  }, null);
+  return (
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!pending) startTransition(() => run()); }}>
+      <TextInput id={`${id}-name`} label="Name" maxLength={FUNDRAISER_NAME_MAX} value={f.name} onChange={set("name")} autoComplete="off" />
+      <TextInput id={`${id}-date`} label="Date" type="date" max={today} value={f.heldOn} onChange={set("heldOn")} />
+      <TextInput id={`${id}-raised`} label="Total raised" inputMode="decimal" maxLength={20} value={f.raised} onChange={set("raised")} autoComplete="off" />
+      {state && <ActionOutcome state={state} />}
+      <p><Button type="submit" size="lg" busy={pending}>{pending ? "Saving…" : label}</Button></p>
+    </form>
+  );
+}
+
+export type Split = { count: number; families: number; evenCents: number; stamp: string };
+const WHO: Record<ShareKind, { every: string; each: string }> = { student: { every: "Every student", each: "Share for each student" }, family: { every: "Every family", each: "Share for each family" } };
+
+/** Who gets a share and how much: the even split to start with, which can be lowered. The dialog says what it comes to. */
+export function GiveForm({ fundraiserId, name, raisedCents, splits, give }: { fundraiserId: string; name: string; raisedCents: number; splits: Record<ShareKind, Split>;
+  give: (kind: ShareKind, share: string, stamp: string) => Promise<Done> }) {
+  const router = useRouter();
+  const [kind, setKind] = useState<ShareKind>(splits.student.evenCents > 0 ? "student" : "family");
+  const [typed, setTyped] = useState<string | null>(null); // null while it is the even split
+  const [wrong, setWrong] = useState<string | null>(null);
+  const s = splits[kind], share = typed ?? formatMoney(s.evenCents), cents = typedCents(share);
+  const problem = s.evenCents === 0 ? (s.count === 0 ? "There is nobody to give a share to." : "That is less than a cent each, so there is nothing to give.")
+    : cents === null || cents === 0 ? "Enter the share in dollars and cents, such as 100.00."
+    : cents > s.evenCents ? `An even split is ${formatMoney(s.evenCents)}. Enter that or less.` : null;
+  const label = `Give ${s.count} ${s.count === 1 ? "share" : "shares"}`;
+  const check = () => { setWrong(problem); document.getElementById("share")?.focus(); };
+  return (
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (problem) check(); }}>
+      <Select id="who" label="Who gets a share?" value={kind} onChange={(e) => { setKind(e.target.value as ShareKind); setTyped(null); setWrong(null); }}>
+        <option value="student">{WHO.student.every}</option>
+        <option value="family">{WHO.family.every}</option>
+      </Select>
+      <TextInput id="share" label={WHO[kind].each} inputMode="decimal" maxLength={20} autoComplete="off" value={share} error={wrong ?? undefined}
+        onChange={(e) => { setTyped(e.target.value); setWrong(null); }}
+        hint={`${formatMoney(raisedCents)} raised, ${counted(s.count, kind)}. ${formatMoney(s.evenCents)} is an even split.`} />
+      <div className="box-foot">
+        {problem ? <Button type="submit" size="lg">{label}</Button> : (
+          <ConfirmDialog label={label} title={`Give shares of ${name}?`} variant="filled" size="lg" busyLabel="Giving…" answerHere={false}
+            consequence={`${counted(s.families, "family")} ${s.families === 1 ? "gets" : "get"} ${formatMoney(cents! * s.count)} of credit in all.`}
+            act={async () => { const r = await give(kind, share, s.stamp); if (r.ok) router.push(`/staff/fundraising/${fundraiserId}?was=given`); else router.refresh(); return r; }} />
+        )}
+      </div>
+    </form>
+  );
+}
+
+/** One press on a row, asked first. The row changes or goes, so its answer is the page's. */
+export function RowPress({ label, name, title, consequence, confirmLabel, cancelLabel, busyLabel, variant, act }: { label: string; name: string; title: string; consequence: string; confirmLabel?: string; cancelLabel?: string; busyLabel: string;
+  variant: "tonal" | "danger"; act: () => Promise<Done> }) {
+  const say = usePageAnswer();
+  return <ConfirmDialog label={label} context={name} title={title} consequence={consequence} confirmLabel={confirmLabel} cancelLabel={cancelLabel} busyLabel={busyLabel} variant={variant} size="sm" answerHere={false}
+    act={async () => { const r = await act(); if (r.ok) say?.(r); return r; }} />;
+}
+
+/** `familyName`: a student's, so two of the same name can be told apart. */
+export type UseLineShown = OwingLine & { name: string; familyName?: string };
+
+type UseProps = { title: string; noun: ShareKind; lines: UseLineShown[]; stamp: string; use: (ids: string[], stamp: string) => Promise<Done> };
+
+/**
+ * Who credit comes off a payment for: everyone ticked to start with, and what comes off each worked out as the ticks
+ * change, by the rule the server works it out by again. One being paid online now can't be ticked. Whoever is still
+ * listed after a press, or listed since, isn't ticked again.
+ */
+export function UseForm(props: UseProps) {
+  const { title, noun, lines } = props, can = lines.filter((l) => !l.busy).map((l) => l.id);
+  return (
+    <Card title={title} titleId="use-h">
+      <BulkSelect pageIds={can} initial={can} noun={noun === "family" ? { one: "family", many: "families" } : { one: "student", many: "students" }} actions={<UseCredit {...props} />}>
+        <UseTable {...props} />
+      </BulkSelect>
+    </Card>
+  );
+}
+
+/** What is ticked now, and what comes off each line for it. */
+function useTicked(lines: UseLineShown[]) {
+  const { selection } = useBulkSelection();
+  const ticked = lines.filter((l) => !l.busy && isSelected(selection, l.id)).map((l) => l.id);
+  return { ticked, takes: comesOff(lines, new Set(ticked)) };
+}
+
+function UseTable({ title, noun, lines }: UseProps) {
+  const { ticked, takes } = useTicked(lines), { selection, untick } = useBulkSelection();
+  // Someone who left the list, or began to pay online, while the page was open isn't counted among the ticked.
+  useEffect(() => {
+    const can = new Set(lines.filter((l) => !l.busy).map((l) => l.id)), gone = [...selection.ids].filter((id) => !can.has(id));
+    if (gone.length > 0) untick(gone);
+  });
+  const columns: Column<UseLineShown>[] = [
+    { key: "who", header: noun === "family" ? "Family" : "Student", rowHeader: true, cell: (l) => <>{l.name}{l.familyName && <span className="when">{l.familyName}</span>}</> },
+    { key: "owes", header: "Owes now", numeric: true, cell: (l) => formatMoney(l.owesCents) },
+    { key: "balance", header: "Balance", numeric: true, cell: (l) => formatMoney(takes.get(l.id)!.balanceCents) },
+    { key: "off", header: "Comes off", numeric: true, cell: (l) => (l.busy ? "Being paid online now" : formatMoney(takes.get(l.id)!.offCents)) },
+  ];
+  return (
+    <>
+      <DataTable caption={`Who owes on ${title} and has credit`} captionHidden rows={lines} rowKey={(l) => l.id} columns={columns}
+        select={{ label: (l) => (l.familyName ? `${l.name}, ${l.familyName}` : l.name), when: (l) => !l.busy }} />
+      {ticked.length === 0 && <div className="box-foot"><p className="hint">{lines.every((l) => l.busy) ? "Credit can be used once these payments are paid or canceled." : "Tick who to use credit for."}</p></div>}
+    </>
+  );
+}
+
+function UseCredit({ title, noun, lines, stamp, use }: UseProps) {
+  const say = usePageAnswer(), router = useRouter(), { clear } = useBulkSelection(); // clear() also closes the phone's sheet, which would open again at the next tick
+  const { ticked, takes } = useTicked(lines);
+  const amounts = [...takes.values()].map((t) => t.offCents).filter((c) => c > 0), total = amounts.reduce((n, c) => n + c, 0);
+  return <ConfirmDialog label={`Use ${formatMoney(total)} of credit`} title={`Use ${formatMoney(total)} of credit?`} confirmLabel="Use this credit" variant="filled" size="sm" busyLabel="Using…" answerHere={false}
+    consequence={`${formatMoney(total)} of credit will come off ${title} for ${counted(amounts.length, noun)}.`}
+    act={async () => { const r = await use(ticked, stamp); if (r.ok) { clear(); say?.(r); } else router.refresh(); return r; }} />;
+}

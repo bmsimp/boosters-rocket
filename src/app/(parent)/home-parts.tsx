@@ -14,7 +14,7 @@ import { LinkButton } from "../components/ui/button";
 import { StateWords } from "../components/state-words";
 import type { Tone } from "../components/ui/tone";
 import { DuesButton } from "./dues-button";
-import { RequirementDue, RequirementTitle, SeasonNotes, asksAnything, currentStep, doneCount, stepWords } from "./season-parts";
+import { CreditOff, RequirementDue, RequirementTitle, SeasonNotes, asksAnything, currentStep, doneCount, stepWords } from "./season-parts";
 
 const NO_DUES: DuesToPay = { lines: [], button: null };
 
@@ -79,7 +79,7 @@ export function HomeToDo({ money, season, students, health = [], paymentsByHand 
         {money?.todoRows}
         {left.map(({ key, line, who }) => (
           <ListRow key={key} status={started.has(key) ? { tone: "info", words: "Payment started" } : { tone: isLate(line, today) ? "late" : "due", words: line.words }} title={<RequirementTitle line={line} />}
-            meta={[who && <span className="when">{firstName(who) ?? who}</span>, line.dueOn && <RequirementDue key="due" line={line} today={today} />]}
+            meta={[who && <span className="when">{firstName(who) ?? who}</span>, line.creditCents && <CreditOff key="credit" line={line} />, line.dueOn && <RequirementDue key="due" line={line} today={today} />]}
             action={<LineAction line={line} who={who} today={today} />}
             detail={line.kind === "question" && isClosed(line.dueOn, today) && <p className="hint">{CLOSED_UNANSWERED}</p>} />
         ))}
@@ -103,7 +103,7 @@ function StandingRow({ title, lines, stepName, today }: { title: string; lines: 
     <ListRow status={{ tone, words }} title={title} amount={doneCount(lines) ?? undefined}
       sub={lines.length > 0 ? lines.map((line) => (
         <ListSubRow key={line.requirementId} title={<RequirementTitle line={line} />}
-          meta={<><StateWords state={line.state} words={line.words} /><RequirementDue line={line} today={today} /></>} />
+          meta={<><StateWords state={line.state} words={line.words} /><CreditOff line={line} /><RequirementDue line={line} today={today} /></>} />
       )) : undefined} />
   );
 }

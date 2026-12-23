@@ -14,6 +14,7 @@ import { calendarFeedsAllowed } from "@/lib/settings/calendar";
 import { readerChoices } from "@/lib/student-health/readers";
 import { healthOn } from "@/lib/student-health/state";
 import { partsInUse } from "@/lib/settings/parts";
+import { creditSetting } from "@/lib/fundraising/setting";
 import { storeWhere } from "@/lib/store/where";
 import { emailStandings } from "@/lib/mail/template-store";
 import { newestAuditAt } from "@/lib/audit/query";
@@ -250,6 +251,9 @@ export const RAIL_STATUS: Record<PageKey, (items: readonly SettingsItem[]) => Pr
   async "student-health"() {
     if (!(await healthOn())) return { tone: "neutral", words: "Off" };
     return (await readerChoices()).some((p) => p.reader) ? { tone: "done", words: "On" } : { tone: "due", words: "Nobody can read" };
+  },
+  async fundraising() {
+    return (await creditSetting()) === "equal" ? { tone: "done", words: "Equal shares" } : { tone: "neutral", words: "Off" };
   },
   async parts() {
     // Coming soon and off may be by choice, so none is gray, never amber.

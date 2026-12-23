@@ -10,7 +10,9 @@ import { db, type Tx } from "@/lib/db/client";
 import { duesPayment, duesPaymentLine, requirement, season, seasonStep } from "@/lib/db/schema";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { sessionFamily } from "@/lib/families/session-family";
+import { creditUsed } from "@/lib/fundraising/standings";
 import { firstName } from "@/lib/parents/first-name";
+import { leftOn } from "@/lib/seasons/by-hand";
 import { isUuid } from "@/lib/seasons/ids";
 import { pairKey } from "@/lib/seasons/kinds";
 import { subjectsOf, type SubjectsAsked } from "@/lib/seasons/progress";
@@ -39,7 +41,7 @@ export type DuesLine = {
 
 /**
  * Every line of the current season this family still owes, in the season's order: a payment requirement with an amount
- * on it that asks them, not marked paid, not waived, and not yet paid in full online. Null when its record isn't active.
+ * on it that asks them, not marked paid, not waived, and with something left on it (leftOn()). Null when its record isn't active.
  * In a transaction with `lock`, the requirements are held as they are until it ends, taken by id as the season's setup
  * takes them, so the two never wait on each other.
  */
@@ -58,7 +60,7 @@ export async function duesOwed(familyId: AppFamilyId, tx?: Tx, o: { lock?: boole
   const underway = await (tx ?? db).select({ requirementId: duesPaymentLine.requirementId, familyId: duesPaymentLine.familyId, studentId: duesPaymentLine.studentId, paymentId: duesPayment.id, payer: duesPayment.familyId })
     .from(duesPaymentLine).innerJoin(duesPayment, eq(duesPayment.id, duesPaymentLine.paymentId))
     .where(and(inArray(duesPaymentLine.requirementId, ids), eq(duesPaymentLine.underway, true), rowsOf(duesPaymentLine, asked)));
-  const covers = await loadCovers(rows, asked, tx), recorded = await loadRecorded(ids, asked, tx), paid = await paidOnline(ids, asked, tx);
+  const covers = await loadCovers(rows, asked, tx), recorded = await loadRecorded(ids, asked, tx), paid = await paidOnline(ids, asked, tx), credit = await creditUsed(ids, asked, tx);
   const settled = new Set(recorded.filter((r) => r.metAt !== null || r.waivedAt !== null).map((r) => pairKey(r.requirementId, r.subjectId)));
   const started = new Map(underway.map((u) => [pairKey(u.requirementId, subjectOf(u)), String(u.payer) === String(mine.familyId) ? u.paymentId : null]));
   const given = new Map(mine.students.map((s) => [String(s.id), firstName(s.name)]));
@@ -66,7 +68,7 @@ export async function duesOwed(familyId: AppFamilyId, tx?: Tx, o: { lock?: boole
   return rows.flatMap((row) => {
     const r = toRequirement(row, covers);
     return subjectsOf(r, mine).flatMap((subject): DuesLine[] => {
-      const pair = pairKey(r.id, subject), leftCents = row.owedCents! - (paid.get(pair)?.cents ?? 0);
+      const pair = pairKey(r.id, subject), leftCents = leftOn(row.owedCents!, { paid: paid.get(pair), credit: credit.get(pair) });
       if (settled.has(pair) || leftCents <= 0) return [];
       const student = r.appliesTo === "student" ? mine.students.find((s) => s.id === subject)! : null;
       const givenName = student ? given.get(String(student.id)) ?? null : null;
