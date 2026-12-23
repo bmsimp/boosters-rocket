@@ -227,7 +227,7 @@ describe("a name and inactive in flat books: the member", () => {
     expect((await enterableGuardianRows(pat.id)).map((g) => g.id)).toEqual([row.id]);
     const offer = await offerOf("Rivera Family", "inactive");
     expect(offer).toMatchObject({ kind: "family", recordId: String(rivera),
-      words: ["Makes Rivera Family inactive in the portal, as the books have it. Its guardians can't sign in to the member then. Nothing is sent to the books."] });
+      words: ["Makes Rivera Family inactive in the portal, as the books have it. Its guardians can't sign in to the member then. Their places on volunteer shifts that haven't started are freed. Nothing is sent to the books."] });
     stub.calls.length = 0;
     expect(await press(offer)).toEqual({ ok: true, message: "Made Rivera Family inactive in the portal, as the books have it. Nothing was sent to the books. Its guardians can't sign in to the member now." });
     expect(sentSince()).toEqual([]);
@@ -248,7 +248,7 @@ describe("a record the books have inactive, taken as inactive", () => {
     expect((await enterableGuardianRows(ana.id)).map((g) => g.familyId)).toEqual([rivera]);
     const offer = await offerOf("Rivera Family", "inactive");
     expect(offer).toMatchObject({ kind: "student", recordId: String(leo), about: "Leo Rivera's active status",
-      words: ["Makes Leo Rivera inactive in the portal, as the books have them. Nothing is sent to the books."] });
+      words: ["Makes Leo Rivera inactive in the portal, as the books have them. Their places on volunteer shifts that haven't started are freed. Nothing is sent to the books."] });
     stub.calls.length = 0;
     expect(await press(offer)).toEqual({ ok: true,
       message: "Made Leo Rivera inactive in the portal, as the books have them. Nothing was sent to the books. Rivera Family has no active student now, so its guardians can't sign in to it until it has one again." });
@@ -269,7 +269,7 @@ describe("a record the books have inactive, taken as inactive", () => {
     await readAgain();
     expect((await enterableGuardianRows(ana.id)).map((g) => g.familyId)).toEqual([rivera]);
     const offer = rowOf(await loadAccountingLinks(), "Rivera Family").takes.find((t) => t.field === "inactive" && t.kind === "family")!;
-    expect(offer.words).toEqual(["Makes Rivera Family inactive in the portal, with its 2 students Ivy Rivera, Leo Rivera, as the books have it. Its guardians can't sign in to the family then. Nothing is sent to the books."]);
+    expect(offer.words).toEqual(["Makes Rivera Family inactive in the portal, with its 2 students Ivy Rivera, Leo Rivera, as the books have it. Its guardians can't sign in to the family then. Its places on shifts that haven't started are freed. Nothing is sent to the books."]);
     stub.calls.length = 0;
     expect(await press(offer)).toEqual({ ok: true, message: "Made Rivera Family inactive in the portal, with its 2 students Ivy Rivera, Leo Rivera, as the books have it. Nothing was sent to the books. "
       + "Its guardians can't sign in to the family now. The make-inactive kept on the Reconciliation page is closed, as this takes its place." });
@@ -492,7 +492,7 @@ describe("the page", () => {
     const presses = [...list.matchAll(/Take the books' value<span class="visually-hidden">: ([^<]*)<\/span>/g)].map((m) => m[1]).sort();
     expect(presses).toEqual(["Leo Rivera's family", "Leo Rivera's family", "Oak Family's active status"]);
     expect(list).toContain("Moves Leo Rivera to Chen Family in the portal, where the books have them, as a move made on the family's page does:");
-    expect(list).toContain("Makes Oak Family inactive in the portal, as the books have it. Its guardians can't sign in to the family then. Nothing is sent to the books.");
+    expect(list).toContain("Makes Oak Family inactive in the portal, as the books have it. Its guardians can't sign in to the family then. Its places on shifts that haven't started are freed. Nothing is sent to the books.");
     expect(list).not.toContain(QUEUE_IN_THE_WAY);
   });
 });

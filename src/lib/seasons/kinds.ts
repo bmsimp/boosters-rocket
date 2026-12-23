@@ -1,6 +1,7 @@
 /**
- * How each kind of requirement is met (v1 spec §10.2): one entry per kind, and the only place that knows. All four are
- * built: checklist items (a staff tick), forms (signed in the portal or in Documenso), payments (the books, or marks by hand) and volunteering
+ * How each kind of requirement is met (v1 spec §10.2): one entry per kind, and the only place that knows. All five are
+ * built: checklist items (a staff tick), forms (signed in the portal or in Documenso), payments (the books, or marks by hand), questions (an answer:
+ * docs/superpowers/specs/2026-12-22-questions-for-families-design.md) and volunteering
  * (confirmed credit: check-ins and what staff credit, spent by allocateCredit() in src/lib/volunteer/allocation.ts).
  * A kind whose entry is null can't be created by staff.
  */
@@ -11,8 +12,11 @@ import { confirmedAmounts } from "@/lib/volunteer/credit";
 import { outsideCredit, withOutside } from "@/lib/volunteer/bought";
 import { formRule } from "@/lib/forms/kind";
 import { NOT_TRACKED_WORDS, paymentTracking } from "@/lib/settings/payments";
+import { clubToday } from "@/lib/settings/club";
+import { answeredStandings } from "./answers";
 import { markedStandings, owedStanding } from "./by-hand";
 import type { Requirement, RequirementFields, Standing, SubjectId, SubjectsAsked } from "./progress";
+import { unanswered } from "./question";
 
 /** What `requirement_progress` holds for one requirement and one family or student, by the app's own id. */
 export type Recorded = {
@@ -132,16 +136,31 @@ const volunteer: AppKindRule = {
   ticked: false,
 };
 
+/**
+ * A question with set choices: met when an answer stands, whoever gave it (./answers.ts). Without one it reads "Not
+ * answered yet", and "Not answered" once its due date has passed, when a parent can no longer answer it.
+ */
+const question: AppKindRule = {
+  standings: ({ requirements, asked }) => answeredStandings(requirements.map((r) => r.id), asked),
+  nothingYet: () => ({ met: false, words: "Not answered yet" }),
+  nothingYetNow: async () => {
+    const today = await clubToday();
+    return (r) => unanswered(r.dueOn, today);
+  },
+  ticked: false,
+};
+
 /** Each kind's rule, each asked by the app's own ids. */
 export const KIND_RULES: Record<RequirementKind, AppKindRule | null> = {
   checklist,
   form: formRule,  // met when the required guardians have signed, in the portal or in Documenso (§9; src/lib/forms/kind.ts)
   payment,
   volunteer,
+  question,
 };
 
 /** What staff call each kind. */
-export const KIND_LABELS: Record<RequirementKind, string> = { checklist: "Checklist item", form: "Form", payment: "Payment", volunteer: "Volunteering" };
+export const KIND_LABELS: Record<RequirementKind, string> = { checklist: "Checklist item", form: "Form", payment: "Payment", volunteer: "Volunteering", question: "Question" };
 
 /** Every kind, in the order staff are offered them. */
 export const REQUIREMENT_KINDS = Object.keys(KIND_RULES) as RequirementKind[];

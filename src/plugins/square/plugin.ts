@@ -39,6 +39,8 @@ export const square = {
     },
     "store.checkout": {
       begin: async (order) => (await import("@/plugins/square/checkout")).beginSquareCheckout(order),
+      // Each item's own taxes are set in Square, and any item may have one.
+      mayAddTax: async () => true,
     },
     "store.orders": {
       states: async (refs) => (await import("@/plugins/square/orders")).squareOrderStates(refs),

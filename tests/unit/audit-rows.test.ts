@@ -55,6 +55,7 @@ const NOT_AUDITED: Record<string, string> = {
   "src/lib/parents/sessions.ts#renewParentSession": "a session's expiry pushed forward while the parent keeps using it, and (since SI-5b) the expiry and last use of the remembered device it names with it; signing in, signing out, ending sessions and remembering and forgetting devices are audited",
   // A parent's own answer to an offer.
   "src/lib/store/bag.ts#addToBag": "a family's own store bag, which grants, charges and holds nothing (both guardians see the same one); checking it out is audited (store.order.placed), with every line it held",
+  "src/lib/store/bag.ts#takeCodeOut": "a family's own store bag, as addToBag: its discount code is taken out of it, and the checkout that uses one is audited (store.order.placed)",
   "src/lib/store/bag.ts#setBagQuantity": "a family's own store bag, as addToBag: changing or taking out a line holds nothing and charges nothing; its checkout is audited",
   "src/lib/parents/passkey-offer.ts#declinePasskeyOffer": "a parent's own answer to the passkey offer on Home, kept so it comes back at most once a month on a device and not after the third: it grants and removes nothing, like the install hint's dismissal, and adding a passkey from the offer is audited by the add (parent.passkey.add)",
   // Rate-limit counts.

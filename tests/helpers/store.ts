@@ -1,5 +1,6 @@
 import { db } from "@/lib/db/client";
-import { setting, storeBagLine, storeItem, storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
+import { setting, staffUser, storeBagCode, storeBagLine, storeCode, storeCodeItem, storeItem, storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
+import { seedStaff } from "./db";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { STORE_WHERE_KEY } from "@/lib/store/rules";
 import type { Plugin, StoreCatalogItem, StoreCheckoutAnswer, StoreCheckoutOrder, StoreOrderStanding } from "@/plugins/types";
@@ -34,15 +35,33 @@ export async function seedBagLine(o: { familyId: AppFamilyId; optionId: string; 
   return row!.id;
 }
 
+/** A discount code of the store: $5.00 off the whole bag, with no end and no limit, unless said. */
+export async function seedStoreCode(o: { words: string; amountCents?: number; percent?: number; itemIds?: string[]; endsOn?: string | null; usesMax?: number | null; onceEach?: boolean; ended?: boolean }): Promise<string> {
+  const percent = o.percent ?? null;
+  const [staff] = await db.select({ id: staffUser.id }).from(staffUser).limit(1);
+  const madeBy = staff?.id ?? (await seedStaff({ email: "codes@club.example", name: "Codes" })).id;
+  const [row] = await db.insert(storeCode).values({ words: o.words, capitals: o.words.toUpperCase(), kind: percent === null ? "amount" : "percent", amountCents: percent === null ? (o.amountCents ?? 500) : null, percent,
+    chosenItems: o.itemIds !== undefined, endsOn: o.endsOn ?? null, usesMax: o.usesMax ?? null, onceEach: o.onceEach ?? false, madeBy, endedAt: o.ended ? new Date() : null }).returning({ id: storeCode.id });
+  if (o.itemIds?.length) await db.insert(storeCodeItem).values(o.itemIds.map((itemId) => ({ codeId: row!.id, itemId })));
+  return row!.id;
+}
+
+/** Keeps a code with a family's bag. */
+export async function seedBagCode(o: { familyId: AppFamilyId; codeId: string; addedBy: string }): Promise<void> {
+  await db.insert(storeBagCode).values(o);
+}
+
 /** An order of a family, with its lines, in the state given (paid unless said). */
 export async function seedStoreOrder(o: {
-  familyId: AppFamilyId; placedBy: string; state?: "waiting" | "table" | "paid" | "expired"; source?: string; payPlugin?: string | null; providerRef?: string | null; staffNote?: string | null;
+  familyId: AppFamilyId; placedBy: string; state?: "waiting" | "table" | "paid" | "expired"; source?: string; payPlugin?: string | null; providerRef?: string | null; takenCents?: number | null; taxCents?: number | null; staffNote?: string | null;
+  code?: { id: string; words: string; cents: number };
   lines: { optionId: string; itemName: string; optionName: string; quantity: number; priceCents: number; forName: string; forStudentId?: AppStudentId | null }[];
 }): Promise<string> {
   const state = o.state ?? "paid";
-  const total = o.lines.reduce((n, l) => n + l.quantity * l.priceCents, 0);
+  const total = o.lines.reduce((n, l) => n + l.quantity * l.priceCents, 0) - (o.code?.cents ?? 0);
   const [order] = await db.insert(storeOrder).values({ familyId: o.familyId, placedBy: o.placedBy, source: o.source ?? "portal", state, totalCents: total,
-    payPlugin: o.payPlugin ?? null, providerRef: o.providerRef ?? null, staffNote: o.staffNote ?? null, paidAt: state === "paid" ? new Date() : null, closedAt: state === "expired" ? new Date() : null })
+    payPlugin: o.payPlugin ?? null, providerRef: o.providerRef ?? null, takenCents: o.takenCents ?? null, taxCents: o.taxCents ?? null, staffNote: o.staffNote ?? null, paidAt: state === "paid" ? new Date() : null, closedAt: state === "expired" ? new Date() : null,
+    codeId: o.code?.id ?? null, codeWords: o.code?.words ?? null, discountCents: o.code?.cents ?? null })
     .returning({ id: storeOrder.id });
   await db.insert(storeOrderLine).values(o.lines.map((l) => ({ orderId: order!.id, optionId: l.optionId, itemName: l.itemName, optionName: l.optionName,
     forStudentId: l.forStudentId ?? null, forName: l.forName, quantity: l.quantity, priceCents: l.priceCents })));
@@ -55,8 +74,11 @@ export type FamilyStore = { itemId: string; orderId: string; markers: string[]; 
 /**
  * The club store for family A and family B (tests/helpers/parent.ts): the portal's own store, open, with two items the
  * same for both (a scarf at $10.11 and a cap at $12.07). Each family has a paid order and a bag of its own, whose totals
- * are its markers: A ordered 3 scarves ($30.33) and has 2 caps in its bag ($24.14); B ordered 4 caps ($48.28) and has 5
- * scarves in its bag ($50.55). Each order carries a note for staff (`staffOnly`), which no parent page may show, not even
+ * are its markers: A ordered 3 scarves ($30.33 on its line; $31.50 taken on Square, its code's $1.13 off and $2.30 sales tax
+ * added) and has 2 caps in its bag ($24.14); B ordered 4 caps ($48.28; $50.83 taken, $1.17 off and $3.72 tax) and has 5
+ * scarves in its bag ($50.55), each on its line. No checkout makes an order with both a code and tax yet: it is here for
+ * what its pages show. Each family also has a discount code of its own on its order and in its
+ * bag (a word each, a marker; codes work only with no books, so a bag shows its code in one of the two). Each order carries a note for staff (`staffOnly`), which no parent page may show, not even
  * to its own family (tests/integration/parent-isolation.test.ts). Each family's item param is the item it ordered: the catalog is shared, so its page is
  * the same for both, and shows neither family's order.
  */
@@ -68,13 +90,17 @@ export async function seedTwoFamilyStore(a: { familyId: AppFamilyId; parentId: s
   const capLine = (n: number) => ({ optionId: cap.optionIds[0]!, itemName: "Club cap", optionName: "Adjustable", quantity: n, priceCents: 1207, forName: "The family" });
   const aNote = "Store note for staff: paid A in quarters";
   const bNote = "Store note for staff: paid B by grandparent";
-  const aOrder = await seedStoreOrder({ familyId: a.familyId, placedBy: a.parentId, lines: [scarfLine(3)], staffNote: aNote });
-  const bOrder = await seedStoreOrder({ familyId: b.familyId, placedBy: b.parentId, lines: [capLine(4)], staffNote: bNote });
+  const aCode = { id: await seedStoreCode({ words: "CODEOFA1", amountCents: 113 }), words: "CODEOFA1", cents: 113 };
+  const bCode = { id: await seedStoreCode({ words: "CODEOFB2", amountCents: 117 }), words: "CODEOFB2", cents: 117 };
+  const aOrder = await seedStoreOrder({ familyId: a.familyId, placedBy: a.parentId, payPlugin: "square", providerRef: "SQTWOFAMA", takenCents: 3150, taxCents: 230, lines: [scarfLine(3)], staffNote: aNote, code: aCode });
+  const bOrder = await seedStoreOrder({ familyId: b.familyId, placedBy: b.parentId, payPlugin: "square", providerRef: "SQTWOFAMB", takenCents: 5083, taxCents: 372, lines: [capLine(4)], staffNote: bNote, code: bCode });
+  await seedBagCode({ familyId: a.familyId, codeId: aCode.id, addedBy: a.parentId });
+  await seedBagCode({ familyId: b.familyId, codeId: bCode.id, addedBy: b.parentId });
   await seedBagLine({ familyId: a.familyId, optionId: cap.optionIds[0]!, quantity: 2, addedBy: a.parentId });
   await seedBagLine({ familyId: b.familyId, optionId: scarf.optionIds[0]!, quantity: 5, addedBy: b.parentId });
   return {
-    a: { itemId: scarf.itemId, orderId: aOrder, markers: ["$30.33", "$24.14", aOrder], staffOnly: [aNote] },
-    b: { itemId: cap.itemId, orderId: bOrder, markers: ["$48.28", "$50.55", bOrder], staffOnly: [bNote] },
+    a: { itemId: scarf.itemId, orderId: aOrder, markers: ["$30.33", "$31.50", "$24.14", aOrder, aCode.words], staffOnly: [aNote] },
+    b: { itemId: cap.itemId, orderId: bOrder, markers: ["$48.28", "$50.83", "$50.55", bOrder, bCode.words], staffOnly: [bNote] },
   };
 }
 

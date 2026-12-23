@@ -1,0 +1,1 @@
+ALTER TABLE "store_item" ADD COLUMN "public_shop" boolean DEFAULT false NOT NULL;

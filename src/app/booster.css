@@ -188,9 +188,9 @@ main.wrap.single { display: block; padding-top: var(--s2); }
 main.wrap.single > .box { margin-top: var(--s4); }
 main.wrap.single > p[role="status"] { margin-top: var(--s5); }
 /* Staff pages use the whole content width, so a table or grid has room; prose keeps a readable measure. A parent page
-   (the one with the tab bar) keeps its cards to one 760px column. */
+   (the one with the tab bar) keeps its cards to one 760px column, and so does an item's page in the public shop. */
 main.wrap.single > p, .box > p, .box > .help, .notice-body { max-width: 70ch; }
-html:has(nav.tabs:not(.staff-tabs)) main.wrap.single > :is(.box, .notice, p[role="status"]) { max-width: 760px; }
+html:has(nav.tabs:not(.staff-tabs)) main.wrap.single > :is(.box, .notice, p[role="status"]), main.wrap.single.shop > .box { max-width: 760px; }
 .stack { display: grid; gap: var(--s4); margin-top: var(--s3); max-width: 520px; }
 .stack-wide { max-width: none; grid-template-columns: minmax(0, 1fr); } /* a card's own parts, as wide as the card */
 .stack > .btn { justify-self: start; } /* a button in a stack is as wide as its words, not the column */
@@ -690,7 +690,7 @@ main.wrap.single > .page-head + .list { margin-top: var(--s4); max-width: 760px;
   .list-row:has(> .list-logo) > .list-logo { grid-row: 1 / span 2; align-self: start; }
   .list-row:has(> .list-logo) > .list-trail { grid-column: 2; grid-row: 2; justify-self: start; flex-direction: row; }
 }
-@media (min-width: 480px) { .list:has(+ .list-total) .list-trail { flex-direction: row-reverse; } }
+@media (min-width: 480px) { .list:has(+ .list-total, + .bag-code) .list-trail { flex-direction: row-reverse; } }
 
 /* --- Navigation. The parent bar's top links from 840px (D6): each a 48px link, the current one on M3's pill in the
    secondary container. The staff rail from 1200px (D5): M3's expanded navigation rail, always open, every group's pages
@@ -1016,6 +1016,8 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .lines.progress-rows li { grid-template-columns: minmax(0, 1fr); align-items: start; }
 .progress-rows .state { margin-top: 2px; }
 .progress-rows .when a { display: inline-block; padding: var(--s2) 0; color: var(--primary); } /* room to tap the way to a family's page, above the row's buttons */
+.questions { display: grid; gap: var(--s4); margin-top: var(--s4); }
+.questions .setting { margin-top: 0; }
 .everyone-shown { margin-top: var(--s3); } /* stands clear of the search above it */
 /* ---- End of Season ---- */
 
@@ -1156,6 +1158,16 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 /* ---- Calendar: the parent's calendar and an event's page, and the staff calendar pages. FullCalendar's own look on our
    tokens is src/app/(parent)/calendar/calendar.scss. Keep new rules for them inside this block. ---- */
 .calendar-details { white-space: pre-line; margin-top: var(--s4); max-width: 70ch; }
+/* A button that holds a student's name goes under the row on a phone, where it can wrap. */
+@media (max-width: 599.98px) { .absence-row { flex-wrap: wrap; } .absence-row > .list-trail { flex: 1 0 100%; align-items: flex-start; } .absence-row .btn { padding-block: var(--s2); } }
+/* Mark who came, on a phone in a full room: large names, each row its own target, and the save kept in reach above the tab bar. */
+.who-came form { margin-top: var(--s4); max-width: 1280px; }
+.who-came .checks { display: grid; gap: var(--s3); margin-top: var(--s4); }
+.who-came-note { font: var(--body-m); color: var(--on-surface-variant); }
+.who-came .checks label { min-height: 56px; font: var(--title-l); }
+.who-came-foot { position: sticky; bottom: 0; z-index: 5; display: grid; gap: var(--s3); justify-items: start; margin-top: var(--s4); padding: var(--s3) var(--s4); border-radius: var(--shape-l) var(--shape-l) 0 0; background: var(--card); box-shadow: var(--shadow-3); }
+.who-came-foot > * { margin: 0; }
+@media (max-width: 1199.98px) { html:has(nav.staff-tabs) .who-came-foot { bottom: calc(80px + env(safe-area-inset-bottom)); } }
 .home-coming-up > p { margin-top: var(--s2); }
 .home-coming-up .calendar-cancelled .list-title { text-decoration: line-through; text-decoration-thickness: 1px; }
 /* ---- End of Calendar ---- */
@@ -1195,6 +1207,10 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 .store-description { white-space: pre-line; max-width: 70ch; margin-top: var(--s4); overflow-wrap: anywhere; }
 .store-bag-qty { width: 7rem; }
 .store-row-buttons .btn { white-space: nowrap; }
+@media (max-width: 839.98px) { .table .t-quiet .code-row-buttons .btn:not(dialog *) { white-space: nowrap; max-width: none; } }
+/* The field for a discount code parts the bag's list from its total, so the total under it is a tile of its own. */
+.bag-code { margin-block: var(--s4); }
+.bag-code + .list-total { border-radius: var(--shape-l-inc); }
 .move-locked label { color: var(--on-surface-variant); cursor: not-allowed; } /* its box can't be changed while the store moves */
 .checks.move-locked input { cursor: not-allowed; }
 .checks.move-locked label:hover input:not(:focus-visible) { background: transparent; }
@@ -1656,10 +1672,10 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
    it, never left under it (WCAG 2.4.11): the same room the body keeps below the page. */
 @media (max-width: 839.98px) { html:has(nav.tabs) { scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom)); } }
 /* A selection's bar floats over the rows: a row reached by the keyboard stops above it. */
-html:has(.bulk-bar:not([hidden])) { scroll-padding-bottom: 120px; }
+html:has(.bulk-bar:not([hidden])), html:has(.who-came-foot) { scroll-padding-bottom: 120px; }
 @media (max-width: 1199.98px) {
   html:has(nav.staff-tabs) { scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
-  html:has(nav.staff-tabs):has(.bulk-bar:not([hidden])) { scroll-padding-bottom: calc(200px + env(safe-area-inset-bottom)); }
+  html:has(nav.staff-tabs):has(.bulk-bar:not([hidden])), html:has(nav.staff-tabs):has(.who-came-foot) { scroll-padding-bottom: calc(200px + env(safe-area-inset-bottom)); }
 }
 /* "Skip to the page" (src/app/components/club-bar.tsx), the club bar's first Tab stop, on the staff bar too: read out
    but not drawn until it has the focus, then a secondary button at the top of the bar, in the page's flow, so it covers

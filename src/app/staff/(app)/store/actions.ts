@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { staffAction, type StaffCtx } from "@/lib/guards";
 import { isUuid } from "@/lib/seasons/ids";
 import { bulkWords, eachRow, idsFrom, type BulkDone } from "@/lib/bulk";
-import { NO_STORE, markPickedUp, moveItem, setItemShown, undoPickedUp } from "@/lib/store/staff";
+import { NO_PUBLIC_SHOP, NO_STORE, markPickedUp, moveItem, setItemPublic, setItemShown, undoPickedUp } from "@/lib/store/staff";
 import { saveDetails, saveItem, type ItemInput, type Saved, type SizeInput } from "@/lib/store/catalog";
 import { groupItems, ungroupItem } from "@/lib/store/groups";
 import { booksToMoveInto } from "@/lib/store/books-move";
@@ -24,7 +24,7 @@ const ORDERS = "Store.Orders.ReadWrite" as const;
 type Done = { ok: true; message: string; status?: "waiting" | "attention" } | { ok: false; errors: string[] };
 const NOT_FROM_PAGE = { ok: false as const, errors: ["That didn't go through. Reload the page and try again."] };
 const op = (ctx: StaffCtx, permission: string) => ({ actor: { door: "staff" as const, id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission });
-const refreshItems = () => { revalidatePath("/staff/store/items"); revalidatePath("/staff/store/items/move"); revalidatePath("/store", "layout"); };
+const refreshItems = () => { revalidatePath("/staff/store/items"); revalidatePath("/staff/store/items/move"); revalidatePath("/store", "layout"); revalidatePath("/shop", "layout"); };
 const refreshOrders = () => { revalidatePath("/staff/store/orders"); revalidatePath("/staff"); revalidatePath("/staff/roster", "layout"); revalidatePath("/store", "layout"); };
 
 const showOrHide = (shown: boolean) => staffAction(ITEMS, async (ctx, raw: unknown): Promise<BulkDone> => {
@@ -43,6 +43,20 @@ const showOrHide = (shown: boolean) => staffAction(ITEMS, async (ctx, raw: unkno
 export const showItemsAction = showOrHide(true);
 /** Hides the items ticked from families. */
 export const hideItemsAction = showOrHide(false);
+
+const publicOrNot = (publicShop: boolean) => staffAction(ITEMS, async (ctx, raw: unknown): Promise<BulkDone> => {
+  const ids = idsFrom(raw, isUuid);
+  if (!ids) return NOT_FROM_PAGE;
+  const o = op(ctx, ITEMS);
+  const r = await eachRow(ids, (id) => id, (id) => setItemPublic(id, publicShop, o), { stop: (errors) => errors.includes(NO_PUBLIC_SHOP) });
+  if (r.rows.some((x) => x.outcome === "done")) refreshItems();
+  return { ok: true, message: bulkWords(r, publicShop ? "added to the public shop" : "taken out of the public shop"), ...r };
+});
+
+/** Sells the items ticked in the public shop too. */
+export const sellInPublicShopAction = publicOrNot(true);
+/** Stops selling the items ticked in the public shop. */
+export const stopPublicShopAction = publicOrNot(false);
 
 /** Moves one shown item up or down one place. */
 export const moveItemAction = staffAction(ITEMS, async (ctx, id: unknown, way: unknown): Promise<Done> => {

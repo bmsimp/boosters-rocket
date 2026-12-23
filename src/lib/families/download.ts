@@ -11,7 +11,7 @@ import { groupStudents } from "@/lib/groups/groups";
 import { whoseDetailsNow } from "@/lib/parents/my-family";
 import { can, type Effective } from "@/lib/permissions/effective";
 import { isUuid } from "@/lib/seasons/ids";
-import { loadRequirementProgress, type ProgressRow } from "@/lib/seasons/staff-progress";
+import { choiceAsked, choiceOf, loadRequirementProgress, type ProgressRow } from "@/lib/seasons/staff-progress";
 import { loadSeasonFamilies } from "@/lib/seasons/subjects";
 import type { AppFamilyId } from "./ids";
 
@@ -105,13 +105,14 @@ const wordsOf = (row: ProgressRow, byHand: boolean) => (byHand && row.state === 
 
 /**
  * A requirement's progress: everyone it is asked of now, with their family, whether it is done, and how it stands in
- * words. `find` keeps those the page's own search shows. Null for an id that is no requirement's.
+ * words; for a question, the answer too, in its choice's words of now. `find` and `choice` keep those the page's own
+ * search shows. Null for an id that is no requirement's.
  */
-export async function progressList(requirementId: string, find: string, may: ListReader): Promise<DownloadList | null> {
+export async function progressList(requirementId: string, find: string, may: ListReader, choice = ""): Promise<DownloadList | null> {
   const progress = isUuid(requirementId) ? await loadRequirementProgress(requirementId, "none") : null;
   if (!progress) return null;
-  const q = find.toLowerCase(), byHand = progress.payments === "byHand", students = progress.requirement.appliesTo === "student";
-  const rows = progress.rows.filter((r) => !q || r.name.toLowerCase().includes(q) || r.familyName.toLowerCase().includes(q));
-  return withGuardians([...(students ? ["Student"] : []), "Family", "Status", "Where it stands"],
-    rows.map((r) => ({ familyId: r.familyId, cells: [...(students ? [r.name] : []), r.familyName, STATUS[r.state], wordsOf(r, byHand)] })), may);
+  const q = find.toLowerCase(), byHand = progress.payments === "byHand", students = progress.requirement.appliesTo === "student", asks = progress.answers !== null, only = choiceAsked(progress.answers, choice);
+  const rows = progress.rows.filter((r) => (!q || r.name.toLowerCase().includes(q) || r.familyName.toLowerCase().includes(q)) && (!only || choiceOf(r) === only));
+  return withGuardians([...(students ? ["Student"] : []), "Family", "Status", "Where it stands", ...(asks ? ["Answer"] : [])],
+    rows.map((r) => ({ familyId: r.familyId, cells: [...(students ? [r.name] : []), r.familyName, STATUS[r.state], wordsOf(r, byHand), ...(asks ? [r.answer?.words ?? ""] : [])] })), may);
 }

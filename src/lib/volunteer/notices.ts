@@ -50,8 +50,11 @@ export async function signupConfirmation(s: SignupFacts, f: ShiftFacts, o: { zon
 }
 
 export type Notice = { kind: "change"; signup: SignupFacts; before: ShiftFacts; after: ShiftFacts } | { kind: "cancel"; signup: SignupFacts; facts: ShiftFacts; whole: "event" | "shift" }
-  /** One place given up by the club: staff removed it (`staff`), or its student is no longer under the family (`moved`). */
-  | { kind: "removed"; signup: SignupFacts; facts: ShiftFacts; why: "staff" | "moved" };
+  /**
+   * One place given up by the club: staff removed it (`staff`), its student is no longer under the family (`moved`), or
+   * the student or the family is inactive (`inactive`). `noLink`: the reader can no longer sign in to the family.
+   */
+  | { kind: "removed"; signup: SignupFacts; facts: ShiftFacts; why: "staff" | "moved" | "inactive"; noLink?: boolean };
 
 const NOTICE_ACTOR: Actor = { door: "system", id: null, label: "volunteer notices" };
 
@@ -70,7 +73,7 @@ export async function sendNotices(notices: readonly Notice[], o: { zone: string;
       : n.kind === "cancel"
         ? volunteerCancelMessage(brand, n.signup.to, { who: n.signup.who, shift: shiftWords(n.facts), whole: n.whole, contact: contactWords(n.facts.event),
             calendar: calendarFor(n.signup.signupId, n.facts, o.zone, now, true) })
-        : volunteerRemovedMessage(brand, n.signup.to, { who: n.signup.who, shift: shiftWords(n.facts), why: n.why, contact: contactWords(n.facts.event), link: volunteerLink(),
+        : volunteerRemovedMessage(brand, n.signup.to, { who: n.signup.who, shift: shiftWords(n.facts), why: n.why, contact: contactWords(n.facts.event), link: n.noLink ? null : volunteerLink(),
             calendar: calendarFor(n.signup.signupId, n.facts, o.zone, now, true) });
     const r = await sendMail(m, { purpose: "volunteer_notice", actor: o.actor ?? NOTICE_ACTOR, ip: o.ip ?? null });
     if (r.ok) sent++; else failed++;

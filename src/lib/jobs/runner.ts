@@ -9,11 +9,13 @@ import { CHALLENGE_SWEEP_JOB, CLEANUP_JOB, removedInAll, runCleanup, sweepExpire
 import { CHALLENGE_SWEEP_MARK, failedLast, markJob, readMark, REMINDERS_MARK, WAITLIST_MARK } from "./marks";
 import { FORMS_JOB, checkOpenForms } from "@/lib/forms/job";
 import { runSignedFormsJobs } from "@/lib/signed-forms/worker";
+import { INACTIVE_PLACES_JOB, freeInactivePlaces } from "@/lib/volunteer/inactive";
 import { REMINDERS_JOB, sendVolunteerReminders } from "@/lib/volunteer/reminders";
 import { WAITLIST_JOB, runWaitlist } from "@/lib/volunteer/waitlist";
 import { DUE_REMINDERS_JOB, sendDueReminders } from "@/lib/seasons/due-reminders";
 import { MESSAGES_MAIL_JOB, sendMessageMail } from "@/lib/messages/mail";
 import { CALENDAR_MAIL_JOB, sendCalendarMail } from "@/lib/calendar/mail";
+import { ABSENCE_MAIL_JOB, sendAbsenceMail } from "@/lib/calendar/absence-mail";
 import { sendOffsiteCopies } from "@/lib/backups/offsite";
 import { PUSH_JOB, sendPushes } from "@/lib/push/queue";
 import { preparePushKeys } from "@/lib/push/keys";
@@ -95,6 +97,15 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
     await markJob(REMINDERS_MARK, "threw");
     ran.push({ job: REMINDERS_JOB, ok: false });
   }
+  // The volunteer places of students and families made inactive (src/lib/volunteer/inactive.ts), freed on shifts that
+  // haven't started, before the waitlist's step, which gives each to the next in line. With books or none, and while
+  // volunteering is coming soon. Guarded the same way; in this wake's answer only when it freed some.
+  try {
+    const f = await freeInactivePlaces(() => new Date(now.getTime() + Date.now() - began));
+    if (f.freed > 0) ran.push({ job: INACTIVE_PLACES_JOB, ok: f.failed === 0 });
+  } catch {
+    ran.push({ job: INACTIVE_PLACES_JOB, ok: false });
+  }
   // The waitlist for full volunteer shifts (src/lib/volunteer/waitlist.ts): places that opened given to the next in line,
   // and the emails about them, at any hour. Guarded the same way; in this wake's answer only when it did something.
   try {
@@ -129,6 +140,15 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
     if (c.sent + c.failed + c.retrying > 0) ran.push({ job: CALENDAR_MAIL_JOB, ok: c.failed + c.retrying === 0 });
   } catch {
     ran.push({ job: CALENDAR_MAIL_JOB, ok: false });
+  }
+  // The mail about who can't make an event (src/lib/calendar/absence-mail.ts): to the staff member an event names, and to
+  // a guardian whose event's day moved. It answers what a family told the club, so it doesn't wait for the club's message
+  // email. Guarded the same way; in this wake's answer only when it sent or tried something.
+  try {
+    const a = await sendAbsenceMail();
+    if (a.sent + a.failed + a.retrying > 0) ran.push({ job: ABSENCE_MAIL_JOB, ok: a.failed + a.retrying === 0 });
+  } catch {
+    ran.push({ job: ABSENCE_MAIL_JOB, ok: false });
   }
   // Web Push (src/lib/push/queue.ts): a batch of the pushes the message posts and the reminders above queued, at each
   // wake, with its own backoff. It needs neither mail nor QuickBooks; in this wake's answer only when it tried something.

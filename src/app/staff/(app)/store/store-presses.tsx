@@ -27,6 +27,26 @@ export function ShowHideBulk({ rows, show, hide }: { rows: Row[]; show: (ids: st
 }
 
 /**
+ * Sell in the public shop and Stop selling there (docs/superpowers/specs/2026-12-22-public-shop-design.md, section 3),
+ * the Store items table's bulk presses while the store is in Square or Stripe. `open`: whether the shop is open now.
+ */
+export function PublicShopBulk({ rows, open, sell, stop }: {
+  rows: (Row & { shown: boolean })[]; open: boolean; sell: (ids: string[]) => Promise<BulkAnswer>; stop: (ids: string[]) => Promise<BulkAnswer>;
+}) {
+  const n = (k: number) => `${k} ${k === 1 ? "item" : "items"}`;
+  return (
+    <>
+      <BulkAction rows={new Map(rows.map((r) => [r.id, { name: r.name, line: r.shown ? r.name : `${r.name}: hidden from families, so not in the shop until you show it` }]))} cap={PRESS_MAX}
+        label={() => "Sell in the public shop"} confirmLabel={(k) => `Sell ${n(k)} in the public shop`} busyLabel="Saving…" done="Sold there"
+        description={open ? "Anyone with the shop's address can see them, with no sign-in." : "The public shop isn't open, so nobody sees them there yet."} act={sell} />
+      <BulkAction rows={new Map(rows.map((r) => [r.id, { name: r.name, line: r.name }]))} variant="outlined" cap={PRESS_MAX}
+        label={() => "Stop selling there"} confirmLabel={(k) => `Stop selling ${n(k)} in the public shop`} busyLabel="Saving…" done="Not sold there"
+        description="They leave the public shop. Nothing changes for families." act={stop} />
+    </>
+  );
+}
+
+/**
  * Group as sizes (the store spec, section 9.3), a Store items bulk press with the store in the club's books: the items
  * ticked that can be sizes (single items), named as one item, with a size name for each, both filled in from their
  * names' common start. One press groups them; the server checks every id again.

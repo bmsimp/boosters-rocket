@@ -252,7 +252,7 @@ describe("before sign-in, with no books", () => {
     const again = tokens[all.findIndex((r) => !r.ok)]!;
     expect(await askToRegisterAction(club, "new@example.com")).toEqual({ ok: true, state: "full" });
     const { TodayBox } = await import("@/app/staff/(app)/today");
-    expect(text(await renderPage(() => TodayBox({ plugin: [], requests: true, forms: false, shifts: false })))).toContain("Registration is full");
+    expect(text(await renderPage(() => TodayBox({ plugin: [], requests: true, forms: false, shifts: false, events: false })))).toContain("Registration is full");
     await db.delete(registration).where(eq(registration.name, "W"));
     expect(await sendRegistrationAction(again, FORM)).toEqual({ ok: true });
   });

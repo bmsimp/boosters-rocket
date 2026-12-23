@@ -507,20 +507,22 @@ export const volunteerCancel: EmailDef<CancelData> = {
   attachments: (o) => [calendarFile(o.calendar, "CANCEL")],
 };
 
-type RemovedData = { who: VolunteerWho; shift: VolunteerShiftWords; why: "staff" | "moved"; contact: string; link: string; calendar: string };
+type RemovedData = { who: VolunteerWho; shift: VolunteerShiftWords; why: "staff" | "moved" | "inactive"; contact: string; link: string | null; calendar: string };
 export const volunteerRemoved: EmailDef<RemovedData> = {
-  key: "volunteer_removed", group: "Volunteering", title: "Place freed", sentWhen: "When staff take someone off a shift.",
+  key: "volunteer_removed", group: "Volunteering", title: "Place freed", sentWhen: "When staff take someone off a shift, or a student moves or is no longer active.",
   fields: VOLUNTEER_FIELDS, values: volunteerValues,
   fixed: [
     { id: "removed", label: "why the place was freed", render: (o) => {
       const where = `a shift at ${o.shift.event}${o.shift.role ? ` (${o.shift.role})` : ""}`;
       return lines([o.why === "staff"
         ? `The club has taken ${o.who.self ? "your place" : `${o.who.name}'s place`} off ${where}, so ${o.who.self ? "you don't" : `${o.who.name} doesn't`} need to come.`
-        : `${o.who.self ? "Your" : `${o.who.name}'s`} place on ${where} has been freed, because ${o.who.self ? "you're" : `${o.who.name} is`} no longer listed with your family in the club's records.`]);
+        : `${o.who.self ? "Your" : `${o.who.name}'s`} place on ${where} has been freed, because ${o.why === "inactive"
+          ? `${o.who.self ? "your family" : o.who.name} is no longer active`
+          : `${o.who.self ? "you're" : `${o.who.name} is`} no longer listed with your family`} in the club's records.`]);
     } },
     { id: "shift", label: "the shift it was", render: (o) => lines([`The shift was: ${o.shift.when}, at ${o.shift.location}.`]) },
     calendarLine("If you added it to your calendar, opening the calendar file with this email takes it out again."),
-    { id: "link", label: "who to contact, and their other sign-ups", render: (o) => lines([`If this is a surprise, please contact ${o.contact}. Your other sign-ups are here: ${o.link}`]) },
+    { id: "link", label: "who to contact, and their other sign-ups", render: (o) => lines([`If this is a surprise, please contact ${o.contact}.${o.link === null ? "" : ` Your other sign-ups are here: ${o.link}`}`]) },
   ],
   links: true,
   subject: { default: "Your place has been freed: {Event}" },
@@ -622,7 +624,7 @@ export const volunteerDue: EmailDef<VolunteerDueData> = {
 
 type RequirementDueData = FamilyNamed & { dueWords: string; daysLeft: number; items: RequirementDueWords[]; season: string; payments: string | null };
 export const requirementDue: EmailDef<RequirementDueData> = {
-  key: "requirement_due", group: "Season and messages", title: "Something's due", sentWhen: "Before a payment or checklist item is due.",
+  key: "requirement_due", group: "Season and messages", title: "Something's due", sentWhen: "Before a payment, checklist item or question is due.",
   fields: [...COMMON, FAMILY_NAME, DUE, DAYS_LEFT, { id: "whatsDue", label: "What's due", sample: "Band fee" }],
   values: (d, b) => ({ ...common(b), familyName: familyNameOf(d), due: d.dueWords, daysLeft: String(d.daysLeft), whatsDue: d.items.length === 1 ? d.items[0]!.title : `${d.items.length} things for the club` }),
   fixed: [
@@ -725,13 +727,45 @@ export const calendarEventChanged: EmailDef<EventChangedData> = {
   attachments: (o) => [clubEventFile(o.calendar, "PUBLISH")],
 };
 
+/* ---- Who can't make an event (docs/superpowers/specs/2026-12-22-cant-make-it-design.md) ---- */
+
+type AbsenceNoticeData = { student: string; out: boolean; event: string; when: string; link: string };
+const absenceLine = (o: AbsenceNoticeData) => `${o.student} ${o.out ? "can't make it" : "can make it after all"}: ${o.event}, ${o.when}.`;
+export const absenceNotice: EmailDef<AbsenceNoticeData> = {
+  key: "absence_notice", group: "Season and messages", title: "A student can't make an event", sentWhen: "To the staff member an event names, when a parent says a student can't make it or takes it back.",
+  fields: COMMON, values: (_d, b) => common(b),
+  fixed: [
+    { id: "who", label: "who can't make it, and which event", render: (o) => lines([absenceLine(o)]) },
+    { id: "link", label: "the link to the event", render: (o) => lines([`See everyone who can't make it: ${o.link}`]) },
+  ],
+  links: true,
+  subject: { fixed: (o) => `${o.student} ${o.out ? "can't make it" : "can make it after all"}: ${o.event}` },
+  body: doc(fixedPart("who"), fixedPart("link")),
+  sample: (b) => ({ student: "Maya Ortiz", out: true, event: "Rehearsal", when: "Tuesday, January 12, 6:00 pm", link: sampleLink(b, "/staff/calendar") }),
+};
+
+type AbsenceMovedData = { student: string; event: string; day: string; link: string };
+export const absenceDayMoved: EmailDef<AbsenceMovedData> = {
+  key: "absence_day_moved", group: "Season and messages", title: "The day moved, so please tell us again", sentWhen: "To the parent who said a student can't make an event, when staff move its day.",
+  fields: [...COMMON, CLUB_EVENT, { id: "day", label: "New day", sample: "Thursday, January 14" }],
+  values: (d, b) => ({ ...common(b), event: d.event, day: d.day }),
+  fixed: [
+    { id: "ask", label: "what moved, and what to do", render: (o) => lines([`${o.event} moved to ${o.day}. You told us ${o.student} can't make the old day. If ${o.student} can't make the new one, please tell us again.`]) },
+    { id: "link", label: "the link to the event", render: (o) => lines([`Tell us here: ${o.link}`]) },
+  ],
+  links: true,
+  subject: { default: "{Event} moved to {New day}" },
+  body: doc(fixedPart("ask"), fixedPart("link")),
+  sample: (b) => ({ student: "Maya Ortiz", event: CLUB_EVENT.sample, day: "Thursday, January 14", link: sampleLink(b, "/calendar") }),
+};
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Every email, in the list's order. */
 export const EMAILS = [
   signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice, guardianRequestAnswered, registrationContinue, registrationHasSignIn, registrationDeclined, staffSetup, certificateExpiring,
   formReminder, formCopy, formCopyWords,
   volunteerSignup, volunteerChange, volunteerCancel, volunteerRemoved, waitlistPlace, waitlistOpened, waitlistEnded, volunteerReminder, volunteerDue,
-  requirementDue, clubMessage, calendarEventCancelled, calendarEventChanged,
+  requirementDue, clubMessage, calendarEventCancelled, calendarEventChanged, absenceNotice, absenceDayMoved,
 ] as const satisfies readonly EmailDef<any>[];
 /* eslint-enable @typescript-eslint/no-explicit-any */
 type AnyEmail = EmailDef<unknown>;

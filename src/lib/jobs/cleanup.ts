@@ -1,8 +1,11 @@
 import { and, eq, inArray, isNotNull, isNull, lt, ne, notExists, notInArray, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { backupRequest, calendarMail, familyMoney, formReminderClaim, formReminderRound, guardianRequest, jobRun, messageFile, messageMail, messageVersion, messageVersionFile, parent, parentAuthSession, parentAuthUser, parentAuthVerification, parentDevice, parentEmailChange, parentSigninToken, qboCallCount, rateLimitEvent, registration, registrationAsk, requirementReminder, setting, signinCode, staffAuthSession, staffAuthVerification, staffSigninToken, storeItem, storePhoto, writeQueue } from "@/lib/db/schema";
+import { absenceMail, backupRequest, calendarMail, clubEvent, eventAbsence, eventAttendance, familyMoney, formReminderClaim, formReminderRound, guardianRequest, jobRun, messageFile, messageMail, messageVersion, messageVersionFile, parent, parentAuthSession, parentAuthUser, parentAuthVerification, parentDevice, parentEmailChange, parentSigninToken, qboCallCount, rateLimitEvent, registration, registrationAsk, requirementReminder, setting, signinCode, staffAuthSession, staffAuthVerification, staffSigninToken, storeItem, storePhoto, writeQueue } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { RATE_LIMITS, type RateLimitKind } from "@/lib/parents/rate-limit";
+import { ATTENDANCE_DAYS, LIST_DAYS } from "@/lib/calendar/absence-rules";
+import { clubToday } from "@/lib/settings/club";
+import { daysAfter } from "@/lib/volunteer/clock";
 import { CODE_TTL_MS, RESEND_AFTER_MS } from "@/lib/parents/signin-codes";
 import { cleanUpSecondSteps, secondStepPeopleToClean } from "@/lib/parents/authenticator";
 
@@ -23,6 +26,8 @@ export const HELD_STORE_PHOTO_HOURS = 24;
 export const MESSAGE_MAIL_DAYS = 90;
 /** The mail rows of a cancelled or changed club event (who it was emailed to, and what failed) are kept this long after they were queued. */
 export const CALENDAR_MAIL_DAYS = 90;
+/** The mail rows about who can't make an event are kept this long after they were queued. */
+export const ABSENCE_MAIL_DAYS = 90;
 /** A request to the backup service (back up, a download, a restore, an off-site copy) is kept this long after it finished. */
 export const BACKUP_REQUEST_DAYS = 90;
 /** The counts of calls to QuickBooks (a UTC day's, with no one and nothing named) are kept this many days. */
@@ -46,7 +51,7 @@ export const RETIRED_SETTINGS: readonly string[] = [];
 export type CleanupCounts = {
   staffSessions: number; parentSessions: number; signinCodes: number; signinLinks: number; staffLinks: number; unfinishedAuthenticators: number; spentBackupCodes: number; rememberedDevices: number; rateLimitEvents: number;
   emailChanges: number; familyMoney: number; jobRuns: number; reminderClaims: number; writeQueue: number; verifications: number; retiredSettings: number;
-  heldMessageFiles: number; messageMail: number; calendarMail: number; backupRequests: number; heldStorePhotos: number; callCounts: number; guardianRequests: number; registrationAsks: number; registrations: number;
+  heldMessageFiles: number; messageMail: number; calendarMail: number; absenceReasons: number; absences: number; attendance: number; absenceMail: number; backupRequests: number; heldStorePhotos: number; callCounts: number; guardianRequests: number; registrationAsks: number; registrations: number;
 };
 const WORDS: Record<keyof CleanupCounts, [string, string]> = {
   staffSessions: ["expired staff session", "expired staff sessions"], parentSessions: ["expired parent session", "expired parent sessions"],
@@ -66,6 +71,10 @@ const WORDS: Record<keyof CleanupCounts, [string, string]> = {
   heldMessageFiles: ["file uploaded for a message and never posted", "files uploaded for messages and never posted"],
   messageMail: ["record of a message emailed over 90 days ago", "records of messages emailed over 90 days ago"],
   calendarMail: ["record of a club event emailed over 90 days ago", "records of club events emailed over 90 days ago"],
+  absenceReasons: ["reason a student couldn't make an event over 14 days ago", "reasons students couldn't make events over 14 days ago"],
+  absences: ["record of a student who couldn't make an event over a year ago", "records of students who couldn't make events over a year ago"],
+  attendance: ["mark of who came to an event over a year ago", "marks of who came to events over a year ago"],
+  absenceMail: ["record of an email about who can't make an event sent over 90 days ago", "records of emails about who can't make an event sent over 90 days ago"],
   backupRequests: ["request to the backup service finished over 90 days ago", "requests to the backup service finished over 90 days ago"],
   heldStorePhotos: ["photo uploaded for a store item and never saved", "photos uploaded for store items and never saved"],
   callCounts: ["count of calls to QuickBooks older than 90 days", "counts of calls to QuickBooks older than 90 days"],
@@ -81,7 +90,7 @@ const WORDS: Record<keyof CleanupCounts, [string, string]> = {
  */
 export const CLEANED_TABLES = ["staff_auth_session", "parent_auth_session", "signin_code", "parent_signin_token", "staff_signin_token", "parent_authenticator", "parent_backup_code", "parent_device", "rate_limit_event", "parent_email_change", "family_money", "job_run",
   "form_reminder_claim", "form_reminder_round", "requirement_reminder", "write_queue", "staff_auth_verification", "parent_auth_verification",
-  "message_file", "message_mail", "calendar_mail", "backup_request", "store_photo", "qbo_call_count", "guardian_request", "registration_ask", "registration", "registration_student"] as const;
+  "message_file", "message_mail", "calendar_mail", "event_absence", "event_attendance", "absence_mail", "backup_request", "store_photo", "qbo_call_count", "guardian_request", "registration_ask", "registration", "registration_student"] as const;
 export const KEPT_TABLES: Record<string, string> = {
   staff_auth_user: "Better Auth's staff accounts", staff_auth_account: "Better Auth's staff accounts",
   staff_auth_passkey: "a staff member's passkeys, gone with their sign-in account when portal sign-in is turned off; the passkey library's challenges live in staff_auth_verification, deleted when expired",
@@ -96,6 +105,7 @@ export const KEPT_TABLES: Record<string, string> = {
   qbo_item: "QuickBooks' products and services, replaced each time staff read the list; emptied on a change of company",
   season: "seasons are history", season_step: "seasons are history", requirement: "seasons are history", requirement_cover: "seasons are history", requirement_cover_group: "seasons are history",
   requirement_progress: "ticks and waivers: a season's record",
+  requirement_answer: "families' answers to a season's questions: a season's record",
   volunteer_event: "volunteer history: what happened stays readable", volunteer_shift: "volunteer history", volunteer_shift_requirement: "volunteer history",
   volunteer_signup: "who volunteered: kept, a change of company included",
   volunteer_waitlist: "who waited for a place on a shift, and what became of it: kept as sign-ups are, a change of company included",
@@ -138,6 +148,9 @@ export const KEPT_TABLES: Record<string, string> = {
   store_order: "a family's store orders, its record of what it bought and paid: kept",
   store_order_line: "each store order's lines, as they were when it was placed: kept with the order",
   stripe_connection: "the Stripe store's connection to the club's account: kept, cleared by Disconnect",
+  store_code: "the store's discount codes: one that ended is kept, so the orders that used it still name it",
+  store_code_item: "the items a discount code is for: kept with the code",
+  store_bag_code: "the discount code in a family's store bag: gone with the bag, when it is checked out or emptied",
   store_bag_line: "a family's store bag: kept until the family checks it out or takes a line out",
   outside_calendar: "the public calendars from outside that an Admin added, kept until one is removed",
   outside_calendar_event: "the copy of an outside calendar's events, a cache: replaced whole at each read, and gone with its calendar",
@@ -195,6 +208,9 @@ export function describeCleanup(c: CleanupCounts): string {
  *   to, and what failed, while it is news. The message and its versions stay.
  * - The mail rows of a cancelled or changed club event queued more than CALENDAR_MAIL_DAYS ago, sent or not: the event
  *   stays, and its audit rows say whether it was emailed and to how many addresses.
+ * - The reasons families gave for a student who can't make an event, once its last day is more than LIST_DAYS ago, when
+ *   its list closes to changes; and what families said and who came, once it is more than ATTENDANCE_DAYS ago, all on the
+ *   club's date. The mail rows about them queued more than ABSENCE_MAIL_DAYS ago, sent or not.
  * - Requests to the backup service finished more than BACKUP_REQUEST_DAYS ago: the page shows only the latest of each
  *   kind, and the audit log keeps who asked. One not finished stays.
  * - The counts of calls to QuickBooks of UTC days more than CALL_COUNT_DAYS ago, whether QuickBooks is on or not.
@@ -293,6 +309,14 @@ export async function cleanUp(tx: Tx, now: Date = new Date()): Promise<CleanupCo
     .returning({ id: messageMail.id }));
   const calendarMailGone = n(await tx.delete(calendarMail).where(lt(calendarMail.createdAt, new Date(now.getTime() - CALENDAR_MAIL_DAYS * 86_400_000)))
     .returning({ id: calendarMail.id }));
+  const today = await clubToday(now);
+  const eventsBefore = (days: number) => tx.select({ id: clubEvent.id }).from(clubEvent).where(lt(clubEvent.endsOn, daysAfter(today, -days)));
+  const absences = n(await tx.delete(eventAbsence).where(inArray(eventAbsence.eventId, eventsBefore(ATTENDANCE_DAYS))).returning({ id: eventAbsence.id }));
+  const attendance = n(await tx.delete(eventAttendance).where(inArray(eventAttendance.eventId, eventsBefore(ATTENDANCE_DAYS))).returning({ id: eventAttendance.id }));
+  const absenceReasons = n(await tx.update(eventAbsence).set({ reason: null })
+    .where(and(isNotNull(eventAbsence.reason), inArray(eventAbsence.eventId, eventsBefore(LIST_DAYS)))).returning({ id: eventAbsence.id }));
+  const absenceMailGone = n(await tx.delete(absenceMail).where(lt(absenceMail.createdAt, new Date(now.getTime() - ABSENCE_MAIL_DAYS * 86_400_000)))
+    .returning({ id: absenceMail.id }));
   const backupRequests = n(await tx.delete(backupRequest).where(lt(backupRequest.finishedAt, new Date(now.getTime() - BACKUP_REQUEST_DAYS * 86_400_000)))
     .returning({ id: backupRequest.id }));
 
@@ -302,7 +326,7 @@ export async function cleanUp(tx: Tx, now: Date = new Date()): Promise<CleanupCo
   const registrationAsks = n(await tx.delete(registrationAsk).where(lt(registrationAsk.expiresAt, new Date(now.getTime() - REGISTRATION_ASK_DAYS * 86_400_000))).returning({ id: registrationAsk.id }));
   const registrations = n(await tx.delete(registration).where(and(ne(registration.state, "waiting"),
     lt(registration.answeredAt, new Date(now.getTime() - REGISTRATION_DAYS * 86_400_000)))).returning({ id: registration.id }));
-  return { staffSessions, parentSessions, signinCodes, signinLinks, staffLinks, unfinishedAuthenticators, spentBackupCodes, rememberedDevices, rateLimitEvents, emailChanges, familyMoney: money, jobRuns, reminderClaims, writeQueue: writes, verifications, retiredSettings, heldMessageFiles, messageMail: mailGone, calendarMail: calendarMailGone, backupRequests, heldStorePhotos, callCounts, guardianRequests, registrationAsks, registrations };
+  return { staffSessions, parentSessions, signinCodes, signinLinks, staffLinks, unfinishedAuthenticators, spentBackupCodes, rememberedDevices, rateLimitEvents, emailChanges, familyMoney: money, jobRuns, reminderClaims, writeQueue: writes, verifications, retiredSettings, heldMessageFiles, messageMail: mailGone, calendarMail: calendarMailGone, absenceReasons, absences, attendance, absenceMail: absenceMailGone, backupRequests, heldStorePhotos, callCounts, guardianRequests, registrationAsks, registrations };
 }
 
 /**

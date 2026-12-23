@@ -1,5 +1,5 @@
 /**
- * The reminders before a required payment's or checklist item's due date (v1 spec §10.1.9), as pure functions: which
+ * The reminders before a required payment's, checklist item's or question's due date (v1 spec §10.1.9), as pure functions: which
  * days to look for, which requirements, which families, and what each email says of each. The sweep that reads the
  * database and sends them is ./due-reminders.ts. Nothing here reads the database or the clock: callers pass the club's
  * zone and the time it is.
@@ -29,14 +29,18 @@ export function dueToday(zone: string, now: Date): { today: string; due: { kind:
   return { today: day.today, due: DUE_REMINDERS.map((d) => ({ ...d, dueOn: daysAfter(day.today, d.days) })) };
 }
 
-/** Whether these reminders are about a requirement at all: a required payment or checklist item with a due date. */
-export const isReminded = (r: Pick<Requirement, "kind" | "required" | "dueOn">): boolean => r.required && r.dueOn !== null && (r.kind === "payment" || r.kind === "checklist");
+/** The kinds these reminders are about: volunteering and forms have reminders of their own. */
+export const REMINDED_KINDS = ["payment", "checklist", "question"] as const;
+type RemindedKind = (typeof REMINDED_KINDS)[number];
+
+/** Whether these reminders are about a requirement at all: a required payment, checklist item or question with a due date. */
+export const isReminded = (r: Pick<Requirement, "kind" | "required" | "dueOn">): boolean => r.required && r.dueOn !== null && (REMINDED_KINDS as readonly string[]).includes(r.kind);
 
 /** Whether one family or student is reminded of one requirement, and in what words. */
 export type Verdict = { remind: false } | { remind: true; words: string };
 const NO: Verdict = { remind: false };
 
-/** A checklist item: reminded while staff haven't ticked it off and it isn't waived, in its words on the parent's pages ("Not done yet"). */
+/** A checklist item or a question: reminded while it isn't ticked off, or answered, and isn't waived, in its words on the parent's pages ("Not done yet", "Not answered yet"). */
 export function checklistVerdict(standing: Standing, waived: boolean): Verdict {
   return waived || standing.met ? NO : { remind: true, words: standing.words };
 }
@@ -57,7 +61,7 @@ export function paymentVerdict(o: { standing: Standing | undefined; readAt: Date
 }
 
 /** One requirement in a reminder, as the email says it: its title, who in the family it is for (null: the family), and how it stands. */
-export type DueItem = { requirementId: string; kind: "payment" | "checklist"; title: string; forName: string | null; words: string };
+export type DueItem = { requirementId: string; kind: RemindedKind; title: string; forName: string | null; words: string };
 /** One family's reminder for one due date: every requirement of theirs due that day that they still have to do. */
 export type OwedReminder = { kind: DueKind; days: number; dueOn: string; familyId: AppFamilyId; items: DueItem[] };
 /** A family as the reminders read it: the app's own records of the family and its active students. */
@@ -79,7 +83,7 @@ export function owedReminders(o: { due: readonly { kind: DueKind; days: number; 
         const subjects: { id: SubjectId; name: string | null }[] = r.appliesTo === "family" ? [{ id: f.id, name: null }] : f.students.map((s) => ({ id: s.id, name: s.name }));
         return subjects.filter((s) => isCovered(r, s.id)).flatMap((s) => {
           const v = o.verdict(r, s.id);
-          return v.remind ? [{ requirementId: r.id, kind: r.kind as "payment" | "checklist", title: r.title, forName: s.name, words: v.words }] : [];
+          return v.remind ? [{ requirementId: r.id, kind: r.kind as RemindedKind, title: r.title, forName: s.name, words: v.words }] : [];
         });
       });
       if (items.length > 0) out.push({ kind: d.kind, days: d.days, dueOn: d.dueOn, familyId: f.id, items });

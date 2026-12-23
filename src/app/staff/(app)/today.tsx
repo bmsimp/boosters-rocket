@@ -3,6 +3,7 @@ import { waitingRequests } from "@/lib/parents/guardian-request-answers";
 import { registrationIsFull } from "@/lib/registration/link-settings";
 import { waitingRegistrations } from "@/lib/registration/staff";
 import { formsToChase, shiftsToFill, SOON_DAYS } from "@/lib/staff-home/today";
+import { absencesToday } from "@/lib/calendar/attendance";
 import { Card, List, ListRow, LinkButton, StateWords, type Tone } from "@/app/components/ui";
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -17,13 +18,14 @@ type Item = { key: string; words: string; detail: string; href: string; link: st
  * waiting the box says so in one calm line. `plugin`: the lines the plugins that are on add (the `staff.homeLines` slot,
  * stage 5's slice P3: QuickBooks' changes on their way), first, as they were before the slot.
  */
-export async function TodayBox({ plugin, requests, forms, shifts }: { plugin: HomeLine[]; requests: boolean; forms: boolean; shifts: boolean }) {
-  const [guardians, families, full, chase, fill] = await Promise.all([
+export async function TodayBox({ plugin, requests, forms, shifts, events }: { plugin: HomeLine[]; requests: boolean; forms: boolean; shifts: boolean; events: boolean }) {
+  const [guardians, families, full, chase, fill, out] = await Promise.all([
     requests ? waitingRequests() : 0,
     requests ? waitingRegistrations() : 0,
     requests ? registrationIsFull() : false,
     forms ? formsToChase() : null,
     shifts ? shiftsToFill() : null,
+    events ? absencesToday() : [],
   ]);
   const items: Item[] = plugin.map(({ late, ...l }) => ({ ...l, ...(late ? { tone: "late" as const } : {}) }));
   if (full) items.push({ key: "registration", words: "Registration is full", detail: "New families can't register until some waiting ones are answered, or a day has passed.",
@@ -39,6 +41,9 @@ export async function TodayBox({ plugin, requests, forms, shifts }: { plugin: Ho
     detail: "Sealed over an hour ago. The worker fetches signed copies from Documenso a few at a time.", href: "/staff/forms", link: "Open Signed forms" });
   if (fill && fill.shifts > 0) items.push({ key: "shifts", words: `${count(fill.places, "place", "places")} to fill on ${count(fill.shifts, "shift", "shifts")} in the next ${SOON_DAYS} days`,
     detail: "Families see how many places are left; nobody is told who signed up.", href: "/staff/volunteer", link: "Open Volunteering" });
+
+  // Today's events that ask, with who can't make them as a count (docs/superpowers/specs/2026-12-22-cant-make-it-design.md).
+  for (const e of out) items.push({ key: `absent-${e.id}`, words: `${e.title} today: ${e.out} can't make it`, detail: "See who on the event's page.", href: `/staff/calendar/${e.id}`, link: "Open the event", tone: "info" });
 
   return (
     <Card title="Today" titleId="today-h">

@@ -1,5 +1,6 @@
 import { requireStaffPage } from "@/lib/guards";
 import { itemsFromBefore, storeItemsForStaff } from "@/lib/store/staff";
+import { canSellPublicly, openShop } from "@/lib/store/public-shop";
 import { possessive, storeWhere } from "@/lib/store/where";
 import { PageAnswer } from "@/app/components/page-answer";
 import { formatMoney } from "@/lib/cents";
@@ -10,8 +11,8 @@ import { itemsForDetails, portalItemsForEditing, productField, type DetailItem, 
 import { BulkResults, BulkSelect, Button, Card, DataTable, Drawer, EmptyState, LinkButton, List, ListRow, Notice, PageHeader, Select, StatusBadge, TextInput, Toolbar, type Column } from "@/app/components/ui";
 import type { StaffItem } from "@/lib/store/staff";
 import type { StoreItemFacts } from "@/plugins/types";
-import { GroupBulk, RowPress, ShowHideBulk, Ungroup } from "../store-presses";
-import { groupItemsAction, hideItemsAction, moveItemAction, readItemsAction, saveDetailsAction, saveItemAction, showItemsAction, ungroupItemAction } from "../actions";
+import { GroupBulk, PublicShopBulk, RowPress, ShowHideBulk, Ungroup } from "../store-presses";
+import { groupItemsAction, hideItemsAction, moveItemAction, readItemsAction, saveDetailsAction, saveItemAction, sellInPublicShopAction, showItemsAction, stopPublicShopAction, ungroupItemAction } from "../actions";
 import { ItemForm } from "./item-form";
 import { sizeRow, type ProductStart } from "./rows";
 import { BagIcon } from "@/app/(parent)/store/store-parts";
@@ -40,6 +41,9 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
   const catalog = w.kind === "provider" ? w.plugin.slots["store.catalog"] : undefined;
   const adds = catalog?.portalAdditions === true;
   const books = w.kind === "provider" ? (w.plugin.nouns?.books ?? w.plugin.name) : "";
+  // The public shop (docs/superpowers/specs/2026-12-22-public-shop-design.md): only a store in Square or Stripe has one.
+  const hasShop = canSellPublicly(w);
+  const shopOpen = hasShop && (await openShop()) !== null;
   const editing = w.kind === "portal" ? new Map((await portalItemsForEditing()).map((e) => [e.id, e])) : new Map<string, EditItem>();
   const details = adds ? new Map((await itemsForDetails()).map((e) => [e.id, e])) : new Map<string, DetailItem>();
   const facts: Map<string, StoreItemFacts> = adds && w.kind === "provider" ? await (w.plugin.slots["store.itemFacts"]?.(items.flatMap(factIds)) ?? Promise.resolve(new Map())) : new Map();
@@ -87,6 +91,9 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
     { key: "left", header: "Left", numeric: true, cell: (i) => (i.left === null ? "Not counted" : i.sizes === 0 ? "None" : i.countedAtSource === "none" ? i.left : <>{i.left}<span className="when">{i.countedAtSource === "all" ? "In" : "Some in"} {books}</span></>) },
     { key: "shown", header: "In the store", cell: (i) => (adds && i.sizes === 0 ? <StatusBadge tone="due">Can&apos;t be sold now</StatusBadge>
       : <><StatusBadge tone={i.shown ? "done" : "neutral"}>{i.shown ? "Shown" : "Hidden"}</StatusBadge>{wouldHide.has(i.id) && <span className="when">Would be hidden by the move</span>}</>) },
+    ...(hasShop ? [{ key: "public", header: "Public shop", cell: (i: StaffItem) => (
+      <><StatusBadge tone={i.publicShop && i.shown && shopOpen ? "done" : "neutral"}>{i.publicShop ? "Sold there" : "Not sold there"}</StatusBadge>{i.publicShop && !i.shown && <span className="when">Once it&apos;s shown</span>}</>
+    ) }] : []),
     ...(w.kind === "portal" ? [{ key: "change", header: "Change", quiet: true, cell: (i: StaffItem) => {
       const e = editing.get(i.id);
       return e ? <ChangeItem item={e} product={productStart(products, e.id)} /> : null;
@@ -147,7 +154,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
         </Notice>
       )}
       {w.kind !== "none" && (
-        <Card title={adds ? `Items from ${books}` : "Items"} titleId="items-h" description={`${shown.length} of ${items.length} shown to families.${adds ? ` To add an item with no price, give it one in ${books}.` : ""}`}>
+        <Card title={adds ? `Items from ${books}` : "Items"} titleId="items-h" description={`${shown.length} of ${items.length} shown to families.${adds ? ` To add an item with no price, give it one in ${books}.` : ""}${hasShop && !shopOpen ? " The public shop isn't open yet." : ""}`}>
           {adds && items.length > 0 && (
             <form method="get" action="/staff/store/items" role="search">
               <Toolbar label="Filter the items">
@@ -168,6 +175,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
             <BulkSelect pageIds={listed.map((i) => i.id)} noun={{ one: "item", many: "items" }}
               actions={<>
                 <ShowHideBulk rows={listed.map((i) => ({ id: i.id, name: i.name }))} show={showItemsAction} hide={hideItemsAction} />
+                {hasShop && <PublicShopBulk rows={listed.map((i) => ({ id: i.id, name: i.name, shown: i.shown }))} open={shopOpen} sell={sellInPublicShopAction} stop={stopPublicShopAction} />}
                 {adds && <GroupBulk rows={listed.filter((i) => i.sizesAre === "source").map((i) => ({ id: i.id, name: i.name, shown: i.shown, photo: i.photoId !== null }))} books={books} act={groupItemsAction} />}
               </>}>
               <DataTable caption="Store items, shown ones first in the order families see them" captionHidden className={adds ? "store-table" : undefined} rows={listed} rowKey={(i) => i.id} select={{ label: (i) => i.name }} columns={columns} />

@@ -2,7 +2,7 @@
 import { ActionOutcome, Notice } from "@/app/components/notice";
 import { startTransition, useActionState, useState } from "react";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
-import { PERMISSION_WORDS, readTwinOf, withReadTwins } from "@/lib/permissions/words";
+import { PERMISSION_WORDS, readTwinsOf, withReadTwins } from "@/lib/permissions/words";
 import type { Permission } from "@/lib/permissions/registry";
 import { deleteRoleAction, saveRoleChecklistAction } from "./actions";
 
@@ -37,11 +37,11 @@ export function RoleForm({ role, areas }: { role?: RoleView; areas: RoleAreas })
     if (r.ok && !role) { setName(""); setTicked(new Set()); }
     return r;
   }, null);
-  const broughtBy = (p: Permission) => [...ticked].find((t) => readTwinOf(t) === p) ?? null;
+  const broughtBy = (p: Permission) => [...ticked].find((t) => readTwinsOf(t).includes(p)) ?? null;
   const toggle = (p: Permission) => setTicked((now) => {
     const next = new Set(now);
     if (next.has(p)) next.delete(p);
-    else { next.add(p); const twin = readTwinOf(p); if (twin) next.add(twin); }
+    else { next.add(p); for (const twin of readTwinsOf(p)) next.add(twin); }
     return next;
   });
   const prefix = role?.id ?? "new";
