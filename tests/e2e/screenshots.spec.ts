@@ -16,6 +16,7 @@ import { shirtPng } from "./store-photo";
 import { openShop } from "./shop-seed";
 import { E2E_STORE } from "./store-seed";
 import { clearRequests, E2E_REQUEST } from "./guardian-request-seed";
+import { clearRegistrations, E2E_REGISTRATION, mintAskLink, registrationOn, welcomes } from "./registration-seed";
 import { E2E_FILES } from "./club-files-seed";
 import { MOVER, makeMover, mintMoverLink, removeMover } from "./email-link-seed";
 import { QUESTIONS, removeQuestions, seedQuestions } from "./questions-seed";
@@ -2800,6 +2801,72 @@ test("a request for another guardian, for the owner to look at", async ({ browse
     }
   } finally {
     await clearRequests(sql);
+  }
+});
+
+/**
+ * A new family registers itself (issue #284): Settings, New families as it needs something, ready and on, and its QR
+ * code; the club's link open and stopped, the answer, and the family's page empty, filled in and used; Requests with the
+ * link, the seeded registration, one whose addresses and names the portal knows, one part made, and its Decline.
+ */
+test("a new family's registration, for the owner to look at", async ({ browser }, info) => {
+  test.setTimeout(240_000);
+  const widths = info.project.name === "phone" ? [390] : [1440, 2560];
+  const [rivera] = await sql`SELECT family_id FROM accounting_link WHERE customer_id = 'E2E-10' AND family_id IS NOT NULL`;
+  const put = async (name: string, familyName: string, email: string, made: string | null) => {
+    const [r] = await sql`INSERT INTO registration (name, family_name, email, family_id) VALUES (${name}, ${familyName}, ${email}, ${made}) RETURNING id`;
+    await sql`INSERT INTO registration_student (registration_id, position, name) VALUES (${r!.id}, 1, 'Sam Rivera')`;
+    return r!.id as string;
+  };
+  try {
+    for (const width of widths) {
+      for (const scheme of SCHEMES) {
+        await clearRegistrations(sql);
+        const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 1000 }, colorScheme: scheme, ...(width === 390 ? { isMobile: true, hasTouch: true } : {}) });
+        await context.addCookies([staffSessionCookie()]);
+        const page = await context.newPage();
+        const take = async (name: string, fullPage = true) => { await settle(page); await page.screenshot({ path: `test-results/screenshots/register-${name}-${scheme}-${width}.png`, fullPage }); };
+        const see = async (name: string, path: string) => { await page.goto(path); await expect(page.getByRole("heading", { level: 1 })).toBeVisible(); await take(name); };
+        await see("settings-missing", "/staff/settings/new-families");
+        await welcomes(sql, true);
+        await see("settings-off", "/staff/settings/new-families");
+        const club = await registrationOn(sql);
+        await see("settings-on", "/staff/settings/new-families");
+        await see("code", "/staff/settings/new-families/code");
+        await see("link", `/sign-in/register/${club}`);
+        await see("link-off", `/sign-in/register/${NO_SUCH_LINK}`);
+        const mailed = await mintAskLink(sql);
+        await see("family", `/sign-in/register/continue/${mailed}`);
+        await page.getByLabel("Your name").fill("Jordan Alvarez");
+        await page.getByLabel("Family name").fill("Alvarez Family");
+        await page.getByLabel("Student 1").fill("Maya Alvarez");
+        await page.getByRole("button", { name: "Add another student" }).click();
+        await page.getByLabel("Student 2").fill("Leo Alvarez");
+        await page.getByLabel("Their name").fill("Casey Alvarez");
+        await page.getByRole("button", { name: "Send to the club" }).click();
+        await expect(page.getByText("Enter the other guardian's email address.")).toBeVisible();
+        await take("family-refused");
+        await page.getByLabel("Their email").fill("casey@e2e-registered.example");
+        await page.getByRole("button", { name: "Send to the club" }).click();
+        await expect(page.getByRole("heading", { level: 1, name: "Sent" })).toBeVisible();
+        await take("family-sent");
+        await see("family-used", `/sign-in/register/continue/${mailed}`);
+        const known = await put("Ana Rivera", "Rivera Family", "ana@example.com", null);
+        const part = await put("Jordan Rivera", "Rivera Family", "jordan@e2e-registered.example", rivera!.family_id as string);
+        await see("staff-home", "/staff");
+        await see("requests", "/staff/roster/requests");
+        await see("staff-new", `/staff/roster/requests/new-family/${E2E_REGISTRATION.id}`);
+        await see("staff-known", `/staff/roster/requests/new-family/${known}`);
+        await see("staff-part", `/staff/roster/requests/new-family/${part}`);
+        await page.goto(`/staff/roster/requests/new-family/${E2E_REGISTRATION.id}`);
+        await page.getByRole("button", { name: "Decline this request" }).click();
+        await expect(page.getByRole("dialog", { name: "Decline this request" })).toBeVisible();
+        await take("staff-decline", false);
+        await context.close();
+      }
+    }
+  } finally {
+    await clearRegistrations(sql);
   }
 });
 

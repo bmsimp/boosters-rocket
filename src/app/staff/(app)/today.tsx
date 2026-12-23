@@ -1,5 +1,7 @@
 import type { HomeLine } from "@/plugins/types";
 import { waitingRequests } from "@/lib/parents/guardian-request-answers";
+import { registrationIsFull } from "@/lib/registration/link-settings";
+import { waitingRegistrations } from "@/lib/registration/staff";
 import { formsToChase, shiftsToFill, SOON_DAYS } from "@/lib/staff-home/today";
 import { absencesToday } from "@/lib/calendar/attendance";
 import { Card, List, ListRow, LinkButton, StateWords, type Tone } from "@/app/components/ui";
@@ -17,15 +19,20 @@ type Item = { key: string; words: string; detail: string; href: string; link: st
  * stage 5's slice P3: QuickBooks' changes on their way), first, as they were before the slot.
  */
 export async function TodayBox({ plugin, requests, forms, shifts, events }: { plugin: HomeLine[]; requests: boolean; forms: boolean; shifts: boolean; events: boolean }) {
-  const [asked, chase, fill, out] = await Promise.all([
+  const [guardians, families, full, chase, fill, out] = await Promise.all([
     requests ? waitingRequests() : 0,
+    requests ? waitingRegistrations() : 0,
+    requests ? registrationIsFull() : false,
     forms ? formsToChase() : null,
     shifts ? shiftsToFill() : null,
     events ? absencesToday() : [],
   ]);
   const items: Item[] = plugin.map(({ late, ...l }) => ({ ...l, ...(late ? { tone: "late" as const } : {}) }));
+  if (full) items.push({ key: "registration", words: "Registration is full", detail: "New families can't register until some waiting ones are answered, or a day has passed.",
+    href: "/staff/roster/requests", link: "Open Requests", tone: "late" });
+  const asked = guardians + families;
   if (asked > 0) items.push({ key: "requests", words: asked === 1 ? "1 request from a family is waiting" : `${asked} requests from families are waiting`,
-    detail: "A parent asked the club to add another guardian.", href: "/staff/roster/requests", link: "Open Requests" });
+    detail: families === 0 ? "A parent asked the club to add another guardian." : guardians === 0 ? "A new family registered." : "New families registered, and parents asked to add a guardian.", href: "/staff/roster/requests", link: "Open Requests" });
   if (chase && chase.dueSoon.forms > 0) items.push({ key: "due", words: `${count(chase.dueSoon.unsigned, "form", "forms")} still to sign, due within ${SOON_DAYS} days or already due`,
     detail: `${chase.dueSoon.forms === 1 ? "One of this season's forms" : `${chase.dueSoon.forms} of this season's forms`}. "Remind now" emails the guardians who haven't signed.`, href: "/staff/forms", link: "Open Signed forms" });
   if (chase && chase.sealingLate > 0) items.push({ key: "sealing", words: `${count(chase.sealingLate, "form", "forms")} signed but not yet finished by Documenso`,

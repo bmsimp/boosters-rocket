@@ -161,8 +161,14 @@ export type PluginJob = { name: string; due: string };
 
 /** A new family, as the Families pages send it: `typeQboId`, the member type chosen, in books with several. */
 export type AddFamilyAsk = { role: "family" | "member"; name: string; typeQboId: string | null };
+/**
+ * For a caller that must remember the record an add makes (a family's registration, src/lib/registration/staff.ts):
+ * called with the new record's id inside the transaction that saves it, before anything goes to the books, so an add
+ * stopped at any moment leaves the record and the memory of it, or neither. Every way of adding calls it.
+ */
+export type OnSaved = { saved?: (tx: Tx, id: string) => Promise<void> };
 /** Who is adding, and whether they may also make the family in the books (the linking permission). */
-export type AddOp = {
+export type AddOp = OnSaved & {
   actor: { door: "staff"; id: string; label: string }; ip: string | null; permission: string; staffUserId: string; showAmounts?: boolean; mayLink: boolean;
   /** For a student: the family page's form pressed was the one for a family linked to the books (the core's way ignores it). */
   asLinked?: boolean;

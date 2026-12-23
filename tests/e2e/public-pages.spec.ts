@@ -3,7 +3,7 @@ import { NO_SUCH_LINK } from "./signin-links";
 import { E2E_STORE } from "./store-seed";
 
 // The pages a set-up or reset link opens, with a token that names no link (tests/e2e/password-links.spec.ts opens a live one).
-const PUBLIC = ["/sign-in", "/staff/sign-in", "/refused", `/sign-in/set-up/${NO_SUCH_LINK}`, `/sign-in/reset/${NO_SUCH_LINK}`, `/sign-in/email/${NO_SUCH_LINK}`, "/sign-in/password", `/staff/sign-in/set-up/${NO_SUCH_LINK}`,
+const PUBLIC = ["/sign-in", "/staff/sign-in", "/refused", `/sign-in/set-up/${NO_SUCH_LINK}`, `/sign-in/reset/${NO_SUCH_LINK}`, `/sign-in/email/${NO_SUCH_LINK}`, `/sign-in/register/${NO_SUCH_LINK}`, `/sign-in/register/continue/${NO_SUCH_LINK}`, "/sign-in/password", `/staff/sign-in/set-up/${NO_SUCH_LINK}`,
   // The public shop, closed in the seed: one line, whatever the item (tests/e2e/screenshots.spec.ts opens it).
   "/shop", `/shop/${E2E_STORE.shirt}`];
 

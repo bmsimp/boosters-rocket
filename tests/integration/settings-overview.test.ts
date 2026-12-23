@@ -44,10 +44,10 @@ describe("the Overview's status cards", () => {
   it("gives an Admin a card for each area but the design system, in the list pane's order, each leading to its page", async () => {
     await asAdmin();
     const all = await cards();
-    expect(all.map((c) => c.key)).toEqual(["club", "messages", "emails", "calendar", "parts", "student-health", "staff", "roles", "parents", "integrations", "store", "audit", "health", "backups"]);
+    expect(all.map((c) => c.key)).toEqual(["club", "messages", "emails", "calendar", "parts", "student-health", "staff", "roles", "parents", "new-families", "integrations", "store", "audit", "health", "backups"]);
     expect(all.map((c) => `${c.button.words} ${c.button.href}`)).toEqual([
       "Open Club /staff/settings/club", "Open Messages /staff/settings/messages", "Open the emails /staff/settings/emails", "Open Calendar links /staff/settings/calendar", "Open Forms, volunteering and lending /staff/settings/parts", "Open Student health details /staff/settings/student-health", "Open Staff /staff/settings/staff", "Open Roles /staff/settings/roles",
-      "Open Parent sign-ins /staff/settings/parents", "Open Integrations /staff/settings/integrations", "Open Store /staff/settings/store", "Open the audit log /staff/settings/audit",
+      "Open Parent sign-ins /staff/settings/parents", "Open New families /staff/settings/new-families", "Open Integrations /staff/settings/integrations", "Open Store /staff/settings/store", "Open the audit log /staff/settings/audit",
       "Open Health /staff/settings/health", "Open Backups /staff/settings/backups",
     ]);
   });

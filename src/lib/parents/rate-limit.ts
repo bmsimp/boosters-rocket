@@ -8,7 +8,8 @@ export type RateLimitKind = "code_send_email" | "code_send_ip" | "code_check_ip"
   | "password_try_ip" | "password_reask_parent" | "password_change_parent" | "signin_settings_parent" | "second_step_parent"
   | "signin_reset_person" | "calendar_feed_token" | "calendar_feed_miss_ip" | "calendar_link_parent" | "absence_parent" | "store_check_parent" | "store_checkout_parent" | "store_code_parent"
   | "staff_passkey_ip" | "staff_link_ip" | "staff_link_token" | "staff_link_person"
-  | "guardian_ask_parent";
+  | "guardian_ask_parent"
+  | "register_ask_ip" | "register_ask_email" | "register_ask_day" | "register_send_ip" | "register_send_token";
 const WINDOW_MS = 15 * 60 * 1000;
 /**
  * Guessing is stopped per code (5 tries, 10 minutes: signin-codes.ts) and per address (3 codes in 15 minutes). The two
@@ -146,6 +147,17 @@ export const RATE_LIMITS: Record<RateLimitKind, { max: number; windowMs: number 
   // A parent asking the club for another guardian (guardian-requests.ts), five a day counted per person, never per
   // family: a family's count would tell one guardian that another had asked. Only an ask that was stored stays counted.
   guardian_ask_parent: { max: 5, windowMs: 24 * 60 * 60 * 1000 },
+  // A new family registering itself (src/lib/registration/; its spec, section 6), a page anyone holding the club's link
+  // can open. Asking for the emailed link is held as a sign-in code is: 60 per IP address and 3 per address, counted
+  // under the address's keyed hash. 300 a day for the whole club bounds the mail a leaked link can cause; it counts every
+  // ask that passes the other two, whatever the address, so a full day says nothing about one. Sending the form is held
+  // per IP address, a flood stop for a registration night on the school's one address, and per emailed link, since a
+  // family may correct a few mistakes before it goes. The two per IP address are not applied with no address.
+  register_ask_ip: { max: 60, windowMs: WINDOW_MS },
+  register_ask_email: { max: 3, windowMs: WINDOW_MS },
+  register_ask_day: { max: 300, windowMs: 24 * 60 * 60 * 1000 },
+  register_send_ip: { max: 60, windowMs: WINDOW_MS },
+  register_send_token: { max: 30, windowMs: WINDOW_MS },
 };
 
 /**

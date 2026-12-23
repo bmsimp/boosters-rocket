@@ -4,14 +4,18 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, parentEmailChange, role, roleAssignment, roleRule, setting, staffSigninToken, storeItem } from "@/lib/db/schema";
+import { auditLog, parentEmailChange, registrationAsk, role, roleAssignment, roleRule, setting, staffSigninToken, storeItem } from "@/lib/db/schema";
 import { hashEmailLinkToken } from "@/lib/parents/email-link";
+import { hashAskToken } from "@/lib/registration/ask";
+import { registrationShown, turnRegistrationOff, turnRegistrationOn } from "@/lib/registration/link-settings";
+import { clubToday } from "@/lib/settings/club";
 import { INSTALLED, PLUGINS_ON_KEY } from "@/plugins";
 import { AccessDenied, guardOf } from "@/lib/guards";
 import { can, effectivePermissions } from "@/lib/permissions/effective";
 import { ADMIN_ONLY, type Permission } from "@/lib/permissions/registry";
 import { resetDb, seedStaff, seedWorkingMail } from "../helpers/db";
 import { moneyMarkers, seedTwoFamilies, type SeededParent } from "../helpers/parent";
+import { seedParentSettings } from "../helpers/roster-cache";
 import { openPublicShop, storeIsAt } from "../helpers/public-shop";
 import { seedStoreItem } from "../helpers/store";
 import { mintLink, unknownToken } from "../helpers/signin-links";
@@ -178,10 +182,12 @@ describe("invariant 4: the public pages show no family data", () => {
   const LINK_PAGES = [["set-up", "setup"], ["reset", "reset"]] as const;
   /** The page the link of a staff change of a sign-in email opens (issue #192): one question, no password to type. */
   const EMAIL_LINK_PAGE = "src/app/sign-in/email/[token]/page.tsx";
+  /** The two pages a new family registers on (issue #284): the club's link, and the one mailed to the address it typed. */
+  const REGISTER_PAGES = ["src/app/sign-in/register/[token]/page.tsx", "src/app/sign-in/register/continue/[token]/page.tsx"] as const;
   const markers = () => [...a.markers, ...b.markers, ...moneyMarkers(a.spec), ...moneyMarkers(b.spec), ...a.season!.staffOnly, ...b.season!.staffOnly];
 
   it("renders every page under src/app/sign-in, found on disk", () => {
-    const covered = new Set([...PUBLIC.map((p) => p.file), EMAIL_LINK_PAGE, ...LINK_PAGES.map(([folder]) => `src/app/sign-in/${folder}/[token]/page.tsx`)]);
+    const covered = new Set([...PUBLIC.map((p) => p.file), EMAIL_LINK_PAGE, ...REGISTER_PAGES, ...LINK_PAGES.map(([folder]) => `src/app/sign-in/${folder}/[token]/page.tsx`)]);
     const missing = filesUnder("src/app/sign-in").filter((f) => /\/page\.tsx$/.test(f) && !covered.has(f));
     expect(missing, "A page a visitor reaches before signing in is rendered here with no session: add it to PUBLIC (or, for a link's page, LINK_PAGES).").toEqual([]);
   });
@@ -243,6 +249,25 @@ describe("invariant 4: the public pages show no family data", () => {
       const text = outcome.html.toLowerCase();
       expect([...markers(), "ansgar.moved"].filter((m) => text.includes(m.toLowerCase()))).toEqual([]);
     }
+  });
+
+  // The mailed page shows the one address its own link was mailed to: here family A's own guardian's, typed by a stranger.
+  it("a new family's registration pages show a visitor with no session none of either family's data, refused or live", async () => {
+    const [Club, Mailed] = await Promise.all(REGISTER_PAGES.map(load));
+    const op = { actor: { door: "system" as const, id: null, label: "test" }, ip: null };
+    await seedParentSettings({ signin: true, welcome: true });
+    expect(await turnRegistrationOn(await clubToday(), op)).toEqual({ ok: true });
+    const on = await registrationShown(), mailed = unknownToken(), typed = a.spec.parent.email;
+    await db.insert(registrationAsk).values({ email: typed, tokenHash: hashAskToken(mailed), expiresAt: new Date(Date.now() + 3_600_000) });
+    try {
+      for (const [Page, token, form] of [[Club, unknownToken(), false], [Club, on.on ? on.address!.split("/").at(-1)! : "", true], [Mailed, unknownToken(), false], [Mailed, mailed, true]] as const) {
+        const outcome = await pageOutcome(Page!, { params: { token } });
+        if (!("html" in outcome)) expect.fail(`the page did not render for a visitor with no session: ${JSON.stringify(outcome)}`);
+        expect(outcome.html.includes("<form"), "the form is shown only for a live link").toBe(form);
+        const text = (token === mailed ? outcome.html.replaceAll(typed, "") : outcome.html).toLowerCase();
+        expect(markers().filter((m) => text.includes(m.toLowerCase()))).toEqual([]);
+      }
+    } finally { await turnRegistrationOff(op); await seedParentSettings({ welcome: false }); }
   });
 
   // Every page under src/app/staff/sign-in but the sign-in page itself (PUBLIC, above) is a link's.

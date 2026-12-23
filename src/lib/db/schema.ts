@@ -2920,6 +2920,79 @@ export const guardianRequest = pgTable("guardian_request", {
 ]);
 
 /**
+ * An address someone asked to register with (docs/superpowers/specs/2026-12-21-family-registration-design.md, section
+ * 5): the keyed hash of the link mailed to it, never the link. Read before sign-in, by that hash alone. A press of Send
+ * uses up every link the address still has. The clean-up deletes a row a day after its link stops working.
+ */
+export const registrationAsk = pgTable("registration_ask", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull(), // as normalizeEmail() leaves it
+  tokenHash: text("token_hash").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [
+  uniqueIndex("registration_ask_token_uq").on(t.tokenHash),
+  index("registration_ask_email_ix").on(t.email),
+  index("registration_ask_expires_ix").on(t.expiresAt),
+  check("registration_ask_email_length", sql`char_length(${t.email}) between 3 and 320`),
+]);
+
+/** Where a new family's registration stands (src/lib/registration/). */
+export const REGISTRATION_STATES = ["waiting", "added", "declined", "closed"] as const;
+export type RegistrationState = (typeof REGISTRATION_STATES)[number];
+
+/**
+ * A family that isn't in the portal, as one of its guardians typed it: `email` was confirmed by the link mailed to it,
+ * `other_email` was not. It is nobody's record until staff press Add. `family_id` is the family that press made, written
+ * in the transaction that made it, so an add stopped part way (books that take their time) carries on without making
+ * anyone twice, and `own_guardian_id` and `other_guardian_id` the guardian rows it opened for the two addresses; the
+ * registration waits until its students and guardians are added too. `note` is staff's, about a
+ * decline, and is never sent. The clean-up deletes one 30 days after it was answered; a waiting one stays. Nothing here
+ * is keyed by a QuickBooks id: a change of company clears nothing.
+ */
+export const registration = pgTable("registration", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull(), // as normalizeEmail() leaves it
+  name: text("name").notNull(),
+  familyName: text("family_name").notNull(),
+  otherName: text("other_name"),
+  otherEmail: text("other_email"),
+  state: text("state", { enum: REGISTRATION_STATES }).notNull().default("waiting"),
+  familyId: uuid("family_id").references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  ownGuardianId: uuid("own_guardian_id").references(() => guardian.id, { onDelete: "set null" }),
+  otherGuardianId: uuid("other_guardian_id").references(() => guardian.id, { onDelete: "set null" }),
+  note: text("note"),
+  answeredBy: uuid("answered_by").references(() => staffUser.id, { onDelete: "restrict" }),
+  answeredAt: timestamp("answered_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [
+  index("registration_state_ix").on(t.state, t.createdAt),
+  check("registration_state", sql`${t.state} in ('waiting', 'added', 'declined', 'closed')`),
+  check("registration_email_length", sql`char_length(${t.email}) between 3 and 320`),
+  check("registration_name_length", sql`char_length(${t.name}) between 1 and 100`),
+  check("registration_family_name_length", sql`char_length(${t.familyName}) between 1 and 100`),
+  check("registration_other", sql`(${t.otherName} is null) = (${t.otherEmail} is null)`),
+  check("registration_other_name_length", sql`${t.otherName} is null or char_length(${t.otherName}) between 1 and 100`),
+  check("registration_other_email_length", sql`${t.otherEmail} is null or char_length(${t.otherEmail}) between 3 and 320`),
+  check("registration_answered", sql`(${t.state} = 'waiting') = (${t.answeredAt} is null) and (${t.state} = 'waiting') = (${t.answeredBy} is null)`),
+  check("registration_family", sql`(${t.state} <> 'added' or ${t.familyId} is not null) and (${t.state} <> 'declined' or ${t.familyId} is null)`),
+  check("registration_note", sql`${t.note} is null or (${t.state} = 'declined' and char_length(${t.note}) between 1 and 500)`),
+]);
+
+/** A student a registration names, in the order typed, and the student staff's add made of it (`student_id`, written as it is made). */
+export const registrationStudent = pgTable("registration_student", {
+  registrationId: uuid("registration_id").notNull().references(() => registration.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
+  name: text("name").notNull(),
+  studentId: uuid("student_id").references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(),
+}, (t) => [
+  primaryKey({ columns: [t.registrationId, t.position] }),
+  check("registration_student_position", sql`${t.position} between 1 and 8`),
+  check("registration_student_name_length", sql`char_length(${t.name}) between 1 and 100`),
+]);
+
+/**
  * Club files (docs/superpowers/specs/2026-12-22-club-files-design.md): the short list of papers every family can open
  * all season, such as the handbook, its bytes in the database so a backup carries them. `name` is what families see,
  * typed by staff; `type` is what the bytes are (src/lib/files/types.ts). `position` is the place in the one list, from 1

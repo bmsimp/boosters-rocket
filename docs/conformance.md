@@ -5,7 +5,7 @@ then brought up to date when step 7's four slices were merged on `parent-portal`
 8's six were merged (2026-11-17), and brought up to date for the sign-in release (slice SI-11, 2026-11-20) and for its
 slice SI-9b (2026-11-21, on `signin/si-9b-passkeys-after-address`), and for stage 5, accounting as a plugin (slice
 P10, 2026-11-28, on `docs/stage5-p10`), and for the club store (2026-12-21, issue #188), and for
-students' health details (2026-12-22, issue #306).
+students' health details (2026-12-22, issue #306), and for a new family registering itself (2026-12-22, issue #284).
 **Against:** `docs/superpowers/specs/2026-11-06-booster-rocket-v1-design.md` (the v1 spec), as the later specs in that
 folder override it (`2026-11-10-parent-email-code-sign-in-design.md`, `2026-11-10-quickbooks-connection-and-roster-design.md`,
 `2026-11-11-parents-from-quickbooks-design.md`, `2026-11-15-documenso-verification.md`, and for setup
@@ -699,6 +699,23 @@ rows here yet. Tests are in `tests/`, named by file.
 | C.3 | The kinds of file, 10 MB each, 30 files, 100 MB in all, two staff at once counted one after the other (4) | Built | `src/lib/files/`; `club-files.test.ts` "adding a file"; `message-files.test.ts` |
 | C.4 | A replace or rename from a page that is out of date is refused; a replace keeps the address and deletes the old copy (3, 4) | Built | `club-files.test.ts` "replaces a file in place…" |
 | C.5 | One 404 for anyone who may not open a file, fixed names, never cached; staff presses audited, a parent opening one not (6) | Built | `club-files.test.ts` "answers nobody, staff, a parent of an inactive family and an unknown id with one 404 and no bytes" |
+
+## A new family registers itself
+
+`docs/superpowers/specs/2026-12-21-family-registration-design.md` (issue #284), every slice. Tests are in
+`tests/integration/family-registration.test.ts` unless named.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| R.1 | An Admin turns registration on through a last day, only once sign-ins, welcomes and mail work and families can be made; copies the link, prints its QR code, replaces it, turns it off (2) | Built. Owner check 49: a printed code, a phone and real mail | `src/lib/registration/link-settings.ts`; "the club's link, in Settings"; "isn't offered in books with no families"; `tests/e2e/registration.spec.ts` |
+| R.2 | One answer for every address; only the email differs (3, 6) | Built | `ask.ts`; "answers the same for an unknown address, a parent's and a blocked person's; only the email differs" |
+| R.3 | Opening either page writes nothing, every refused link gives one page, and neither shows a family's data (3, 6) | Built | "opening either page writes nothing…", "every refused club link gives the same page…"; `doors.test.ts` |
+| R.4 | One page for the family, up to eight students and another guardian; what is typed makes nobody (3, 6) | Built | `send.ts`; "keeps what the family typed for staff, and makes nobody" |
+| R.5 | Three emails an address and 60 an IP address in 15 minutes, 300 a day, 300 waiting; full is said the same to everyone, and on the staff home (6) | Built | "mails three links to an address…", "takes 300 waiting registrations at most…" |
+| R.6 | Staff see who may already be here, and an address that is someone's needs a tick (4) | Built | `staff.ts`; "a registration naming family A's guardian changes nothing until staff tick and press", "says who may already be here…" |
+| R.7 | Add makes the family, its students and guardians once, and carries on from any stop, with books on and off (4) | Built | "carries on from a stop at each guardian…", "stops while the books haven't taken the family…" |
+| R.8 | Decline emails the confirmed address and keeps staff's note; Close emails nobody (4) | Built | "declines with staff's own note…" |
+| R.9 | A link to register goes a day after it stops working, an answered registration after 30 days (5) | Built | `cleanup.test.ts` "a family's registration…" |
 
 ## Who can't make it, and who came
 

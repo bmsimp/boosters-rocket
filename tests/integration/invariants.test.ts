@@ -132,7 +132,7 @@ describe("every server action is guarded (spec §7, §12)", () => {
     const exported = await exportedFunctions(BEFORE_SIGN_IN_FILE);
     // A link's form (slice SI-2), and the page that mails a set-up or reset link (slice SI-3a); and the link of a new
     // sign-in email staff asked for (issue #192).
-    expect(exported.map(([name]) => name).sort()).toEqual(["askPasswordLinkAction", "choosePasswordAction", "confirmEmailLinkAction"]);
+    expect(exported.map(([name]) => name).sort()).toEqual(["askPasswordLinkAction", "askToRegisterAction", "choosePasswordAction", "confirmEmailLinkAction", "sendRegistrationAction"]);
     for (const [, value] of exported) expect(guardOf(value)?.door).toBe("before-sign-in");
     const staff = await exportedFunctions(STAFF_BEFORE_SIGN_IN_FILE);
     expect(staff.map(([name, value]) => [name, guardOf(value)?.door])).toEqual([["addStaffPasskeyAction", "before-sign-in"]]);

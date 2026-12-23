@@ -24,6 +24,7 @@ import { portalSigninOn } from "@/lib/staff/signin/state";
 import { credentialStanding } from "@/lib/auth/secret-expiry";
 import type { PageKey, SettingsItem } from "./sections";
 import { registrationView } from "@/lib/connect/registration";
+import { registrationShown } from "@/lib/registration/link-settings";
 
 /**
  * Each Settings item's one-line status (the rail's, the Overview's), and the Integrations page's rows, read from what
@@ -266,6 +267,10 @@ export const RAIL_STATUS: Record<PageKey, (items: readonly SettingsItem[]) => Pr
     if (level === null) return { tone: "due", words: "Level unreadable" };
     if (!settings.signin) return { tone: "neutral", words: "Off" };
     return { tone: "done", words: level === "strict" ? "On, Strict" : "On, Standard" };
+  },
+  async "new-families"() {
+    const r = await registrationShown();
+    return !r.on ? { tone: "neutral", words: "Off" } : !r.works ? { tone: "due", words: "Not working" } : r.full ? { tone: "due", words: "Full" } : { tone: "done", words: "On" };
   },
   async integrations(items) {
     const systems = await systemStatuses(items);
