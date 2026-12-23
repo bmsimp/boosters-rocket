@@ -137,7 +137,7 @@ describe("Find its events", () => {
     expect(outside.asked).toEqual([]);
   });
 
-  it("says the same words whichever check of the fetch refused, saves nothing, and keeps the code for the audit log", async () => {
+  it("says the same words whichever check of the fetch refused, saves nothing, and keeps one reason for them all in the audit log", async () => {
     const same = ["bad_address", "secret_address", "own_address", "no_such_name", "not_public", "too_many_redirects", "bad_status", "bad_encoding", "too_slow", "unreachable"];
     for (const code of same) { fails(code); expect(await addCalendarAction({ name: "School", address: ADDRESS }), code).toEqual(said(COULD_NOT)); }
     fails("too_big");
@@ -148,7 +148,7 @@ describe("Find its events", () => {
     expect(await addCalendarAction({ name: "School", address: ADDRESS })).toEqual(said(COULD_NOT));
     expect(await db.$count(outsideCalendar)).toBe(0);
     const rows = await audits("outside_calendar.refused");
-    expect(rows.map((r) => r.after)).toEqual([...same, "too_big", "not_calendar", "unexpected"].map((code) => ({ host: "www.westfield.example", code })));
+    expect(rows.map((r) => r.after)).toEqual([...same.map(() => "not_read"), "too_big", "not_calendar", "not_read"].map((code) => ({ host: "www.westfield.example", code })));
     expect(JSON.stringify(rows)).not.toMatch(/hidden-token|secret words/);
   });
 

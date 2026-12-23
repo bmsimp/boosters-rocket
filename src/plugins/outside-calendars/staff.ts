@@ -49,6 +49,8 @@ const ASKED: Partial<Record<ReadFailure, string>> = {
   address_sealed: "The portal can't open this calendar's saved address. Change this calendar and give its address again.",
 };
 const askedWords = (code: string): string => ASKED[code as ReadFailure] ?? COULD_NOT;
+/** The audit log's reason for a refused address: told apart only where the form's words are, and one for all the rest. */
+const auditCode = (code: ReadFailure): string => (ASKED[code] ? code : "not_read");
 /** The same on a calendar's own page, where nothing was typed: what to press there. */
 function failingWords(code: string, shown: boolean): string {
   const said = ASKED[code as ReadFailure];
@@ -101,7 +103,7 @@ async function ask(typed: string, id: string, isNew: boolean, o: Op): Promise<As
   // Nothing of an error is kept or shown: it could quote the file.
   const found = await readAddress(address, id).catch(() => ({ ok: false as const, code: "unexpected" as const }));
   if (!found.ok) {
-    await writeAudit({ ...about(o, isNew ? "new" : id), action: "outside_calendar.refused", after: { host, code: found.code } });
+    await writeAudit({ ...about(o, isNew ? "new" : id), action: "outside_calendar.refused", after: { host, code: auditCode(found.code) } });
     return refused(askedWords(found.code));
   }
   const sealed = secretBox().seal(address, addressLabel(id));
