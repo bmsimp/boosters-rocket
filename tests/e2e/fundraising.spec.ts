@@ -88,16 +88,19 @@ test("a fundraiser is added, its shares given, and the credit used on a payment 
 
   // The Quetzalcoatl family has $160.00 now, and the fee is $150.00: unticked, nothing comes off for it.
   await page.goto(`/staff/fundraising/use?payment=${feeId}`);
-  const box = page.getByRole("checkbox", { name: /^Use credit for .*Quetzalcoatl/ }), press = page.getByRole("button", { name: /^Use \$[\d,.]+ of credit$/ });
+  const box = page.getByRole("checkbox", { name: /^Select .*Quetzalcoatl/ });
   await expect(box).toBeChecked();
-  const all = await press.textContent();
   await pictures(page, "use", project);
   await plain(page);
   await box.uncheck();
-  await expect(press).not.toHaveText(all!);
-  for (const other of await page.getByRole("checkbox", { name: /^Use credit for / }).all()) await other.uncheck();
+  // On a phone the bar's one button opens its actions.
+  const bar = async (count: number) => { if (project === "phone") await page.getByRole("button", { name: `${count} selected · Actions` }).click(); };
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(box).not.toBeChecked();
   await expect(page.getByText("Tick who to use credit for.")).toBeVisible();
   await box.check();
+  await pictures(page, "use-one", project);
+  await bar(1);
   await page.getByRole("button", { name: "Use $150.00 of credit" }).click();
   await expect(dialog.getByText("$150.00 of credit will come off Band fee for 1 family.")).toBeVisible();
   await pictures(page, "use-ask", project, false);
@@ -130,7 +133,7 @@ test("a fundraiser is added, its shares given, and the credit used on a payment 
   await sql`UPDATE fundraising_use SET cents = 15000 WHERE id <> ${E2E_FUNDRAISING.otherUse}`;
 
   await page.goto(`/staff/seasons/progress/${feeId}`);
-  await page.getByRole("button", { name: /^Put back \$150\.00 of credit.*Quetzalcoatl/ }).click();
+  await page.getByRole("button", { name: /^Put back \$150\.00.*Quetzalcoatl/ }).click();
   await pictures(page, "put-back-ask", project, false);
   await dialog.getByRole("button", { name: "Put it back" }).click();
   await expect(page.getByText("$150.00 is back in the family's balance.")).toBeVisible();

@@ -44,7 +44,7 @@ function MarkWords({ mark }: { mark: NonNullable<ProgressRow["paid"]> }) {
 /** Put it back, for each use of fundraising credit on a payment: where the amount goes, and what is owed again. */
 function PutBack({ name, credit }: { name: string; credit: ProgressRow["credit"] }) {
   return credit.map((u) => (
-    <RowPress key={u.id} label={`Put back ${formatMoney(u.cents)} of credit`} name={name} title={`Put back ${formatMoney(u.cents)} of credit?`} confirmLabel="Put it back" cancelLabel="Leave it" busyLabel="Putting it back…" variant="danger"
+    <RowPress key={u.id} label={`Put back ${formatMoney(u.cents)}`} name={name} title={`Put back ${formatMoney(u.cents)} of credit?`} confirmLabel="Put it back" cancelLabel="Leave it" busyLabel="Putting it back…" variant="danger"
       consequence={`${formatMoney(u.cents)} goes back to the balance of ${u.familyName}.${u.thenOwedCents !== null ? ` ${name} will owe ${formatMoney(u.thenOwedCents)}.` : ""}`} act={putBackAction.bind(null, u.id, u.stamp)} />
   ));
 }
@@ -97,7 +97,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
   const owed = r.owedCents ? (r.owedCents / 100).toFixed(2) : "";
   // One amount fits all of these, so whoever has credit on it, and owes less, is marked on their own.
   const mayMark = (row: ProgressRow) => !row.paid && !row.metAt && row.credit.length === 0;
-  const unmarked = shown.filter(mayMark), leavesOutCredit = shown.some((row) => !row.paid && row.credit.length > 0);
+  const unmarked = shown.filter(mayMark), leavesOutCredit = shown.some((row) => !row.paid && row.credit.length > 0 && row.leftCents !== 0);
   const owedNow = (row: ProgressRow) => row.leftCents ?? r.owedCents ?? 0;
   const acts = canChange || (canPutBack && rows.some((row) => row.credit.length > 0));
   const table = shown.length > 0 && <DataTable caption={typed ? `Matching "${typed}"` : `Every ${r.appliesTo === "family" ? "family" : "student"} it is asked of`} captionHidden
@@ -110,7 +110,6 @@ export default async function RequirementProgressPage({ params, searchParams }: 
             { key: "page", header: "The family's page", cell: (row) => <Link href={familyProgressPage(row.familyId, season.id)}>Everything asked of {row.familyName}</Link> },
             ...(acts ? [{ key: "do", header: "What you can do", quiet: true, cell: (row: ProgressRow) => (
               <div className="row-actions">
-                {canPutBack && <PutBack name={row.name} credit={row.credit} />}
                 {canChange && <>
                 {answerDrawer(String(row.id), row.name, row.answer)}
                 {ticked && (row.metAt
@@ -129,6 +128,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
                       <TextAction field="Why? (kept in the audit log; the family doesn't see it)" label="Waive" pendingLabel="Waiving…" maxLength={500} multiline act={waiveAction.bind(null, r.id, rosterTag, String(row.id))} />
                     </Drawer>}
                 </>}
+                {canPutBack && <PutBack name={row.name} credit={row.credit} />}
               </div>) } satisfies Column<ProgressRow>] : []),
           ]} />;
   return (
@@ -192,13 +192,13 @@ export default async function RequirementProgressPage({ params, searchParams }: 
                 {row.credit.length > 0 && <span className="t-line">{formatMoney(row.credit.reduce((n, u) => n + u.cents, 0))} fundraising credit</span>}</>) },
             ...(canChange || (canPutBack && left.some((row) => row.credit.length > 0)) ? [{ key: "do", header: "What you can do", quiet: true, cell: (row: (typeof left)[number]) => (
               <div className="row-actions">
-                {canPutBack && <PutBack name={recordNameWords(row.name, row.kind)} credit={row.credit} />}
                 {canChange && <>
                 {row.answer && answerDrawer(String(row.subjectId), recordNameWords(row.name, row.kind), row.answer)}
                 {row.paid ? <UndoPayment name={recordNameWords(row.name, row.kind)} act={unmarkPaidAction.bind(null, r.id, rosterTag, String(row.subjectId))} />
                   : row.metAt && <OneButton label="Untick" pendingLabel="Unticking…" act={setTicksAction.bind(null, r.id, rosterTag, [String(row.subjectId)], false)} />}
                 {row.waivedAt && <OneButton label="Remove waiver" pendingLabel="Removing…" act={removeWaiverAction.bind(null, r.id, rosterTag, String(row.subjectId))} />}
                 </>}
+                {canPutBack && <PutBack name={recordNameWords(row.name, row.kind)} credit={row.credit} />}
               </div>) }] : []),
           ]} />
         </section>

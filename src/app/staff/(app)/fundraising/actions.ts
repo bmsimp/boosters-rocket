@@ -76,7 +76,7 @@ export const applyCreditAction = staffAction(WRITE, async (ctx, requirementId: u
   const r = await applyCredit(requirementId, [...new Set(ticked as string[])], stamp, op(ctx));
   if (!r.ok) return r;
   refresh();
-  return { ok: true, message: `${formatMoney(r.cents)} of credit used.` };
+  return { ok: true, message: `${formatMoney(r.cents)} of credit used. You can put it back on this payment's page, under Progress.` };
 });
 
 /** Returns one use of credit to the balance it came from. */

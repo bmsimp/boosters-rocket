@@ -104,7 +104,7 @@ describe("Use credit on a payment", () => {
 
   it("takes the smaller of what is owed and what the family has left, one balance over its lines in order, audited for each family", async () => {
     await give(a, 20_000); await give(b, 1000);
-    expect(await use(camp, a1, a2, b1)).toEqual({ ok: true, message: "$210.00 of credit used." });
+    expect(await use(camp, a1, a2, b1)).toEqual({ ok: true, message: "$210.00 of credit used. You can put it back on this payment's page, under Progress." });
     expect((await uses()).map((u) => [String(u.forStudentId), u.cents, u.state]).sort()).toEqual([[String(a1), 15_000, "used"], [String(a2), 5000, "used"], [String(b1), 1000, "used"]].sort());
     expect([await balance(a), await balance(b)]).toEqual([0, 0]);
     const rows = await audits("fundraising.credit.used");
@@ -176,7 +176,7 @@ describe("credit and dues paid online", () => {
       expect(errorsOf(await applyCreditAction(camp, [String(a1)], plan.stamp))).toMatch(CHANGED);
       const html = await renderPage(UseCreditPage as Page);
       expect(html).toContain("Being paid online now");
-      expect(html.split('type="checkbox"')).toHaveLength(2);
+      expect(html.split('type="checkbox"')).toHaveLength(3); // the one line it can be used on, and the header's
       await db.delete(duesPaymentLine).where(eq(duesPaymentLine.paymentId, id));
       await db.delete(duesPayment).where(eq(duesPayment.id, id));
     }
@@ -326,7 +326,7 @@ describe("credit already on a payment", () => {
     await give(a, 10_000);
     await use(camp, a1);
     const html = await renderPage(ProgressPage as Page, { params: { requirementId: camp } });
-    expect(html).toContain("with fundraising credit are left out");
+    expect(html).toContain("Any already marked paid, or with fundraising credit, are left out.");
     const tag = await currentRosterTag(), mark = { amount: "150", paidOn: "2026-09-12", note: "" };
     const many = await markManyPaidAction(camp, tag!, [String(a1), String(a2)], mark);
     expect(JSON.stringify(many)).toContain("has fundraising credit on this payment. Mark it paid on its own.");

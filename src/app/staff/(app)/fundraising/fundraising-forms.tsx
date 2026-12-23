@@ -3,7 +3,8 @@ import { startTransition, useActionState, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { usePageAnswer } from "@/app/components/page-answer";
-import { ActionOutcome, Button, Card, ConfirmDialog, DataTable, Select, TextInput, type Column } from "@/app/components/ui";
+import { ActionOutcome, BulkSelect, Button, Card, ConfirmDialog, DataTable, Select, TextInput, useBulkSelection, type Column } from "@/app/components/ui";
+import { isSelected } from "@/app/components/ui/selection";
 import { formatMoney } from "@/lib/cents";
 import { typedCents } from "@/lib/dues/rules";
 import { FUNDRAISER_NAME_MAX, comesOff, counted, type OwingLine, type ShareKind } from "@/lib/fundraising/rules";
@@ -83,37 +84,53 @@ export function RowPress({ label, name, title, consequence, confirmLabel, cancel
 /** `familyName`: a student's, so two of the same name can be told apart. */
 export type UseLineShown = OwingLine & { name: string; familyName?: string };
 
+type UseProps = { title: string; noun: ShareKind; lines: UseLineShown[]; stamp: string; use: (ids: string[], stamp: string) => Promise<Done> };
+
 /**
  * Who credit comes off a payment for: everyone ticked to start with, and what comes off each worked out as the ticks
- * change, by the rule the server works it out by again. One being paid online now can't be ticked.
+ * change, by the rule the server works it out by again. One being paid online now can't be ticked. Whoever is still
+ * listed after a press, or listed since, isn't ticked again.
  */
-export function UseForm({ title, noun, lines, stamp, use }: { title: string; noun: ShareKind; lines: UseLineShown[]; stamp: string; use: (ids: string[], stamp: string) => Promise<Done> }) {
-  const say = usePageAnswer(), router = useRouter();
-  const [off, setOff] = useState<ReadonlySet<string>>(new Set()); // the ones unticked
-  const [seen, setSeen] = useState(stamp);
-  if (seen !== stamp) { setSeen(stamp); setOff(new Set()); } // something changed while the page was open: start again from what is owed now
-  const ticked = lines.filter((l) => !l.busy && !off.has(l.id)).map((l) => l.id);
-  const takes = comesOff(lines, new Set(ticked));
-  const amounts = [...takes.values()].map((t) => t.offCents).filter((c) => c > 0), total = amounts.reduce((n, c) => n + c, 0);
-  const tick = (id: string) => setOff((old) => { const next = new Set(old); if (!next.delete(id)) next.add(id); return next; });
+export function UseForm(props: UseProps) {
+  const { title, noun, lines } = props, can = lines.filter((l) => !l.busy).map((l) => l.id);
+  return (
+    <Card title={title} titleId="use-h">
+      <BulkSelect pageIds={can} initial={can} noun={noun === "family" ? { one: "family", many: "families" } : { one: "student", many: "students" }} actions={<UseCredit {...props} />}>
+        <UseTable {...props} />
+      </BulkSelect>
+    </Card>
+  );
+}
+
+/** What is ticked now, and what comes off each line for it. */
+function useTicked(lines: UseLineShown[]) {
+  const { selection } = useBulkSelection();
+  const ticked = lines.filter((l) => !l.busy && isSelected(selection, l.id)).map((l) => l.id);
+  return { ticked, takes: comesOff(lines, new Set(ticked)) };
+}
+
+function UseTable({ title, noun, lines }: UseProps) {
+  const { ticked, takes } = useTicked(lines);
   const columns: Column<UseLineShown>[] = [
-    { key: "use", header: "Use", cell: (l) => !l.busy && (
-      <span className="checks bulk-check"><label><input type="checkbox" checked={!off.has(l.id)} onChange={() => tick(l.id)} /><span className="visually-hidden">Use credit for {l.name}{l.familyName && `, ${l.familyName}`}</span></label></span>) },
     { key: "who", header: noun === "family" ? "Family" : "Student", rowHeader: true, cell: (l) => <>{l.name}{l.familyName && <span className="when">{l.familyName}</span>}</> },
     { key: "owes", header: "Owes now", numeric: true, cell: (l) => formatMoney(l.owesCents) },
     { key: "balance", header: "Balance", numeric: true, cell: (l) => formatMoney(takes.get(l.id)!.balanceCents) },
     { key: "off", header: "Comes off", numeric: true, cell: (l) => (l.busy ? "Being paid online now" : formatMoney(takes.get(l.id)!.offCents)) },
   ];
   return (
-    <Card title={title} titleId="use-h">
-      <DataTable caption={`Who owes on ${title} and has credit`} captionHidden rows={lines} rowKey={(l) => l.id} columns={columns} />
-      <div className="box-foot">
-        {total === 0 ? <p className="hint">{lines.every((l) => l.busy) ? "Credit can be used once these payments are paid or canceled." : "Tick who to use credit for."}</p> : (
-          <ConfirmDialog label={`Use ${formatMoney(total)} of credit`} title={`Use ${formatMoney(total)} of credit?`} confirmLabel="Use this credit" variant="filled" size="lg" busyLabel="Using…" answerHere={false}
-            consequence={`${formatMoney(total)} of credit will come off ${title} for ${counted(amounts.length, noun)}.`}
-            act={async () => { const r = await use(ticked, stamp); if (r.ok) say?.(r); else router.refresh(); return r; }} />
-        )}
-      </div>
-    </Card>
+    <>
+      <DataTable caption={`Who owes on ${title} and has credit`} captionHidden rows={lines} rowKey={(l) => l.id} columns={columns}
+        select={{ label: (l) => (l.familyName ? `${l.name}, ${l.familyName}` : l.name), when: (l) => !l.busy }} />
+      {ticked.length === 0 && <p className="hint">{lines.every((l) => l.busy) ? "Credit can be used once these payments are paid or canceled." : "Tick who to use credit for."}</p>}
+    </>
   );
+}
+
+function UseCredit({ title, noun, lines, stamp, use }: UseProps) {
+  const say = usePageAnswer(), router = useRouter(), { untick } = useBulkSelection();
+  const { ticked, takes } = useTicked(lines);
+  const amounts = [...takes.values()].map((t) => t.offCents).filter((c) => c > 0), total = amounts.reduce((n, c) => n + c, 0);
+  return <ConfirmDialog label={`Use ${formatMoney(total)} of credit`} title={`Use ${formatMoney(total)} of credit?`} confirmLabel="Use this credit" variant="filled" size="sm" busyLabel="Using…" answerHere={false}
+    consequence={`${formatMoney(total)} of credit will come off ${title} for ${counted(amounts.length, noun)}.`}
+    act={async () => { const r = await use(ticked, stamp); if (r.ok) { untick(ticked); say?.(r); } else router.refresh(); return r; }} />;
 }

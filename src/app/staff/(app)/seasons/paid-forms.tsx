@@ -48,7 +48,7 @@ export function MarkManyPaid({ rows, noun, amount, today, leavesOutCredit, act }
   const words = (n: number) => `Mark ${n} ${n === 1 ? noun.one : noun.many} paid`;
   return (
     <BulkAction rows={shown} label={words} confirmLabel={words} busyLabel="Marking…" done="marked paid" fields={fields}
-      description={`Their families see it as paid at once. Any already marked paid are skipped.${leavesOutCredit ? ` ${noun.many.charAt(0).toUpperCase()}${noun.many.slice(1)} with fundraising credit are left out: mark each of those paid on its own.` : ""}`}
+      description={`Their families see it as paid at once. Any already marked paid${leavesOutCredit ? ", or with fundraising credit, are left out" : " are skipped"}.`}
       act={(ids: string[], v: Record<string, string>) => act(ids, { amount: v.amount ?? "", paidOn: v.paidOn ?? "", note: v.note ?? "" })} />
   );
 }
