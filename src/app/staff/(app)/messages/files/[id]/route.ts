@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
  * A picture or file of a club message, for staff (spec section 7). A route handler has no page guard, so the staff
  * session and Messages.Post.ReadWrite are checked here, first; anyone else is sent where the pages send them and gets no
  * bytes. A posted file of a message that isn't deleted is sent to anyone who may see messages, a held one only to the
- * staff member whose form holds it; anything else answers the same 404. The type is the one read from the bytes when
+ * staff member whose form holds it, or, saved with a scheduled message, to anyone who may open that one; anything else answers the same 404. The type is the one read from the bytes when
  * the file was kept, pictures inline and everything else as `attachment.<ext>`, so nothing staff typed reaches a
  * header. Never cached. A file of a message to one family is there only for staff who may message one family. Not
  * audited: the message's page, where its files are listed, records each opening of one to a single family.

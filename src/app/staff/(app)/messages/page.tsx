@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { requireStaffPage } from "@/lib/guards";
 import { groupsWords } from "@/lib/groups/words";
-import { oneFamilyFirst } from "@/lib/messages/family-words";
+import { oneFamily as familyWords, oneFamilyFirst } from "@/lib/messages/family-words";
 import { listMessages, seesOneFamily } from "@/lib/messages/staff";
+import { listScheduled } from "@/lib/messages/scheduled";
 import { latestMailCounts, mailWords } from "@/lib/messages/mail";
-import { Card, DataTable, EmptyState, LinkButton, LocalTime, PageHeader } from "@/app/components/ui";
+import { Card, DataTable, EmptyState, LinkButton, List, ListRow, LocalTime, PageHeader } from "@/app/components/ui";
 
 export const metadata = { title: "Messages" };
 export const dynamic = "force-dynamic";
@@ -12,20 +13,32 @@ export const dynamic = "force-dynamic";
 /**
  * Every message staff have posted to families, newest first (spec section 4): its title, who it's for, who posted it and when, and
  * whether it was edited, emailed or deleted. A deleted message keeps its row with who deleted it, and nothing of its content.
+ * Those still to post, or that didn't when it was time, are in the Scheduled card above, left out when there are none.
  * One to a single family is listed only for staff who may message one family. Not audited, like the roster: it shows
  * nothing of such a message but its title and its family's name.
  */
 export default async function MessagesPage() {
   const ctx = await requireStaffPage("Messages.Post.ReadWrite");
   const oneFamily = seesOneFamily(ctx.effective);
-  const [rows, mail] = await Promise.all([listMessages(oneFamily), latestMailCounts()]);
+  const [rows, mail, scheduled] = await Promise.all([listMessages(oneFamily), latestMailCounts(), listScheduled(oneFamily)]);
   const newButton = <LinkButton href="/staff/messages/new">New message</LinkButton>;
   return (
     <main className="wrap single">
-      <PageHeader title="Messages" lede={`News for your families.${oneFamily ? " To message one family, open the family's page." : ""}`} actions={rows.length ? newButton : undefined} />
+      <PageHeader title="Messages" lede={`News for your families.${oneFamily ? " To message one family, open the family's page." : ""}`} actions={rows.length || scheduled.length ? newButton : undefined} />
+      {scheduled.length > 0 && (
+        <Card title="Scheduled" titleId="scheduled-h">
+          <List label="Scheduled messages">
+            {scheduled.map((s) => (
+              <ListRow key={s.id} href={`/staff/messages/scheduled/${s.id}`} title={s.title}
+                status={s.stopped ? { tone: "late", words: s.stopped } : { tone: "neutral", words: `Posts ${s.when}` }}
+                meta={[`For ${s.forFamily ? familyWords(s.forFamily.name) : s.forGroups ? groupsWords(s.forGroups) : "everyone"}`, `Written by ${s.writer.name}`]} />
+            ))}
+          </List>
+        </Card>
+      )}
       <Card>
         {rows.length === 0
-          ? <EmptyState title="No messages yet" action={newButton}>Post news for every family, or for the groups you choose. Parents read it in the portal.</EmptyState>
+          ? <EmptyState title="No messages yet" action={scheduled.length ? undefined : newButton}>Post news for every family, or for the groups you choose. Parents read it in the portal.</EmptyState>
           : (
             <DataTable caption="Messages, the newest first" captionHidden rows={rows} rowKey={(r) => r.id} columns={[
               { key: "title", header: "Message", rowHeader: true, cell: (r) => (r.deleted ? <span className="hint">Deleted message</span> : <Link href={`/staff/messages/${r.id}`}>{r.title}</Link>) },
