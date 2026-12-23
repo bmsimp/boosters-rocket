@@ -5,6 +5,22 @@
  * authenticator app, since SI-7a their passkey): the step after the password says which.
  */
 export const SIGNIN_LEDE = "Sign in with your email and password. On a new device, we'll ask for one more thing to be sure it's you.";
+/** The same where the club has Google or Microsoft on: "may", since an account alone may ask for nothing more. */
+export const SIGNIN_LEDE_ACCOUNTS = "Sign in with your email and password, or an account you've connected. On a new device, we may ask for one more thing to be sure it's you.";
+/** Each account's button, by its name ("Google", "Microsoft"). */
+export const accountButton = (name: string) => `Sign in with ${name}`;
+export const accountOpening = (name: string) => `Opening ${name}…`;
+/** One answer, above the whole form, for every account that didn't sign in, whatever the reason: it never says whether anyone has it connected. */
+export const ACCOUNT_REFUSED = "We couldn't sign you in with that account. Use your email and password, or set up a password below.";
+export const ACCOUNT_CANCELLED = "You're not signed in yet. You can try again.";
+/** After a second step an account began has ended, in place of APP_STEP_OVER and the *_STEP_ENDED words: there was no password to enter again. */
+export const ACCOUNT_STEP_OVER = "Please sign in again to start over.";
+export const ACCOUNT_STEP_ENDED = `Time ran out. ${ACCOUNT_STEP_OVER}`;
+/** APP_REJECTED and BACKUP_REJECTED at a step an account began. */
+export const ACCOUNT_APP_REJECTED = "That code didn't work. Enter the newest code from your authenticator app, or a backup code you haven't used yet, or start again.";
+export const ACCOUNT_BACKUP_REJECTED = "That code didn't work. Enter a backup code you haven't used yet, use your passkey, or start again.";
+/** The first half of the words when a code's refusal ended such a step, before ACCOUNT_STEP_OVER. */
+export const ACCOUNT_CODE_FAILED = "That code didn't work.";
 /**
  * The passkey's way in on the first screen (the sign-in release, slice SI-7a; open question 30): the same for every
  * visitor, with no address asked, since the browser offers the passkey. The sentence says what a passkey is, for a

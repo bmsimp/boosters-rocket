@@ -10,6 +10,7 @@ import { mintZeldaLink, NO_SUCH_LINK, removeZeldaLinks, resetPasskeyOffer, takeZ
 import { E2E_SIGNIN } from "./signin-seed";
 import { clearRegistrations, mintAskLink, registrationOn } from "./registration-seed";
 import { openShop } from "./shop-seed";
+import { googleOnForParents, microsoftOnToo } from "./accounts-seed";
 import { E2E_STORE } from "./store-seed";
 import { makeMover, mintMoverLink, removeMover } from "./email-link-seed";
 import { appCodeAt, clearZeldaCounts, keepZeldaProof, proveZeldaSinceHerApp, removeZeldaSecondSteps, setUpAppOnPage, setZeldaProof } from "./authenticator-steps";
@@ -71,7 +72,7 @@ const summary = (text: string | undefined) => (text ?? "").replace(/\s+/g, " ").
  * the end of `address`; the links are removed as each page is closed (and after the run), so the seed is as it was.
  */
 type Target = { label: string; address: string; signedIn: boolean; deviceStore?: Record<string, string>; status?: number; link?: LinkPurpose | "email" | "register" | "register-continue"; app?: AppState;
-  offer?: true; enrol?: EnrolState; notify?: "turn-on" | "steps"; shop?: true };
+  offer?: true; enrol?: EnrolState; notify?: "turn-on" | "steps"; shop?: true; accounts?: true };
 /**
  * A state of the "Authenticator app" box of /family/sign-in that only presses reach (the sign-in release, slice SI-6b):
  * the set-up shown (the QR code, the key and its copy press, the code field), the backup codes shown once, the box with
@@ -110,6 +111,11 @@ const BEFORE_SIGN_IN: Target[] = [
   // And with a backup code beside it alone (slice SI-7b): a parent with a passkey, no app and unspent backup codes.
   { label: "/sign-in (passkey step, backup code)", address: "/sign-in", signedIn: false,
     deviceStore: { "booster.signin.code-step": JSON.stringify({ sentAt: 0, next: null, kind: "passkey", app: false, backup: true }) } },
+  // With Google and Microsoft on for parents (issue #423): their buttons, a refusal, a Cancel, and a second step after one.
+  { label: "/sign-in (Google and Microsoft on)", address: "/sign-in", signedIn: false, accounts: true },
+  { label: "/sign-in (an account refused)", address: "/sign-in?account=refused", signedIn: false, accounts: true },
+  { label: "/sign-in (an account cancelled)", address: "/sign-in?account=cancelled", signedIn: false, accounts: true },
+  { label: "/sign-in (app step after an account)", address: "/sign-in?account=app", signedIn: false, accounts: true },
   { label: "/choose-family", address: "/choose-family", signedIn: true },
   { label: "/refused", address: "/refused", signedIn: false },
   // The pages a set-up or reset link opens: the form, with a live link (never submitted here), and the one message for a
@@ -295,6 +301,7 @@ async function open(browser: Browser, target: Target, width: number): Promise<{ 
     }, target.deviceStore);
   }
   const closeShop = target.shop ? await openShop(sql) : null;
+  const google = target.accounts ? await googleOnForParents(sql) : null, microsoft = google ? await microsoftOnToo(sql) : null;
   const page = await context.newPage();
   // A set-up link works only for a person with no password: the seed's of Zelda's is taken away for it, and put back
   // as the page is closed (removeZeldaLinks()). A reset link works with it, or without.
@@ -322,6 +329,8 @@ async function open(browser: Browser, target: Target, width: number): Promise<{ 
     if (target.app) { await removeZeldaSecondSteps(sql); await clearZeldaCounts(sql); await putProofBack(); }
     if (removeOffer) await removeOffer();
     if (closeShop) await closeShop();
+    if (microsoft) await microsoft.restore();
+    if (google) await google.restore();
     if (target.enrol) { await removeStrictParent(sql); await storeLevel(sql, "standard"); }
   };
   return { page, close };

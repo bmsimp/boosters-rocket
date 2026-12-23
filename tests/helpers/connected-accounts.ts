@@ -1,7 +1,7 @@
 /**
  * A parent's connected Google and Microsoft accounts, and a stand-in for the two providers.
  *
- *   await providersOn("google");                      // what the club's switch will write (slice 3); nothing in src/ does yet
+ *   await providersOn("google");                      // what the club's switch writes (account-switch.ts)
  *   const idp = standInProviders();                   // answers fetch for both token endpoints and key sets, and nothing else
  *   const code = idp.approve(url, { sub: "g-1" });    // the person presses Allow at the address a press answered
  *
@@ -15,7 +15,7 @@ import { db } from "@/lib/db/client";
 import { parentConnectedAccount, setting } from "@/lib/db/schema";
 import { parentReturnAddress } from "@/lib/auth/parent-provider-address";
 import type { AccountProvider } from "@/lib/parents/account-providers";
-import { ACCOUNTS_ON_KEY } from "@/lib/parents/connected-accounts";
+import { ACCOUNTS_ON_KEY } from "@/lib/parents/accounts-on";
 import { seedProvider } from "./db";
 
 export const GOOGLE_APP = "22222222-3333-4444-5555-666666666666.apps.googleusercontent.com";

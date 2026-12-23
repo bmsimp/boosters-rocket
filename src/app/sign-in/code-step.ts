@@ -25,7 +25,9 @@ export type CodeStepKind = "code" | "app" | "passkey";
  * For the passkey step: `app`, whether the app's code or a backup code is offered beside the passkey, and `backup`
  * (slice SI-7b), whether a backup code alone is, for a parent with no app who holds unspent backup codes.
  */
-export type CodeStep = { sentAt: number; next: string | null; kind: CodeStepKind; app?: boolean; backup?: boolean };
+export type CodeStep = { sentAt: number; next: string | null; kind: CodeStepKind; app?: boolean; backup?: boolean;
+  /** The step followed a connected Google or Microsoft account, not a password: its words say so when it ends. */
+  account?: true };
 export type CodeStepStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 /** The browser's store, or null where it is switched off (some private modes throw on touching it). */
@@ -49,15 +51,16 @@ export function loadCodeStep(store: CodeStepStore | null, now: number): CodeStep
   try {
     const raw = store?.getItem(CODE_STEP_KEY);
     if (!raw) return null;
-    const v = JSON.parse(raw) as { sentAt?: unknown; next?: unknown; kind?: unknown; app?: unknown; backup?: unknown } | null;
+    const v = JSON.parse(raw) as { sentAt?: unknown; next?: unknown; kind?: unknown; app?: unknown; backup?: unknown; account?: unknown } | null;
     const live = typeof v === "object" && v !== null && typeof v.sentAt === "number" && Number.isFinite(v.sentAt) && v.sentAt <= now && now - v.sentAt < CODE_STEP_LIFE_MS;
     if (!live) { clearCodeStep(store); return null; }
     // Anything but the app's kind or a well-formed passkey's (with its `app` bit) is the code step: a value of an older
     // build, or one tampered with, draws nothing new.
     const step = { sentAt: v!.sentAt as number, next: safeReturnPath(v!.next) };
-    if (v!.kind === "app") return { ...step, kind: "app" };
+    const account = v!.account === true ? { account: true as const } : {};
+    if (v!.kind === "app") return { ...step, kind: "app", ...account };
     // `backup` is read only as `true` (anything else, an older build's step included, is no backup-code field).
-    if (v!.kind === "passkey" && typeof v!.app === "boolean") return { ...step, kind: "passkey", app: v!.app, ...(v!.backup === true ? { backup: true } : {}) };
+    if (v!.kind === "passkey" && typeof v!.app === "boolean") return { ...step, kind: "passkey", app: v!.app, ...(v!.backup === true ? { backup: true } : {}), ...account };
     return { ...step, kind: "code" };
   } catch {
     clearCodeStep(store);

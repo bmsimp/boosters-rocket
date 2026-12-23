@@ -1,5 +1,5 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome, Button, CalendarDate, ConfirmDialog, LocalTime, Notice, TextInput, type Confirmed } from "@/app/components/ui";
 import { usePageAnswer } from "@/app/components/page-answer";
@@ -44,8 +44,39 @@ export function ParentProviderForm({ providerKey, summary, action }: {
   );
 }
 
+type Name = "Google" | "Microsoft";
+
+/** The one button that turns the provider on. The card is drawn again as on, so the answer is said under the page's head. */
+export function TurnOnParentProvider({ name, act }: { name: Name; act: () => Promise<Confirmed> }) {
+  const say = usePageAnswer();
+  const [pending, setPending] = useState(false);
+  const [refused, setRefused] = useState<Confirmed | null>(null);
+  const press = async () => {
+    if (pending) return;
+    setPending(true); setRefused(null);
+    const r = await safely(act, { ok: false as const, errors: [ACTION_FAILED] });
+    setPending(false);
+    if (r.ok) say?.(r); else setRefused(r);
+  };
+  return (
+    <div className="stack">
+      <ActionOutcome state={refused} />
+      <div><Button busy={pending} onClick={() => void press()}>{pending ? "Turning it on…" : `Turn on ${name} for parents`}</Button></div>
+    </div>
+  );
+}
+
+/** Turning it off, with what that means for the parents who use it said first (`consequence`). */
+export function TurnOffParentProvider({ name, consequence, act }: { name: Name; consequence: string; act: () => Promise<Confirmed> }) {
+  const say = usePageAnswer();
+  return (
+    <ConfirmDialog label={`Turn off ${name} for parents`} cancelLabel="Keep it on" busyLabel="Turning it off…" answerHere={!say} consequence={consequence}
+      act={async () => { const r = await act(); if (r.ok) say?.(r); return r; }} />
+  );
+}
+
 /** Removing the app: its card goes with it, so the answer is said under the page's head. */
-export function RemoveParentProvider({ name, act }: { name: "Google" | "Microsoft"; act: () => Promise<Confirmed> }) {
+export function RemoveParentProvider({ name, act }: { name: Name; act: () => Promise<Confirmed> }) {
   const say = usePageAnswer();
   return (
     <ConfirmDialog label={`Remove the ${name} app`} cancelLabel="Keep it" busyLabel="Removing…" answerHere={!say}

@@ -117,8 +117,9 @@ describe("one way in", () => {
     const callers = files.filter((f) => f !== FINISH && /\bfinishParentSignin\s*\(/.test(code(read(f))));
     expect(callers, `Only ${PLUGIN} may call finishParentSignin() (AGENTS.md, "Sign-in release").`).toEqual([PLUGIN]);
     // The password on a remembered device, a second step (the code, the app or a passkey, through finishSecondStep()), a
-    // passkey alone (slice SI-7a) and the set-up link's server-only endpoint all finish through it.
-    expect(code(read(PLUGIN)).match(/\bfinishParentSignin\s*\(/g)).toHaveLength(4);
+    // passkey alone (slice SI-7a), a connected account (issue #423, finishAccountSignin()) and the set-up link's server-only
+    // endpoint all finish through it.
+    expect(code(read(PLUGIN)).match(/\bfinishParentSignin\s*\(/g)).toHaveLength(5);
   });
 
   it("a set-up link's sign-in is started only by the link's form action, and only the copy names the server-only endpoint", () => {

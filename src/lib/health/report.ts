@@ -4,7 +4,9 @@ import { auditLog, jobRun } from "@/lib/db/schema";
 import { lastWake } from "@/lib/jobs/runner";
 import { CLEANUP_JOB } from "@/lib/jobs/cleanup";
 import { CHALLENGE_SWEEP_MARK, failedLast, readMark, WELCOME_MARK } from "@/lib/jobs/marks";
-import { PROVIDER_KEYS, providerSummaries, type ProviderSummary } from "@/lib/auth/providers";
+import { PROVIDER_KEYS, parentProviderSummaries, providerSummaries, type ParentProviderKey, type ProviderSummary } from "@/lib/auth/providers";
+import { ACCOUNT_NAMES } from "@/lib/parents/account-providers";
+import { accountsOn } from "@/lib/parents/accounts-on";
 import { expiringSecrets, expiryDay, expiryWords } from "@/lib/auth/secret-expiry";
 import { mailFailing, mailSummary } from "@/lib/mail/settings";
 import { emailStandings, type EmailStanding } from "@/lib/mail/template-store";
@@ -137,6 +139,18 @@ export function staffSigninLine(summaries: ProviderSummary[], mailStops: boolean
     says: `Staff can sign in with ${PROVIDER_KEYS.filter((k) => summaries.some((s) => s.key === k)).map((k) => STAFF_APP[k]).join(" or ")}.${certificate ? ` The certificate expires ${expiryDay(certificate)}.` : ""}` };
 }
 
+const accountOf = (key: ParentProviderKey) => (key === "parent-google" ? "google" as const : "microsoft" as const);
+/**
+ * What is wrong with a parents' Google or Microsoft app that is on, for the Parent sign-ins line: within 30 days of its
+ * credential's end, past it, or unreadable, in the staff home's words. One that is off says nothing: no parent uses it.
+ */
+export function parentAppNotes(summaries: ProviderSummary<ParentProviderKey>[], on: Record<"google" | "microsoft", boolean>, now: Date): { key: ParentProviderKey; note: string }[] {
+  return expiringSecrets(summaries.filter((s) => on[accountOf(s.key)]), now).map((i) => {
+    const w = expiryWords(i, { mailStops: false, now }), key = i.key as ParentProviderKey;
+    return { key, note: `${ACCOUNT_NAMES[accountOf(key)]} for parents: ${w.before}${w.date ? expiryDay(w.date) : ""}${w.after}` };
+  });
+}
+
 /** Why the breach check last couldn't answer, in words. */
 const BREACH_FAILURE_WORDS: Record<BreachNotChecked, string> = {
   timeout: `The last time it didn't answer within ${BREACH_TIMEOUT_MS / 1000} seconds.`,
@@ -257,13 +271,18 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
   // yet the portal still asks their holders for them, until an Admin removes them on Settings, Parent sign-ins.
   const old = await oldAddressPasskeys();
   const oldNote = old.passkeys > 0 ? OLD_PASSKEYS_COPY.health(old.passkeys, old.people) : null;
+  // The parents' own Google and Microsoft apps, while the club has them on.
+  const [accounts, parentApps] = await Promise.all([accountsOn(), parentProviderSummaries()]);
+  const appNotes = parentAppNotes(parentApps, accounts, now);
+  const appFix = appNotes[0] ? { href: `/staff/settings/${appNotes[0].key}`, label: `Open ${ACCOUNT_NAMES[accountOf(appNotes[0].key)]} for parents` } : null;
+  const byAccount = accounts.google || accounts.microsoft;
   const parentsFix = { href: "/staff/settings/parents", label: "Open parent sign-ins" };
   const headerMissing = addressNote !== null && env.CLIENT_IP_HEADER !== "none";
-  const parentsAttention = headerMissing || welcomesNote !== null || oldNote !== null;
+  const parentsAttention = headerMissing || welcomesNote !== null || oldNote !== null || appNotes.length > 0;
   lines.push(parents.signin
     ? { key: "parents", title: "Parent sign-ins", state: parentsAttention ? "attention" : "ok", word: parentsAttention ? "Needs attention" : "On",
-      says: "On. Parents sign in with their email and password, and on a device the portal doesn't know yet, a code sent to their email.", times: [],
-      notes: [addressNote, welcomesNote, oldNote].filter((x): x is string => x !== null), fix: welcomesNote ? mailFix : oldNote ? parentsFix : null }
+      says: `On. Parents sign in with their email and password, and on a device the portal doesn't know yet, a code sent to their email.${byAccount ? " A Google or Microsoft account they've connected works in place of the password." : ""}`, times: [],
+      notes: [addressNote, welcomesNote, oldNote, ...appNotes.map((n) => n.note)].filter((x): x is string => x !== null), fix: welcomesNote ? mailFix : oldNote ? parentsFix : appFix }
     : { key: "parents", title: "Parent sign-ins", state: "off", word: "Off", times: [], notes: oldNote ? [oldNote] : [], fix: parentsFix,
       says: "Off. No parent can sign in until an Admin switches them on." });
 

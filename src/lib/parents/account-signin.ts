@@ -1,0 +1,87 @@
+// Signing in with a connected Google or Microsoft account (the spec of 2026-12-21, slice 3; docs/agents/sign-in.md,
+// "Signing in with an account"): the account a round trip came back with takes the password's place, never a passkey's or
+// an authenticator app's. It is reached only through the parent code plugin's return (src/lib/auth/parent-code-plugin.ts),
+// after the provider's ID token was checked. The person is found by the provider's fixed id alone; the address it shows is
+// never read here. Server only; parent code.
+import "server-only";
+import { and, eq } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { parent, parentAuthUser, parentConnectedAccount } from "@/lib/db/schema";
+import { writeAudit, type Actor } from "@/lib/audit/log";
+import type { AccountProvider } from "./account-providers";
+import { accountsOn } from "./accounts-on";
+import { hasAuthenticator, unspentBackupCodes } from "./authenticator";
+import { rememberedDevice } from "./devices";
+import { hasPasskey } from "./passkeys";
+import { stepAfterAccount } from "./second-step-rule";
+import { enterableGuardianRows, lockedPerson, parentActor } from "./sessions";
+import { getParentSettings, parentDoorClosed } from "./settings";
+import { newestSignOutEverywhere, type AccountProof } from "./signin-codes";
+
+const NOBODY = "00000000-0000-0000-0000-000000000000";
+const ANON: Actor = { door: "parent", id: null, label: null };
+
+/** Why an account signed nobody in, for its `signin.refused` row only. */
+export type AccountSigninRefusal = "provider_off" | "signins_off" | "not_connected" | "no_sign_in_account" | "blocked" | "no_enabled_guardian";
+
+/**
+ * An account that goes on. `device`: a remembered device of the person's, at Standard, which stands in for their second
+ * step. `step`, with no device: `second_factor` (their passkey or app), `enrol` (Strict, with neither), or `none`
+ * (Standard, with neither: the account alone, with no emailed code).
+ */
+export type AccountCheck = { ok: true; person: { id: string; email: string }; account: AccountProof; device: { deviceId: string } | null;
+  step: "second_factor" | "enrol" | "none"; factors: { app: boolean; passkey: boolean; backup: boolean } } | { ok: false };
+
+/** One `signin.refused` row for a sign-in with an account, naming a person only when the account is theirs. */
+export const refusedAccount = (who: { id: string; email: string } | null, provider: AccountProvider, reason: string, ip: string | null) =>
+  writeAudit({ actor: who ? parentActor(who) : ANON, action: "signin.refused", targetType: who ? "parent" : undefined, targetId: who?.id,
+    after: { reason, account: provider }, ip });
+
+/** What the club decided, before the provider is asked anything: null while parents may sign in with it. */
+export async function accountDoorStops(provider: AccountProvider): Promise<"provider_off" | "signins_off" | null> {
+  const [on, settings] = await Promise.all([accountsOn(), getParentSettings()]);
+  return !on[provider] ? "provider_off" : parentDoorClosed(settings) ? "signins_off" : null;
+}
+
+/**
+ * Whose account this is, and what they must still show. The reads are the same whether or not anyone has it connected (for
+ * a fixed nobody when no one has), and every refusal is one answer with its reason in its row alone. For one that goes on,
+ * under the person's lock: the connection still there, its `last_used_at` set with one `signin.account` row, and their
+ * newest "Sign out everywhere" read for the proof. At Strict no device is read: none stands in for a step there.
+ */
+export async function checkAccountSignin(provider: AccountProvider, accountId: string, deviceToken: string | null, ip: string | null, now = new Date()): Promise<AccountCheck> {
+  const [settings, on, [held]] = await Promise.all([getParentSettings(), accountsOn(),
+    db.select({ connectionId: parentConnectedAccount.id, id: parent.id, email: parent.email, blocked: parent.blocked, authUserId: parentAuthUser.id })
+      .from(parentConnectedAccount).innerJoin(parent, eq(parent.id, parentConnectedAccount.parentId)).leftJoin(parentAuthUser, eq(parentAuthUser.parentId, parent.id))
+      .where(and(eq(parentConnectedAccount.provider, provider), eq(parentConnectedAccount.accountId, accountId)))]);
+  const id = held?.id ?? NOBODY;
+  const [rows, app, passkey, backupLeft, known] = await Promise.all([enterableGuardianRows(id), hasAuthenticator(id), hasPasskey(id), unspentBackupCodes(id),
+    rememberedDevice(id, deviceToken, now)]);
+  const reason: AccountSigninRefusal | null = !on[provider] ? "provider_off" : parentDoorClosed(settings) ? "signins_off" : !held ? "not_connected"
+    : held.authUserId === null ? "no_sign_in_account" : held.blocked ? "blocked" : rows.length === 0 ? "no_enabled_guardian" : null;
+  if (reason || !held) {
+    await refusedAccount(held ?? null, provider, reason ?? "not_connected", ip);
+    return { ok: false };
+  }
+
+  const step = stepAfterAccount({ level: settings.level, hasSecondFactor: app || passkey });
+  const device = settings.level === "strict" ? null : known;
+  const accepted = await db.transaction(async (tx) => {
+    const live = await lockedPerson(tx, held.id);
+    if (!live || live.blocked) return "blocked" as const;
+    const used = await tx.update(parentConnectedAccount).set({ lastUsedAt: now })
+      .where(and(eq(parentConnectedAccount.id, held.connectionId), eq(parentConnectedAccount.parentId, held.id))).returning({ id: parentConnectedAccount.id });
+    if (used.length === 0) return "not_connected" as const;
+    const signedOutSeen = await newestSignOutEverywhere(tx, held.id);
+    const row = { actor: parentActor({ id: held.id, email: live.email }), targetType: "parent", targetId: held.id, ip };
+    await writeAudit({ ...row, action: "signin.account", after: { provider } }, tx);
+    if (!device && step !== "none") await writeAudit({ ...row, action: "signin.second_step_asked", after: { step, account: provider } }, tx);
+    return { email: live.email, signedOutSeen };
+  });
+  if (typeof accepted === "string") {
+    await refusedAccount(accepted === "blocked" ? held : null, provider, accepted, ip);
+    return { ok: false };
+  }
+  return { ok: true, person: { id: held.id, email: accepted.email }, account: { connectionId: held.connectionId, signedOutSeen: accepted.signedOutSeen },
+    device, step, factors: { app, passkey, backup: backupLeft > 0 } };
+}

@@ -2,6 +2,7 @@ import { cache } from "react";
 import { getClubSettings } from "@/lib/settings/club";
 import { clubSaved } from "@/lib/setup/club-step";
 import { listRoles, listStaff } from "@/lib/staff/roles";
+import { accountsOn } from "@/lib/parents/accounts-on";
 import { readStoredSettings } from "@/lib/parents/settings";
 import { parentProviderSummaries, providerSummaries, type ParentProviderKey, type ProviderSummary } from "@/lib/auth/providers";
 import { mailAttention, mailSummary } from "@/lib/mail/settings";
@@ -133,20 +134,22 @@ export const signInRows = cache(async (): Promise<IntegrationRow[]> => {
 });
 
 /**
- * The parents' own Google and Microsoft apps. Neither is needed, so one not set up is gray; one saved is Off, since no
- * parent can use it until the portal has their buttons (the owner's answer of 2026-12-22). A saved value that expires or
- * can't be read needs attention as a staff one does, in its page's words and its row's.
+ * The parents' own Google and Microsoft apps. Neither is needed, so one not set up is gray, and one saved is On or Off as
+ * the Admin turned it (accounts-on.ts). A saved value that expires or can't be read needs attention as a staff one does,
+ * in its page's words and its row's.
  */
 export const parentProviderRow = cache(async (key: ParentProviderKey): Promise<IntegrationRow> => {
-  const s = (await parentProviderSummaries()).find((x) => x.key === key);
+  const [saved, accounts] = await Promise.all([parentProviderSummaries(), accountsOn()]);
+  const s = saved.find((x) => x.key === key);
   const google = key === "parent-google";
+  const on = accounts[google ? "google" : "microsoft"];
   const what = google ? "Secret" : "Certificate";
   const standing = s ? credentialStanding(s) : null;
   const status: Status = standing === null ? { tone: "neutral", words: "Not set up" }
     : standing === "unreadable" ? { tone: "due", words: "Can't be read" }
     : standing === "expired" ? { tone: "due", words: "Expired" }
     : standing === "expiring" ? { tone: "due", words: `${what} expires soon` }
-    : { tone: "neutral", words: "Off" };
+    : on ? { tone: "done", words: "On" } : { tone: "neutral", words: "Off" };
   return {
     key, item: key, name: google ? "Google for parents" : "Microsoft for parents", status, badge: null, href: `/staff/settings/${key}`,
     does: google ? "Parents sign in with their own Google account." : "Parents sign in with their own Microsoft account.",

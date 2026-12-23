@@ -239,13 +239,13 @@ describe("the pages", () => {
     expect(await renderPage(MicrosoftSetupPage)).toContain("/api/auth/parent/portal-account/microsoft");
   });
 
-  it("say Off once an app is saved, with no button that turns it on", async () => {
+  it("say Off once an app is saved, with one button that turns it on (account-switch.test.ts presses it)", async () => {
     await seedProvider("parent-google", { clientId: G }, SECRET);
     await seedProvider("parent-microsoft", { tenantId: T, clientId: C });
     for (const p of [GooglePage, MicrosoftPage]) {
       const html = await renderPage(p);
-      expect(textOf(html)).toContain("It comes with a later portal update.");
-      expect(html).not.toMatch(/Turn on|<button/);
+      expect(textOf(html)).toMatch(/ Off Parents don't see a (Google|Microsoft) button on the sign-in page\. Turn on \1 for parents/);
+      expect(html.match(/<button/g)).toHaveLength(1);
     }
   });
 

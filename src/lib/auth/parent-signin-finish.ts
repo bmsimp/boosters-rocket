@@ -1,6 +1,7 @@
 // The one way a parent's sign-in is finished (the sign-in release, slices SI-3a, SI-3b, SI-6a, SI-7a and SI-10a). Every way in ends here
 // (a password and an emailed code, a password and an authenticator app's code, a backup code or a passkey, a passkey
-// alone, a password on a remembered device, a set-up link's password, and under Strict a password alone that leads
+// alone, a password on a remembered device, a set-up link's password, a connected Google or Microsoft account in the
+// password's place, and under Strict a password or an account alone that leads
 // only to adding a passkey or an app), and nowhere else is a
 // parent session made or its cookie set: tests/unit/one-way-in.test.ts reads every source file under src/ and fails for
 // anything that does either outside this module (the cookies of the pending step and the device are set through
@@ -17,7 +18,7 @@ import { db } from "@/lib/db/client";
 import { parentAuthSession, parentAuthUser } from "@/lib/db/schema";
 import { signinStands, type SigninProof } from "@/lib/parents/signin-codes";
 import { completeParentSignin } from "@/lib/parents/family-choice";
-import { recordStrongSignin } from "@/lib/parents/devices";
+import { recordStrongSignin, type StrongDevice } from "@/lib/parents/devices";
 import { PARENT_SESSION_COOKIE_SECONDS } from "@/lib/parents/sessions";
 import { ENROL_WINDOW_MS } from "@/lib/parents/enrolment-rule";
 import { landingPath, withReturnPath } from "./return-path";
@@ -29,7 +30,8 @@ import { whileFinishing } from "./finish-scope";
  * (since slice SI-6a), a password and a passkey, or a passkey alone (since slice SI-7a: a passkey is two steps in one,
  * open question 35), a password and a remembered device, or a set-up link (signin-codes.ts), and since slice SI-10a,
  * under Strict, a password or a set-up link alone for a person with no second factor (Strict's enrolment, `enrol`). A
- * code of any kind alone is no proof: there is no such kind.
+ * connected account takes the password's place in each of these but the emailed code's, and at Standard stands alone for
+ * a person with neither a passkey nor an app (`alone`). A code of any kind alone is no proof: there is no such kind.
  */
 export type { SigninProof } from "@/lib/parents/signin-codes";
 
@@ -64,7 +66,8 @@ const NOTHING_REMEMBERED = { ok: true as const, cookie: null };
  *    link), the session's `strong_at` set: a password on a
  *    remembered device leaves it null; refused (a block, or the session ended, or the device gone), the session is
  *    deleted and no cookie is set. Skipped for an enrolment: the password alone proved neither a second step nor a
- *    device, so no device is remembered and `strong_at` stays null (the factor's add sets it, enrolment.ts);
+ *    device, so no device is remembered and `strong_at` stays null (the factor's add sets it, enrolment.ts). A sign-in
+ *    that began with a connected account never sets `strong_at`, and an account alone remembers no device (StrongDevice);
  * 6. the cookies: the session's, sent this once with the longest life browsers allow (PARENT_SESSION_COOKIE_SECONDS,
  *    400 days), since it has to outlive the session row, which use renews (sessions.ts); the device's, for as long
  *    (setDeviceCookie(): since slice SI-5b use renews the device's row too, through the session, which names it), and
@@ -93,7 +96,8 @@ export async function finishParentSignin(ctx: GenericEndpointContext,
   }
   const { familyId, sessionEnded } = await completeParentSignin(o.parentId, o.ip, session.id, { enrolling });
   if (sessionEnded) return REFUSED;   // ended while it was being made: no cookie for it
-  const device = "deviceId" in o.proof ? { deviceId: o.proof.deviceId, token: readDeviceToken(ctx) } : { remember: true as const, token: readDeviceToken(ctx) };
+  const device: StrongDevice = "deviceId" in o.proof ? { deviceId: o.proof.deviceId, token: readDeviceToken(ctx) } : "alone" in o.proof ? { none: true }
+    : { remember: true, token: readDeviceToken(ctx), account: "account" in o.proof };
   const now = new Date();
   // An enrolment proved no second step and no device: nothing is remembered and the session is not stamped strong.
   const strong = enrolling ? NOTHING_REMEMBERED : await recordStrongSignin({ parentId: o.parentId, email: o.email, sessionId: session.id, device, ip: o.ip, now });

@@ -1,8 +1,8 @@
 # Parents sign in with Google or Microsoft — design
 
 **Status:** approved by the owner on 2026-12-21, with the recommended answer to each question of section 11. Slice 1
-is built (2026-12-22, issue #311), and slice 2 (2026-12-23, issue #406), which no release offers until slice 3's switch
-turns a provider on. The mocks are
+is built (2026-12-22, issue #311), slice 2 (2026-12-23, issue #406) and slice 3 (2026-12-23, issue #423), with the
+switch that lets a club turn each provider on. The mocks are
 `design/mocks/sign-in-options/index.html` (open it from a checkout), screens 1 to 4, and, for slice 1's settings pages,
 `design/mocks/parent-sign-in-settings/index.html`.
 **Asked for by:** the owner, 2026-12-21 (#263; the research is #260). Texted codes were left out the same day. Apple
@@ -140,9 +140,9 @@ let a connection skip a factor; or give the browser a token.
 
 1. **The club's settings.** The two providers' keys, their steps and the check. Nothing on the parent side. Built.
 2. **Connect in Sign-in settings.** The round trip, the table, the email, disconnecting, and
-   everything in section 5 but its row on turning a provider off, which comes with slice 3's switch. Built.
+   everything in section 5 but its row on turning a provider off, which came with slice 3's switch. Built.
 3. **Sign in.** The buttons, the club's switch for each provider with its audit rows, the finish's new proof, the factor
-   step, Strict.
+   step, Strict. Built.
 4. **First-time ways.** The set-up page's buttons and the Google match by address.
 
 Slice 1 brings a mock of the two settings pages before its code. Each slice lists its changed words, old and new. Each

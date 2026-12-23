@@ -16,6 +16,7 @@ const TENANT = "7c9e6679-7425-40de-944b-e07fc1f90ae7", APP = "0f8fad5b-d9cb-469f
 const clear = async () => {
   await sql`DELETE FROM auth_provider WHERE key IN ('parent-google', 'parent-microsoft')`;
   await sql`DELETE FROM provider_certificate WHERE provider_key = 'parent-microsoft'`;
+  await sql`DELETE FROM setting WHERE key = 'parents.outside_accounts'`;
 };
 test.beforeEach(async ({ context }) => { await context.addCookies([staffSessionCookie()]); await clear(); });
 test.afterAll(async () => { await clear(); await sql.end(); });
@@ -71,8 +72,7 @@ test("saved: Off, with a certificate running out, and removed", async ({ page },
   await sql`INSERT INTO auth_provider (key, config) VALUES ('parent-microsoft', ${sql.json({ tenantId: TENANT, clientId: APP })})`;
 
   await page.goto("/staff/settings/parent-google");
-  await expect(page.getByText("It comes with a later portal update.")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Turn on/ })).toHaveCount(0);
+  await expect(page.getByText("Parents don't see a Google button on the sign-in page.")).toBeVisible();
   await look(page, "google-saved", info.project.name);
   if (info.project.name === "desktop") {
     const size = page.viewportSize()!;
@@ -80,6 +80,24 @@ test("saved: Off, with a certificate running out, and removed", async ({ page },
     await look(page, "google-saved-2560", info.project.name);
     await page.setViewportSize(size);
   }
+  // Turned on, it can't be removed; turned off again, its confirm says what that means (issue #423).
+  await page.getByRole("button", { name: "Turn on Google for parents" }).click();
+  await expect(page.getByText("Google for parents is on.")).toBeVisible();
+  await expect(page.getByText("Parents see a Google button on the sign-in page.")).toBeVisible();
+  await look(page, "google-on", info.project.name);
+  await page.goto("/staff/settings/parent-google/setup");
+  await expect(page.getByText("To remove it, turn off Google for parents first.")).toBeVisible();
+  await look(page, "google-steps-on", info.project.name);
+  await page.goto("/staff/settings/integrations");
+  await expect(page.getByRole("region", { name: "Parent sign-in", exact: true }).getByRole("link", { name: /^Google for parents/ })).toContainText("On");
+  await look(page, "integrations-on", info.project.name);
+  await page.goto("/staff/settings/parent-google");
+  await page.getByRole("button", { name: "Turn off Google for parents" }).click();
+  const off = page.getByRole("dialog");
+  await expect(off).toContainText("Parents who use it will sign in another way.");
+  await look(page, "google-turn-off", info.project.name);
+  await off.getByRole("button", { name: "Turn off Google for parents" }).click();
+  await expect(page.getByText("Google for parents is off.")).toBeVisible();
   await page.goto("/staff/settings/parent-microsoft");
   await expect(page.getByText(/Configure to replace it/)).toBeVisible();
   await look(page, "microsoft-expiring", info.project.name);

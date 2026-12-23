@@ -172,6 +172,9 @@ describe("invariant 4: the public pages show no family data", () => {
     { file: "src/app/sign-in/page.tsx" },
     // With a return address that names one family's form: the page still says nothing about it.
     { file: "src/app/sign-in/page.tsx", props: { searchParams: { next: "/forms/00000000-0000-4000-8000-000000000000" } } },
+    // Back from Google or Microsoft (issue #423): the refusal, and a second step the address alone draws.
+    { file: "src/app/sign-in/page.tsx", props: { searchParams: { account: "refused" } }, shows: "sign you in with that account" },
+    { file: "src/app/sign-in/page.tsx", props: { searchParams: { account: "passkey-app", next: "/forms" } } },
     // "Set up or reset my password" (slice SI-3a): no token and no session; opening it shows the one form.
     { file: "src/app/sign-in/password/page.tsx", shows: 'type="email"' },
     { file: "src/app/staff/sign-in/page.tsx" },
