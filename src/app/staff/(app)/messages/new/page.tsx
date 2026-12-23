@@ -25,7 +25,7 @@ export default async function NewMessagePage({ searchParams }: { searchParams?: 
   return (
     <main className="wrap single">
       <PageHeader title="New message" back={{ href: "/staff/messages", label: "Back to Messages" }}
-        lede="Families read it in the portal. You can edit it later, but not who it's for." />
+        lede="Families read it in the portal. Once it posts, you can edit it, but not who it's for." />
       <Card>
         <MessageForm {...choices} />
       </Card>
