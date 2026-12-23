@@ -2,7 +2,7 @@ import type { BetterAuthPlugin, GenericEndpointContext } from "better-auth";
 import { createAuthEndpoint, getSessionFromCtx } from "better-auth/api";
 import { z } from "zod";
 import { clientIpFrom } from "@/lib/request";
-import { refuseCodeWithoutStep, sendSecondStepCode, verifySecondFactor, verifySigninCode, type SecondFactorProof } from "@/lib/parents/signin-codes";
+import { refuseCodeWithoutStep, sendSecondStepCode, verifySecondFactor, verifySigninCode, type FirstProof, type PasswordProof, type SecondFactorProof } from "@/lib/parents/signin-codes";
 import { checkPasskeySignin } from "@/lib/parents/passkey-signin";
 import { checkPasswordSignin, MOST_TYPED_ADDRESS, MOST_TYPED_PASSWORD } from "@/lib/parents/password-signin";
 import { getParentSettings, parentDoorClosed } from "@/lib/parents/settings";
@@ -12,7 +12,9 @@ import { clearPendingStep, pendingStepEnd, readDeviceToken, readPendingStep, set
 import { verifyAssertion, verifyRegistration } from "./passkey-check";
 import { addMyPasskey, mayAddPasskey, type Adder } from "@/lib/parents/passkey-settings";
 import type { AccountProvider } from "@/lib/parents/account-providers";
-import { finishAccountTrip, startAccountTrip } from "./parent-account-trip";
+import { refusedAccount } from "@/lib/parents/account-signin";
+import { finishAccountTrip, signInAddress, startAccountSignin, startAccountTrip, type TripEnd } from "./parent-account-trip";
+import { env } from "@/env";
 import { provePasskeyAgain } from "@/lib/parents/asking-again";
 
 /** The passkey library's challenge, the one library path the door leaves open that writes a row (parent-auth.ts). */
@@ -59,33 +61,61 @@ const LIMITED = { ok: false, error: "rate_limited" } as const;
  */
 const passkeyStepAnswer = (app: boolean, backup: boolean) => ({ ok: true, step: "passkey", app, ...(!app && backup ? { backup: true } : {}) });
 
+/** What a pending step began with, as a proof: a password or a connected account (the step holds one, never both). */
+const firstOf = (step: PendingStep): FirstProof => ("password" in step ? { password: step.password } : { account: step.account });
+
 /**
  * The end of a second step that went through, the emailed code's (/portal-code/check), since slice SI-6a the
  * authenticator app's or a backup code's (/portal-app/check) and since slice SI-7a a passkey's after a password
  * (/portal-passkey/check) alike: the one finish every sign-in goes through, with the
- * pending step's person and password and what the step spent as the proof; refused, the pending step is cleared, since
+ * pending step's person, its password or connected account, and what the step spent as the proof; refused, the pending step is cleared, since
  * what it spent can't be used again.
  */
-async function finishSecondStep(ctx: GenericEndpointContext, step: PendingStep, spent: { codeId: string } | SecondFactorProof,
+async function finishSecondStep(ctx: GenericEndpointContext, step: PendingStep, spent: SecondFactorProof | { password: PasswordProof; codeId: string },
   ip: string | null, next: string | undefined) {
-  const done = await finishParentSignin(ctx, { parentId: step.parentId, email: step.email, ip, next,
-    proof: { password: { credentialId: step.credentialId, credentialUpdatedAt: step.credentialUpdatedAt }, ...spent } });
+  const done = await finishParentSignin(ctx, { parentId: step.parentId, email: step.email, ip, next, proof: "codeId" in spent ? spent : { ...firstOf(step), ...spent } });
   if (!done.ok) clearPendingStep(ctx);
   return done.ok ? { ok: true as const, next: done.next } : REJECTED;
 }
 
 /**
- * Connecting a parent's own Google or Microsoft account (the spec of 2026-12-21, slice 2; parent-account-trip.ts), for the
- * session the request carries and no other. The press answers the address to go to and sets the round trip's cookie; the
- * return is a plain page load, so it always answers a redirect. Neither makes a session.
+ * The end of a round trip that signs someone in with their connected account (slice 3 of the spec of 2026-12-21), in the
+ * password's place: finished at once on a remembered device, alone (Standard, neither a passkey nor an app) or as Strict's
+ * enrolment, and otherwise the pending step, with /sign-in told which step to draw. It answers where to send the browser.
  */
+async function finishAccountSignin(ctx: GenericEndpointContext, { signIn: r, next }: Extract<TripEnd, { signIn: unknown }>, ip: string | null): Promise<string> {
+  const who = { parentId: r.person.id, email: r.person.email };
+  if (!r.device && r.step === "second_factor") {
+    const now = new Date();
+    await setPendingStep(ctx, { ...who, account: r.account, endsAt: pendingStepEnd(now) }, now);
+    return signInAddress(!r.factors.passkey ? "app" : r.factors.app ? "passkey-app" : r.factors.backup ? "passkey-backup" : "passkey", next);
+  }
+  const proof = r.device ? { account: r.account, deviceId: r.device.deviceId } : r.step === "enrol" ? { account: r.account, enrol: true as const } : { account: r.account, alone: true as const };
+  const done = await finishParentSignin(ctx, { ...who, proof, ip, next });
+  return done.ok ? new URL(done.next, env.APP_URL).href : signInAddress("refused", next);
+}
+
+/**
+ * A parent's own Google or Microsoft account (the spec of 2026-12-21; parent-account-trip.ts): connecting one (`start`), for
+ * the session the request carries and no other, and signing in with one (`sign-in`), with none. A press answers the address
+ * to go to and sets the round trip's cookie, which says which of the two it was; the one return is a plain page load, so it
+ * always answers a redirect. Connecting makes no session; signing in ends in the one finish (finishAccountSignin()).
+ */
+const accountSignin = (provider: AccountProvider) => createAuthEndpoint(`/portal-account/${provider}/sign-in`, {
+  method: "POST", body: z.object({ next: z.string().max(MAX_RETURN_PATH).optional() }),
+}, async (ctx) => ctx.json(await startAccountSignin(ctx, provider, ctx.body.next, ipOf(ctx))));
 const accountStart = (provider: AccountProvider) => createAuthEndpoint(`/portal-account/${provider}/start`, { method: "POST" }, async (ctx) =>
   ctx.json(await startAccountTrip(ctx, adderOf(await getSessionFromCtx(ctx).catch(() => null) as LibrarySession), provider, ipOf(ctx))));
 const accountReturn = (provider: AccountProvider) => createAuthEndpoint(`/portal-account/${provider}`, {
   method: "GET", query: z.looseObject({}).optional(),
 }, async (ctx) => {
   const who = adderOf(await getSessionFromCtx(ctx).catch(() => null) as LibrarySession);
-  const to = await finishAccountTrip(ctx, who, provider, ctx.query ?? {}, ipOf(ctx));
+  const end = await finishAccountTrip(ctx, who, provider, ctx.query ?? {}, readDeviceToken(ctx), ipOf(ctx));
+  // The return is a page load, so a finish that fails is refused like the rest, in the page's words, never as a bare error.
+  const to = "to" in end ? end.to : await finishAccountSignin(ctx, end, ipOf(ctx)).catch(async () => {
+    await refusedAccount(end.signIn.person, provider, "not_finished", ipOf(ctx)).catch(() => undefined);
+    return signInAddress("refused", end.next);
+  });
   ctx.setHeader("cache-control", "no-store");
   throw ctx.redirect(to);
 });
@@ -98,12 +128,13 @@ const accountReturn = (provider: AccountProvider) => createAuthEndpoint(`/portal
  * app in force, its code or a backup code (verifySecondFactor()), or, since slice SI-7a, for a person with a passkey, the
  * passkey (checkPasskeySignin(), passkey-signin.ts); a code of either kind with no pending step this server signed signs
  * nobody in. A passkey also signs in alone, with no address asked and no password (open questions 30 and 35): the
- * browser offers it, and its own unlock is the second step. Better Auth only makes
+ * browser offers it, and its own unlock is the second step. A connected Google or Microsoft account takes the password's
+ * place (finishAccountSignin()), never the second step's. Better Auth only makes
  * the session and its cookie, in the one finish every sign-in goes through (finishParentSignin(),
  * parent-signin-finish.ts), which only this plugin's endpoints call. The endpoints are named off /sign-in, so the
  * library's own rule of 3 tries in 10 seconds for /sign-in paths never meets them (their caps are customRules in
  * parent-auth.ts). Better Auth's own sign-up and password routes are never reachable: the only ways in are a password
- * and a second step, or a set-up link's new password, for an existing person, whose auth user the portal made with them.
+ * or a connected account and a second step, a passkey, or a set-up link's new password, for an existing person, whose auth user the portal made with them.
  */
 export const parentCodePlugin = () => ({
   id: "booster-parent-code",
@@ -151,7 +182,7 @@ export const parentCodePlugin = () => ({
         // have, the passkey first (/portal-passkey/check), with their app's code or a backup code beside it when they
         // have an app too (`app`, /portal-app/check), or, since slice SI-7b, one of their backup codes beside a passkey
         // alone when they hold unspent ones (`backup`, the same check: passkeyStepAnswer()).
-        await setPendingStep(ctx, { parentId: r.person.id, email: r.person.email, ...r.password, endsAt }, now);
+        await setPendingStep(ctx, { parentId: r.person.id, email: r.person.email, password: r.password, endsAt }, now);
         return ctx.json(r.factors.passkey ? passkeyStepAnswer(r.factors.app, r.factors.backup) : { ok: true, step: "app" });
       }
       // The emailed code. Its answer never says what happened to the mail (spec §12 invariant 9), and doesn't wait for it.
@@ -161,7 +192,7 @@ export const parentCodePlugin = () => ({
       // person's lock) sends nothing, and that is asked for instead, with the same pending step.
       const { delivery, ended, app, passkey, backup } = await sendSecondStepCode({ parentId: r.person.id, email: r.person.email, password: r.password, endsAt }, ip, now);
       void delivery;
-      if (!ended) await setPendingStep(ctx, { parentId: r.person.id, email: r.person.email, ...r.password, endsAt }, now);
+      if (!ended) await setPendingStep(ctx, { parentId: r.person.id, email: r.person.email, password: r.password, endsAt }, now);
       return ctx.json(passkey ? passkeyStepAnswer(app === true, backup === true) : { ok: true, step: app ? "app" : "code" });
     }),
     // The code again, for the pending step's person; nothing the browser sends names anyone. Always the same answer. The
@@ -170,9 +201,9 @@ export const parentCodePlugin = () => ({
     portalCodeResend: createAuthEndpoint("/portal-code/resend", { method: "POST" }, async (ctx) => {
       const now = new Date();
       const step = await readPendingStep(ctx, now);
-      if (step) {
-        const { delivery, ended } = await sendSecondStepCode({ parentId: step.parentId, email: step.email,
-          password: { credentialId: step.credentialId, credentialUpdatedAt: step.credentialUpdatedAt }, endsAt: step.endsAt }, ipOf(ctx), now);
+      // A step a connected account began is never sent a code: the answer is the same, and nothing is done.
+      if (step && "password" in step) {
+        const { delivery, ended } = await sendSecondStepCode({ parentId: step.parentId, email: step.email, password: step.password, endsAt: step.endsAt }, ipOf(ctx), now);
         void delivery;
         if (ended) clearPendingStep(ctx);
       }
@@ -184,18 +215,18 @@ export const parentCodePlugin = () => ({
       const ip = ipOf(ctx);
       const now = new Date();
       const step = await readPendingStep(ctx, now);
-      if (!step) {
+      // Nor does a step a connected account began take one: as with no step at all, and the step goes on to its own factor.
+      if (!step || !("password" in step)) {
         const why = await refuseCodeWithoutStep(ip, now);
         return ctx.json({ ok: false, error: why });
       }
-      const r = await verifySigninCode({ parentId: step.parentId, email: step.email,
-        password: { credentialId: step.credentialId, credentialUpdatedAt: step.credentialUpdatedAt } }, ctx.body.code, ip, now);
+      const r = await verifySigninCode({ parentId: step.parentId, email: step.email, password: step.password }, ctx.body.code, ip, now);
       if (!r.ok) {
         if (r.ended) clearPendingStep(ctx);
         return ctx.json({ ok: false, error: r.reason });
       }
       // Everything after the code is checked is the one finish every sign-in goes through (parent-signin-finish.ts).
-      return ctx.json(await finishSecondStep(ctx, step, { codeId: r.codeId }, ip, ctx.body.next));
+      return ctx.json(await finishSecondStep(ctx, step, { password: step.password, codeId: r.codeId }, ip, ctx.body.next));
     }),
     // The second step of a person with an authenticator app in force (the sign-in release, slice SI-6a): the app's
     // six-digit code, or one of their backup codes, for the pending step's person alone, as /portal-code/check takes the
@@ -212,8 +243,7 @@ export const parentCodePlugin = () => ({
         const why = await refuseCodeWithoutStep(ip, now);
         return ctx.json({ ok: false, error: why });
       }
-      const r = await verifySecondFactor({ parentId: step.parentId, email: step.email,
-        password: { credentialId: step.credentialId, credentialUpdatedAt: step.credentialUpdatedAt } }, ctx.body.code, ip, now);
+      const r = await verifySecondFactor({ parentId: step.parentId, email: step.email, ...firstOf(step) }, ctx.body.code, ip, now);
       if (!r.ok) {
         // A refusal that ends the step says only that (`ended`), whatever ended it (the app turned off since, a block, the
         // password or the address changed), so the page goes back to the password step (slice SI-6b, decision 10).
@@ -251,7 +281,7 @@ export const parentCodePlugin = () => ({
       const step = rawAlone === "1" ? null : left;
       const headers = ctx.headers ?? ctx.request?.headers ?? new Headers();
       const r = await checkPasskeySignin(ctx.body.response,
-        step ? { parentId: step.parentId, email: step.email, password: { credentialId: step.credentialId, credentialUpdatedAt: step.credentialUpdatedAt } } : null,
+        step ? { parentId: step.parentId, email: step.email, ...firstOf(step) } : null,
         (assertion) => verifyAssertion(headers, assertion), ip, now);
       if (!r.ok) {
         // A refusal that ends the step says only that (`ended`), as /portal-app/check does, so the page goes back to the
@@ -290,8 +320,10 @@ export const parentCodePlugin = () => ({
       return ctx.json(r.ok ? { ok: true } : { ok: false, error: r.error });
     }),
     portalGoogleStart: accountStart("google"),
+    portalGoogleSignin: accountSignin("google"),
     portalGoogleReturn: accountReturn("google"),
     portalMicrosoftStart: accountStart("microsoft"),
+    portalMicrosoftSignin: accountSignin("microsoft"),
     portalMicrosoftReturn: accountReturn("microsoft"),
     // A set-up link's sign-in (the sign-in release, slice SI-3a): the link form's action has set the password and holds
     // the proof of what it spent (choosePasswordFromLink(), password-set.ts), and finishes the sign-in here, through the

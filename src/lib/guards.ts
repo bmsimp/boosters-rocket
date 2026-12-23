@@ -16,7 +16,8 @@ export class AccessDenied extends Error {
   constructor() { super("Not allowed"); } // same message whatever the reason (spec §5.1)
 }
 
-export type StaffCtx = StaffIdentity & { effective: Effective; ip: string | null };
+/** `sessionId` is the session's row, for a change tied to the session it is made in (src/lib/staff/signin/proof.ts). */
+export type StaffCtx = StaffIdentity & { sessionId?: string; effective: Effective; ip: string | null };
 export type ParentCtx = ParentIdentity & { ip: string | null };
 
 export type GuardInfo = { door: "staff" | "parent" | "setup" | "setup-unlock" | "before-sign-in" | "enrolment"; permission?: Permission; self?: true;
@@ -57,8 +58,9 @@ export function staffAction<A extends unknown[], R>(permission: Permission, fn: 
 }
 
 /**
- * A staff member acting on their own record and nothing else (their own name): any signed-in staff member, with no
- * permission to check. The action must read and change only `ctx.staffUserId`'s own row, never an id it is given.
+ * A staff member acting on their own record and nothing else (their own name, how they sign in): any signed-in staff
+ * member, with no permission to check. The person is `ctx.staffUserId` alone, never an id it is given. An id it is given
+ * may name only one of the person's own rows (a passkey of theirs), looked up among those and nowhere else.
  * Registered as the staff door with `self`, which tests/integration/invariants.test.ts accepts in place of a permission.
  */
 export function staffSelfAction<A extends unknown[], R>(fn: (ctx: StaffCtx, ...args: A) => Promise<R>) {
@@ -149,7 +151,7 @@ export async function requirePluginPage(key: string, permission?: Permission): P
 }
 
 /**
- * The guard of a page accounting plugins share (the Xero spec, section 5: Balances, Accounting links, the Money hub),
+ * The guard of a page accounting plugins share (the Xero spec, section 5: Balances, Accounting links),
  * by the page's own address: `notFound()` unless a plugin that is on names it in its manifest, before anything about the
  * visitor is read; then requireStaffPage() with the page's permission, the same whichever plugin draws it.
  */

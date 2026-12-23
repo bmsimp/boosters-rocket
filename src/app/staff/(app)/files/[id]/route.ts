@@ -12,7 +12,8 @@ export const dynamic = "force-dynamic";
 /**
  * A club file opened by staff, to check what they posted (the club files spec, section 6). A route handler has no page
  * guard, so the staff session and Files.Club.ReadWrite are checked here, first; anyone else is sent where the pages send
- * them and gets no bytes. An unknown id answers 404. Not audited: a club file is the same for every family.
+ * them and gets no bytes. They open every file, whoever it is for. An unknown id answers 404. Not audited: a club file
+ * holds no one family's data.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
   const to = (p: string) => NextResponse.redirect(new URL(p, env.APP_URL), { headers: { "cache-control": "no-store" } });

@@ -52,7 +52,9 @@ export type Step = { id: string; name: string; startsOn: string | null; endsOn: 
 export type FamilyRoster = { familyId: AppFamilyId; students: readonly { id: AppStudentId; name: string }[] };
 
 /** How a requirement stands for one family or student, as its kind judges it (./kinds.ts), in the words a parent reads. */
-export type Standing = { met: boolean; words: string };
+export type Standing = { met: boolean; words: string;
+  /** Fundraising credit of the family's own that came off a payment with something still left on it, for a parent's page to say under it. */
+  creditCents?: number };
 
 /** What is recorded, as the rules ask for it. */
 export type Facts = {
@@ -69,6 +71,8 @@ export type Line = {
   words: string;
   /** Only while there is still something to do. */
   dueOn: string | null;
+  /** A payment's: the fundraising credit already off it, while something is still left (Standing). */
+  creditCents?: number;
 };
 
 export type StudentStanding = { id: AppStudentId; name: string; lines: Line[]; /** Every required item asked of this student is met or waived. */ done: boolean };
@@ -118,6 +122,7 @@ export function lineFor(requirement: Requirement, subject: SubjectId, facts: Fac
   return {
     requirementId: requirement.id, title: requirement.title, kind: requirement.kind, required: requirement.required,
     state, words: state === "waived" ? WAIVED_WORDS : standing.words, dueOn: state === "todo" ? requirement.dueOn : null,
+    ...(state === "todo" && standing.creditCents ? { creditCents: standing.creditCents } : {}),
   };
 }
 

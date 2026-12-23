@@ -13,8 +13,9 @@ import { E2E_SIGNIN, deviceTokenHash } from "../tests/e2e/signin-seed";
 import { hashPassword } from "better-auth/crypto";
 import { E2E_DETAILS } from "../tests/e2e/details-seed";
 import { E2E_MESSAGE, E2E_OTHER_FAMILY_MESSAGE, E2E_SCHEDULED } from "../tests/e2e/messages-seed";
-import { storeClubFiles } from "../tests/e2e/club-files-seed";
+import { storeClubFiles, storeGroupFiles } from "../tests/e2e/club-files-seed";
 import { storeCalendar } from "../tests/e2e/calendar-seed";
+import { storeFundraising } from "../tests/e2e/fundraising-seed";
 import { storeLent } from "../tests/e2e/lent-seed";
 import { PREVIEW_DATABASE, storeLentTrial } from "../tests/e2e/lent-trial-seed";
 import { fixStudentIds, storeHealth } from "../tests/e2e/health-seed";
@@ -121,7 +122,7 @@ async function main() {
   await sql`INSERT INTO message_scheduled (id, written_by, title, body, audience, email, file_ids, post_at) VALUES (${E2E_SCHEDULED.id}, ${staff!.id}, ${E2E_SCHEDULED.title},
           ${sql.json({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: E2E_SCHEDULED.text }] }] })}, 'everyone', false, '{}', now() + interval '200 days')`;
 
-  // The club's files (issue #342), the same for every family: no family's data.
+  // The club's files for everyone (issue #342): no family's data. Those for groups are stored after the groups, below.
   await storeClubFiles(sql, String(staff!.id));
 
   // QuickBooks as if an Admin had connected a sandbox company. The tokens are made up and never used: nothing in the e2e run reaches Intuit.
@@ -465,6 +466,8 @@ async function main() {
     await storeMoney(tx, (customer) => recordOf("family", customer, "a family's stored figures"));
     // The club calendar (tests/e2e/calendar-seed.ts): its groups name the app's students.
     await storeCalendar(tx, staff!.id as string, stepIds["Wrap-up"]!, (customer) => recordOf("student", customer, "a calendar group"));
+    // The club files for groups (issue #426), after the groups they are for.
+    await storeGroupFiles(tx, staff!.id as string);
     // What the club lends (tests/e2e/lent-seed.ts): its loans name the app's students.
     await storeLent(tx, staff!.id as string, (customer) => recordOf("student", customer, "a loan"));
     // On a pull request's preview alone: 20 made-up students to try Hand out with (tests/e2e/lent-trial-seed.ts).
@@ -475,6 +478,8 @@ async function main() {
     // Dues paid online (tests/e2e/dues-seed.ts): a refunded part of the Band fee for the Quetzalcoatl family, and a paid one for the Riveras.
     const [bandFee] = await tx`SELECT id FROM requirement WHERE title = 'Band fee'`;
     await storeDues(tx, { requirementId: bandFee!.id as string, zeldaId: p!.id as string, anaId: ana!.id as string, familyOf: (customer) => recordOf("family", customer, "a dues payment") });
+    // Fundraising credit (tests/e2e/fundraising-seed.ts): one fundraiser's shares given, some of the Riveras' used on the Band fee.
+    await storeFundraising(tx, { requirementId: bandFee!.id as string, staffId: staff!.id as string, familyOf: (customer) => recordOf("family", customer, "a fundraising credit") });
     // Students' health details (tests/e2e/health-seed.ts): on, with the seeded Admin as the reader.
     await storeHealth(tx, box, { staffId: staff!.id as string, zeldaId: p!.id as string, familyOf: (customer) => recordOf("family", customer, "health details"),
       studentOf: (customer) => recordOf("student", customer, "health details") });

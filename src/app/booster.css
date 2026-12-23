@@ -659,6 +659,7 @@ main.wrap.single > .page-head + .list { margin-top: var(--s4); max-width: 760px;
   .list-under > .list-row { flex-wrap: wrap; }
   .list-under > .list-row > .list-main { flex: 1 1 0; }
   .list-under > .list-row > .list-trail { flex: 1 0 100%; flex-direction: row; justify-content: flex-start; padding-left: calc(40px + var(--s4)); }
+  .list-under > .list-row:not(:has(> .status-icon)) > .list-trail { padding-left: 0; }
 }
 .list-row:has(> .status-icon) > .list-detail { padding-left: calc(40px + var(--s4)); }
 .list-detail > .help, .list-detail > p { margin-top: 0; }
@@ -997,7 +998,7 @@ ul.backup-codes { list-style: none; padding: var(--s3) var(--s4); display: grid;
 .signin .btn { width: 100%; margin-top: var(--s3); }
 .signin .btn:not(.btn-lg) { width: calc(100% + 8px); } /* its 4px clear border on each side, so what is drawn is the column's width */
 main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-column home grid */
-.signin [role="status"] { margin-top: var(--s3); }
+.signin [role="status"], .signin > .notice { margin-top: var(--s3); }
 .sign-out { display: grid; gap: var(--s2); justify-items: start; margin-top: var(--s3); }
 /* The Display page's way to Family on a phone, where Family has no tab; from 840px it is in the top links. */
 .display-family { margin-top: var(--s4); }
@@ -1449,10 +1450,10 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
   .table .backup-actions .confirm { justify-items: stretch; }
   .table .backup-actions .btn { width: 100%; }
 }
-/* Files: a row's presses keep their words on one line, and wrap side by side as whole buttons; from 1400px, where the
-   file's name still has room, all of them stand on one line. */
+/* Files: a row's presses keep their words on one line, and wrap side by side as whole buttons; from 1600px, where the
+   file's name and who it is for still have room, all of them stand on one line. */
 .table .file-actions .btn:not(dialog *) { white-space: nowrap; max-width: none; }
-@media (min-width: 1400px) {
+@media (min-width: 1600px) {
   .table td.t-quiet:has(.file-actions) { width: 1%; }
   .table .file-actions, .table .file-actions .row-actions { flex-wrap: nowrap; width: max-content; margin-left: auto; }
   .table .file-actions > *, .table .file-actions .btn:not(dialog *) { flex: none; }
@@ -1471,6 +1472,9 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 .combo-note:empty { display: none; }
 .hand-out-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); align-items: start; gap: var(--s4); }
 .hand-out-left { margin-top: var(--s4); }
+/* What a press took back: each piece's link is 48px, one beside the next, and one line of them is no taller than a title. */
+.lent-links { display: flex; flex-wrap: wrap; column-gap: var(--s4); margin-block: -12px; }
+.list-title .lent-links a.link-line { margin-block: 0; }
 /* A family's students with no books: Choose groups and Change stand side by side from 1400px, and the groups' names wrap
    instead. A long name still wraps inside its Change button, so the table never runs past its card. */
 @media (min-width: 1400px) {
@@ -1722,6 +1726,8 @@ html:has(.bulk-bar:not([hidden])), html:has(.who-came-foot) { scroll-padding-bot
 /* A passkey's name on Sign-in settings is the parent's own words, up to 50 characters with no space needed: it breaks
    anywhere rather than push a 360px page sideways. */
 .passkey-name { overflow-wrap: anywhere; }
+/* Signed out everywhere from Your account: only the answer and the way to sign in are left of the page's cards. */
+main:has(.signed-out) .box:not(:has(.signed-out)) { display: none; }
 /* ---- End of Accessibility fixes for parent pages ---- */
 
 /* Reduced motion: nothing moves; a busy spinner holds still. */

@@ -17,23 +17,26 @@ const count = (key: string, header: string, of: (i: ItemRow) => number): Column<
 /**
  * Lent items (docs/superpowers/specs/2026-12-22-lent-items-design.md, section 2): what the club lends, a row an item
  * with its pieces counted by where they are, Add an item in a Drawer (`?add=item`), and Hand out, the page's main button,
- * once a piece is ready to lend. The retired items are a list of their own below. Not found while lending is off. Not audited: it names no student.
+ * once a piece is ready to lend, with Take back beside it while anything is lent. The retired items are a list of their own below. Not found while lending is off. Not audited: it names no student.
  */
 export default async function LentItemsPage() {
   const ctx = await requireStaffPage("Lent.Items.Read");
   if (!(await partInUse("lending"))) notFound();
   const mayChange = can(ctx.effective, "Lent.Items.ReadWrite");
   const { active, retired } = await listItems();
-  const ready = active.some((i) => i.counts.ready > 0);
+  const ready = active.some((i) => i.counts.ready > 0), out = active.some((i) => i.counts.lent > 0);
   const add = mayChange ? (
-    <Drawer param="add" value="item" label="Add an item" variant={ready ? "outlined" : "filled"}>
+    <Drawer param="add" value="item" label="Add an item" variant={ready || out ? "outlined" : "filled"}>
       <ItemForm id="add-item" label="Add this item" save={addItemAction} />
     </Drawer>
   ) : undefined;
   return (
     <main className="wrap single">
       <PageHeader title="Lent items" lede="What the club lends to students, and what is still out."
-        actions={mayChange && ready ? <LinkButton href="/staff/lent/out" size="lg">Hand out</LinkButton> : undefined} />
+        actions={mayChange && (ready || out) ? <>
+          {ready && <LinkButton href="/staff/lent/out" size="lg">Hand out</LinkButton>}
+          {out && <LinkButton href="/staff/lent/in" size="lg" variant={ready ? "outlined" : "filled"}>Take back</LinkButton>}
+        </> : undefined} />
       {!mayChange && <Notice tone="info" live="none">Only staff who may keep the lent items can change them.</Notice>}
       <Card title="Items" titleId="items-h" headActions={add}>
         {active.length === 0 ? <EmptyState title="No items yet.">{mayChange ? "Add one, such as Marching jacket, then add its numbered pieces." : undefined}</EmptyState> : (

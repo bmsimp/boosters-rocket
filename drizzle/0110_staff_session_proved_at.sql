@@ -1,0 +1,1 @@
+ALTER TABLE "staff_auth_session" ADD COLUMN "proved_at" timestamp with time zone;

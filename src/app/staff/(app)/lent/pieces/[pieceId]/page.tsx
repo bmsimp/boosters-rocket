@@ -5,7 +5,7 @@ import { pieceForStaff } from "@/lib/lent/items";
 import { partInUse } from "@/lib/settings/parts";
 import { PageAnswer } from "@/app/components/page-answer";
 import { Card, Drawer, KeyValue, Notice, PageHeader } from "@/app/components/ui";
-import { changePieceAction, movePieceAction, removePieceAction } from "../../actions";
+import { changePieceAction, movePieceAction, removePieceAction, takeBackAction } from "../../actions";
 import { PieceForm, PiecePress, Remove, Retire } from "../../lent-forms";
 import { BackBy, WhereItIs } from "../../where-it-is";
 
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * One piece (docs/superpowers/specs/2026-12-22-lent-items-design.md, section 2): where it is, its size, serial number
- * and note for staff, changed in a Drawer; Set aside for repair and Retire while it is ready, Put it back in use while
+ * and note for staff, changed in a Drawer; Take back while it is lent, Set aside for repair and Retire while it is ready, Put it back in use while
  * it is set aside, and Remove while it was never lent. Not found while lending is off. Not audited: it names at most
  * the one student who has the piece, as the item's page does.
  */
@@ -30,7 +30,8 @@ export default async function LentPiecePage({ params }: { params: Promise<{ piec
     <main className="wrap single">
       <PageAnswer head={<PageHeader title={`${p.itemName} ${p.number}`} back={{ href: `/staff/lent/${p.itemId}`, label: `Back to ${p.itemName}` }}
         lede={<><WhereItIs piece={p} />{p.lentTo?.backBy && <>. Back by <BackBy backBy={p.lentTo.backBy} late={p.lentTo.late} /></>}</>}
-        actions={ready ? <PiecePress key="aside" label="Set aside for repair" variant="outlined" act={move.bind(null, "set_aside")} />
+        actions={mayEdit && p.lentTo ? <PiecePress key={p.lentTo.loanId} label="Take back" variant="filled" act={takeBackAction.bind(null, [p.lentTo.loanId])} />
+          : ready ? <PiecePress key="aside" label="Set aside for repair" variant="outlined" act={move.bind(null, "set_aside")} />
           : free && p.state === "set_aside" ? <PiecePress key="back" label={`Put ${p.number} back in use`} variant="filled" act={move.bind(null, "back_in_use")} /> : undefined} />}>
         {!mayChange && <Notice tone="info" live="none">Only staff who may keep the lent items can change them.</Notice>}
         {mayChange && !p.itemActive && <Notice tone="info" live="none">{p.itemName} is retired, so its pieces can&apos;t be changed.</Notice>}

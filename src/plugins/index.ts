@@ -265,7 +265,7 @@ export async function familiesByHand(tx?: Tx): Promise<boolean> {
 
 /**
  * The plugin that is on and names the page at `path` in its manifest, or null: a page accounting plugins share
- * (Payments, Balances, Accounting links, the Money hub) is there only while one that is on names it.
+ * (Payments, Balances, Accounting links) is there only while one that is on names it.
  */
 export async function pluginOfPage(path: string, tx?: Tx): Promise<Plugin | null> {
   return (await pluginsOn(tx)).find((p) => p.pages.some((x) => x.path === path)) ?? null;

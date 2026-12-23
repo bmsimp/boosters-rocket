@@ -21,13 +21,13 @@ import { openShop } from "./shop-seed";
 import { E2E_STORE } from "./store-seed";
 import { clearRequests, E2E_REQUEST } from "./guardian-request-seed";
 import { clearRegistrations, E2E_REGISTRATION, mintAskLink, registrationOn, welcomes } from "./registration-seed";
-import { E2E_FILES } from "./club-files-seed";
+import { E2E_FILES, E2E_GROUP_FILES } from "./club-files-seed";
 import { MOVER, makeMover, mintMoverLink, removeMover } from "./email-link-seed";
 import { QUESTIONS, removeQuestions, seedQuestions } from "./questions-seed";
 import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
 import { e2ePort } from "./run-config";
 import { NO_SUCH_LINK } from "./signin-links";
-import { holderOfAPasskey, NEWCOMER, NEWCOMER_PASSWORD, newcomerWithLink, portalSigninOn, removeStaffSignin, staffAppCode } from "./staff-signin-seed";
+import { holderOfAPasskey, NEWCOMER, NEWCOMER_PASSWORD, newcomerSignsIn, newcomerWithLink, portalSigninOn, removeStaffSignin, seededStaffWithGoogle, seededStaffWithoutGoogle, staffAppCode } from "./staff-signin-seed";
 
 /**
  * Pictures for the owner to look at, not a check of pixels: the QuickBooks settings page and its Disconnect asking first, a
@@ -70,6 +70,8 @@ import { holderOfAPasskey, NEWCOMER, NEWCOMER_PASSWORD, newcomerWithLink, portal
  * asking, done and refused, at both widths, light and dark.
  *
  * And staff portal sign-in (issue #312): the sign-in page, the set-up link's page, Settings, Staff and Staff sign-in.
+ *
+ * And how you sign in, on a staff member's own Your account (issue #424).
  *
  * And Health's Email words line with Settings › Emails saying Needs a look, and the Family name field (issue #194).
  *
@@ -421,17 +423,18 @@ test("Parents and a person's page, with books and without, for the owner to look
  * on a phone, and Integrations, at each project's width.
  */
 test("the staff menu and Integrations with no books, for the owner to look at", async ({ page }, info) => {
-  // No books and no store: the Money group is all QuickBooks' and the store's (tests/e2e/store-seed.ts opens one).
+  // No books and no store: all that is left of the Money group is Fundraising, which needs neither (tests/e2e/fundraising-seed.ts).
   await sql`UPDATE setting SET value = ${sql.json(["documenso"])} WHERE key = 'plugins.on'`;
   await sql`UPDATE setting SET value = ${sql.json({ where: "none" })} WHERE key = 'store.where'`;
   try {
     await page.goto("/staff");
     if (info.project.name === "phone") {
       await expect(page.locator("nav.staff-tabs")).toBeVisible();
-      await expect(page.locator("nav.staff-tabs").getByRole("link", { name: "Money" })).toHaveCount(0);
+      await expect(page.locator("nav.staff-tabs").getByRole("link", { name: "Money" })).toBeVisible();
     } else {
       await expect(page.locator("nav.staff-rail")).toBeVisible();
       await expect(page.locator("nav.staff-rail").getByRole("link", { name: "Balances" })).toHaveCount(0);
+      await expect(page.locator("nav.staff-rail").getByRole("link", { name: "Fundraising" })).toBeVisible();
     }
     await settle(page);
     await page.screenshot(shot("no-books-staff-menu", info.project.name));
@@ -2653,6 +2656,58 @@ test("staff portal sign-in, for the owner to look at", async ({ page, browser, b
   } finally { await removeStaffSignin(sql); }
 });
 
+test("how you sign in, on a staff member's own Your account, for the owner to look at", async ({ page, browser, baseURL }, info) => {
+  // Issue #424, at both widths, light and dark: a Google account's one line; portal sign-in's card with a passkey, a
+  // password, an app and codes; each Drawer and confirm; new codes; showing it's you; and signed out everywhere.
+  test.setTimeout(150_000);
+  await removeStaffSignin(sql);
+  await portalSigninOn(sql);
+  const visitor = await browser.newContext({ baseURL, viewport: info.project.use.viewport });
+  try {
+    await seededStaffWithGoogle(sql);
+    const look = async (on: typeof page, name: string) => {
+      for (const scheme of SCHEMES) { await on.emulateMedia({ colorScheme: scheme }); await settle(on); await on.screenshot(shot(`staff-account-${name}-${scheme}`, info.project.name)); }
+    };
+    await page.goto("/staff/account");
+    await expect(page.locator("main")).toContainText("You sign in with Google.");
+    await look(page, "google");
+    await visitor.credentials.install();
+    const own = await visitor.newPage(), dialog = own.locator("dialog[open]");
+    own.setDefaultTimeout(20_000);
+    const press = (name: string) => own.getByRole("button", { name, exact: true }).click();
+    await newcomerSignsIn(own, await newcomerWithLink(sql));
+    await own.goto("/staff/account?signin=add-passkey");
+    await dialog.getByLabel("Name (optional)").fill("Noor's phone");
+    await look(own, "add-passkey");
+    await dialog.getByRole("button", { name: "Add this passkey" }).click();
+    await expect(own.locator("main")).toContainText("Your passkey is added.");
+    await look(own, "show-its-you");
+    await press("Use my passkey");
+    await expect(own.locator("main")).toContainText("Thank you, that's you.");
+    await own.reload();
+    await look(own, "card");
+    await own.goto("/staff/account?signin=password");
+    await look(own, "password");
+    await own.goto("/staff/account?signin=app");
+    await dialog.getByRole("button", { name: "Show the QR code" }).click();
+    await expect(dialog.locator(".app-qr")).toBeVisible();
+    await look(own, "new-app");
+    await own.goto("/staff/account");
+    await press("Remove this passkey : Noor's phone");
+    await look(own, "remove");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await press("Make new backup codes");
+    await dialog.getByRole("button", { name: "Make new backup codes" }).click();
+    await expect(own.locator(".backup-codes")).toBeVisible();
+    await look(own, "codes");
+    await own.goto("/staff/account");
+    await press("Sign out everywhere");
+    await dialog.getByRole("button", { name: "Sign out everywhere" }).click();
+    await expect(own.locator("main")).toContainText("You're signed out everywhere, this device too.");
+    await look(own, "signed-out");
+  } finally { await visitor.close(); await seededStaffWithoutGoogle(sql); await removeStaffSignin(sql); }
+});
+
 /**
  * The club's own logo (issue #195): Change club settings with no logo, a logo chosen and saved (uploaded through the page,
  * redrawn by the browser), on White and then on the club's color; the Club page's Logo row; the parent's Home and the
@@ -3213,7 +3268,7 @@ test("students' health details, for the owner to look at", async ({ page, browse
   }
 });
 
-/** Club files (issue #342), at both widths, light and dark: nothing is saved, and no file is chosen. */
+/** Club files (issues #342 and #426), at both widths, light and dark: nothing is saved, and no file is chosen. */
 test("club files, for the owner to look at", async ({ page, browser }, info) => {
   const both = async (p: import("@playwright/test").Page, name: string, fullPage = true) => {
     for (const scheme of SCHEMES) {
@@ -3229,6 +3284,21 @@ test("club files, for the owner to look at", async ({ page, browser }, info) => 
   await page.getByRole("link", { name: "Add a file" }).click();
   await expect(page.getByRole("dialog", { name: "Add a file" }).getByLabel("Name families will see")).toBeVisible();
   await both(page, "club-files-add", false);
+  // Chosen groups with two ticked, scrolled to how many families that is.
+  const add = page.getByRole("dialog", { name: "Add a file" });
+  await add.getByRole("radio", { name: /^Chosen groups/ }).check();
+  for (const { group } of Object.values(E2E_GROUP_FILES)) await add.getByRole("checkbox", { name: new RegExp(`^${group} \\(`) }).check();
+  await add.getByText("This goes to 2 families.").scrollIntoViewIfNeeded();
+  await both(page, "club-files-add-groups", false);
+  if (info.project.name === "desktop") {
+    const was = page.viewportSize()!;
+    await page.setViewportSize({ width: 2560, height: 1440 });
+    await both(page, "club-files-add-groups-2560", false);
+    await page.goto("/staff/files");
+    await expect(page.getByRole("link", { name: handbook!.name, exact: true })).toBeVisible();
+    await both(page, "club-files-staff-2560");
+    await page.setViewportSize(was);
+  }
   for (const [param, title] of [["replace", `Replace ${handbook!.name}`], ["rename", `Change the name of ${handbook!.name}`]] as const) {
     await page.goto(`/staff/files?${param}=${handbook!.id}`);
     await expect(page.getByRole("dialog", { name: title })).toBeVisible();
@@ -3244,6 +3314,7 @@ test("club files, for the owner to look at", async ({ page, browser }, info) => 
     const parent = await context.newPage();
     await parent.goto("/files");
     await expect(parent.getByRole("link", { name: `Download ${handbook!.name}` })).toBeVisible();
+    await expect(parent.locator(".list-row").filter({ hasText: E2E_GROUP_FILES.own.name })).toContainText("For Drumline");
     await both(parent, "club-files-parent");
     await parent.goto("/");
     await expect(parent.getByRole("link", { name: "See club files" })).toBeVisible();

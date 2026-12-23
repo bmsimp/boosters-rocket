@@ -18,7 +18,7 @@ const cookieOf = (ctx: GenericEndpointContext, maxAge?: number) => {
 };
 
 export function setStaffStep(ctx: GenericEndpointContext, step: StaffStep): void {
-  const sealed = secretBox().seal(JSON.stringify({ s: step.staffUserId, a: step.authUserId, c: step.credentialId, u: step.credentialUpdatedAt.getTime(), x: step.endsAt.getTime() }), AAD);
+  const sealed = secretBox().seal(JSON.stringify({ s: step.staffUserId, a: step.authUserId, c: step.credentialId, u: step.credentialUpdatedAt.getTime(), o: step.signedOutSeen, x: step.endsAt.getTime() }), AAD);
   const c = cookieOf(ctx, STAFF_STEP_LIFE_MS / 1000);
   ctx.setCookie(c.name, `${sealed.keyId}.${Buffer.from(sealed.ciphertext, "base64").toString("base64url")}`, c.attributes);
 }
@@ -29,8 +29,8 @@ export function readStaffStep(ctx: GenericEndpointContext, now = new Date()): St
   const [keyId, body] = typeof value === "string" && value.length <= MOST_STORED ? value.split(".") : [];
   if (!keyId || !body) return null;
   try {
-    const v = JSON.parse(secretBox().open({ keyId, ciphertext: Buffer.from(body, "base64url").toString("base64") }, AAD)) as { s: string; a: string; c: string; u: number; x: number };
-    return v.x > now.getTime() ? { staffUserId: v.s, authUserId: v.a, credentialId: v.c, credentialUpdatedAt: new Date(v.u), endsAt: new Date(v.x) } : null;
+    const v = JSON.parse(secretBox().open({ keyId, ciphertext: Buffer.from(body, "base64url").toString("base64") }, AAD)) as { s: string; a: string; c: string; u: number; o: number; x: number };
+    return v.x > now.getTime() && typeof v.o === "number" ? { staffUserId: v.s, authUserId: v.a, credentialId: v.c, credentialUpdatedAt: new Date(v.u), signedOutSeen: v.o, endsAt: new Date(v.x) } : null;
   } catch { return null; }
 }
 

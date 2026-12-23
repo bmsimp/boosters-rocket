@@ -1,12 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { safely } from "@/app/components/action-error";
-import { ActionOutcome, Button, Checkbox, Field, Notice, TextInput } from "@/app/components/ui";
+import { ActionOutcome, Button, Field, TextInput } from "@/app/components/ui";
 import { STAFF_SIGNIN_COPY as COPY } from "@/lib/staff/signin/copy";
 import { chooseStaffPasswordAction, finishStaffPasswordAction } from "../../actions";
+import { AppScan, CodesToKeep, type AppToScan } from "../../shown-once";
 
 type No = { ok: false; errors: string[]; unsure?: true };
-type App = { key: string; qr: { size: number; path: string } };
 const failed: No = { ok: false, errors: [COPY.setUpFailed] };
 
 /**
@@ -15,7 +15,7 @@ const failed: No = { ok: false, errors: [COPY.setUpFailed] };
  * `onDone` is given the backup codes; `onStopped` an answer after which this link's page can go no further.
  */
 export function PasswordWay({ token, onDone, onBack, onStopped }: { token: string; onDone: (r: { message: string; codes: string[] }) => void; onBack: () => void; onStopped: (r: No) => void }) {
-  const [app, setApp] = useState<App | null>(null);
+  const [app, setApp] = useState<AppToScan | null>(null);
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [code, setCode] = useState("");
@@ -67,16 +67,7 @@ export function PasswordWay({ token, onDone, onBack, onStopped }: { token: strin
     <>
       <h1 className="page-title" ref={heading} tabIndex={-1}>{COPY.appTitle}</h1>
       <div className="stack">
-        <p>{COPY.appScan}</p>
-        <svg className="app-qr" viewBox={`0 0 ${app.qr.size} ${app.qr.size}`} role="img" aria-label={COPY.appQrLabel} shapeRendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
-          <rect width={app.qr.size} height={app.qr.size} fill="white" />
-          <path d={app.qr.path} fill="black" />
-        </svg>
-        <div>
-          <p>{COPY.appKey}</p>
-          <code className="app-key">{app.key}</code>
-        </div>
-        <CopyButton text={app.key.replace(/ /g, "")} label={COPY.copyKey} />
+        <AppScan app={app} />
         <form className="stack" onSubmit={(e) => { e.preventDefault(); void finish(); }}>
           <p id="staff-app-code-words">{COPY.appCodeLede}</p>
           <Field id="staff-app-code" label={COPY.appCode}>
@@ -91,37 +82,14 @@ export function PasswordWay({ token, onDone, onBack, onStopped }: { token: strin
   );
 }
 
-/** The ten backup codes, this once. The way on asks for the tick that they are saved, in words when it is missing. */
+/** The ten backup codes, this once. */
 export function BackupCodes({ codes, onSaved }: { codes: string[]; onSaved: () => void }) {
-  const [saved, setSaved] = useState(false);
-  const [problem, setProblem] = useState<No | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
   return (
     <>
       <h1 className="page-title" ref={heading} tabIndex={-1}>{COPY.codesTitle}</h1>
-      <div className="stack">
-        <p>{COPY.codesKeep}</p>
-        <ul className="backup-codes" aria-label={COPY.codesTitle}>{codes.map((c) => <li key={c}><code>{c}</code></li>)}</ul>
-        <CopyButton text={codes.join("\n")} label={COPY.copyCodes} />
-        <Checkbox id="staff-codes-saved" label={COPY.codesSaved} checked={saved} onChange={(e) => { setSaved(e.target.checked); setProblem(null); }} />
-        <ActionOutcome state={problem} />
-        <Button size="lg" onClick={() => (saved ? onSaved() : setProblem({ ok: false, errors: [COPY.codesSavedFirst] }))}>{COPY.codesDone}</Button>
-      </div>
+      <CodesToKeep codes={codes} done={COPY.codesDone} onSaved={onSaved} />
     </>
-  );
-}
-
-/** A press that copies `text`, and only it, saying in words whether it did. */
-function CopyButton({ text, label }: { text: string; label: string }) {
-  const [copied, setCopied] = useState<boolean | null>(null);
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(text); setCopied(true); } catch { setCopied(false); }
-  };
-  return (
-    <div className="stack">
-      <Button variant="outlined" onClick={() => void copy()}>{label}</Button>
-      {copied !== null && <Notice tone={copied ? "done" : "problem"}>{copied ? COPY.copied : COPY.copyFailed}</Notice>}
-    </div>
   );
 }

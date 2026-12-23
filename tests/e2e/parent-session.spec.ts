@@ -66,6 +66,9 @@ const OTHER_FAMILIES = [
   "57a0e000-0000-4000-8000-0000000000c3", "$72.00",
   // The Rivera family's dues payment: its id and what it paid (tests/e2e/dues-seed.ts).
   "d0e50000-0000-4000-8000-0000000000a2", "$43.21",
+  // Its fundraising credit: the use's id, what was used and what is left (tests/e2e/fundraising-seed.ts); and the
+  // fundraisers' names and the club's totals, which no family reads.
+  "f0c40000-0000-4000-8000-0000000000b1", "$17.29", "$82.71", "Marigold flower sale", "Snowcap car wash", "$1,234.56", "$987.65",
   // Its order still to ship: its id, and where it goes.
   "57a0e000-0000-4000-8000-0000000000c4", "Larkspur Parcel",
   // What the club lent the second family's student, and its note for staff (tests/e2e/lent-seed.ts).
@@ -92,6 +95,8 @@ const OTHER_FAMILIES = [
   "Pat Lee",
   // The Rivera family's refused buy-out (E2E_BUYOUT.refused, tests/e2e/buyout-seed.ts): its id; its requirement's title is above.
   "8d2e3f1a-6f3f-4000-8000-00000000b0b5",
+  // The club file for the second family's group (tests/e2e/club-files-seed.ts): its id and its name.
+  "f11e0000-0000-4000-8000-000000000005", "Zephyr valve oil guide",
   // The club calendar (tests/e2e/calendar-seed.ts): the event for a group only the second family is in, and its group;
   // and the note for staff on the Everyone game, which no parent page shows.
   "Tuba sectional", "Zephyr", "Bus 14 is confirmed"];
@@ -151,6 +156,17 @@ test("every requirement and waiver the seed gives another family alone is search
   const unsearched = [...titles.map((r) => r.title as string), ...reasons.map((r) => r.waived_reason as string)].filter((v) => !OTHER_FAMILIES.some((s) => v.includes(s)));
   expect(unsearched, `scripts/seed-e2e.ts gives another family these in the season, and nothing in OTHER_FAMILIES (tests/e2e/parent-session.spec.ts) `
     + `would find them on a parent page: ${unsearched.join(", ")}. Add a recognizable part of each.`).toEqual([]);
+});
+
+test("every club file the seed gives another family's groups alone is searched for", async () => {
+  // As above, for club files: one for groups that hold nobody of the Quetzalcoatl family must be findable by its id and its name.
+  const students = sql`SELECT id FROM student WHERE family_id IN (SELECT family_id FROM accounting_link WHERE customer_id = ${PARENT_SESSION_FAMILY} AND family_id IS NOT NULL)`;
+  const rows = await sql`SELECT f.id, f.name FROM club_file f WHERE f.audience = 'groups' AND NOT EXISTS (SELECT 1 FROM club_file_group g
+    JOIN club_group_member m ON m.group_id = g.group_id WHERE g.file_id = f.id AND m.student_id IN (${students}))`;
+  expect(rows.length).toBeGreaterThanOrEqual(1);
+  const unsearched = rows.flatMap((r) => [r.id as string, r.name as string]).filter((v) => !OTHER_FAMILIES.some((s) => v.includes(s)));
+  expect(unsearched, `scripts/seed-e2e.ts gives another family's groups these club files, and nothing in OTHER_FAMILIES (tests/e2e/parent-session.spec.ts) `
+    + `would find them on a parent page: ${unsearched.join(", ")}. Add each.`).toEqual([]);
 });
 
 test("every buy-out the seed gives another family is searched for", async () => {

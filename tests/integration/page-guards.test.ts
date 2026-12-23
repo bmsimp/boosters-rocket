@@ -86,7 +86,7 @@ const PLUGIN_PAGES = new Map(INSTALLED.flatMap((p) => p.pages.filter((g) => g.do
  * The pages accounting plugins share (the Xero spec, section 5), by address: thin, drawn by a slot of the plugin that is
  * on, so guarded by requireBooksPage() with the address and the permission every manifest that names it gives.
  */
-const BOOKS_PAGES = ["/staff/balances", "/staff/links", "/staff/money"];
+const BOOKS_PAGES = ["/staff/balances", "/staff/links"];
 const booksPageOf = (file: string) => BOOKS_PAGES.find((p) => file === `${STAFF_PAGES}${p.slice("/staff/".length)}/page.tsx`);
 
 /** The arguments of a guard's call written out as strings, or null for one the scan can't read. */
@@ -207,9 +207,9 @@ const ROUTE_HANDLERS: Record<string, string> = {
   "src/app/staff/(app)/roster/download/route.ts": "A staff session with Roster.Read, checked first in the handler (staffForList()); anyone else is redirected with no rows. Each download is audited (roster.list.downloaded) before a line is sent, with counts and no name; every cell through csvLine(); no-store, with a fixed file name (tests/integration/list-downloads.test.ts).",
   "src/app/staff/(app)/groups/[id]/download/route.ts": "A staff session with Roster.Read, checked first in the handler (staffForList()); anyone else is redirected with no rows. An unknown id is a 404 with no download audited. Each download is audited (calendar.group.downloaded) before a line is sent, with counts and no name; every cell through csvLine(); no-store, with a fixed file name (tests/integration/list-downloads.test.ts).",
   "src/app/staff/(app)/seasons/progress/[requirementId]/download/route.ts": "A staff session with Season.Progress.Read, checked first in the handler (staffForList()); anyone else is redirected with no rows. An unknown id is a 404 with no download audited. Guardians are in it only with Roster.Read too, phones only with Parents.ReadWrite. Each download is audited (season.progress.downloaded) before a line is sent, with counts and no name; every cell through csvLine(); no-store, with a fixed file name (tests/integration/list-downloads.test.ts).",
-  "src/app/(parent)/files/[id]/route.ts": "A club file for a parent: the parent session (a family chosen), checked first in the handler by parentLayoutCtx(), then that the session's family is active, then the file; without a session, a staff one among them, for an inactive family and an unknown id, the same 404 with no bytes. No-store, a fixed file name, not audited (tests/integration/club-files.test.ts).",
-  "src/app/staff/(app)/files/upload/route.ts": "A club file staff add, or a new copy of one (POST): a staff session with Files.Club.ReadWrite, checked in the handler before the body is read, anyone else refused in the same words; then the portal's own Origin; a Content-Length of at most 10 MB, the bytes counted as they arrive; saved with its audit row in one transaction (tests/integration/club-files.test.ts).",
-  "src/app/staff/(app)/files/[id]/route.ts": "A staff session with Files.Club.ReadWrite, checked in the handler before anything is read; anyone else is redirected with no bytes. A club file, the same for every family; an unknown id the same 404. No-store, a fixed file name, not audited (tests/integration/club-files.test.ts).",
+  "src/app/(parent)/files/[id]/route.ts": "A club file for a parent: the parent session (a family chosen), checked first in the handler by parentLayoutCtx(), then that the session's family is active, then the file, only while it is for that family (fileIsFor()); without a session, a staff one among them, for an inactive family, a file for groups none of its students is in and an unknown id, the same 404 with no bytes. No-store, a fixed file name, not audited (tests/integration/club-files.test.ts, club-file-groups.test.ts).",
+  "src/app/staff/(app)/files/upload/route.ts": "A club file staff add, or a new copy of one (POST): a staff session with Files.Club.ReadWrite, checked in the handler before the body is read, anyone else refused in the same words; then the portal's own Origin; a Content-Length of at most 10 MB, the bytes counted as they arrive; an add that doesn't say who it is for is refused, and its groups are read again; saved with its audit row in one transaction (tests/integration/club-files.test.ts, club-file-groups.test.ts).",
+  "src/app/staff/(app)/files/[id]/route.ts": "A staff session with Files.Club.ReadWrite, checked in the handler before anything is read; anyone else is redirected with no bytes. Any club file, whoever it is for; an unknown id the same 404. No-store, a fixed file name, not audited (tests/integration/club-files.test.ts).",
   "src/app/(parent)/messages/files/[id]/route.ts": "A club message's picture or file for a parent: the parent session (a family chosen), checked first in the handler by parentLayoutCtx(); without one, a staff session among them, the same 404 as for anything else, with no bytes. Only a file a version of a message this parent may see, and that isn't deleted, lists (parentFile(), seenByParent()); a held file, a deleted message's, one for groups none of their students is in, one to another family (tests/integration/message-family.test.ts), an unknown id: that 404. No-store, nosniff, the type read from the bytes and a fixed file name (tests/integration/messages-parent.test.ts).",
   "src/app/staff/(app)/messages/files/route.ts": "A message form's upload (POST): a staff session with Messages.Post.ReadWrite, checked in the handler before the body is read, anyone else refused in the same words; then the portal's own Origin; a Content-Length of at most 10 MB, the bytes counted as they arrive and dropped past it; then uploadFile()'s checks (the type by its bytes, the size, ten files), held by the uploader, audited. For an edit of a message to one family, someone who may not message one family is answered as for an unknown id (tests/integration/message-family.test.ts). JSON, no-store (tests/integration/messages-staff.test.ts).",
   "src/app/staff/(app)/messages/files/[id]/route.ts": "A staff session with Messages.Post.ReadWrite, checked in the handler before anything is read; anyone else is redirected with no bytes. A posted file of a message that isn't deleted, to anyone who may see messages; a held one to the staff member whose form holds it alone; anything else the same 404, a file of a message to one family among them, held or posted, for someone who may not message one family (tests/integration/message-family.test.ts). No-store, nosniff, the type read from the bytes and a fixed file name (tests/integration/messages-staff.test.ts).",
@@ -283,9 +283,14 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/calendar/absence-mail", names: "all", why: "the mail about who can't make an event reads a staff member's address and a guardian's, and clears every family's answers when the day moves" },
   { module: "@/lib/lent/items", names: "all", why: "what the club lends: students of every family who have a piece, and staff notes" },
   { module: "@/lib/lent/hand-out", names: "all", why: "Hand out: it lends to students of every family, and names who has a piece" },
+  { module: "@/lib/lent/take-back", names: "all", why: "Take back: every piece that is out with the student who has it, of every family, and what staff took back" },
   { module: "@/lib/lent/on-records", names: "all", why: "what any family's students have from the club, for its staff page" },
   { module: "@/lib/lent/rules", names: "all", why: "the staff words and rules of the lent items pages" },
   { module: "@/lib/lent/menu", names: "all", why: "the staff menu's entry for lent items" },
+  { module: "@/lib/fundraising/fundraisers", names: "all", why: "every fundraiser and its total, and every family's share and balance (the fundraising credit spec, slice F1)" },
+  { module: "@/lib/fundraising/using", names: "all", why: "it reads every family's balance and what each owes, and uses or returns it" },
+  { module: "@/lib/fundraising/setting", names: "all", why: "whether the club gives fundraising credit, and the locks of its writes" },
+  { module: "@/lib/fundraising/menu", names: "all", why: "the staff menu's entry for Fundraising" },
   { module: "@/lib/groups/requirements", names: "all", why: "which requirements every group is on, and what each of its students, of any family, is asked for only through it" },
   { module: "@/lib/groups/student-groups", names: "all", why: "it reads which requirements every group is on, and changes any student's groups by id" },
   { module: "@/lib/groups/groups", names: "all", why: "a group lists students of every family with their families' names, and every active student who may be added" },
@@ -334,11 +339,12 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/registration/staff", names: "all", why: "staff answer a new family's registration (issue #284): it compares what was typed with every family, student and guardian, and its add makes a family and gives addresses its sign-in" },
   { module: "@/lib/registration/link-settings", names: "all", why: "staff turn registration on and off (issue #284): it opens the club's sealed registration link" },
   { module: "@/lib/parents/people", names: "all", why: "staff block and rename people: a rename starts sends to QuickBooks for each membership's Parent customer (stage 3's slice 9h)" },
-  ...["links", "setup", "passkey-signin", "state", "switch", "ways-in", "last-admin", "list", "release", "copy", "webauthn-input", "authenticator", "password-signin", "setup-cookie", "setup-password", "signin-stands"].map((m) => (
+  ...["links", "setup", "passkey-signin", "state", "switch", "ways-in", "last-admin", "list", "release", "copy", "webauthn-input", "authenticator", "password-signin", "setup-cookie", "setup-password", "signin-stands", "proof", "account", "account-app", "account-copy"].map((m) => (
     { module: `@/lib/staff/signin/${m}`, names: "all" as const, why: "staff portal sign-in: the staff door's own, never the parents' (issue #312)" })),
   ...["staff-passkey-check", "staff-passkey-plugin", "staff-signin-finish", "staff-signin-step"].map((m) => (
     { module: `@/lib/auth/${m}`, names: "all" as const, why: "the staff door's own checks, waiting step and finish, never the parents' (issues #312 and #405)" })),
   { module: "@/lib/parents/signin-reset", names: "all", why: "an Admin's reset of a parent's sign-in reads and removes any person's sign-in, and the staff home's line reads every recent reset (the sign-in release, slice SI-9a)" },
+  { module: "@/lib/parents/account-switch", names: "all", why: "the club's switch for parents' Google and Microsoft sign-in: its count is of every parent (issue #423)" },
   { module: "@/lib/parents/staff-email-change", names: "all", why: "staff change any parent's sign-in email, and are told who else holds an address (issue #192)" },
   { module: "@/plugins/quickbooks/links/mapping", names: "all", why: "the accounting links screen reads every family's guardians' sign-in addresses and every customer of the roster cache (stage 4's slice M1)" },
   { module: "@/plugins/quickbooks/links/link-writes", names: "all", why: "the accounting links screen's presses link any family to any customer, reading every family's guardians and every customer of the roster cache to check it (stage 4's slice M3a)" },
@@ -362,7 +368,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/settings/turn-signing", names: "all", why: "turning a signing service on and off counts every family's unfinished forms (the signing spec, section 5)" },
   { module: "@/plugins/quickbooks/switch/switch", names: "all", why: "the switch page counts what a change of company ends and keeps: every family's links, records, requests and buy-outs (stage 4's slice M8)" },
   { module: "@/plugins/quickbooks/books/contact-take-in", names: "all", why: "the take-in of contact details reads every person, guardian row, family and cached customer at once (stage 3's slice 11a)" },
-  { module: "@/lib/files/club-staff", names: "all", why: "staff add, replace, rename, move and remove the club files every family can open (issue #342)" },
+  { module: "@/lib/files/club-staff", names: "all", why: "staff add, replace, rename, move and remove the club files, those for groups none of a parent's students is in among them (issues #342 and #426)" },
   { module: "@/lib/messages/staff", names: "all", why: "club messages for staff: every message, staff members' held files, posts, edits and an Admin's delete (club messages, slices 2 and 4)" },
   { module: "@/lib/messages/scheduled", names: "all", why: "scheduled messages: written by staff and in no parent read until they post, one family's among them (issue #278)" },
   { module: "@/lib/messages/mail", names: "all", why: "club messages' mail: it reads every parent's sign-in address to queue a message's email, and its results list other families' failed addresses (club messages, slice 4)" },
@@ -395,7 +401,8 @@ describe("every page guards itself", () => {
     expect(PLUGIN_PAGES.size).toBeGreaterThan(5);
     for (const file of PLUGIN_PAGES.keys()) expect(existsSync(path.join(root, file)), file).toBe(true);
     expect(PLUGIN_PAGES.get("src/app/staff/(app)/balances/page.tsx")).toEqual({ key: "quickbooks", permission: "Finance.Balance.Read" });
-    expect(PLUGIN_PAGES.get("src/app/staff/(app)/money/page.tsx")).toEqual({ key: "quickbooks", permission: null });
+    // The Money hub is the core's, as the other hubs are: Fundraising is on it with no books at all.
+    expect(PLUGIN_PAGES.has("src/app/staff/(app)/money/page.tsx")).toBe(false);
   });
 
   // The scan itself, on sources written here: what it accepts and what it catches.
@@ -478,9 +485,8 @@ describe("every page guards itself", () => {
       expect(staffPageProblem(CHECK, `${PLUGIN_IMPORT}export default async function P() { await ${call}; return null; }`), call).toContain("must be given the plugin's key and the permission its manifest names");
     }
     // A page accounting plugins share is guarded by its own address: another page's, another permission or one plugin's guard is caught.
-    const BALANCES = "src/app/staff/(app)/balances/page.tsx", MONEY = "src/app/staff/(app)/money/page.tsx";
+    const BALANCES = "src/app/staff/(app)/balances/page.tsx";
     expect(staffPageProblem(BALANCES, `${BOOKS_IMPORT}export default async function P() { const ctx = await requireBooksPage("/staff/balances", "Finance.Balance.Read"); return null; }`)).toBeNull();
-    expect(staffPageProblem(MONEY, `${BOOKS_IMPORT}export default async function P() { const ctx = await requireBooksPage('/staff/money'); return null; }`)).toBeNull();
     expect(staffPageProblem(BALANCES, `${PLUGIN_IMPORT}export default async function P() { await requirePluginPage("quickbooks", "Finance.Balance.Read"); return null; }`)).toContain(`must call requireBooksPage("/staff/balances", "Finance.Balance.Read") itself`);
     expect(staffPageProblem(BALANCES, `${STAFF_IMPORT}export default async function P() { await requireStaffPage("Finance.Balance.Read"); return null; }`)).toContain("must call requireBooksPage(");
     for (const call of [`requireBooksPage("/staff/balances")`, `requireBooksPage("/staff/balances", "Roster.Read")`, `requireBooksPage("/staff/links", "Finance.Balance.Read")`]) {
@@ -626,6 +632,8 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/parents/contact-edits.ts",
   // Club files (issue #342): the session family's read of them, a file's answer, and the pure rules both doors share.
   "src/lib/files/club-parent.ts",
+  // Which files a family may see: every one of those reads goes through its one condition, for the session's own family (issue #426).
+  "src/lib/files/club-audience.ts",
   "src/lib/files/answer.ts",
   "src/lib/files/types.ts",
   // A club message's body, checked and drawn: the staff form and pages and the parent pages (club messages, slice 3) read it.
@@ -747,6 +755,9 @@ const PARENT_CODE_ELSEWHERE = [
   // round trip, the provider's side of it, and the rows, each for the session's own person alone.
   "src/lib/parents/connected-accounts.ts",
   "src/lib/parents/account-providers.ts",
+  // Signing in with one (issue #423): the session's own person is who the account is, and which providers are on.
+  "src/lib/parents/account-signin.ts",
+  "src/lib/parents/accounts-on.ts",
   "src/lib/auth/parent-account-trip.ts",
   "src/lib/auth/parent-account-provider.ts",
   "src/lib/auth/parent-provider-address.ts",
@@ -793,6 +804,11 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/dues/service.ts",
   "src/lib/dues/stored.ts",
   "src/lib/dues/rules.ts",
+  // Fundraising credit (docs/superpowers/specs/2026-12-22-fundraising-credit-design.md): the session family's own
+  // balance, the credit on the payments of the families and students asked about, and the pure rules.
+  "src/lib/fundraising/my-credit.ts",
+  "src/lib/fundraising/standings.ts",
+  "src/lib/fundraising/rules.ts",
   "src/lib/calendar/audience.ts",
   // Who can't make an event (docs/superpowers/specs/2026-12-22-cant-make-it-design.md): the session family's own presses,
   // the name of the staff member an event names, and the pure rules.

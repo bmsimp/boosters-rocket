@@ -249,6 +249,10 @@ export const ACCOUNT_COPY = {
   what: (names: readonly string[]) => `Sign in with ${names.length === 1 ? names[0] : "one of these"} instead of your password.`,
   connectedSince: "Connected since",
   notConnected: "Not connected",
+  /** Beside a connected account whose provider the club has turned off: the connection is kept. */
+  offForNow: (name: string) => `The club has turned ${name} sign-in off for now.`,
+  /** Beside one whose provider is on with an app this server can't read: the sign-in page has no button for it. */
+  notWorking: (name: string) => `${name} sign-in isn't working right now.`,
   connect: (name: string) => `Connect ${name}`,
   connectBusy: (name: string) => `Opening ${name}…`,
   disconnect: (name: string) => `Disconnect ${name}`,
@@ -333,9 +337,10 @@ function withPasskey(app: boolean): HowWords {
 export type HowWords = { [K in keyof typeof WITH_APP]: string };
 /**
  * What the person has of their own, for the words: an authenticator app in force, and (since slice SI-7b) a passkey;
- * and (since slice SI-10b) whether the club is at Strict.
+ * and (since slice SI-10b) whether the club is at Strict. `accounts`: the connected accounts they can sign in with now, by
+ * name (myAccountsInUse()), which `how` alone says; a page that doesn't draw `how` leaves them out.
  */
-export type Factors = { app: boolean; passkey: boolean; strict: boolean };
+export type Factors = { app: boolean; passkey: boolean; strict: boolean; accounts?: readonly string[] };
 
 /**
  * The keys that say what a remembered device spares, at Strict, where it spares nothing (slice SI-10b). `second` names
@@ -363,6 +368,11 @@ function strictWords(f: Factors, words: HowWords): HowWords {
  * factor (which the gate makes unreachable: such a session is signed out or enrolling) Standard's words.
  */
 export function howYouSignIn(f: Factors): HowWords {
+  if (f.accounts?.length) {
+    const words = howYouSignIn({ ...f, accounts: undefined }), account = `your ${f.accounts.join(" or ")} account`;
+    return { ...words, how: f.app || f.passkey ? `${words.how} You can use ${account} in place of your password.`
+      : `You sign in with this address and your password, or with ${account}. With your password on a new device, we also email a code to this address.` };
+  }
   if (f.strict && (f.passkey || f.app)) return strictWords(f, howYouSignIn({ ...f, strict: false }));
   if (f.passkey) return withPasskey(f.app);
   if (f.app) return WITH_APP;

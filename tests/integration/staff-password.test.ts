@@ -397,7 +397,7 @@ describe("the second step", () => {
       await change(h);
       if (reason === "portal_signin_off") {
         // The path itself is gone, so the check is asked as a request already under way would.
-        const step: StaffStep = { staffUserId: h.pat.id, authUserId: h.authUserId, credentialId: h.credentialId, credentialUpdatedAt: new Date(), endsAt: new Date(Date.now() + 1000) };
+        const step: StaffStep = { staffUserId: h.pat.id, authUserId: h.authUserId, credentialId: h.credentialId, credentialUpdatedAt: new Date(), signedOutSeen: 0, endsAt: new Date(Date.now() + 1000) };
         await storePortalSignin(false);
         expect((await staffCodeStep(appCode(h.secret), { cookie: h.step })).status).toBe(404);
         expect(await checkStaffSecondStep(step, appCode(h.secret), null)).toEqual({ ...REJECTED, ended: true });
@@ -434,7 +434,7 @@ describe("the second step", () => {
     const [row] = await db.select().from(staffAuthAccount).where(eq(staffAuthAccount.id, credentialId));
     const [unspent] = await db.select().from(staffBackupCode);
     await db.insert(staffAuthSession).values({ id: "s", token: "t", userId: authUserId, expiresAt: new Date(Date.now() + 60_000) });
-    const proof: PasswordProof = { staffUserId: pat.id, authUserId, credentialId, credentialUpdatedAt: row!.updatedAt as Date, spent: { authenticatorId: appId } };
+    const proof: PasswordProof = { staffUserId: pat.id, authUserId, credentialId, credentialUpdatedAt: row!.updatedAt as Date, signedOutSeen: 0, spent: { authenticatorId: appId } };
     expect(await staffSigninStands(proof, "s", null)).toBe(true);
     expect(await staffSigninStands({ ...proof, credentialUpdatedAt: new Date(0) }, "s", null)).toBe(false);
     expect(await staffSigninStands({ ...proof, spent: { authenticatorId: crypto.randomUUID() } }, "s", null)).toBe(false);

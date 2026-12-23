@@ -26,3 +26,12 @@ export function secondStepFor(o: { level: StepLevel; hasSecondFactor: boolean })
   if (o.hasSecondFactor) return { step: "second_factor" };
   return o.level === "standard" ? { step: "emailed_code" } : { step: null, reason: "strict_no_factor" };
 }
+
+/**
+ * What a connected Google or Microsoft account leaves to show, in place of a password (the spec of 2026-12-21, section 1's
+ * table; the owner's decisions): the person's passkey or app at either level, which an account never replaces; with
+ * neither, nothing at Standard (`none`: no emailed code), and at Strict the enrolment (`enrol`).
+ */
+export function stepAfterAccount(o: { level: StepLevel; hasSecondFactor: boolean }): "second_factor" | "enrol" | "none" {
+  return o.hasSecondFactor ? "second_factor" : o.level === "strict" ? "enrol" : "none";
+}

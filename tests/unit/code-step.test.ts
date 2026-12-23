@@ -109,6 +109,16 @@ describe("the code step kept on the device", () => {
     }
   });
 
+  it("keeps that the step followed a connected account, so a reload never asks for a password again, and reads anything but true as not", () => {
+    for (const step of [{ kind: "app" }, { kind: "passkey", app: true }, { kind: "passkey", app: false, backup: true }] as const) {
+      const store = memoryStore();
+      saveCodeStep(store, { sentAt: T, next: null, ...step, account: true });
+      expect(loadCodeStep(store, T + 1000)).toEqual({ sentAt: T, next: null, ...step, account: true });
+    }
+    const odd = memoryStore({ [CODE_STEP_KEY]: JSON.stringify({ sentAt: T, next: null, kind: "app", account: "yes" }) });
+    expect(loadCodeStep(odd, T + 1000)).toEqual({ sentAt: T, next: null, kind: "app" });
+  });
+
   it("reads a passkey step whose app bit is not true or false as the code step", () => {
     const store = memoryStore({ [CODE_STEP_KEY]: JSON.stringify({ sentAt: T, next: null, kind: "passkey", app: "yes" }) });
     expect(loadCodeStep(store, T + 1000)).toEqual({ sentAt: T, next: null, kind: "code" });

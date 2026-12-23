@@ -12,7 +12,7 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, parent, parentAuthAccount, parentAuthUser, parentDevice, parentSigninToken, signinCode } from "@/lib/db/schema";
+import { auditLog, parent, parentAuthAccount, parentAuthUser, parentConnectedAccount, parentDevice, parentSigninToken, signinCode } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { normalizeEmail } from "@/lib/setup/state";
 import { env } from "@/env";
@@ -26,6 +26,8 @@ import { secondStepFor } from "./second-step-rule";
 import { authenticatorStands, backupCodeStands, hasAuthenticator, takeAuthenticatorCode, takeBackupCode, unspentBackupCodes } from "./authenticator";
 import { readSecondStepCode } from "./backup-codes";
 import { hasPasskey, hasSecondFactor, passkeyStands } from "./passkeys";
+import { accountsOn } from "./accounts-on";
+import type { AccountProvider } from "./account-providers";
 
 export const CODE_TTL_MS = 10 * 60 * 1000;
 export const CODE_MAX_TRIES = 5;
@@ -49,6 +51,15 @@ export const hashSigninCode = (parentId: string, code: string) =>
 export type PasswordProof = { credentialId: string; credentialUpdatedAt: Date };
 
 /**
+ * The connected Google or Microsoft account a sign-in was proved with, in the password's place (the spec of 2026-12-21,
+ * slice 3; checkAccountSignin(), account-signin.ts): its row of `parent_connected_account`, and `signedOutSeen`, the
+ * person's newest "Sign out everywhere" as the return read it. Connected again since, it is another row.
+ */
+export type AccountProof = { connectionId: string; signedOutSeen: number };
+/** What a second step follows: a password or an account, never both. */
+export type FirstProof = { password: PasswordProof } | { account: AccountProof };
+
+/**
  * What a set-up link's sign-in spent, as the transaction that set its password read and wrote it under the person's
  * lock (choosePasswordFromLink(), password-set.ts): the link's own row, now spent, and the `credential` row the set
  * wrote, by its id and the `updated_at` it was given. It never reaches the browser.
@@ -62,18 +73,20 @@ export type LinkSigninProof = { linkId: string; credentialId: string; credential
  * a passkey alone (the passkey's row id, checkPasskeySignin(), passkey-signin.ts: a passkey is two steps in one, open
  * question 35), a password and a device the portal remembers for the person (the device's row id), or a set-up link
  * (choosePasswordFromLink()). There is no proof of a code alone, an app's code alone or a backup code alone: none of
- * them signs anybody in.
+ * them signs anybody in. A connected account takes the password's place before an app's code, a backup code or a passkey,
+ * and on a remembered device; it never goes with an emailed code, and at Standard, for a person with neither a passkey nor
+ * an app, it stands alone (`alone`).
  */
-export type SigninProof = { password: PasswordProof; codeId: string } | ({ password: PasswordProof } & SecondFactorProof)
-  | PasskeyProof | { password: PasswordProof; deviceId: string } | { link: LinkSigninProof } | EnrolmentProof;
+export type SigninProof = { password: PasswordProof; codeId: string } | (FirstProof & SecondFactorProof)
+  | PasskeyProof | (FirstProof & { deviceId: string }) | { account: AccountProof; alone: true } | { link: LinkSigninProof } | EnrolmentProof;
 
 /**
- * Strict's enrolment (the sign-in release, slice SI-10a; open questions 21 and 22): a password alone, at the door or
- * chosen from a set-up link, of a person with no second factor in force while the club is at Strict. It makes a session
+ * Strict's enrolment (the sign-in release, slice SI-10a; open questions 21 and 22): a password or a connected account
+ * alone, at the door, or a password chosen from a set-up link, of a person with no second factor in force while the club is at Strict. It makes a session
  * that reaches only /one-more-step, where the person adds a passkey or an authenticator app (the one finish,
  * src/lib/auth/parent-signin-finish.ts, marks it `enrol_until`): no device is remembered and nothing is proved strong.
  */
-export type EnrolmentProof = { password: PasswordProof; enrol: true } | { link: LinkSigninProof; enrol: true };
+export type EnrolmentProof = (FirstProof & { enrol: true }) | { link: LinkSigninProof; enrol: true };
 
 /**
  * What an authenticator app's code or a backup code spent (verifySecondFactor()): the app's row or the spent code's,
@@ -91,10 +104,10 @@ export type SecondFactorProof = { authenticatorId: string; signedOutSeen: number
  */
 export type PasskeyProof = { passkeyId: string; signedOutSeen: number };
 
-/** The id of the person's newest `parent.sessions.end_all` row ("Sign out everywhere", signin-settings.ts), or 0. */
-export async function newestSignOutEverywhere(q: Pick<typeof db, "select">, parentId: string): Promise<number> {
+/** The id of the person's newest `parent.sessions.end_all` row ("Sign out everywhere", signin-settings.ts), or 0; with no person, the newest of anyone. */
+export async function newestSignOutEverywhere(q: Pick<typeof db, "select">, parentId: string | null): Promise<number> {
   const [row] = await q.select({ id: sql<number>`coalesce(max(${auditLog.id}), 0)`.mapWith(Number) }).from(auditLog)
-    .where(and(eq(auditLog.action, "parent.sessions.end_all"), eq(auditLog.targetType, "parent"), eq(auditLog.targetId, parentId)));
+    .where(and(eq(auditLog.action, "parent.sessions.end_all"), ...(parentId === null ? [] : [eq(auditLog.targetType, "parent"), eq(auditLog.targetId, parentId)])));
   return row?.id ?? 0;
 }
 
@@ -183,6 +196,20 @@ export async function credentialNow(q: Pick<typeof db, "select">, parentId: stri
   return rows[0]?.updatedAt ?? null;
 }
 export const samePassword = (stored: Date | null, proof: PasswordProof) => stored !== null && stored.getTime() === proof.credentialUpdatedAt.getTime();
+
+/**
+ * Why what a sign-in began with no longer stands, or null: the password replaced since; or the account disconnected (or
+ * connected again), its provider turned off, or a "Sign out everywhere" since its return. Read at each second step and by
+ * the last check, there under the person's lock.
+ */
+export async function firstProofGone(q: Pick<typeof db, "select">, parentId: string, first: FirstProof): Promise<"password_changed" | "account_gone" | "provider_off" | "signed_out_everywhere" | null> {
+  if ("password" in first) return samePassword(await credentialNow(q, parentId, first.password.credentialId), first.password) ? null : "password_changed";
+  const [held] = await q.select({ provider: parentConnectedAccount.provider }).from(parentConnectedAccount)
+    .where(and(eq(parentConnectedAccount.id, first.account.connectionId), eq(parentConnectedAccount.parentId, parentId)));
+  if (!held) return "account_gone";
+  if (!(await accountsOn(q))[held.provider as AccountProvider]) return "provider_off";
+  return (await newestSignOutEverywhere(q, parentId)) > first.account.signedOutSeen ? "signed_out_everywhere" : null;
+}
 
 /**
  * The second step's code, for the person a right password or a pending step names (never a typed address): decided,
@@ -381,7 +408,8 @@ const FACTOR_LIMITED: SecondFactorResult = { ok: false, reason: "rate_limited", 
  *     whose app's secret won't open, against which no guess was possible, so it never shuts the person out of their
  *     backup codes;
  * (c) as verifySigninCode() does before it looks at a code: the person still at the address, not blocked, and their
- *     `credential` row still the one the step proved (each ends the step), the last read in the try's transaction under
+ *     `credential` row still the one the step proved, or the account it began with still standing (firstProofGone(); each
+ *     ends the step), the last read in the try's transaction under
  *     the person's row (lockedPerson()), where their newest "Sign out everywhere" is read too, for the proof
  *     (SecondFactorProof.signedOutSeen): a press waits for the try, or the try for the press;
  * (d) the code by its shape (readSecondStepCode(), backup-codes.ts: spaces and dashes dropped, so "123 456" and
@@ -401,7 +429,7 @@ const FACTOR_LIMITED: SecondFactorResult = { ok: false, reason: "rate_limited", 
  * Every refusal is one answer to the browser, over a limit the over-limit one; the reasons are in the rows alone, and
  * no row holds the code, the secret or a hash.
  */
-export async function verifySecondFactor(step: { parentId: string; email: string; password: PasswordProof }, rawCode: string, ip: string | null, now = new Date()): Promise<SecondFactorResult> {
+export async function verifySecondFactor(step: { parentId: string; email: string } & FirstProof, rawCode: string, ip: string | null, now = new Date()): Promise<SecondFactorResult> {
   const byIp = await takeIpLimit("code_check_ip", ip, now);
   if (byIp !== "taken") {
     if (byIp === "first_refusal") await refuse("rate_limited", null, ip, { limit: "check_ip" });
@@ -430,7 +458,8 @@ export async function verifySecondFactor(step: { parentId: string; email: string
 
   const outcome = await db.transaction(async (tx) => {
     await lockedPerson(tx, p.id);
-    if (!samePassword(await credentialNow(tx, p.id, step.password.credentialId), step.password)) return "password_changed" as const;
+    const gone = await firstProofGone(tx, p.id, step);
+    if (gone) return { gone };
     const signedOutSeen = await newestSignOutEverywhere(tx, p.id);
     // No app in force (turned off since the password asked for it, slice SI-6b): the step can't go on, whatever was
     // typed; since slice SI-7b a backup code stands beside a passkey too (made with a first passkey), so the step ends
@@ -456,8 +485,8 @@ export async function verifySecondFactor(step: { parentId: string; email: string
       after: "left" in took ? { factor, left: took.left } : { factor }, ip }, tx);
     return "backupCodeId" in took ? { backupCodeId: took.backupCodeId, signedOutSeen } : { authenticatorId: took.authenticatorId, signedOutSeen };
   });
-  if (outcome === "password_changed") {
-    await writeAudit({ actor: parentActor(p), action: "signin.refused", targetType: "parent", targetId: p.id, after: { reason: outcome }, ip });
+  if (typeof outcome === "object" && "gone" in outcome) {
+    await writeAudit({ actor: parentActor(p), action: "signin.refused", targetType: "parent", targetId: p.id, after: { reason: outcome.gone }, ip });
     return FACTOR_REJECTED_ENDED;
   }
   if (outcome === "missed") return FACTOR_REJECTED;
@@ -528,6 +557,10 @@ export async function refuseCodeWithoutStep(ip: string | null, now = new Date())
  * - a remembered device: its row is still there, the person's and unexpired (`device_gone` otherwise: a block, a reset
  *   or anything else that ends all of a person's sign-in forgets every device).
  * - a set-up link: the link's row is still there and spent (`link_gone` otherwise).
+ * - a connected account, in the password's place: its row is still there and the person's, its provider still on, and no
+ *   "Sign out everywhere" since its return (firstProofGone()), and no `credential` row is read for it. Alone or on a
+ *   remembered device, the club is still at Standard (`strict_needs_factor` otherwise), and alone the person still has
+ *   neither a passkey nor an app (`second_factor_in_force`).
  * - Strict's enrolment (since SI-10a), by a password or a set-up link: as for either, and then the club still at Strict
  *   and the person still with no second factor in force (`enrol_not_strict` and `second_factor_in_force` otherwise:
  *   they sign in again by whatever now applies).
@@ -540,9 +573,14 @@ export async function signinStands(parentId: string, rawEmail: string, ip: strin
     const live = await lockedPerson(tx, parentId);
     // A passkey alone proved no password: a person whose password was reset keeps their passkeys, so no `credential`
     // row is read for it (slice SI-7a).
-    if ("passkeyId" in proof && !("password" in proof)) return { live, spent: await passkeyGoneOrSignedOut(tx, parentId, proof) };
-    const password = "link" in proof ? proof.link : "password" in proof ? proof.password : null;
-    if (password === null || !samePassword(await credentialNow(tx, parentId, password.credentialId), password)) return { live, spent: "password_changed" as const };
+    if ("passkeyId" in proof && !("password" in proof) && !("account" in proof)) return { live, spent: await passkeyGoneOrSignedOut(tx, parentId, proof) };
+    const gone = await firstProofGone(tx, parentId, "link" in proof ? { password: proof.link } : proof);
+    if (gone) return { live, spent: gone };
+    // An account with no second step of its own: only at Standard, and alone only for a person with neither factor.
+    if ("account" in proof && ("alone" in proof || "deviceId" in proof)) {
+      if ((await getParentSettings(tx)).level !== "standard") return { live, spent: "strict_needs_factor" as const };
+      if ("alone" in proof) return { live, spent: (await hasSecondFactor(parentId, tx)) ? "second_factor_in_force" as const : null };
+    }
     if ("enrol" in proof) {
       if ((await getParentSettings(tx)).level !== "strict") return { live, spent: "enrol_not_strict" as const };
       if (await hasSecondFactor(parentId, tx)) return { live, spent: "second_factor_in_force" as const };
@@ -566,7 +604,7 @@ export async function signinStands(parentId: string, rawEmail: string, ip: strin
         .where(and(eq(parentDevice.id, proof.deviceId), eq(parentDevice.parentId, parentId), gt(parentDevice.expiresAt, now)));
       return { live, spent: device !== undefined ? null : "device_gone" as const };
     }
-    // The password's enrolment spent nothing else: what it needs was read above.
+    // An enrolment by a password or an account spent nothing else: what it needs was read above.
     if (!("link" in proof)) return { live, spent: null };
     const [link] = await tx.select({ usedAt: parentSigninToken.usedAt }).from(parentSigninToken)
       .where(and(eq(parentSigninToken.id, proof.link.linkId), eq(parentSigninToken.parentId, parentId)));

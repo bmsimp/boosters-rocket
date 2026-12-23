@@ -23,7 +23,7 @@ const KINDS: { items: readonly (IntegrationKey | string)[]; id: string; title: s
     rule: "One accounting system is on at a time, with one company in it." },
   { items: signingPlugins().flatMap((p) => p.settings ?? []), id: "forms", title: "Signing", lede: "Families can sign forms in the portal with nothing to set up.", rule: "One signing service is on at a time." },
   { items: ["mail"], id: "mail", title: "Outgoing mail", lede: "How sign-in codes, password links, welcome emails and reminders reach parents.", rule: "One way of sending is used at a time." },
-  { items: ["sign-in"], id: "staff-sign-in", title: "Staff sign-in", lede: "How board members and directors sign in. Parents sign in with the portal's own passwords and codes, under Parent sign-ins.",
+  { items: ["sign-in"], id: "staff-sign-in", title: "Staff sign-in", lede: "How board members and directors sign in.",
     rule: "Staff can sign in with any that are on." },
   { items: ["parent-google", "parent-microsoft"], id: "parent-sign-in", title: "Parent sign-in", lede: "Other ways parents can sign in, beside the portal's own passwords and passkeys.",
     rule: "Use either, both or neither. Each needs an app of its own, not the staff one." },

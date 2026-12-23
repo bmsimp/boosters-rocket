@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { formatMoney } from "@/lib/cents";
 import { staffAction, type StaffCtx } from "@/lib/guards";
 import { setRequirementOwed } from "@/lib/seasons/setup";
 import { isUuid } from "@/lib/seasons/ids";
@@ -23,5 +24,6 @@ export const setOwedAction = staffAction(SETUP, async (ctx, requirementId: strin
   if (!r.ok) return r;
   // Parents read what is owed on Home and on the Season page.
   revalidatePath("/", "layout");
-  return { ok: true, message: amount.trim() === "" ? "Saved. Families read \"Not paid yet\" until it is marked paid." : "Saved." };
+  const back = r.returnedCents > 0 ? ` ${formatMoney(r.returnedCents)} of fundraising credit went back to families' balances.` : "";
+  return { ok: true, message: `${amount.trim() === "" ? "Saved. Families read \"Not paid yet\" until it is marked paid." : "Saved."}${back}` };
 });

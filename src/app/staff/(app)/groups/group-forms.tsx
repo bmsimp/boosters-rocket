@@ -24,7 +24,7 @@ export function GroupNameForm({ id, initial, label, save }: { id: string; initia
   }, null);
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!pending) startTransition(() => run()); }}>
-      <TextInput id={`${id}-name`} label="Name" hint="Such as Drumline, Color guard or Jazz band. Families see it on the group's events." maxLength={60}
+      <TextInput id={`${id}-name`} label="Name" hint="Such as Drumline, Color guard or Jazz band. Families see it on the group's events, messages and files." maxLength={60}
         value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
       {state && <ActionOutcome state={state} />}
       <p><Button type="submit" size="lg" busy={pending}>{pending ? "Saving…" : label}</Button></p>
@@ -77,7 +77,7 @@ export function AddStudentsBulk({ group, rows, then, act }: { group: string; row
   const words = (n: number) => (n === 1 ? "Add 1 student" : `Add ${n} students`);
   return (
     <BulkAction rows={shown} cap={PRESS_MAX} label={words} confirmLabel={(n) => `${words(n)} to ${group}`} busyLabel="Adding…" done="Added"
-      description={`Their families see this group's events and messages at once, earlier ones included.${then}`} act={act} />
+      description={`Their families see this group's events, messages and files at once, earlier ones included.${then}`} act={act} />
   );
 }
 

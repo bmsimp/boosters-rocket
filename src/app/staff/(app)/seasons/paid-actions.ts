@@ -26,10 +26,10 @@ const mark = (v: unknown): v is MarkInput => {
 const fields = (m: MarkInput): MarkInput => ({ amount: m.amount, paidOn: m.paidOn, note: m.note });
 const refresh = () => revalidatePath("/", "layout");
 
-/** Marks one family or student paid, with the amount, the date and a note for staff. */
-export const markPaidAction = staffAction(PROGRESS, async (ctx, requirementId: string, rosterTag: string, who: string, input: MarkInput): Promise<Done> => {
-  if (!isUuid(requirementId) || !tag(rosterTag) || !isUuid(who) || !mark(input)) return NOT_FROM_PAGE;
-  const r = await markPaid(requirementId, rosterTag, who, fields(input), op(ctx));
+/** Marks one family or student paid, with the amount, the date and a note for staff. `creditCents`: the fundraising credit the page showed on it. */
+export const markPaidAction = staffAction(PROGRESS, async (ctx, requirementId: string, rosterTag: string, who: string, creditCents: number, input: MarkInput): Promise<Done> => {
+  if (!isUuid(requirementId) || !tag(rosterTag) || !isUuid(who) || !Number.isSafeInteger(creditCents) || creditCents < 0 || !mark(input)) return NOT_FROM_PAGE;
+  const r = await markPaid(requirementId, rosterTag, who, fields(input), op(ctx), creditCents);
   if (!r.ok) return r;
   refresh();
   return { ok: true, message: "Marked paid. The family sees it as paid now." };
@@ -37,13 +37,14 @@ export const markPaidAction = staffAction(PROGRESS, async (ctx, requirementId: s
 
 /**
  * Marks many paid at once, with one amount and date for them all: each by markPaid() in its own transaction with its
- * own audit row (src/lib/bulk.ts), so one refused never undoes another; one already marked is skipped.
+ * own audit row (src/lib/bulk.ts), so one refused never undoes another; one already marked is skipped, and one with
+ * fundraising credit on it is refused, since it owes less than the others.
  */
 export const markManyPaidAction = staffAction(PROGRESS, async (ctx, requirementId: string, rosterTag: string, who: string[], input: MarkInput): Promise<BulkDone> => {
   const ids = idsFrom(who, isUuid);
   if (!isUuid(requirementId) || !tag(rosterTag) || ids === null || !mark(input)) return NOT_FROM_PAGE;
   const o = op(ctx), values = fields(input);
-  const one = async (id: string): Promise<Done> => { const m = await markPaid(requirementId, rosterTag, id, values, o); return m.ok ? { ok: true, message: "" } : m; };
+  const one = async (id: string): Promise<Done> => { const m = await markPaid(requirementId, rosterTag, id, values, o, "many"); return m.ok ? { ok: true, message: "" } : m; };
   const moved = await rosterMovedWords();
   const r = await eachRow(ids, (id) => id, one, { stop: (errors) => errors.includes(moved) });
   if (r.rows.some((x) => x.outcome === "done")) refresh();

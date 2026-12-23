@@ -31,7 +31,6 @@ import BalancesPage from "@/app/staff/(app)/balances/page";
 import FamilyBalancePage from "@/app/staff/(app)/balances/[familyId]/page";
 import ReconciliationPage from "@/app/staff/(app)/reconciliation/page";
 import LinksPage from "@/app/staff/(app)/links/page";
-import MoneyHub from "@/app/staff/(app)/money/page";
 import FamilyBuyoutsPage from "@/app/staff/(app)/roster/[id]/buyouts/page";
 import QuickBooksSettingsPage from "@/app/staff/(app)/settings/quickbooks/page";
 import QuickBooksSetupPage from "@/app/staff/(app)/settings/quickbooks/setup/page";
@@ -80,7 +79,6 @@ const PAGES: [path: string, page: Page, params: () => Record<string, string>][] 
   ["/staff/balances/[familyId]", FamilyBalancePage as Page, () => ({ familyId })],
   ["/staff/reconciliation", ReconciliationPage as Page, () => ({})],
   ["/staff/links", LinksPage as Page, () => ({})],
-  ["/staff/money", MoneyHub as Page, () => ({})],
   ["/staff/roster/[id]/buyouts", FamilyBuyoutsPage as Page, () => ({ id: familyId })],
   ["/staff/settings/quickbooks", QuickBooksSettingsPage as Page, () => ({})],
   ["/staff/settings/quickbooks/setup", QuickBooksSetupPage as Page, () => ({})],

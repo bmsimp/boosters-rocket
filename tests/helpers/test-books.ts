@@ -22,7 +22,6 @@ export const testBooks: Plugin = {
   tables: [],
   settings: null,
   pages: [
-    { path: "/staff/money", door: "staff", permission: null },
     { path: "/staff/balances", door: "staff", permission: "Finance.Balance.Read" },
     { path: "/payments", door: "parent", permission: null },
   ],

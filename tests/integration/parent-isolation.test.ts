@@ -102,7 +102,6 @@ const PARAMS: Record<string, (family: SeededParent) => Record<string, string | s
 /** Pages that show nothing about the family, and why. Everything else must show at least one of its own family's markers. */
 const NO_FAMILY_DATA: Record<string, string> = {
   "/display": "Display settings kept on the device, and the sign-out button.",
-  "/files": "The club's files, the same for every family.",
   "/calendar/outside/[key]": "An event of a calendar outside the portal, the same for every family.",
 };
 
@@ -125,14 +124,14 @@ const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   // And the club's messages: A has read neither the club's, its own group's nor the one to it alone (a card, with the newest's title), B both (the quiet line alone).
   // And Coming up (the calendar's slice C2): the family's next dates, the club's Everyone event among them, and the way to Calendar.
   "/": (family) => [`${family.spec.family.name}</h1>`, ...rosterOf(family), ...moneyMarkers(family.spec, "open"), ...family.season!.home, ...family.messages!.home,
-    "Coming up", family.calendar!.page[0]!, 'href="/calendar"', family.clubFile!.name, 'href="/files"'],
+    "Coming up", family.calendar!.page[0]!, 'href="/calendar"', family.groupFile!.name, 'href="/files"'],
   // The message for everyone, the one for the family's own group and the one to it alone.
   "/messages": (family) => [family.messages!.title, family.groupMessage!.title, family.familyMessage!.title],
   // "For" its group, its words and its file.
   "/messages/[id]": (family) => family.groupMessage!.page,
   "/messages/from/[staffId]": (family) => [family.groupMessage!.poster, family.groupMessage!.title],
-  // The club's one file, with the way to open it, and never who on the staff added it.
-  "/files": (family) => [family.clubFile!.name, `href="/files/${family.clubFile!.id}"`],
+  // The file for everyone and the one for the family's own group, which it names, each with the way to open it.
+  "/files": (family) => [family.clubFile!.name, `href="/files/${family.clubFile!.id}"`, family.groupFile!.name, `href="/files/${family.groupFile!.id}"`, `For ${family.groupFile!.group}`],
   // The Everyone event and the family's own group's event, each a link to its page, and the family's name.
   "/calendar": (family) => [family.spec.family.name, ...family.calendar!.page, `href="/calendar/${family.calendar!.groupEventId}"`],
   // The family's own group's event: its title and its group, by name.
@@ -305,6 +304,8 @@ describe("one family never sees another's data on a parent page", () => {
         if (!("html" in season)) expect.fail("/season must render with payments by hand");
         expect(season.html).toContain(BAND_CAMP);
         expect(season.html).toContain("Paid");
+        // Its own fundraising credit: its balance, and what came off its own payment (docs/agents/fundraising.md).
+        for (const words of viewer.credit!.page) expect(season.html).toContain(words);
       }
       await db.insert(setting).values({ key: PAYMENTS_SETTING, value: { byHand: false } }).onConflictDoUpdate({ target: setting.key, set: { value: { byHand: false } } });
       for (const [viewer, other] of [[a, b], [b, a]] as const) {

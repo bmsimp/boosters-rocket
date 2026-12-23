@@ -1,4 +1,4 @@
-// Staff only: the groups of students staff keep, for calendar events, requirements and club messages
+// Staff only: the groups of students staff keep, for calendar events, requirements, club messages and club files
 // (docs/superpowers/specs/2026-12-21-groups-everywhere-design.md; first the calendar's alone, 2026-11-29-calendar-design.md,
 // sections 3 and 6). What a group means for requirements is in ./requirements.ts and ./rule.ts. A group lists students of every family, with their families' names, as the roster does: parent
 // code never imports it (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts), and a parent reads of a group only
@@ -88,7 +88,7 @@ export function dealtOut(all: readonly string[]): Map<string, number> {
 }
 
 /**
- * The groups an event, a requirement or a message can be for, as their forms offer them: each one's name, its count of active
+ * The groups an event, a requirement, a message or a club file can be for, as their forms offer them: each one's name, its count of active
  * students, and whom it reaches (its families, or its students for a requirement asked of each student), as numbers
  * that stand for nothing outside this answer (the same number for the same family or student in every group of it), so
  * the form can say how many the groups ticked reach without being sent an id or a name. They are dealt out at random
@@ -217,7 +217,7 @@ export async function createGroup(raw: string, o: GroupOp): Promise<Done<{ group
   });
 }
 
-/** Renames a group. Families see the new name on its events and messages at once. */
+/** Renames a group. Families see the new name on its events, messages and files at once. */
 export async function renameGroup(id: string, raw: string, o: GroupOp): Promise<Done> {
   if (!isUuid(id)) return refuse(GROUP_GONE);
   return db.transaction(async (tx) => {
@@ -228,7 +228,7 @@ export async function renameGroup(id: string, raw: string, o: GroupOp): Promise<
     if (checked.name === g.name) return { ok: true as const, message: "That's its name already, so nothing changed." };
     const [after] = await tx.update(clubGroup).set({ name: checked.name, updatedAt: new Date() }).where(eq(clubGroup.id, g.id)).returning();
     await writeAudit({ actor: o.actor, action: "calendar.group.rename", permission: o.permission, targetType: "club_group", targetId: g.id, ip: o.ip, before: audited(g), after: audited(after!) }, tx);
-    return { ok: true as const, message: `Renamed to ${after!.name}. Families see the new name on its events and messages.` };
+    return { ok: true as const, message: `Renamed to ${after!.name}. Families see the new name on its events, messages and files.` };
   });
 }
 
@@ -258,7 +258,7 @@ export async function makeGroupInactive(id: string, o: GroupOp): Promise<Done> {
   });
 }
 
-/** Makes an inactive group active again: offered for new events, requirements and messages, and its events still to come reach its families again. */
+/** Makes an inactive group active again: offered for new events, requirements, messages and files, and its events still to come reach its families again. */
 export async function makeGroupActive(id: string, o: GroupOp): Promise<Done> {
   if (!isUuid(id)) return refuse(GROUP_GONE);
   const today = await clubToday();
@@ -325,7 +325,7 @@ export async function removeGroupStudent(groupId: string, studentId: string, o: 
 }
 
 /**
- * The groups an event, a requirement or a message is to be for, checked again in its own write: every id one of the club's active
+ * The groups an event, a requirement, a message or a club file is to be for, checked again in its own write: every id one of the club's active
  * groups, or one of `had`, the groups a requirement is on already, which it may keep once inactive. Locked so a group
  * can't change under the write. False when one isn't there.
  */

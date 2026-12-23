@@ -96,8 +96,8 @@ export function asRefusedParent(): void {
 }
 
 /** A staff member, as seedStaff() returns one. Their permissions are read from the database as usual. */
-export function asStaff(staff: { id: string; name: string; email: string }): void {
-  state.staff = { door: "staff", staffUserId: staff.id, name: staff.name, email: staff.email } satisfies StaffIdentity;
+export function asStaff(staff: { id: string; name: string; email: string }, sessionId?: string): void {
+  state.staff = { door: "staff", staffUserId: staff.id, name: staff.name, email: staff.email, ...(sessionId ? { sessionId } : {}) } satisfies StaffIdentity & { sessionId?: string };
   state.staffSession = true;
 }
 

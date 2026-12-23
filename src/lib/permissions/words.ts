@@ -32,6 +32,7 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Volunteer.Event.ReadWrite": "Make, change and cancel volunteer events and shifts",
   "Forms.Signature.Read": "See who has signed each form, and download signed forms",
   "Forms.Signature.ReadWrite": "Remind guardians to sign, and start an unfinished form again",
+  "Finance.Credit.ReadWrite": "Add fundraisers, give families equal shares, and use their credit on payments",
   "Lent.Items.Read": "See what the club lends, and which students have it",
   "Lent.Items.ReadWrite": "Keep the list of what the club lends: add, change and retire items and pieces",
   "Volunteer.Credit.ReadWrite": "Add, remove and correct a family's volunteer credit",
@@ -40,12 +41,13 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Calendar.Event.ReadWrite": "Add, change and cancel the club's calendar events",
   "Settings.Calendar.ReadWrite": "Turn families' calendar links off, or on again",
   "Settings.StudentHealth.ReadWrite": "Turn students' health details on or off, and name who can read them",
+  "Settings.Fundraising.ReadWrite": "Choose whether the club gives families fundraising credit",
   "Settings.Parts.ReadWrite": "Choose whether forms and volunteering are in use or coming soon, and turn lending on or off",
   "Calendar.Groups.ReadWrite": "Keep the groups of students: make and rename them, and add or remove students",
   "Calendar.Attendance.Read": "See who can't make an event, with their families and any reason given",
   "Calendar.Attendance.ReadWrite": "Mark who came to an event, and download the list",
   "Messages.Post.ReadWrite": "Post messages to every family or to chosen groups, edit your own, and see every message but those to one family, with who it was emailed to",
-  "Files.Club.ReadWrite": "Add, replace, rename, reorder and remove the files every family can open",
+  "Files.Club.ReadWrite": "Add, replace, rename, reorder and remove the files families can open",
   "Messages.Family.ReadWrite": "Send messages to one family, and read them",
   "Messages.Delete.ReadWrite": "Delete any message for good, with every earlier version and its files",
   "Settings.Messages.ReadWrite": "Allow messages to be emailed to families, or stop it",
@@ -67,7 +69,7 @@ export const PERMISSION_AREAS: { area: string; permissions: readonly Permission[
   { area: "Volunteering", permissions: ["Volunteer.Event.Read", "Volunteer.Event.ReadWrite", "Volunteer.Credit.ReadWrite"] },
   { area: "Lent items", permissions: ["Lent.Items.Read", "Lent.Items.ReadWrite"] },
   { area: "Calendar", permissions: ["Calendar.Event.Read", "Calendar.Event.ReadWrite", "Calendar.Attendance.Read", "Calendar.Attendance.ReadWrite"] },
-  { area: "Money", permissions: ["Finance.Balance.Read"] },
+  { area: "Money", permissions: ["Finance.Balance.Read", "Finance.Credit.ReadWrite"] },
   { area: "Store", permissions: ["Store.Items.ReadWrite", "Store.Orders.Read", "Store.Orders.ReadWrite", "Store.Codes.ReadWrite"] },
   { area: "Messages", permissions: ["Messages.Post.ReadWrite", "Messages.Family.ReadWrite"] },
   { area: "Files", permissions: ["Files.Club.ReadWrite"] },
@@ -79,10 +81,10 @@ export const PERMISSION_AREAS: { area: string; permissions: readonly Permission[
  * brings it (the roster's changes are made from the roster pages, behind Roster.Read; a family is made from a customer
  * on Reconciliation, a Roster.Read page too; the emails' words are changed on Settings, behind Settings.Club.Read; the groups of students list every family's
  * students, behind Roster.Read; who can't make an event is read on the event's page, behind Calendar.Event.Read; a message to one family is
- * written from the family's page, behind Roster.Read).
+ * written from the family's page, behind Roster.Read; fundraising credit is put back on a payment's progress page, behind Season.Progress.Read).
  */
 const SEE_WITH: Partial<Record<Permission, Permission>> = { "Roster.Family.ReadWrite": "Roster.Read", "Accounting.Link.ReadWrite": "Roster.Read", "Settings.Emails.ReadWrite": "Settings.Club.Read",
-  "Calendar.Groups.ReadWrite": "Roster.Read", "Calendar.Attendance.Read": "Calendar.Event.Read", "Messages.Family.ReadWrite": "Roster.Read" };
+  "Calendar.Groups.ReadWrite": "Roster.Read", "Calendar.Attendance.Read": "Calendar.Event.Read", "Messages.Family.ReadWrite": "Roster.Read", "Finance.Credit.ReadWrite": "Season.Progress.Read" };
 
 /**
  * The permission a ticked one brings with it: a ReadWrite brings its Read (rules.ts gives X.Read to a role that names

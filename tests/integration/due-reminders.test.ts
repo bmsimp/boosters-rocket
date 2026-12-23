@@ -16,8 +16,9 @@ import { getParentSettings, putParentSettings } from "@/lib/parents/settings";
 import { clearRosterOfOtherCompany } from "@/plugins/quickbooks/books/source";
 import { DUE_REMINDERS_JOB, DUE_REMINDERS_KEY, lastDueReminders, noteLook, sendDueReminders } from "@/lib/seasons/due-reminders";
 import { FIGURES_TELL_MS } from "@/lib/seasons/due-reminder-rules";
-import { accountingOff, resetDb, seedWorkingMail, untilALockIsAwaited } from "../helpers/db";
+import { accountingOff, resetDb, seedStaff, seedWorkingMail, untilALockIsAwaited } from "../helpers/db";
 import { seedDuesPayment } from "../helpers/dues";
+import { seedUse } from "../helpers/fundraising";
 import { ageMoney } from "../helpers/money";
 import { FAMILY_A, FAMILY_B, seedTwoFamilies, type SeededParent } from "../helpers/parent";
 import { TRIP_DEPOSIT_ITEM } from "../helpers/season";
@@ -98,6 +99,21 @@ describe("the reminders before a due date", () => {
     const fee = to(b).find((m) => m.subject.includes("March 24"))!;
     expect(fee.text).toContain(`${FEE} for ${AURELIO!.name}: $90.00 owed`);
     for (const never of ["$60.00", "left of"]) expect(fee.text + fee.html).not.toContain(never);
+  });
+
+  it("says only what is left once fundraising credit came off a payment, and nothing of one it covered", async () => {
+    const { a, b, ids } = await season();
+    await accountingOff();
+    await db.update(requirement).set({ owedCents: 15000 }).where(eq(requirement.id, ids[FEE]!));
+    await db.delete(requirementProgress).where(eq(requirementProgress.requirementId, ids[FEE]!));
+    const staff = await seedStaff({ email: "treasurer@club.example" });
+    await seedUse({ familyId: a.identity.familyId, requirementId: ids[FEE]!, cents: 15000, by: staff.id });
+    await seedUse({ familyId: b.identity.familyId, requirementId: ids[FEE]!, cents: 10000, by: staff.id });
+    await sendDueReminders(at(WAKE));
+    const fee = to(b).find((m) => m.subject.includes("March 24"))!;
+    expect(fee.text).toContain(`${FEE}: $50.00 left of $150.00`);
+    expect(fee.text + fee.html).not.toMatch(/credit|\$100\.00/i);
+    expect(to(a).map((m) => m.text).join()).not.toContain(FEE);
   });
 
   it("emails each family that still has one to do, once per due date, with only its own requirements and where each stands", async () => {

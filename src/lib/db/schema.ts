@@ -10,6 +10,7 @@ import { STORE_CODE_KINDS, STORE_ORDER_STATES, STORE_PHOTO_TYPES } from "../stor
 import { CARRIERS, ITEM_SHIPS } from "../store/shipping-rules";
 import { DUES_PAYMENT_STATES } from "../dues/rules";
 import { LENT_OWNERS, LENT_SORTS, LENT_STATES } from "../lent/rules";
+import { FUNDRAISER_WAYS, USE_STATES } from "../fundraising/rules";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updated = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -1862,7 +1863,9 @@ function authTables<
   return { user, session, account, verification };
 }
 
-const staffAuth = authTables("staff_auth");
+// `proved_at`: when the person last showed it's them again in this session, for a change to how they sign in
+// (src/lib/staff/signin/proof.ts). The portal's own column, written there alone; null until then.
+const staffAuth = authTables("staff_auth", {}, { provedAt: timestamp("proved_at", { withTimezone: true }) });
 export const staffAuthUser = staffAuth.user;
 export const staffAuthSession = staffAuth.session;
 export const staffAuthAccount = staffAuth.account;
@@ -2318,11 +2321,11 @@ export const clubEvent = pgTable("club_event", {
 ]);
 
 /**
- * A group of the app's students that staff keep ("Drumline", "Color guard"), for an event or a message that is for some
- * families only and for a requirement asked of some students only. A parent sees a group's name on an event or a message, never who else is
- * in it. An inactive group is offered for nothing new and reaches nobody on an event still to come; an event whose last
+ * A group of the app's students that staff keep ("Drumline", "Color guard"), for an event, a message or a club file that is
+ * for some families only and for a requirement asked of some students only. A parent sees a group's name on each of
+ * those, never who else is in it. An inactive group is offered for nothing new and reaches nobody on an event still to come; an event whose last
  * day was before `inactive_since` (the club's date it was made inactive) keeps it, so a group's past stays as it was.
- * A requirement it is already on still asks its students, and a message already posted to it stays theirs to read.
+ * A requirement it is already on still asks its students, and a message or a club file already for it stays theirs to read.
  */
 export const clubGroup = pgTable("club_group", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -3204,8 +3207,9 @@ export const registrationStudent = pgTable("registration_student", {
 ]);
 
 /**
- * Club files (docs/superpowers/specs/2026-12-22-club-files-design.md): the short list of papers every family can open
- * all season, such as the handbook, its bytes in the database so a backup carries them. `name` is what families see,
+ * Club files (docs/superpowers/specs/2026-12-22-club-files-design.md): the short list of papers families can open all
+ * season, such as the handbook, its bytes in the database so a backup carries them. `audience` is who a file is for,
+ * every family or the groups in `club_file_group`, fixed once it is added. `name` is what families see,
  * typed by staff; `type` is what the bytes are (src/lib/files/types.ts). `position` is the place in the one list, from 1
  * at the top. `revision` goes up with each new copy and each change of name, so a press from a page that is out of date
  * is refused. A new copy replaces the bytes in the same row, the old ones gone; Remove deletes the row.
@@ -3216,6 +3220,7 @@ export const clubFile = pgTable("club_file", {
   type: text("type", { enum: FILE_TYPES }).notNull(),
   size: integer("size").notNull(),
   bytes: bytes("bytes").notNull(),
+  audience: text("audience", { enum: ["everyone", "groups"] }).notNull().default("everyone"),
   position: integer("position").notNull(),
   revision: integer("revision").notNull().default(1),
   addedBy: uuid("added_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
@@ -3229,6 +3234,16 @@ export const clubFile = pgTable("club_file", {
   check("club_file_revision", sql`${t.revision} >= 1`),
   check("club_file_replaced_by_with_at", sql`(${t.replacedBy} is null) = (${t.replacedAt} is null)`),
 ]);
+
+/**
+ * The groups a club file with `audience = 'groups'` is for, gone with the file. Which families that is is never stored:
+ * it is read from the groups as they are now, by src/lib/files/club-audience.ts.
+ */
+export const clubFileGroup = pgTable("club_file_group", {
+  fileId: uuid("file_id").notNull().references(() => clubFile.id, { onDelete: "cascade" }),
+  groupId: uuid("group_id").notNull().references(() => clubGroup.id, { onDelete: "restrict" }),
+  createdAt: created(),
+}, (t) => [uniqueIndex("club_file_group_uq").on(t.fileId, t.groupId), index("club_file_group_group_ix").on(t.groupId)]);
 
 /**
  * A sort of thing the club lends to students: "Marching jacket", "Trombone"
@@ -3296,4 +3311,81 @@ export const lentLoan = pgTable("lent_loan", {
   index("lent_loan_student_ix").on(t.studentId),
   check("lent_loan_ended_together", sql`(${t.endedOn} is null) = (${t.endedHow} is null) and (${t.endedOn} is null) = (${t.endedBy} is null)`),
   check("lent_loan_ended_how", sql`${t.endedHow} in ('returned', 'lost', 'undone')`),
+]);
+
+/**
+ * Something the club ran, and what it raised (docs/superpowers/specs/2026-12-22-fundraising-credit-design.md, section 4;
+ * docs/agents/fundraising.md). `way`: how its money is given; only equal shares are built. What was given is its credits,
+ * never stored here, and what is over stays with the club.
+ */
+export const fundraiser = pgTable("fundraiser", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  heldOn: date("held_on", { mode: "string" }).notNull(),
+  raisedCents: integer("raised_cents").notNull(),
+  way: text("way", { enum: FUNDRAISER_WAYS }).notNull().default("equal"),
+  addedBy: uuid("added_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  check("fundraiser_name_length", sql`char_length(${t.name}) between 1 and 60`),
+  check("fundraiser_raised", sql`${t.raisedCents} between 1 and 100000000`),
+  check("fundraiser_way", sql`${t.way} in ('equal', 'family')`),
+]);
+
+/**
+ * An amount of a fundraiser given to a family, with the student the share was counted for, if any. The balance is the
+ * family's, whoever it was counted for, and is worked out from these and the uses (src/lib/fundraising/standings.ts),
+ * never stored. `taken_back_cents` is what staff returned to the club: a credit taken back in full is no longer live, and
+ * a fundraiser has one live credit at most for each family or student. Kept for good.
+ */
+export const fundraisingCredit = pgTable("fundraising_credit", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  fundraiserId: uuid("fundraiser_id").notNull().references(() => fundraiser.id, { onDelete: "restrict" }),
+  familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  studentId: uuid("student_id").references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(),
+  cents: integer("cents").notNull(),
+  givenBy: uuid("given_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
+  takenBackCents: integer("taken_back_cents").notNull().default(0),
+  takenBackAt: timestamp("taken_back_at", { withTimezone: true }),
+  takenBackBy: uuid("taken_back_by").references(() => staffUser.id, { onDelete: "restrict" }),
+  createdAt: created(),
+}, (t) => [
+  uniqueIndex("fundraising_credit_live_student_uq").on(t.fundraiserId, t.studentId).where(sql`student_id is not null and taken_back_cents < cents`),
+  uniqueIndex("fundraising_credit_live_family_uq").on(t.fundraiserId, t.familyId).where(sql`student_id is null and taken_back_cents < cents`),
+  index("fundraising_credit_fundraiser_ix").on(t.fundraiserId),
+  index("fundraising_credit_family_ix").on(t.familyId),
+  index("fundraising_credit_student_ix").on(t.studentId),
+  check("fundraising_credit_cents", sql`${t.cents} > 0 and ${t.takenBackCents} between 0 and ${t.cents}`),
+  check("fundraising_credit_taken_back_together", sql`(${t.takenBackCents} > 0) = (${t.takenBackAt} is not null) and (${t.takenBackAt} is null) = (${t.takenBackBy} is null)`),
+]);
+
+/**
+ * Credit used on a payment requirement: whose balance it came from (`family_id`) and the family or one student it came
+ * off for (exactly one of the two). It stays with the student's payment when they move family, so `family_id` may then
+ * be another family than the student's, which no parent is told. Only `used` counts toward the payment; every state but
+ * `put_back` counts against the balance. `waiting` and `stuck` are for QuickBooks (slice F3). Kept for good, and it keeps
+ * the requirement from being deleted.
+ */
+export const fundraisingUse = pgTable("fundraising_use", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  requirementId: uuid("requirement_id").notNull().references(() => requirement.id, { onDelete: "restrict" }),
+  forFamilyId: uuid("for_family_id").references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  forStudentId: uuid("for_student_id").references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(),
+  cents: integer("cents").notNull(),
+  state: text("state", { enum: USE_STATES }).notNull(),
+  usedBy: uuid("used_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
+  putBackAt: timestamp("put_back_at", { withTimezone: true }),
+  putBackBy: uuid("put_back_by").references(() => staffUser.id, { onDelete: "restrict" }),
+  createdAt: created(),
+}, (t) => [
+  index("fundraising_use_family_ix").on(t.familyId),
+  index("fundraising_use_requirement_ix").on(t.requirementId),
+  index("fundraising_use_for_family_ix").on(t.forFamilyId),
+  index("fundraising_use_for_student_ix").on(t.forStudentId),
+  check("fundraising_use_one_subject", sql`num_nonnulls(${t.forFamilyId}, ${t.forStudentId}) = 1 and (${t.forFamilyId} is null or ${t.forFamilyId} = ${t.familyId})`),
+  check("fundraising_use_cents", sql`${t.cents} > 0`),
+  check("fundraising_use_state", sql`${t.state} in ('waiting', 'used', 'put_back', 'stuck')`),
+  check("fundraising_use_put_back_together", sql`(${t.state} = 'put_back') = (${t.putBackAt} is not null) and (${t.putBackAt} is null) = (${t.putBackBy} is null)`),
 ]);

@@ -2,6 +2,7 @@ import { requireParentPage } from "@/lib/guards";
 import { canChangeMyEmail } from "@/lib/parents/email-change";
 import { hasAuthenticator } from "@/lib/parents/authenticator";
 import { hasPasskey } from "@/lib/parents/passkeys";
+import { myAccountsInUse } from "@/lib/parents/connected-accounts";
 import { howYouSignIn } from "@/lib/parents/signin-settings-copy";
 import { myGuardianRequests } from "@/lib/parents/guardian-requests";
 import { getParentSettings } from "@/lib/parents/settings";
@@ -27,8 +28,8 @@ export default async function FamilyPage() {
   const many = ctx.families.length > 1;
   // The person's own families come from the session (their open guardian rows), never from the page, and each is named
   // from the app's own record through the person's own row (myFamilyNames()), the way the chooser names them.
-  const [family, club, ownEmail, app, passkey, settings, asks, names, health] = await Promise.all([loadMyFamily(ctx), getClubSettings(), canChangeMyEmail(ctx), hasAuthenticator(ctx.parentId),
-    hasPasskey(ctx.parentId), getParentSettings(), myGuardianRequests({ familyId: ctx.familyId, parentId: ctx.parentId }), many ? myFamilyNames(ctx.parentId, ctx.families.map((f) => f.guardianId)) : null, myHealthRows(ctx.familyId)]);
+  const [family, club, ownEmail, app, passkey, settings, asks, names, health, accounts] = await Promise.all([loadMyFamily(ctx), getClubSettings(), canChangeMyEmail(ctx), hasAuthenticator(ctx.parentId),
+    hasPasskey(ctx.parentId), getParentSettings(), myGuardianRequests({ familyId: ctx.familyId, parentId: ctx.parentId }), many ? myFamilyNames(ctx.parentId, ctx.families.map((f) => f.guardianId)) : null, myHealthRows(ctx.familyId), myAccountsInUse(ctx.parentId)]);
   const others = names ? ctx.families.filter((f) => f.guardianId !== ctx.guardianId).map((f) => names.get(f.guardianId)).filter((n): n is string => !!n) : [];
   return (
     <main className="wrap single family-page">
@@ -58,8 +59,8 @@ export default async function FamilyPage() {
         </>}>
         {/* The sign-in email is shown here, once on the page, beside how it is used; the name only when Your details isn't shown. */}
         <KeyValue items={[!family && { key: "name", label: "Name", value: ctx.name }, { key: "email", label: "Email", value: ctx.email }]} />
-        {/* How they sign in: their passkey (since SI-7b), on a new device the code from their authenticator app (since SI-6b), or the code we email; at Strict, every time (SI-10b). */}
-        <p className="help">{howYouSignIn({ app, passkey, strict: settings.level === "strict" }).how}</p>
+        {/* How they sign in: their passkey (since SI-7b), on a new device the code from their authenticator app (since SI-6b), or the code we email; at Strict, every time (SI-10b); and a connected Google or Microsoft account they can use. */}
+        <p className="help">{howYouSignIn({ app, passkey, strict: settings.level === "strict", accounts }).how}</p>
       </Card>
     </main>
   );

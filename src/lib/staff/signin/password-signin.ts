@@ -13,7 +13,7 @@ import { readSecondStepCode } from "@/lib/parents/backup-codes";
 import { RATE_LIMITS, giveBackRateLimit, takeRateLimit, takeRateLimitPlace } from "@/lib/parents/rate-limit";
 import { env } from "@/env";
 import { takeStaffAppCode, takeStaffBackupCode } from "./authenticator";
-import { passwordStands, type PasswordProof, type PasswordRow } from "./signin-stands";
+import { newestSignedOut, passwordStands, type PasswordProof, type PasswordRow } from "./signin-stands";
 import { holdSwitch } from "./state";
 
 /** The most an address, a password and a code may hold as sent. */
@@ -21,7 +21,7 @@ export const MOST_STAFF_ADDRESS = 320, MOST_STAFF_PASSWORD = 1024, MOST_STAFF_CO
 /** How long the second step may take after the right password; never extended. */
 export const STAFF_STEP_LIFE_MS = 10 * 60 * 1000;
 /** A right password, waiting for its second step (src/lib/auth/staff-signin-step.ts keeps it in the browser, sealed). Not a session. */
-export type StaffStep = PasswordRow & { staffUserId: string; authUserId: string; endsAt: Date };
+export type StaffStep = PasswordRow & { staffUserId: string; authUserId: string; signedOutSeen: number; endsAt: Date };
 
 type Refused = { ok: false; error: "rejected" | "rate_limited" };
 const REJECTED: Refused = { ok: false, error: "rejected" };
@@ -49,6 +49,12 @@ function inTurn(work: () => Promise<boolean>, signal: AbortSignal | undefined): 
   last = mine.catch(() => undefined);
   return mine;
 }
+
+/** One password check, in its turn behind the door's own, for a change on Your account (./proof.ts). With no hash, one nobody knows. */
+export const passwordInTurn = async (hash: string | null, password: string): Promise<boolean | "gone" | "busy"> => {
+  const against = hash ?? await NOBODYS_HASH;
+  return inTurn(() => verifyPassword({ hash: against, password }).catch(() => false), undefined);
+};
 
 /** The refusal of a full wait, audited at most once in a limit's window. */
 async function refuseBusy(ip: string | null, now: Date): Promise<Refused> {
@@ -93,6 +99,7 @@ export async function checkStaffPassword(rawEmail: string, password: string, ip:
     .leftJoin(staffAuthAccount, and(eq(staffAuthAccount.userId, staffUser.authUserId), eq(staffAuthAccount.providerId, "credential")))
     .leftJoin(staffAuthenticator, eq(staffAuthenticator.userId, staffUser.authUserId))
     .where(eq(staffUser.email, email ?? "")), "staff_password_read_failed");
+  const signedOutSeen = await newestSignedOut(db, p?.id ?? "");
   const against = p?.hash ?? await NOBODYS_HASH;
   const right = await inTurn(() => verifyPassword({ hash: against, password }).catch(() => false), signal);
   // Nothing was checked, so nothing was guessed: the place goes back.
@@ -106,7 +113,7 @@ export async function checkStaffPassword(rawEmail: string, password: string, ip:
   if (reason || !p?.authUserId || !p.credentialId || !p.updatedAt) { await refused(reason ?? "no_password", "password", p ?? null, ip); return REJECTED; }
   await giveBackRateLimit(place.placeId);
   await writeAudit({ actor: { door: "staff", id: p.id, label: p.email }, action: "staff.signin.second_step_asked", targetType: "staff_user", targetId: p.id, ip });
-  return { ok: true, step: { staffUserId: p.id, authUserId: p.authUserId, credentialId: p.credentialId, credentialUpdatedAt: p.updatedAt, endsAt: new Date(at.getTime() + STAFF_STEP_LIFE_MS) } };
+  return { ok: true, step: { staffUserId: p.id, authUserId: p.authUserId, credentialId: p.credentialId, credentialUpdatedAt: p.updatedAt, signedOutSeen, endsAt: new Date(at.getTime() + STAFF_STEP_LIFE_MS) } };
 }
 
 /**
@@ -141,12 +148,13 @@ export async function checkStaffSecondStep(step: StaffStep | null, typed: string
     if (!on) return no("portal_signin_off", true);
     if (!p || p.status !== "active" || p.authUserId !== step.authUserId) return no("not_active", true);
     if (!(await passwordStands(tx, step.authUserId, step))) return no("password_changed", true);
+    if ((await newestSignedOut(tx, p.id)) > step.signedOutSeen) return no("signed_out_everywhere", true);
     if (code.kind === "neither") return no("wrong");
     const taken = code.kind === "app" ? await takeStaffAppCode(tx, step.authUserId, code.code, now) : await takeStaffBackupCode(tx, step.authUserId, code.code, now);
     if ("miss" in taken) return taken.miss === "no_app" ? no("no_app", true) : no(taken.miss);
     await writeAudit({ actor: { door: "staff", id: p.id, label: p.email }, action: "staff.signin.second_step", targetType: "staff_user", targetId: p.id,
       after: { factor, ...("left" in taken ? { left: taken.left } : {}) }, ip }, tx);
-    return { proof: { staffUserId: step.staffUserId, authUserId: step.authUserId, credentialId: step.credentialId, credentialUpdatedAt: step.credentialUpdatedAt, spent: "authenticatorId" in taken ? { authenticatorId: taken.authenticatorId } : { backupCodeId: taken.backupCodeId } } };
+    return { proof: { staffUserId: step.staffUserId, authUserId: step.authUserId, credentialId: step.credentialId, credentialUpdatedAt: step.credentialUpdatedAt, signedOutSeen: step.signedOutSeen, spent: "authenticatorId" in taken ? { authenticatorId: taken.authenticatorId } : { backupCodeId: taken.backupCodeId } } };
   }), "staff_second_step_failed");
   if ("proof" in out || out.reason === "unreadable") await giveBackRateLimit(place.placeId);
   if ("proof" in out) return { ok: true, proof: out.proof };

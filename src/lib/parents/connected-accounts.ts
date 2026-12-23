@@ -2,12 +2,12 @@
 // accounts"): connecting one at the end of a round trip, listing and disconnecting them in sign-in settings, and the one
 // delete an email change and a staff reset share. Everything is for the session's own person; an account is found by the
 // provider's fixed id alone. No row, log line or answer but the parent's own page holds the address an account showed, and
-// no audit row holds its id. Nothing here makes a session, or opens or extends the ten-minute window. Server only; parent code.
+// no audit row holds its id. Nothing here makes a session (signing in with one is account-signin.ts), or opens or extends the
+// ten-minute window. Server only; parent code.
 import "server-only";
 import { and, eq } from "drizzle-orm";
-import { z } from "zod";
 import { db, type Tx } from "@/lib/db/client";
-import { parent, parentConnectedAccount, setting } from "@/lib/db/schema";
+import { parent, parentConnectedAccount } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { ParentCtx } from "@/lib/guards";
 import { providerReadable, type CameBack } from "@/lib/auth/parent-account-provider";
@@ -15,6 +15,7 @@ import { accountConnectedMessage, accountsDisconnectedMessage } from "@/lib/mail
 import { currentBrand, sendMail } from "@/lib/mail/send";
 import { getClubSettings } from "@/lib/settings/club";
 import { ACCOUNT_NAMES, ACCOUNT_PROVIDERS, isAccountProvider, type AccountProvider } from "./account-providers";
+import { accountsOn } from "./accounts-on";
 import { currentPassword, sessionProvedRecently } from "./asking-again";
 import { hasPasskey } from "./passkeys";
 import { takeRateLimit } from "./rate-limit";
@@ -26,16 +27,18 @@ type Me = Pick<ParentCtx, "parentId" | "sessionId" | "email" | "ip">;
 type Reader = Pick<typeof db, "select">;
 export type AccountResult = { ok: true; message: string } | { ok: false; errors: string[] };
 
-/**
- * Which providers parents may use. Nothing writes it yet: the club's switch, with its audit rows, is slice 3's, so in a
- * release both are off and nobody is offered a connection. A value that can't be read is both off.
- */
-export const ACCOUNTS_ON_KEY = "parents.outside_accounts";
-const stored = z.object({ google: z.boolean().default(false), microsoft: z.boolean().default(false) });
-export async function accountsOn(q: Reader = db): Promise<Record<AccountProvider, boolean>> {
-  const [row] = await q.select({ value: setting.value }).from(setting).where(eq(setting.key, ACCOUNTS_ON_KEY));
-  const parsed = stored.safeParse(row?.value);
-  return parsed.success ? parsed.data : { google: false, microsoft: false };
+/** The providers a parent can sign in with now, in the page's order: on, with an app this server can read. */
+export async function accountsInUse(): Promise<AccountProvider[]> {
+  const on = await accountsOn();
+  const usable = await Promise.all(ACCOUNT_PROVIDERS.map(async (p) => on[p] && (await providerReadable(p))));
+  return ACCOUNT_PROVIDERS.filter((_, i) => usable[i]);
+}
+/** The names of the accounts this person can sign in with now: connected, and in use. For the words of how they sign in. */
+export async function myAccountsInUse(parentId: string): Promise<string[]> {
+  const mine = await connectedProviders(parentId);
+  if (mine.length === 0) return [];
+  const inUse = await accountsInUse();
+  return mine.filter((p) => inUse.includes(p)).map((p) => ACCOUNT_NAMES[p]);
 }
 
 /** Whether words about connected accounts mean anything at this club: a provider is on, or someone has one connected. */
@@ -51,17 +54,17 @@ export async function connectedProviders(parentId: string, q: Reader = db): Prom
   return ACCOUNT_PROVIDERS.filter((p) => rows.some((r) => r.provider === p));
 }
 
-/** One line of the card: since when it is connected and the address it showed then, or whether it can be connected now. */
-export type MyAccount = { provider: AccountProvider; connected: { since: string; shownEmail: string | null } | null };
+/** One line of the card: since when it is connected and the address it showed then, or that it can be connected now; whether the club has it on, and whether it works now (on, with an app this server can read). */
+export type MyAccount = { provider: AccountProvider; on: boolean; works: boolean; connected: { since: string; shownEmail: string | null } | null };
 /** The card's lines: each provider that is connected, or that the club has on and this server can use. None, and there is no card. */
 export async function myAccounts(parentId: string): Promise<MyAccount[]> {
   const [on, rows] = await Promise.all([accountsOn(), db.select({ provider: parentConnectedAccount.provider, createdAt: parentConnectedAccount.createdAt,
     shownEmail: parentConnectedAccount.shownEmail }).from(parentConnectedAccount).where(eq(parentConnectedAccount.parentId, parentId))]);
   const out: MyAccount[] = [];
   for (const provider of ACCOUNT_PROVIDERS) {
-    const row = rows.find((r) => r.provider === provider);
-    if (row) out.push({ provider, connected: { since: row.createdAt.toISOString(), shownEmail: row.shownEmail } });
-    else if (on[provider] && (await providerReadable(provider))) out.push({ provider, connected: null });
+    const row = rows.find((r) => r.provider === provider), works = on[provider] && (await providerReadable(provider));
+    if (row) out.push({ provider, on: on[provider], works, connected: { since: row.createdAt.toISOString(), shownEmail: row.shownEmail } });
+    else if (works) out.push({ provider, on: true, works, connected: null });
   }
   return out;
 }

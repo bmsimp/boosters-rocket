@@ -33,7 +33,7 @@ import { portalAddress } from "./link-delivery";
 import { SIGNIN_SETTINGS_COPY as COPY, howYouSignIn } from "./signin-settings-copy";
 import { authenticatorShown, hasAuthenticator, unspentBackupCodes } from "./authenticator";
 import { hasPasskey, passkeysOf } from "./passkeys";
-import { myAccounts, type MyAccount } from "./connected-accounts";
+import { myAccounts, myAccountsInUse, type MyAccount } from "./connected-accounts";
 
 type Me = Pick<ParentCtx, "parentId" | "sessionId" | "email" | "ip">;
 export type SettingsResult = { ok: true; message: string } | { ok: false; errors: string[] };
@@ -55,7 +55,9 @@ export type MyDevice = { id: string; thisOne: boolean; createdAt: string; lastUs
  * SI-5b) the person's remembered devices that are still unexpired, newest use first, the one this session names marked. A session from before SI-5b names none, and none is marked.
  */
 export type MySignin = { email: string; canChangeEmail: boolean; hasPassword: boolean; provedRecently: boolean; strict: boolean; devices: MyDevice[]; app: MyApp | null;
-  hasPasskey: boolean; passkeys: MyPasskey[]; backupCodesLeft: number; accounts: MyAccount[] };
+  hasPasskey: boolean; passkeys: MyPasskey[]; backupCodesLeft: number; accounts: MyAccount[];
+  /** The names of the connected accounts they can sign in with now (myAccountsInUse()), for the words of how they sign in. */
+  accountsInUse: string[] };
 
 /**
  * One of the person's passkeys as the page lists it (slice SI-7b), and all it is given: the row's id (the value of its
@@ -79,11 +81,11 @@ export async function loadMySignin(ctx: ParentCtx, now = new Date()): Promise<My
       .where(and(eq(parentDevice.parentId, ctx.parentId), gt(parentDevice.expiresAt, now))).orderBy(desc(parentDevice.lastUsedAt), parentDevice.id),
     authenticatorShown(ctx.parentId),
   ]);
-  const [passkeys, backupCodesLeft, accounts] = await Promise.all([passkeysOf(ctx.parentId), unspentBackupCodes(ctx.parentId), myAccounts(ctx.parentId)]);
+  const [passkeys, backupCodesLeft, accounts, accountsInUse] = await Promise.all([passkeysOf(ctx.parentId), unspentBackupCodes(ctx.parentId), myAccounts(ctx.parentId), myAccountsInUse(ctx.parentId)]);
   return { email: ctx.email, canChangeEmail, hasPassword: password !== null, provedRecently: provedRecently(strongAt, now), strict: settings.level === "strict",
     devices: devices.map((d) => ({ id: d.id, thisOne: d.id === thisDevice, createdAt: d.createdAt.toISOString(), lastUsedAt: d.lastUsedAt.toISOString() })),
     app: app ? { since: app.since.toISOString(), backupCodesLeft: app.backupCodesLeft } : null,
-    hasPasskey: passkeys.length > 0, backupCodesLeft, accounts,
+    hasPasskey: passkeys.length > 0, backupCodesLeft, accounts, accountsInUse,
     passkeys: passkeys.map((k) => ({ id: k.id, name: k.name, createdAt: k.createdAt.toISOString(), lastUsedAt: k.lastUsedAt?.toISOString() ?? null })) };
 }
 

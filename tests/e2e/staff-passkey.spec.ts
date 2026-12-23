@@ -1,9 +1,11 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import postgres from "postgres";
 import { layoutProblems, MIN_TARGET } from "./a11y-checks";
-import { NEWCOMER, NEWCOMER_PASSWORD, newcomerWithLink, portalSigninOn, removeStaffSignin, staffAppCode } from "./staff-signin-seed";
+import { NEWCOMER, NEWCOMER_PASSWORD, newcomerSignsIn, newcomerWithLink, portalSigninOn, removeStaffSignin, seededStaffWithGoogle, seededStaffWithoutGoogle, staffAppCode } from "./staff-signin-seed";
+import { staffSessionCookie } from "./staff-session";
 import { STAFF_SIGNIN_COPY as COPY } from "../../src/lib/staff/signin/copy";
+import { STAFF_ACCOUNT_COPY as MINE } from "../../src/lib/staff/signin/account-copy";
 
 /**
  * Staff portal sign-in in the browser (slice 1, issue #312): someone added to the staff opens their set-up link, adds a
@@ -21,7 +23,9 @@ async function looksRight(page: Page) {
   // A button fades from its busy look to its own: its colors are measured once it is there.
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
   expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
-  expect(await page.evaluate(layoutProblems, MIN_TARGET)).toEqual([]);
+  // An open dialog lies over the page on purpose, so the page's end and the tab bar under it are no finding.
+  const open = (await page.locator("dialog:modal").count()) > 0;
+  expect((await page.evaluate(layoutProblems, MIN_TARGET)).filter((p) => !(open && /still under .*dialog|nav\.tabs/.test(p.problem)))).toEqual([]);
 }
 
 test("a set-up link adds a passkey, and the passkey signs in to the staff pages", async ({ page, context }) => {
@@ -144,4 +148,107 @@ test("with portal sign-in off, as every club starts, the sign-in page has no pas
   await expect(page.getByLabel(COPY.password)).toHaveCount(0);
   await page.goto(`/staff/sign-in/set-up/${token}`);
   await expect(page.locator("main")).toContainText(COPY.linkNoGood);
+});
+
+test("on Your account: a passkey added, renamed, used and removed, new codes, a new app, a new password, and signing out everywhere", async ({ page, context }) => {
+  test.setTimeout(120_000);
+  await context.credentials.install();
+  const { codes } = await newcomerSignsIn(page, await newcomerWithLink(sql));
+  const main = page.locator("main"), dialog = page.locator("dialog[open]");
+  const press = (name: string, on: Locator | Page = page) => on.getByRole("button", { name, exact: true }).click();
+  const answered = async (words: string) => {
+    await expect(main.locator(".notice", { hasText: words })).toBeFocused();
+    await expect(dialog).toHaveCount(0);
+    await looksRight(page);
+  };
+  const putAway = async () => {
+    const list = await page.locator(".backup-codes code").allTextContents();
+    expect(list).toHaveLength(10);
+    await page.getByLabel(COPY.codesSaved).check();
+    await press(MINE.codesDone);
+    await expect(main).toContainText(MINE.codesLeft(10));
+    return list;
+  };
+  await page.goto("/staff/account");
+  await expect(main).toContainText(MINE.codesLeft(9));
+  await looksRight(page);
+
+  // A passkey, named; then a change asks again, since the sign-in was made without it.
+  await page.getByRole("link", { name: MINE.addPasskey }).click();
+  await looksRight(page);
+  await dialog.getByLabel(MINE.name).fill("Kitchen laptop");
+  await press(MINE.addThis, dialog);
+  await answered(MINE.passkeyAdded);
+  await expect(main).toContainText("Kitchen laptop");
+  await expect(page.getByRole("link", { name: MINE.changePassword })).toHaveCount(0);
+  await press(MINE.provePasskey);
+  await answered(MINE.proved);
+  await page.getByRole("link", { name: `${MINE.rename} : Kitchen laptop` }).click();
+  await dialog.getByLabel(MINE.newName).fill("Blue laptop");
+  await press(MINE.saveName, dialog);
+  await answered(MINE.renamed);
+  await expect(main).toContainText("Blue laptop");
+
+  await press(MINE.newCodes);
+  await looksRight(page);
+  await press(MINE.newCodes, dialog);
+  await answered(MINE.codesMade);
+  expect(await putAway()).not.toEqual(expect.arrayContaining([codes[1]]));
+
+  await page.getByRole("link", { name: MINE.newApp }).click();
+  await press(MINE.newAppStart, dialog);
+  const key = (await dialog.locator(".app-key").textContent())!;
+  await looksRight(page);
+  await dialog.getByLabel(COPY.appCode).fill(staffAppCode(key));
+  await press(MINE.newAppFinish, dialog);
+  await answered(MINE.newAppDone);
+  const latest = await putAway();
+  // The new app is newer than the proof: this time the password and a code.
+  await main.getByLabel(MINE.password, { exact: true }).fill(NEWCOMER_PASSWORD);
+  await main.getByLabel(MINE.proveCode).fill("ABCDE-FGHJK");
+  await press(MINE.provePassword);
+  await expect(main.getByRole("alert")).toContainText(MINE.passwordRejected);
+  await main.getByLabel(MINE.proveCode).fill(latest[0]!);
+  await press(MINE.provePassword);
+  await answered(MINE.proved);
+
+  await press(MINE.everywhere);
+  await press(MINE.everywhere, dialog);
+  await answered(MINE.signedOut);
+  await expect(main.getByRole("heading", { level: 2 })).toHaveText([MINE.title]); // nothing here says they're still signed in
+  await page.getByRole("link", { name: MINE.toSignIn }).click();
+  await page.getByRole("button", { name: COPY.passkeyButton }).click();
+  await expect(page).toHaveURL(/\/staff$/);
+
+  await page.goto("/staff/account");
+  await press(`${MINE.remove} : Blue laptop`);
+  await looksRight(page);
+  await press(MINE.remove, dialog);
+  await answered(MINE.removed);
+  await expect(main).not.toContainText("Blue laptop");
+  await page.getByRole("link", { name: MINE.changePassword }).click();
+  await looksRight(page);
+  await dialog.getByLabel(MINE.newPassword, { exact: true }).fill("eight copper kettles uphill");
+  await dialog.getByLabel(MINE.newPasswordAgain).fill("eight copper kettles uphill");
+  await press(MINE.changePassword, dialog);
+  await answered(MINE.passwordChanged);
+  expect((await page.request.get("/staff", { maxRedirects: 0 })).status()).toBeGreaterThanOrEqual(300);
+  await page.getByRole("link", { name: MINE.toSignIn }).click();
+  await page.getByLabel(COPY.email).fill(NEWCOMER);
+  await page.getByLabel(COPY.password, { exact: true }).fill("eight copper kettles uphill");
+  await press(COPY.signIn);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(COPY.stepTitle);
+});
+
+test("on Your account, someone who signs in with Google sees one line and nothing to change", async ({ page, context }) => {
+  await context.addCookies([staffSessionCookie()]);
+  await seededStaffWithGoogle(sql);
+  try {
+    await page.goto("/staff/account");
+    const card = page.getByRole("region", { name: MINE.title });
+    await expect(card).toContainText(MINE.outside("Google"));
+    await expect(card.getByRole("button")).toHaveCount(0);
+    await expect(card.getByRole("link")).toHaveCount(0);
+    await looksRight(page);
+  } finally { await seededStaffWithoutGoogle(sql); }
 });

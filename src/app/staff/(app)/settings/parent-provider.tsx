@@ -7,17 +7,20 @@ import { toSummaryView } from "@/app/components/sign-in-settings/labels";
 import { PageAnswer } from "@/app/components/page-answer";
 import { CalendarDate, Card, KeyValue, LinkButton, LocalTime, Notice, PageHeader, StateWords } from "@/app/components/ui";
 import { credentialStanding } from "@/lib/auth/secret-expiry";
+import { usingOnly } from "@/lib/parents/account-switch";
+import { accountsOn } from "@/lib/parents/accounts-on";
+import { getParentSettings } from "@/lib/parents/settings";
 import { IntegrationHead } from "./integration-head";
 import { parentProviderRow } from "./statuses";
-import { ParentProviderForm, RemoveParentProvider } from "./parent-provider-form";
+import { ParentProviderForm, RemoveParentProvider, TurnOffParentProvider, TurnOnParentProvider } from "./parent-provider-form";
 import {
-  discardParentCertificateReplacementAction, removeParentProviderAction, saveParentProviderAction, startParentCertificateReplacementAction,
+  discardParentCertificateReplacementAction, removeParentProviderAction, saveParentProviderAction, startParentCertificateReplacementAction, switchParentProviderAction,
 } from "./parent-provider-actions";
 
 /**
  * The two pages of each of the club's apps for parents' own accounts, Google and Microsoft (the design of 2026-12-21,
  * section 4; the mock design/mocks/parent-sign-in-settings, approved 2026-12-22): what is set, and the steps. Each
- * page.tsx guards itself first. There is no Turn on button until parents have a button to press (the owner's answer).
+ * page.tsx guards itself first. The first page's card turns the provider on and off for parents (slice 3).
  */
 const WORDS = {
   "parent-google": {
@@ -29,17 +32,22 @@ const WORDS = {
     before: "You'll need an admin of the club's Microsoft 365 or Entra directory. If the club has neither, leave Microsoft off.",
   },
 } as const;
+/** What turning it off means, in the confirm: how many use only this, and at Strict what the club does for them. */
+const turnOffWords = (only: number, strict: boolean) => only === 0 ? "Parents who use it will sign in another way."
+  : only === 1 ? `1 parent uses only this. They'll need to set up a password.${strict ? " Send them a new welcome email." : ""}`
+  : `${only} parents use only this. They'll need to set up a password.${strict ? " Send each of them a new welcome email." : ""}`;
 const ext = { target: "_blank", rel: "noreferrer" } as const;
 
 export async function ParentProviderView({ of }: { of: ParentProviderKey }) {
   const { name, lede, before } = WORDS[of];
-  const [saved, row] = await Promise.all([parentProviderSummaries(), parentProviderRow(of)]);
+  const provider = of === "parent-google" ? "google" : "microsoft";
+  const [saved, row, on, only, { level }] = await Promise.all([parentProviderSummaries(), parentProviderRow(of), accountsOn(), usingOnly(provider), getParentSettings()]);
   const s = saved.find((x) => x.key === of);
   const steps = `/staff/settings/${of}/setup`;
   const secret = of === "parent-google";
   return (
     <main className="wrap single">
-      <IntegrationHead of={of} title={`${name} for parents`} lede={lede} status={row.status} />
+      <PageAnswer head={<IntegrationHead of={of} title={`${name} for parents`} lede={lede} status={row.status} />}>
       {!s ? (
         <Card title="Before you start" titleId="pp-before-h">
           <p>{before}</p>
@@ -48,8 +56,19 @@ export async function ParentProviderView({ of }: { of: ParentProviderKey }) {
       ) : (
         <div className="settings-columns">
           <Card title={`Parents signing in with ${name}`} titleId="pp-switch-h">
-            <StateWords state="waived" words="Off" />
-            <p>Parents won&apos;t see a {name} button yet. It comes with a later portal update.</p>
+            {on[provider] ? (
+              <>
+                <StateWords state="done" words="On" />
+                <p>{s.readable ? `Parents see a ${name} button on the sign-in page.` : `Parents don't see a ${name} button until this server can read the app again.`}</p>
+                <div className="settings-open"><TurnOffParentProvider name={name} consequence={turnOffWords(only, level === "strict")} act={switchParentProviderAction.bind(null, of, false, only)} /></div>
+              </>
+            ) : (
+              <>
+                <StateWords state="waived" words="Off" />
+                <p>Parents don&apos;t see a {name} button on the sign-in page.</p>
+                {s.readable && <TurnOnParentProvider name={name} act={switchParentProviderAction.bind(null, of, true, null)} />}
+              </>
+            )}
           </Card>
           <Card title={`The ${name} app`} titleId="pp-app-h">
             {!s.readable
@@ -65,6 +84,7 @@ export async function ParentProviderView({ of }: { of: ParentProviderKey }) {
           </Card>
         </div>
       )}
+      </PageAnswer>
     </main>
   );
 }
@@ -94,7 +114,8 @@ function MicrosoftSteps() {
 
 export async function ParentProviderSetup({ of }: { of: ParentProviderKey }) {
   const { name } = WORDS[of];
-  const saved = await parentProviderSummaries();
+  const [saved, on] = await Promise.all([parentProviderSummaries(), accountsOn()]);
+  const inUse = on[of === "parent-google" ? "google" : "microsoft"];
   const s = [...saved, ...(await pendingOnlyParentSummaries(saved.map((x) => x.key)))].find((x) => x.key === of);
   const summary = s ? toSummaryView(s) : null;
   const cert = isCertificateProvider(of);
@@ -115,12 +136,14 @@ export async function ParentProviderSetup({ of }: { of: ParentProviderKey }) {
           </Card>
         )}
         <Card title={`${cert ? 3 : 2}. Enter its values`} titleId="pp-values-h">
-          <ParentProviderForm providerKey={of} summary={summary} action={saveParentProviderAction.bind(null, of)} />
+          <ParentProviderForm providerKey={of} summary={summary} on={inUse} action={saveParentProviderAction.bind(null, of)} />
         </Card>
         {saved.some((x) => x.key === of) && (
           <Card title={`Remove the ${name} app`} titleId="pp-remove-h">
-            <p>This deletes the saved values.</p>
-            <div className="settings-open"><RemoveParentProvider name={name} act={removeParentProviderAction.bind(null, of)} /></div>
+            {inUse ? <p>To remove it, turn off {name} for parents first.</p> : <>
+              <p>This deletes the saved values.</p>
+              <div className="settings-open"><RemoveParentProvider name={name} act={removeParentProviderAction.bind(null, of)} /></div>
+            </>}
           </Card>
         )}
       </PageAnswer>

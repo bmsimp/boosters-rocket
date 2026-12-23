@@ -10,6 +10,7 @@ import { seedGuardian, seedParent, seedParentSession } from "./db";
 import { SIGNINS_ON, addToCache, fam, par, seedParentSettings, seedShape, stu } from "./roster-cache";
 import { TRIP_DEPOSIT_ITEM, seedTwoFamilySeason, type FamilySeason } from "./season";
 import { seedTwoFamilyLent } from "./lent";
+import { seedTwoFamilyFundraising, type FamilyCredit } from "./fundraising";
 import { seedTwoFamilyVolunteering, type FamilyVolunteer } from "./volunteer";
 import { seedTwoFamilyForms, type FamilyForms } from "./forms";
 import { seedTwoFamilyEmailChanges, type FamilyEmailChange } from "./email-change";
@@ -68,8 +69,10 @@ export type SeededParent = {
   emailChange?: FamilyEmailChange;
   /** With seedTwoFamilies(): this family's volunteer requirement with a buy-out, A's invoiced and B's paid (tests/helpers/buyouts.ts). */
   buyout?: FamilyBuyout;
-  /** With seedTwoFamilies(): the club's one file, the same for both (tests/helpers/club-files.ts). */
+  /** With seedTwoFamilies(): the club's one file for everyone, the same for both (tests/helpers/club-files.ts). */
   clubFile?: { id: string; name: string };
+  /** With seedTwoFamilies(): the file for the group only this family's student is in, the newest it may see (club files, issue #426). */
+  groupFile?: { id: string; name: string; group: string };
   /** With seedTwoFamilies(): the club's one message, read by B's parent and not by A's (tests/helpers/messages.ts). */
   messages?: FamilyMessages & { messageId: string; staffId: string; title: string };
   /** With seedTwoFamilies(): the message for the group only this family's student is in (messages for groups, issue #400). */
@@ -84,6 +87,7 @@ export type SeededParent = {
   store?: FamilyStore;
   /** With seedTwoFamilies(): this family's own fee, part of it paid online, and that payment (tests/helpers/dues.ts). */
   dues?: FamilyDues;
+  credit?: FamilyCredit;
   /** With seedTwoFamilies(): this parent's requests for another guardian, one waiting and one declined with a note for staff (tests/helpers/guardian-requests.ts). */
   requests?: FamilyGuardianRequests;
   /** With seedTwoFamilies(): the club keeps health details, and this family has added every student's: the first one's id and what its page shows, and every string of the family's, which no other page may show. */
@@ -292,7 +296,7 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   const shared = { messageId: messages.messageId, staffId: messages.staffId, title: messages.title };
   a.messages = { ...shared, ...messages.a }; a.markers.push(...messages.a.markers);
   b.messages = { ...shared, ...messages.b }; b.markers.push(...messages.b.markers);
-  // One club file, the same for every family. Its poster is staff-only: no parent page names who added a file.
+  // One club file for every family. Its poster is staff-only: no parent page names who added a file.
   const name = "Kettledrum care guide";
   a.clubFile = b.clubFile = { id: await seedClubFile({ name, addedBy: messages.staffId }), name };
   // The club calendar: an Everyone event for both, and an event for a group only each family's first student is in,
@@ -312,6 +316,11 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   const later = await seedTwoFamilyScheduled({ groupId: a.calendar.groupId, familyId: a.identity.familyId }, { groupId: b.calendar.groupId, familyId: b.identity.familyId });
   a.scheduled = later.a; a.markers.push(...later.a.markers);
   b.scheduled = later.b; b.markers.push(...later.b.markers);
+  // A club file for each family's own group, newer than the one for everyone: its name and its id are its family's alone.
+  for (const [p, name, group] of [[a, "Quillfeather reed chart", "Quillfeather ensemble"], [b, "Wrenhallow valve chart", "Wrenhallow ensemble"]] as const) {
+    p.groupFile = { id: await seedClubFile({ name, addedBy: messages.staffId, position: 2, addedAt: new Date(Date.now() + 1000), groups: [p.calendar!.groupId] }), name, group };
+    p.markers.push(p.groupFile.id, name);
+  }
   // A requirement asked of each family's own group (requirements for groups, issue #309): its title and id are its
   // family's alone, and its Season page shows it. Optional and in the last step, so it holds no step open.
   for (const [p, title] of [[a, "Quillfeather music stand returned QA78"], [b, "Wrenhallow music stand returned QB88"]] as const) {
@@ -337,6 +346,11 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   const dues = await seedTwoFamilyDues(seasons.season.stepIds["Wrap-up"]!, duesOf(a), duesOf(b));
   a.dues = dues.a; a.markers.push(...dues.a.markers); a.season.page.push(dues.a.title);
   b.dues = dues.b; b.markers.push(...dues.b.markers); b.season.page.push(dues.b.title);
+  // Fundraising credit: a share of a fundraiser of each family's own, part of it used on a payment of its own.
+  const creditOf = (p: SeededParent) => ({ familyId: p.identity.familyId, groupId: p.calendar!.groupId, student: p.spec.students[0]! });
+  const credit = await seedTwoFamilyFundraising(seasons.season.stepIds["Wrap-up"]!, messages.staffId, creditOf(a), creditOf(b));
+  a.credit = credit.a; a.markers.push(...credit.a.markers); a.season.page.push(credit.a.title); a.season.staffOnly.push(...credit.a.staffOnly);
+  b.credit = credit.b; b.markers.push(...credit.b.markers); b.season.page.push(credit.b.title); b.season.staffOnly.push(...credit.b.staffOnly);
   // Each parent has asked the club to add another guardian: one ask waits, one was declined with a note for staff.
   const requests = await seedTwoFamilyGuardianRequests(a.identity, b.identity, messages.staffId);
   a.requests = requests.a; a.markers.push(...requests.a.markers); a.season.staffOnly.push(...requests.a.staffOnly);

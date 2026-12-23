@@ -48,7 +48,6 @@ export const quickbooks = {
     { path: "/staff/settings/quickbooks/setup", door: "staff", permission: "Settings.QuickBooks.ReadWrite" },
     { path: "/staff/settings/quickbooks/check", door: "staff", permission: "Settings.QuickBooks.ReadWrite" },
     { path: "/staff/settings/quickbooks/switch", door: "staff", permission: "Settings.QuickBooks.ReadWrite" },
-    { path: "/staff/money", door: "staff", permission: null },
     { path: "/staff/balances", door: "staff", permission: "Finance.Balance.Read" },
     { path: "/staff/balances/[familyId]", door: "staff", permission: "Finance.Balance.Read" },
     { path: "/staff/reconciliation", door: "staff", permission: "Roster.Read" },

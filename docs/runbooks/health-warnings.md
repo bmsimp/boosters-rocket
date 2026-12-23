@@ -334,7 +334,11 @@ Shown once Microsoft or Google is set up for staff. "Working" says when the Micr
 - **"On"**, with "Parents sign in with their email and password, and on a device the portal doesn't know yet, a code
   sent to their email." Nothing to do. That sentence is the Standard level's way for a guardian with no passkey or
   authenticator app: one who has either is asked for it instead, never for an emailed code, and at Strict nobody is
-  sent one. The line doesn't say the level; **Settings**, **Parent sign-ins** does, under **Sign-in level**.
+  sent one. The line doesn't say the level; **Settings**, **Parent sign-ins** does, under **Sign-in level**. While the club has
+  Google or Microsoft on for parents it adds that a connected account works in place of the password.
+- **"Needs attention"**, with "Google for parents: ..." or "Microsoft for parents: ...". The app parents sign in with
+  is about to expire, has expired, or can't be read with this server's key; a parent who uses it has to sign in another
+  way. The button beside it opens its page: **Configure**, and enter a new secret or replace the certificate.
 - **"Off"**. No parent can sign in, not even a guardian staff have just added: the parent door stays closed until an
   Admin switches sign-ins on. It is a choice: **Settings**, **Parent sign-ins** switches them on (once outgoing mail works: QuickBooks plays no part in who can sign in). Reconnecting the same
   QuickBooks company leaves them as they are, and so does a switch to a different company: it ends only each family's

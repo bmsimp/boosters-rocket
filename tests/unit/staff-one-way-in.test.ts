@@ -36,6 +36,14 @@ describe("one way in for staff", () => {
     for (const f of files.filter((x) => x.startsWith("src/lib/staff/signin/") && !x.endsWith("/links.ts"))) expect(code(f), f).not.toMatch(/sendMail|mail\/messages|[Dd]evice_?[Tt]oken/);
   });
 
+  it("showing it's you again on Your account makes no session and calls neither the finish nor the door's checks", () => {
+    for (const f of ["src/lib/staff/signin/proof.ts", "src/lib/staff/signin/account.ts", "src/lib/staff/signin/account-app.ts", "src/app/staff/(app)/account/signin-actions.ts"]) {
+      expect(code(f), f).not.toMatch(/\b(finishStaffSignin|staffSigninStands|setStaffStep|createSession|setSessionCookie|session_token)\b/);
+    }
+    // The time on the session is written by the proof alone, on the asking session alone.
+    expect(files.filter((f) => /\bprovedAt\s*:/.test(code(f)))).toEqual(["src/lib/db/schema.ts", "src/lib/staff/signin/proof.ts"]);
+  });
+
   it("nothing else writes a staff session", () => {
     const writes = files.filter((f) => /\.insert\(\s*(?:[\w$]+\.)*staffAuthSession\b|insert\s+into\s+(?:"?staff_auth_session\b|\$\{\s*(?:[\w$]+\.)*staffAuthSession)/i.test(code(f)));
     expect(writes).toEqual([]);
@@ -65,7 +73,7 @@ describe("one way in for staff", () => {
 
   it("shares with the parents only what section 8 of the spec names, and the parents' door uses none of the staff's", () => {
     const imports = (f: string) => [...code(f).matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1]!);
-    const staffSide = files.filter((f) => f.startsWith("src/lib/staff/signin/") || f.startsWith("src/app/staff/sign-in/") || /^src\/lib\/auth\/staff-/.test(f));
+    const staffSide = files.filter((f) => f.startsWith("src/lib/staff/signin/") || f.startsWith("src/app/staff/sign-in/") || f.startsWith("src/app/staff/(app)/account/signin-") || /^src\/lib\/auth\/staff-/.test(f));
     expect(staffSide.length).toBeGreaterThan(10);
     const shared = [...new Set(staffSide.flatMap(imports).filter((m) => m.includes("/parents/") || /\/(parent-|finish-scope|passkey-check)/.test(m) || m === "./passkey-check"))];
     // The password rule, the breach check, the app's code matching, backup codes' making, the rate limiter, and the QR
