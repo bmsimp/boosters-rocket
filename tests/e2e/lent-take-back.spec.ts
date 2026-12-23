@@ -119,8 +119,8 @@ test("pieces are taken back by number and by name, undone, and many at once", as
   await expect(page.getByRole("checkbox")).toHaveCount(2); // the header's and the third student's
   await page.getByRole("checkbox", { name: `Select ${three.jacket}` }).check();
   await pictures(page, "item-ticked", project, false);
-  const open = async (name: string) => {
-    if (project === "phone") await page.getByRole("button", { name: "1 selected · Actions" }).click();
+  const open = async (name: string, ticked = 1) => {
+    if (project === "phone") await page.getByRole("button", { name: `${ticked} selected · Actions` }).click();
     await page.getByRole("button", { name }).last().click();
     const drawer = page.getByRole("dialog", { name });
     await expect(drawer).toBeVisible();
@@ -135,6 +135,23 @@ test("pieces are taken back by number and by name, undone, and many at once", as
   await expect(page.getByText("1 done.")).toBeVisible();
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect(page.locator(`time[datetime="${next}"]`)).toBeVisible();
+
+  // Two ticked, and one of them came back meanwhile: it is skipped, its box goes, and it is no longer counted as ticked.
+  const spare = TRIAL_LIST[3]!;
+  const [other] = await sql`INSERT INTO lent_loan (piece_id, student_id, lent_on, lent_by) SELECT p.id, l.student_id, current_date, l.lent_by
+    FROM lent_piece p, lent_loan l JOIN lent_piece lp ON lp.id = l.piece_id WHERE p.item_id = ${trial.itemIds[0]!} AND p.number = ${String(spare.jacket)}
+    AND lp.item_id = ${trial.itemIds[0]!} AND lp.number = ${String(three.jacket)} AND l.ended_on IS NULL RETURNING id`;
+  await page.goto(`/staff/lent/${trial.itemIds[0]!}?show=lent`);
+  for (const n of [three.jacket, spare.jacket]) await page.getByRole("checkbox", { name: `Select ${n}`, exact: true }).check();
+  await sql`UPDATE lent_loan SET ended_on = current_date, ended_how = 'returned', ended_by = lent_by, updated_at = now() WHERE id = ${other!.id as string}`;
+  const skips = await open("Change the back-by date", 2);
+  await skips.getByLabel("Back by").fill(`${new Date().getUTCFullYear() + 1}-11-23`);
+  await skips.getByRole("button", { name: "Change the date for 2 pieces" }).click();
+  await expect(page.getByText("so its date didn't change.", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.getByRole("checkbox")).toHaveCount(2);
+  await expect(page.locator(".bulk-bar")).toBeHidden();
+
   await page.goto(`/staff/lent/${trial.itemIds[0]!}?show=lent`);
   await page.getByRole("checkbox", { name: `Select ${three.jacket}` }).check();
   const back = await open("Take back 1 piece");

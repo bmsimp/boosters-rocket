@@ -1,6 +1,7 @@
 "use client";
+import { useEffect } from "react";
 import { formatCalendarDate } from "@/app/components/calendar-date-format";
-import { BulkAction, type BulkAnswer } from "@/app/components/ui";
+import { BulkAction, useBulkSelection, type BulkAnswer } from "@/app/components/ui";
 import { piecesWords } from "@/lib/lent/rules";
 
 type Row = { id: string; name: string; student: string; backBy: string | null };
@@ -9,6 +10,10 @@ type Row = { id: string; name: string; student: string; backBy: string | null };
 export function LentPresses({ rows, takeBack, changeDate }: {
   rows: Row[]; takeBack: (ids: string[]) => Promise<BulkAnswer>; changeDate: (ids: string[], values: Record<string, string>) => Promise<BulkAnswer>;
 }) {
+  // A ticked piece that came back meanwhile has no box any more, so it is no longer ticked.
+  const { selection, untick } = useBulkSelection();
+  const gone = [...selection.ids].filter((id) => !rows.some((r) => r.id === id));
+  useEffect(() => { if (gone.length > 0) untick(gone); });
   const toTakeBack = new Map(rows.map((r) => [r.id, { name: r.name, line: `${r.name}, from ${r.student}` }]));
   const toDate = new Map(rows.map((r) => [r.id, { name: r.name, line: `${r.name}, ${r.student}: ${r.backBy ? `back by ${formatCalendarDate(r.backBy)}` : "no date"}` }]));
   /** The date the ticked pieces share, or empty when they differ. */
