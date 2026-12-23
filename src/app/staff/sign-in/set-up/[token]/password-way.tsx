@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { safely } from "@/app/components/action-error";
-import { ActionOutcome, Button, Checkbox, Field, TextInput } from "@/app/components/ui";
+import { ActionOutcome, Button, Checkbox, Field, Notice, TextInput } from "@/app/components/ui";
 import { STAFF_SIGNIN_COPY as COPY } from "@/lib/staff/signin/copy";
 import { chooseStaffPasswordAction, finishStaffPasswordAction } from "../../actions";
 
@@ -114,14 +114,14 @@ export function BackupCodes({ codes, onSaved }: { codes: string[]; onSaved: () =
 
 /** A press that copies `text`, and only it, saying in words whether it did. */
 function CopyButton({ text, label }: { text: string; label: string }) {
-  const [said, setSaid] = useState("");
+  const [copied, setCopied] = useState<boolean | null>(null);
   const copy = async () => {
-    try { await navigator.clipboard.writeText(text); setSaid(COPY.copied); } catch { setSaid(COPY.copyFailed); }
+    try { await navigator.clipboard.writeText(text); setCopied(true); } catch { setCopied(false); }
   };
   return (
-    <div>
+    <div className="stack">
       <Button variant="outlined" onClick={() => void copy()}>{label}</Button>
-      <p role="status" className="help">{said}</p>
+      {copied !== null && <Notice tone={copied ? "done" : "problem"}>{copied ? COPY.copied : COPY.copyFailed}</Notice>}
     </div>
   );
 }

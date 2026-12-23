@@ -313,8 +313,11 @@ describe("the wait for a password check", () => {
       await vi.waitFor(() => expect(turnedAway).toBe(19), { timeout: 10_000 });
       given.abort(); open();
       expect((await Promise.all(all)).filter((r) => !r.ok && r.error === "rejected")).toHaveLength(21);
-      expect(vi.mocked(verifyPassword).mock.calls.length).toBeLessThanOrEqual(2);
-      expect((await db.select().from(rateLimitEvent)).filter((e) => e.kind === "staff_password_email")).toHaveLength(1);
+      // The one in hand, and the first sent if it was waiting too: the database decides who comes first.
+      const checked = vi.mocked(verifyPassword).mock.calls.length;
+      expect([1, 2]).toContain(checked);
+      // Only a try that was checked keeps its place.
+      expect((await db.select().from(rateLimitEvent)).filter((e) => e.kind === "staff_password_email")).toHaveLength(checked);
       expect((await audits("signin.refused")).filter((r) => (r.after as { limit?: string }).limit === "busy")).toHaveLength(1);
     } finally { open(); vi.mocked(verifyPassword).mockReset(); vi.mocked(verifyPassword).mockImplementation((await vi.importActual<typeof import("better-auth/crypto")>("better-auth/crypto")).verifyPassword); }
   });

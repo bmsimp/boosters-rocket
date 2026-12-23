@@ -18,6 +18,8 @@ test.afterEach(async () => { await removeStaffSignin(sql); });
 test.afterAll(async () => { await sql.end(); });
 
 async function looksRight(page: Page) {
+  // A button fades from its busy look to its own: its colors are measured once it is there.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
   expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   expect(await page.evaluate(layoutProblems, MIN_TARGET)).toEqual([]);
 }
