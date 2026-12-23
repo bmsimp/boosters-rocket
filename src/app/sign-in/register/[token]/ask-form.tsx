@@ -28,12 +28,8 @@ export function RegisterAsk({ token, club, state: at }: { token: string; club: s
   if (state === "off") return <RegisterMessage title={COPY.offTitle} answer={answer}>{COPY.off}</RegisterMessage>;
   if (state === "full") return <RegisterMessage title={COPY.fullTitle} answer={answer}>{COPY.full}</RegisterMessage>;
   if (state === "asked") {
-    return (
-      <>
-        <RegisterMessage title={COPY.askedTitle} answer>{COPY.asked}</RegisterMessage>
-        <p><Button variant="outlined" onClick={() => setState("open")}>{COPY.differentEmail}</Button></p>
-      </>
-    );
+    const again = <Button variant="outlined" onClick={() => setState("open")}>{COPY.differentEmail}</Button>;
+    return <RegisterMessage title={COPY.askedTitle} answer action={again}>{COPY.asked}</RegisterMessage>;
   }
   return (
     <>

@@ -2,7 +2,7 @@
 import { startTransition, useEffect, useRef, useState } from "react";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { usePageAnswer } from "@/app/components/page-answer";
-import { ActionOutcome, Button, Card, Checkbox, ConfirmDialog, List, ListRow, Notice, StatusBadge, TextInput } from "@/app/components/ui";
+import { ActionOutcome, Button, Card, Checkbox, ConfirmDialog, LinkButton, List, ListRow, Notice, StatusBadge, TextInput } from "@/app/components/ui";
 import type { AddAnswer, AddForm, Done } from "../answers";
 
 /** A guardian as the page shows them. `holder`: whoever has the address already, and what to tick before they are joined. */
@@ -17,8 +17,8 @@ const EMPTY_ANSWER = { ok: false, errors: [ACTION_FAILED] } as Extract<AddAnswer
  */
 export function AddFamily({ made, waits, familyName, students, guardians, blocked, says, add, decline, declineSays }: {
   made: boolean; waits: string | null; familyName: string; students: Student[]; guardians: GuardianShown[];
-  /** Why no add is offered, or null. */
-  blocked: string | null; says: string | null;
+  /** Why no add is offered, with the pages of those it is about, or null. */
+  blocked: { says: string; people: { name: string; href: string }[] } | null; says: string | null;
   add: (form: AddForm) => Promise<AddAnswer>; decline: (note: string) => Promise<Done>; declineSays: string;
 }) {
   const sayOnPage = usePageAnswer();
@@ -50,13 +50,15 @@ export function AddFamily({ made, waits, familyName, students, guardians, blocke
   return (
     <>
       <Card title={made ? "So far" : "What they sent"} titleId="sent-h">
-        {!made && <TextInput id="family-name" label="Family name" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />}
-        <h3>Students</h3>
-        <List>{students.map((s) => <ListRow key={s.position} title={s.name} {...state(s.added)}
-          detail={!s.added && names[s.position] !== undefined ? <TextInput id={`student-${s.position}`} label={`Add ${s.name} as`} maxLength={100} value={names[s.position]} onChange={(e) => setNames({ ...names, [s.position]: e.target.value })} /> : undefined} />)}</List>
-        <h3>Guardians</h3>
-        <List>{guardians.map((g) => <ListRow key={g.email} title={g.name} meta={g.email}
-          trail={<>{made ? state(g.added).trail : <StatusBadge tone={g.confirmed ? "done" : "due"}>{g.confirmed ? "Email confirmed" : "Email not confirmed"}</StatusBadge>}</>} />)}</List>
+        <div className="stack stack-wide">
+          {!made && <TextInput id="family-name" label="Family name" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />}
+          <h3>Students</h3>
+          <List>{students.map((s) => <ListRow key={s.position} title={s.name} {...state(s.added)}
+            detail={!s.added && names[s.position] !== undefined ? <TextInput id={`student-${s.position}`} label={`Add ${s.name} as`} maxLength={100} value={names[s.position]} onChange={(e) => setNames({ ...names, [s.position]: e.target.value })} /> : undefined} />)}</List>
+          <h3>Guardians</h3>
+          <List>{guardians.map((g) => <ListRow key={g.email} title={g.name} meta={g.email}
+            trail={<>{made ? state(g.added).trail : <StatusBadge tone={g.confirmed ? "done" : "due"}>{g.confirmed ? "Email confirmed" : "Email not confirmed"}</StatusBadge>}</>} />)}</List>
+        </div>
       </Card>
       {holders.length > 0 && (
         <Card title="Already in the portal" titleId="holders-h">
@@ -66,7 +68,8 @@ export function AddFamily({ made, waits, familyName, students, guardians, blocke
         </Card>
       )}
       <div className="stack">
-        {blocked ? <Notice tone="warning" live="none">{blocked}</Notice> : waits ? <Notice tone="info" live="none">{waits}</Notice> : says && <Notice tone="info" live="none">{says}</Notice>}
+        {blocked ? <Notice tone="warning" live="none">{blocked.says}</Notice> : waits ? <Notice tone="info" live="none">{waits}</Notice> : says && <Notice tone="info" live="none">{says}</Notice>}
+        {blocked?.people.map((p) => <p key={p.href}><LinkButton variant="tonal" href={p.href}>Open {p.name}</LinkButton></p>)}
         <ActionOutcome state={refused} ref={outcome} />
         {offer && <p><Button variant="tonal" onClick={() => { setName(offer); setRefused(null); }}>Use “{offer}”</Button></p>}
         <div className="row-actions">

@@ -2,7 +2,7 @@
 /** Why a saved family's students and guardians wait, and what to do about it. `books`: the plugin's word for the books. */
 export const waitWords = (waits: "queued" | "sending" | "not_there", family: string, books: string): string =>
   waits === "sending" ? `${family} is being added to ${books} right now. Try again in a minute.`
-    : waits === "queued" ? `${family} is saved in the portal, but ${books} doesn't have it yet. Once it does, come back to add the students and guardians. If it gets stuck, the staff home says so.`
+    : waits === "queued" ? `${family} is saved in the portal, but ${books} doesn't have it yet. Come back later to add the students and guardians.`
     : `${family} is saved in the portal, but it isn't in ${books}. Put it there from the family's page, then come back to add the students and guardians.`;
 
 /** `settled`: the registration was answered meanwhile, so the page is drawn again without what was pressed. */

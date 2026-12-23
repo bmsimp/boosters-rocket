@@ -44,6 +44,7 @@ export default async function RegistrationPage({ params }: { params: Promise<{ i
   const openFamily = (f: Match["family"]) => (opens ? <LinkButton variant="tonal" size="sm" href={familyPage(f.id)}>Open {f.name}</LinkButton> : undefined);
   const waiting = r.state === "waiting", own = r.guardians[0];
   const { books } = await booksNouns();
+  const blocked = r.guardians.flatMap((g) => (g.holder?.blocked && !g.added ? [g.holder] : []));
   const close = <CloseRequest act={closeRegistrationAction.bind(null, r.id)} />;
   return (
     <main className="wrap single">
@@ -58,25 +59,32 @@ export default async function RegistrationPage({ params }: { params: Promise<{ i
           <>
             {r.matches.length > 0 && (
               <Card title="May already be here" titleId="matches-h">
-                <List>{r.matches.map((m, i) => <ListRow key={i} status={{ tone: "due" }} {...matchWords(m)} action={openFamily(m.family)} />)}</List>
-                <p>If it&apos;s the same family, add what&apos;s missing on its page, then close this request. Nobody is emailed.</p>
-                {close}
+                <div className="stack stack-wide">
+                  <List className="list-under">{r.matches.map((m, i) => <ListRow key={i} status={{ tone: "due" }} {...matchWords(m)} action={openFamily(m.family)} />)}</List>
+                  <p>If it&apos;s the same family, add what&apos;s missing on its page, then close this request. Nobody is emailed.</p>
+                  {close}
+                </div>
               </Card>
             )}
             <AddFamily made={r.made !== null} familyName={r.familyName} students={r.students} guardians={r.guardians.map(shown)}
               waits={r.made?.waits ? waitWords(r.made.waits, r.made.name, books) : null}
-              blocked={r.guardians.some((g) => g.holder?.blocked && !g.added) ? BLOCKED_WORDS : null} says={welcomeWords(r)}
+              blocked={blocked.length ? { says: BLOCKED_WORDS, people: can(ctx.effective, "Parents.ReadWrite") ? blocked.map((h) => ({ name: h.name, href: `/staff/parents/${encodeURIComponent(h.id)}` })) : [] } : null} says={welcomeWords(r)}
               add={addRegistrationAction.bind(null, r.id)} decline={declineRegistrationAction.bind(null, r.id)} declineSays={`${own.name} will get an email saying the club didn't add their family.`} />
             {!r.made && r.matches.length === 0 && (
               <Card title="Already here under another name?" titleId="here-h">
-                <p>Add what&apos;s missing on that family&apos;s page, then close this request. Nobody is emailed.</p>
-                {close}
+                <div className="stack">
+                  <p>Add what&apos;s missing on that family&apos;s page, then close this request. Nobody is emailed.</p>
+                  {close}
+                </div>
               </Card>
             )}
             {r.made && (
-              <Card title="Finishing it by hand" titleId="by-hand-h" actions={openFamily(r.made)}>
-                <p>If you add what&apos;s missing on the family&apos;s page instead, close this request. Nobody is emailed.</p>
-                {close}
+              <Card title="Finishing it by hand" titleId="by-hand-h">
+                <div className="stack">
+                  <p>If you add what&apos;s missing on the family&apos;s page instead, close this request. Nobody is emailed.</p>
+                  {opens && <p>{openFamily(r.made)}</p>}
+                  {close}
+                </div>
               </Card>
             )}
           </>

@@ -40,8 +40,10 @@ export default async function RequestsPage() {
       </Card>
       {link.on && link.works && link.address !== null && (
         <Card title="Registration link" titleId="link-h">
-          <p>{link.full ? <>Registration is full: new families can&apos;t register until some waiting ones are answered, or a day has passed.</> : <>New families can register until <CalendarDate iso={link.until} />.</>}</p>
-          <CopyLink address={link.address} />
+          <div className="stack stack-wide">
+            <p>{link.full ? <>Registration is full: new families can&apos;t register until some waiting ones are answered, or a day has passed.</> : <>New families can register until <CalendarDate iso={link.until} />.</>}</p>
+            <CopyLink address={link.address} />
+          </div>
         </Card>
       )}
     </main>

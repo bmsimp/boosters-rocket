@@ -46,7 +46,7 @@ export function RegisterFamily({ token, email }: { token: string; email: string 
         <p>{COPY.email}: <strong>{email}</strong></p>
         <TextInput id="register-name" label={COPY.name} autoComplete="name" maxLength={NAME_MAX} required value={name} onChange={(e) => setName(e.target.value)} />
         <TextInput id="register-family" label={COPY.familyName} hint={COPY.familyNameHint} autoComplete="off" maxLength={NAME_MAX} required value={familyName} onChange={(e) => setFamilyName(e.target.value)} />
-        <fieldset className="stack">
+        <fieldset className="stack register-part">
           <legend>{COPY.students}</legend>
           {students.map((s, i) => (
             <TextInput key={i} id={`register-student-${i + 1}`} label={COPY.student(i + 1)} autoComplete="off" maxLength={NAME_MAX} required={i === 0} value={s}
@@ -54,7 +54,7 @@ export function RegisterFamily({ token, email }: { token: string; email: string 
           ))}
           {students.length < MAX_STUDENTS && <p><Button variant="outlined" onClick={() => setStudents([...students, ""])}>{COPY.addStudent}</Button></p>}
         </fieldset>
-        <fieldset className="stack">
+        <fieldset className="stack register-part">
           <legend>{COPY.other}</legend>
           <p className="hint">{COPY.otherLede}</p>
           <TextInput id="register-other-name" label={COPY.otherName} autoComplete="off" maxLength={NAME_MAX} value={otherName} onChange={(e) => setOtherName(e.target.value)} />

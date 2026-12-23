@@ -16,7 +16,7 @@ import { TurnOnForm } from "./turn-on-form";
 export const metadata = { title: "New families" };
 export const dynamic = "force-dynamic";
 
-const HREF = { signin: "/staff/settings/parents", welcome: "/staff/settings/parents", mail: "/staff/settings/mail" } as const;
+const HREF = { signin: "/staff/settings/parents", welcome: "/staff/settings/parents", mail: "/staff/settings/mail", books: "/staff/settings/integrations" } as const;
 
 /** What stands in the way of an approved family getting in, each with the page that puts it right. */
 function MissingRows({ missing, books }: { missing: Missing[]; books: string }) {
@@ -25,9 +25,9 @@ function MissingRows({ missing, books }: { missing: Missing[]; books: string }) 
     welcome: { title: "Welcome emails are off", meta: "A new family couldn't set up its sign-in.", href: HREF.welcome, link: "Open Parent sign-ins" },
     mail: { title: "Outgoing mail isn't working", meta: "Registration sends links by email.", href: HREF.mail, link: "Open Outgoing mail" },
     books_flat: { title: `${books} has no families`, meta: "Each member there is their own family, so registration isn't offered." },
-    books_unset: { title: `${books} isn't set up yet`, meta: "The portal can't tell how families are kept there." },
+    books_unset: { title: `${books} isn't set up yet`, meta: "The portal can't tell how families are kept there.", href: HREF.books, link: "Open Integrations" },
   };
-  return <List>{missing.map((m) => <ListRow key={m} status={{ tone: "due" }} title={rows[m].title} meta={rows[m].meta}
+  return <List className="list-under">{missing.map((m) => <ListRow key={m} status={{ tone: "due" }} title={rows[m].title} meta={rows[m].meta}
     action={rows[m].href && <LinkButton variant="outlined" size="sm" href={rows[m].href}>{rows[m].link}</LinkButton>} />)}</List>;
 }
 
@@ -53,12 +53,15 @@ export default async function NewFamiliesPage() {
         )}
         {r.on && (
           <Card title="Registration" titleId="registration-h">
-            <p><StatusBadge tone={r.works && !r.full ? "done" : "due"}>{r.works ? r.full ? "Full" : "On" : "Not working"} until <CalendarDate iso={r.until} /></StatusBadge></p>
-            {r.works && r.full && <p>New families can register again once some waiting ones are answered, or a day has passed.</p>}
-            {r.address === null ? <Notice tone="warning" live="none">The portal can&apos;t show this link any more. Make a new one.</Notice> : <CopyLink address={r.address} />}
-            <div className="row-actions">
-              {r.address !== null && <LinkButton variant="tonal" href="/staff/settings/new-families/code">Print a QR code</LinkButton>}
-              <LinkPresses replace={replaceLinkAction} turnOff={turnOffRegistrationAction} />
+            <div className="stack stack-wide">
+              {r.works && !r.full ? <p><StatusBadge tone="done">On until <CalendarDate iso={r.until} /></StatusBadge></p>
+                : <><p><StatusBadge tone="due">{r.works ? "Full" : "Not working"}</StatusBadge></p><p>The link&apos;s last day is <CalendarDate iso={r.until} />.</p></>}
+              {r.works && r.full && <p>New families can register again once some waiting ones are answered, or a day has passed.</p>}
+              {r.address === null ? <Notice tone="warning" live="none">The portal can&apos;t show this link any more. Make a new one.</Notice> : <CopyLink address={r.address} />}
+              <div className="row-actions">
+                {r.address !== null && <LinkButton variant="outlined" href="/staff/settings/new-families/code">Print a QR code</LinkButton>}
+                <LinkPresses replace={replaceLinkAction} turnOff={turnOffRegistrationAction} />
+              </div>
             </div>
           </Card>
         )}

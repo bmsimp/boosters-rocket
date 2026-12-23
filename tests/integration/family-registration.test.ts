@@ -461,7 +461,11 @@ describe("staff answer, with no books", () => {
     await seedParent({ name: "Blocked Person", email: "omar@haddad.example", blocked: true });
     expect(await add(id)).toMatchObject({ ok: false });
     expect(await familiesNamed("Haddad Family")).toEqual([]);
-    expect(await page(id)).not.toContain("Add this family");
+    const shown = await page(id);
+    expect(shown).not.toContain("Add this family");
+    expect(shown).not.toContain("Open Blocked Person"); // they can't open a parent's page
+    asStaff(admin);
+    expect(await page(id)).toContain("Open Blocked Person");
   });
 
   it("gives a parent page nothing of it", async () => {
@@ -499,7 +503,7 @@ describe("staff answer, with QuickBooks on", () => {
   it("stops while the books haven't taken the family, says what waits, and finishes once they have, making nobody twice", async () => {
     const id = await registered(club);
     stub.dropApi = true;
-    expect(await add(id)).toMatchObject({ ok: true, status: "waiting", message: expect.stringContaining("QuickBooks doesn't have it yet. Once it does, come back to add the students and guardians.") });
+    expect(await add(id)).toMatchObject({ ok: true, status: "waiting", message: expect.stringContaining("QuickBooks doesn't have it yet. Come back later to add the students and guardians.") });
     expect(await add(id)).toMatchObject({ ok: true, status: "waiting" }); // too soon: the same, and nothing twice
     expect(await familiesNamed("Haddad Family")).toHaveLength(1);
     expect(await studentsOf("Haddad Family")).toEqual([]);
@@ -537,7 +541,7 @@ describe("staff answer, with QuickBooks on", () => {
     stub.dropApi = false;
     await db.update(writeQueue).set({ state: "stuck", nextTryAt: null });
     const p = await page(id);
-    expect(p).toContain("If it gets stuck, the staff home says so.");
+    expect(p).toContain("Come back later to add the students and guardians.");
     expect(p).not.toContain("keeps trying");
     const [item] = await db.select().from(writeQueue);
     expect(await giveUp(item!.id, "not needed", { actor: { door: "staff", id: admin.id, label: admin.email }, ip: null, permission: R })).toMatchObject({ ok: true });

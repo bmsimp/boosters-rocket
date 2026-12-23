@@ -192,6 +192,7 @@ main.wrap.single > p[role="status"] { margin-top: var(--s5); }
 main.wrap.single > p, .box > p, .box > .help, .notice-body { max-width: 70ch; }
 html:has(nav.tabs:not(.staff-tabs)) main.wrap.single > :is(.box, .notice, p[role="status"]) { max-width: 760px; }
 .stack { display: grid; gap: var(--s4); margin-top: var(--s3); max-width: 520px; }
+.stack-wide { max-width: none; grid-template-columns: minmax(0, 1fr); } /* a card's own parts, as wide as the card */
 .stack > .btn { justify-self: start; } /* a button in a stack is as wide as its words, not the column */
 ul.stack { list-style: none; padding: 0; } /* the family chooser lists families as buttons, not bullets */
 footer.wrap { padding-top: var(--s5); padding-bottom: var(--s5); color: var(--on-surface-variant); font-size: var(--text-sm); }
@@ -614,6 +615,7 @@ div.checks > .hint { margin-top: -8px; padding-left: calc(var(--target) - 15px);
 .list { --seg: var(--card); list-style: none; padding: 0; display: grid; gap: 2px; }
 .box > .list, .box > .stack > .list { --seg: var(--surface-container); margin-top: var(--s3); }
 .staff-pane .box > .list, .staff-pane .box > .stack > .list { --seg: var(--surface); }
+.box > .stack-wide > .list { margin-top: calc(-1 * var(--s2)); } /* close to the heading over it */
 .list-row { display: flex; align-items: center; gap: var(--s4); min-height: 72px; padding: var(--s3) var(--s4); background: var(--seg); border-radius: var(--shape-xs); }
 .list-row:first-child { border-top-left-radius: var(--shape-l-inc); border-top-right-radius: var(--shape-l-inc); }
 .list-row:last-child { border-bottom-left-radius: var(--shape-l-inc); border-bottom-right-radius: var(--shape-l-inc); }
@@ -648,6 +650,12 @@ main.wrap.single > .page-head + .list { margin-top: var(--s4); max-width: 760px;
 .list-subrow:last-child { padding-bottom: 0; }
 /* What belongs under a row at its full width (ListRow's detail): a note, or the small form in place of its action. */
 .list-detail { flex: 1 0 100%; min-width: 0; display: grid; gap: var(--s2); justify-items: start; }
+/* `.list-under`: rows whose button names something long, put under their words on a phone. */
+@media (max-width: 599.98px) {
+  .list-under > .list-row { flex-wrap: wrap; }
+  .list-under > .list-row > .list-main { flex: 1 1 0; }
+  .list-under > .list-row > .list-trail { flex: 1 0 100%; flex-direction: row; justify-content: flex-start; padding-left: calc(40px + var(--s4)); }
+}
 .list-row:has(> .status-icon) > .list-detail { padding-left: calc(40px + var(--s4)); }
 .list-detail > .help, .list-detail > p { margin-top: 0; }
 .list-title strong, .list-meta strong { font-weight: 600; }
@@ -1034,6 +1042,11 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .checkin-qr { display: block; width: min(100%, 20rem); height: auto; margin: var(--s4) auto; background: white; forced-color-adjust: none; }
 .checkin-address { overflow-wrap: anywhere; font-size: var(--text-md); }
 .checkin-sheet .row-actions { justify-content: center; }
+.register-sheet > .checkin-sheet { margin-top: var(--s4); }
+.register-sheet .box > p { margin-inline: auto; }
+/* A new family's page: its groups of fields, each under a heading of its own. */
+fieldset.register-part { border: 0; padding: 0; min-width: 0; }
+.register-part > legend { font: var(--title-m); padding: 0; margin-bottom: var(--s2); }
 @media print {
   .bar, .checkin-tools { display: none; }
   .checkin-sheet .box { border: 0; box-shadow: none; }
