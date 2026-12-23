@@ -26,6 +26,7 @@ export default async function DuesPaymentPage({ params }: { params: Promise<{ pa
   if (!payment) notFound();
   const service = installedPlugin(payment.plugin)?.name ?? "the payment service";
   const again = payment.state === "closed" && (await duesTakenOn()) !== null;
+  const what = payment.state === "open" || payment.state === "clearing" ? "What it's for" : "What it was for";
   return (
     <main className="wrap single">
       <PageHeader back={{ href: "/season", label: "Back to Season" }} title="Your payment" />
@@ -44,8 +45,8 @@ export default async function DuesPaymentPage({ params }: { params: Promise<{ pa
         </Notice>
       )}
       {payment.state === "refunded" && <Notice tone="info" live="none">The club refunded this payment.</Notice>}
-      <Card title="What it was for" titleId="for-h">
-        <List label="What it was for">
+      <Card title={what} titleId="for-h">
+        <List label={what}>
           {payment.lines.map((l) => (
             <ListRow key={l.id} title={lineWords(l.title, l.forName)} amount={formatMoney(l.cents)}
               meta={payment.state === "paid" && l.leftCents !== null ? `${formatMoney(l.leftCents)} is left` : undefined} />

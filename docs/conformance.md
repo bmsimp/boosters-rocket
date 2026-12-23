@@ -56,7 +56,8 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
 | Club files | 5 | 0 | 0 | 0 | 0 |
 | Lent items | 9 | 0 | 0 | 0 | 0 |
-| **All** | **361** | **6** | **3** | **22** | **8** |
+| Dues paid online | 9 | 0 | 0 | 0 | 0 |
+| **All** | **370** | **6** | **3** | **22** | **8** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -778,6 +779,23 @@ named by file; those of `lent-items.test.ts` unless another is named.
 | LI.7 | A number is never doubled within an item, case ignored, two presses at once included (6, 10) | Built | "never share a number within an item…", "never share a number when two add them at once…" |
 | LI.8 | A piece is set aside, put back in use, retired; what was never lent can be removed, what was ever lent can't (2, 6) | Built | `movePiece()`, `removePiece()`, `removeItem()`; "are set aside, put back in use and retired…", the two "never lent…" tests |
 | LI.9 | Each write's audit row in its transaction, the staff-only modules kept from parent code (7, 8) | Built | `src/lib/lent/items.ts`; the audit checks throughout; `page-guards.test.ts`, `parent-isolation.test.ts` |
+
+## Dues paid online
+
+`docs/superpowers/specs/2026-12-21-online-dues-payment-design.md`, its slice D1, proved with a test plugin: no installed
+service takes dues yet. Slices D2 to D4 (Stripe with the fee and the email, Square, the staff page) have no rows yet.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| P.1 | Pay your dues shows only while payments are tracked by hand and a service can take them; Not found otherwise (2, 4) | Built | `duesTakenOn()`; `dues.test.ts` "is nothing with no service chosen…", "is on the page with every line…" |
+| P.2 | One payment for everything ticked, all or part, $10.00 at the least or all that is left (2, 9) | Built | `src/lib/dues/mine.ts`, `rules.ts`; `dues.test.ts` "makes one payment for every ticked line…", "are $10.00 at the least…" |
+| P.3 | The family is the session's: no family starts, sees or finishes another's payment (5) | Built | `dues.test.ts` "family A can't start, see, check or cancel…"; `parent-isolation.test.ts` |
+| P.4 | Two guardians at once make one payment, and a figure that changed is refused with the new one (4, 5) | Built | `dues.test.ts` "makes one payment when two guardians press at once", "refuses what changed since the page was opened…" |
+| P.5 | Paid lines less refunds add up beside marks by hand; a part paid never meets the requirement (4) | Built | `src/lib/dues/standings.ts`; `dues.test.ts` "one part leaves the line to do…", "an amount raised after a payment…" |
+| P.6 | Paid only when read back from the service; less than the total is never paid; a forged notice changes nothing (5) | Built | `src/lib/dues/apply.ts`; `dues.test.ts` "a payment that comes in short…", "a forged notice changes nothing…", "coming back proves nothing…" |
+| P.7 | The worker reads payments back every 15 minutes with no store at all, and closes an old one only on the service's word (4, 6) | Built | `src/lib/dues/job.ts`; `dues.test.ts` "the worker reads payments back with no store at all…" |
+| P.8 | The service is chosen in one audited write, beside the store's; no change, and no Disconnect, while a payment isn't finished (4, 6) | Built | `setDuesService()`; `dues.test.ts` "which service takes dues" |
+| P.9 | A requirement, step or season with a dues payment can't be removed (4) | Built | `src/lib/seasons/setup.ts`; `dues.test.ts` "a requirement, step or season with a dues payment…" |
 
 ## What is partly built or missing, and what it would take
 

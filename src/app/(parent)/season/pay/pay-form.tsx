@@ -49,15 +49,15 @@ export function PayForm({ service, stamp, lines }: { service: string; stamp: str
     });
   };
   return (
-    <form noValidate onSubmit={(e) => { e.preventDefault(); pay(); }}>
-      <Card title="What would you like to pay?" titleId="pay-h">
+    <form className="questions" noValidate onSubmit={(e) => { e.preventDefault(); pay(); }}>
+      <Card className="pay-dues" title="What would you like to pay?" titleId="pay-h">
         <div className="stack" role="group" aria-labelledby="pay-h">
           {lines.map((l) => {
             const p = pickOf(l);
             return (
               <div key={l.key}>
                 <Checkbox id={`${fieldId(l)}-on`} checked={p.on} onChange={(e) => set(l.key, { on: e.target.checked })}
-                  label={<span>{lineWords(l.title, l.forName)}, {formatMoney(l.leftCents)} left{!l.required && " (optional)"}</span>} />
+                  label={<span>{lineWords(l.title, l.forName)}{!l.required && " (optional)"}, {formatMoney(l.leftCents)} left</span>} />
                 {p.on && (
                   <TextInput id={fieldId(l)} label={<>Pay now{l.forName && ` for ${l.forName}`}<span className="visually-hidden">: {l.title}</span></>} inputMode="decimal" autoComplete="off" maxLength={20}
                     value={p.amount} error={wrong[l.key]} onChange={(e) => set(l.key, { amount: e.target.value })} />
@@ -66,7 +66,7 @@ export function PayForm({ service, stamp, lines }: { service: string; stamp: str
             );
           })}
         </div>
-        <ListTotal className="pay-total" label="Total" amount={formatMoney(total)} />
+        <ListTotal label="Total" amount={formatMoney(total)} />
         {errors && <ActionOutcome state={{ ok: false, errors }} ref={answer} />}
         <div className="stack">
           <Button type="submit" size="lg" busy={pending}>{pending ? "One moment…" : total > 0 ? `Pay ${formatMoney(total)} on ${service}` : `Pay on ${service}`}</Button>
