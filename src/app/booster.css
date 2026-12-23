@@ -1448,6 +1448,13 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
   .table .file-actions, .table .file-actions .row-actions { flex-wrap: nowrap; width: max-content; margin-left: auto; }
   .table .file-actions > *, .table .file-actions .btn:not(dialog *) { flex: none; }
 }
+/* A family's students with no books: Choose groups and Change stand side by side from 1400px, and the groups' names wrap
+   instead. A long name still wraps inside its Change button, so the table never runs past its card. */
+@media (min-width: 1400px) {
+  .table td.t-quiet:has(.student-actions) { width: 24rem; }
+  .table .student-actions { flex-wrap: nowrap; }
+  .table .student-actions > a:first-child { flex: none; }
+}
 /* ---- End of Staff pages ---- */
 
 /* ---- Settings and the staff menu: the Settings page and every settings page, the roles checklist, the Staff page and

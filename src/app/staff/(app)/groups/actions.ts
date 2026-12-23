@@ -5,6 +5,7 @@ import { isUuid } from "@/lib/seasons/ids";
 import { bulkWords, eachRow, idsFrom, type BulkDone } from "@/lib/bulk";
 import { nowAskedWords } from "@/lib/groups/requirements";
 import { GROUP_GONE, GROUP_NAME_MAX, addGroupStudent, createGroup, makeGroupActive, makeGroupInactive, removeGroupStudent, renameGroup } from "@/lib/groups/groups";
+import { chooseStudentGroups } from "@/lib/groups/student-groups";
 
 // Keeping the club's groups of students needs the one permission, and Roster.Read, the pages' own (they list every
 // family's students, and an answer names a student), checked first and refused as the guard refuses.
@@ -83,4 +84,19 @@ export const addGroupStudentsAction = staffAction(WRITE, async (ctx, groupId: un
   const r = await eachRow(ids, (id) => id, add, { stop: (errors) => errors.includes(GROUP_GONE) });
   if (r.rows.some((x) => x.outcome === "done")) refresh();
   return { ok: true, message: last ? `${bulkWords(r, "added")} ${last}` : bulkWords(r, "added"), ...r };
+});
+
+/** Nothing, or ids as a page sends them; null for anything else. */
+const someIds = (v: unknown): string[] | null => (Array.isArray(v) && v.length === 0 ? [] : idsFrom(v, isUuid));
+
+/** Choose groups, on a family's page: the groups one student joins and leaves, all or nothing. */
+export const chooseGroupsAction = staffAction(WRITE, async (ctx, studentId: unknown, join: unknown, leave: unknown): Promise<Done> => {
+  await requireStaffActionAlso(ctx, "Roster.Read");
+  const joins = someIds(join), leaves = someIds(leave);
+  if (!isUuid(studentId) || !joins || !leaves) return NOT_FROM_PAGE;
+  const out = new Set(leaves.map((id) => id.toLowerCase()));
+  if (joins.some((id) => out.has(id.toLowerCase()))) return NOT_FROM_PAGE;
+  const r = await chooseStudentGroups(studentId, { join: joins, leave: leaves }, op(ctx));
+  if (r.ok) refresh();
+  return r;
 });
