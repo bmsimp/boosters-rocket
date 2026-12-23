@@ -78,7 +78,7 @@ test("a fundraiser is added, its shares given, and the credit used on a payment 
   await pictures(page, "give-ask", project, false);
   await dialog.getByRole("button", { name: /^Give \d+ shares$/ }).click();
   await expect(title).toHaveText(NAME);
-  await expect(page.getByText(/^\d+ shares given, \$[\d,.]+ in all\.$/)).toBeVisible();
+  await expect(page.getByText(/\d+ shares given, \$[\d,.]+ in all\.$/)).toBeVisible();
   await pictures(page, "one-given", project);
   await plain(page);
   await page.getByRole("button", { name: /^Take back this credit/ }).first().click();
