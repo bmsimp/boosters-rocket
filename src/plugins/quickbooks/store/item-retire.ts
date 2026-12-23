@@ -55,18 +55,24 @@ export const describeItemActive = (w: StoreItemActive): string => (w.active ? `B
 type Why = { code: "item_unpaid" | "item_in_group" | "item_counted" | "item_no_price" | "item_moved_on" | "item_not_found"; words: string };
 
 /**
- * What in the store refuses a retire: an order not yet paid for any size of it, or a group it is a size of. Its sizes
- * are held first, in id order, as a checkout holds them, so an order being placed is counted or comes after.
+ * What in the store would refuse a retire: how many orders not yet paid name any size of it, and the group it is a size
+ * of. The catalog's lock first, as a grouping takes it, then its sizes, in id order, as a checkout holds them, so an
+ * order or a group being made is seen or comes after.
  */
-async function storeRefuses(tx: Tx, itemQboId: string): Promise<Why | null> {
+async function inStore(tx: Tx, itemQboId: string): Promise<{ unpaid: number; group: string | null }> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_sync'), hashtext('quickbooks'))`);
   const sizes = await tx.select({ id: storeOption.id, itemSource: storeItem.sourceId, itemName: storeItem.name, itemGone: storeItem.goneAt, gone: storeOption.goneAt }).from(storeOption)
     .innerJoin(storeItem, eq(storeItem.id, storeOption.itemId)).where(and(eq(storeItem.source, "quickbooks"), or(eq(storeOption.sourceId, itemQboId), eq(storeItem.sourceId, itemQboId))))
     .orderBy(asc(storeOption.id)).for("update", { of: storeOption });
   const group = sizes.find((s) => s.itemSource?.startsWith(GROUP_PREFIX) && s.itemGone === null && s.gone === null);
-  if (group) return { code: "item_in_group", words: RETIRE_COPY.sizeOf(group.itemName) };
   const [open] = sizes.length === 0 ? [] : await tx.select({ n: sql<number>`count(distinct ${storeOrder.id})::int` }).from(storeOrder).innerJoin(storeOrderLine, eq(storeOrderLine.orderId, storeOrder.id))
     .where(and(inArray(storeOrder.state, ["waiting", "table"]), inArray(storeOrderLine.optionId, sizes.map((s) => s.id))));
-  return open && open.n > 0 ? { code: "item_unpaid", words: RETIRE_COPY.unpaid(open.n) } : null;
+  return { unpaid: open?.n ?? 0, group: group?.itemName ?? null };
+}
+async function storeRefuses(tx: Tx, itemQboId: string): Promise<Why | null> {
+  const { unpaid, group } = await inStore(tx, itemQboId);
+  if (group !== null) return { code: "item_in_group", words: RETIRE_COPY.sizeOf(group) };
+  return unpaid > 0 ? { code: "item_unpaid", words: RETIRE_COPY.unpaid(unpaid) } : null;
 }
 
 /**
@@ -165,7 +171,8 @@ async function takeOut(tx: Tx, realmId: string, itemQboId: string): Promise<stri
 
 /**
  * The item is back: QuickBooks' answer in its list and in the store (keep(), as after a change), and the same row in the
- * store again, hidden, with its photo and sizes. A size of it in a group comes back there, its own row staying out.
+ * store again, hidden, with its photo and sizes; one a read brought back meanwhile stays as staff have it since. A size
+ * of it in a group comes back there, its own row staying out. Where its sizes are kept here, one staff removed stays so.
  * `sent`: the answer is to a write just made, so newer than any read asked for before now, which can't take it away.
  */
 async function putBack(tx: Tx, realmId: string, itemQboId: string, raw: Raw, sent: boolean): Promise<string | null> {
@@ -175,13 +182,13 @@ async function putBack(tx: Tx, realmId: string, itemQboId: string, raw: Raw, sen
   const count = { qtyOnHand: f.qtyOnHand, readAt: sql`clock_timestamp()` };
   await tx.insert(qboItem).values({ qboId: itemQboId, ...words, ...count }).onConflictDoUpdate({ target: qboItem.qboId, set: sent ? { ...words, ...count } : words });
   const now = new Date();
-  const [own] = await tx.select({ id: storeItem.id }).from(storeItem).where(and(ownRow, eq(storeItem.sourceId, itemQboId))).for("update");
-  const sizes = await tx.select({ id: storeOption.id, itemId: storeOption.itemId }).from(storeOption).innerJoin(storeItem, eq(storeItem.id, storeOption.itemId)).where(and(ownRow, eq(storeOption.sourceId, itemQboId)));
+  const [own] = await tx.select({ id: storeItem.id, goneAt: storeItem.goneAt }).from(storeItem).where(and(ownRow, eq(storeItem.sourceId, itemQboId))).for("update");
+  const sizes = await tx.select({ id: storeOption.id, itemId: storeOption.itemId }).from(storeOption).innerJoin(storeItem, eq(storeItem.id, storeOption.itemId)).where(and(ownRow, eq(storeItem.ownSizes, false), eq(storeOption.sourceId, itemQboId)));
   if (sizes.length) await tx.update(storeOption).set({ goneAt: null, updatedAt: now, ...(f.qtyOnHand === null ? {} : { stock: sql`${f.qtyOnHand}::int + ${storeOption.held}`, stockAtSource: true }) })
     .where(inArray(storeOption.id, sizes.map((s) => s.id)));
   if (!own) return null;
   const grouped = sizes.some((s) => s.itemId !== own.id);
-  await tx.update(storeItem).set({ retiredAt: null, ...(grouped ? {} : { goneAt: null, shown: false }), updatedAt: now }).where(eq(storeItem.id, own.id));
+  await tx.update(storeItem).set({ retiredAt: null, ...(grouped || own.goneAt === null ? {} : { goneAt: null, shown: false }), updatedAt: now }).where(eq(storeItem.id, own.id));
   return own.id;
 }
 
@@ -192,13 +199,15 @@ async function putBack(tx: Tx, realmId: string, itemQboId: string, raw: Raw, sen
 async function finished(item: Item, w: StoreItemActive, raw: Raw, how: "sent" | "found", actor: Actor): Promise<Tried> {
   return db.transaction(async (tx): Promise<Tried> => {
     if (!(await lockForFinish(tx, item)) || (await getRosterSource(tx)) !== item.realmId) return { step: "stuck" };
+    // Orders placed since it was sent, its answer lost: QuickBooks has it already, so they are counted, not a refusal.
+    const unpaid = w.active ? 0 : (await inStore(tx, w.itemQboId)).unpaid;
     const storeItemId = w.active ? await putBack(tx, item.realmId, w.itemQboId, raw, how === "sent") : await takeOut(tx, item.realmId, w.itemQboId);
     const now = new Date();
     await tx.update(writeQueue).set({ state: "done", lastIntuitTid: null, resultQboId: w.itemQboId, tries: item.tries + 1, lastTriedAt: now, nextTryAt: null, finishedAt: now, updatedAt: now, request: keptNow }).where(eq(writeQueue.id, item.id));
     await writeAudit({ actor, action: "roster.write.done", targetType: "write_queue", targetId: item.id,
       before: { state: item.state, tries: item.tries }, after: { state: "done", how, tries: item.tries + 1, op: w.op, resultQboId: w.itemQboId } }, tx);
     await writeAudit({ actor, action: w.active ? "quickbooks.item.brought_back" : "quickbooks.item.retired", targetType: "store_item", targetId: storeItemId ?? undefined,
-      before: { inQuickBooks: standing(!w.active) }, after: { inQuickBooks: standing(w.active), how, ...(await auditExtra(tx, item, w)) } }, tx);
+      before: { inQuickBooks: standing(!w.active) }, after: { inQuickBooks: standing(w.active), how, ...(unpaid > 0 ? { unpaidOrders: unpaid } : {}), ...(await auditExtra(tx, item, w)) } }, tx);
     return { step: "done" };
   });
 }

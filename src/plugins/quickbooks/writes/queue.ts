@@ -1011,6 +1011,8 @@ export async function giveUpIn(tx: Tx, id: string, note: string, o: QueueOp): Pr
   if (isStoreWrite(item.request)) return { ok: true as const, message: STORE_GIVEN_UP };
   // A new store item (slice Q1): if QuickBooks made it, the next read of its items brings it into the store, hidden.
   if (isItemWrite(item.request)) return { ok: true as const, message: "Given up, so nothing more will be sent. If QuickBooks did make the item, it shows on Store items, hidden, after the next read." };
+  // A retire that landed leaves no mark once it is given up: the read takes the item out as one made inactive there.
+  if (isItemActive(item.request) && !item.request.active) return { ok: true as const, message: "Given up, so nothing more will be sent. If QuickBooks did make the item inactive, it leaves the store after the next read, and isn't under Retired items: to bring it back, make it active in QuickBooks." };
   if (isItemChange(item.request) || isItemActive(item.request)) return { ok: true as const, message: "Given up, so nothing more will be sent. If QuickBooks did make the change, it shows on Store items after the next read." };
   return { ok: true as const, message: isBuyoutWrite(item.request) ? "Given up. Nothing more will be sent for it; if QuickBooks did make the change, the next roster refresh shows it."
     : `Given up. Nothing more will be sent for it. If QuickBooks did make the change, the roster's copy of QuickBooks shows it after its next read, but the portal's own family or student stays as it was. ${givenUpNext(item)}`.trim() };

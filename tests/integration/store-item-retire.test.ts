@@ -185,6 +185,20 @@ describe("Retire", () => {
     expect((await storeRow("11")).goneAt).toBeNull();
   });
 
+  it("one QuickBooks took, its answer lost, is finished over an order placed since, which its audit row counts; given up, it says where the item goes", async () => {
+    const a = await seedSignedInParent(RIVERA);
+    stub.loseItemAnswer = true;
+    await retire("11");
+    await seedStoreOrder({ familyId: a.identity.familyId, placedBy: a.identity.parentId, source: "quickbooks", state: "table",
+      lines: [{ optionId: (await sizeOf("11")).id, itemName: "T-shirt", optionName: "One size", quantity: 1, priceCents: 1800, forName: "The family" }] });
+    await worker();
+    expect(await queued()).toMatchObject({ state: "done" });
+    expect((await audits("quickbooks.item.retired"))[0]!.after).toMatchObject({ how: "found", unpaidOrders: 1 });
+    stub.loseItemAnswer = true;
+    await retire("12");
+    expect(await giveUp((await queued()).id, "Not now.", op())).toEqual({ ok: true, message: "Given up, so nothing more will be sent. If QuickBooks did make the item inactive, it leaves the store after the next read, and isn't under Retired items: to bring it back, make it active in QuickBooks." });
+  });
+
   it("changed there between the read and the write, it is refused as stale and tried again from the new version", async () => {
     stub.beforeItemUpdate = (held) => Object.assign(held, { UnitPrice: 30, SyncToken: "8" });
     expect(await retire("11")).toMatchObject({ ok: true, waiting: true });
@@ -265,6 +279,22 @@ describe("Bring back", () => {
     expect((await db.select().from(storeOption).where(eq(storeOption.itemId, row.id)).orderBy(asc(storeOption.place))).map((o) => [o.name, o.priceCents, o.goneAt])).toEqual([["Youth M", 1800, null], ["Adult M", 2100, null]]);
     expect(await bringBack("14")).toMatchObject({ ok: true });
     expect(await sizeOf("14")).toMatchObject({ stock: 5, stockAtSource: true });
+  });
+
+  it("never revives a size staff had removed, nor hides an item shown since a read brought it back", async () => {
+    const row = await storeRow("11");
+    await db.update(storeItem).set({ ownSizes: true, sourcePriceCents: 1800 }).where(eq(storeItem.id, row.id));
+    await db.update(storeOption).set({ goneAt: new Date() }).where(eq(storeOption.itemId, row.id)); // removed in Change store details: its id stays
+    await db.insert(storeOption).values([{ itemId: row.id, name: "Youth M", priceCents: 1800, place: 2 }, { itemId: row.id, name: "Adult M", priceCents: 2100, place: 3 }]);
+    await retire("11");
+    stub.loseItemAnswer = true;
+    expect(await bringBack("11")).toMatchObject({ ok: true, waiting: true });
+    await syncCatalog(quickbooks);
+    await db.update(storeItem).set({ shown: true }).where(eq(storeItem.id, row.id));
+    await worker();
+    expect(await queued()).toMatchObject({ state: "done" });
+    expect(await storeRow("11")).toMatchObject({ shown: true, goneAt: null, retiredAt: null });
+    expect((await sizeOf("11")).goneAt).not.toBeNull();
   });
 
   it("is refused for one with no price now, one not retired here, and one the page wouldn't offer", async () => {
