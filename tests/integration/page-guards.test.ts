@@ -249,6 +249,10 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/outside-calendars/parse", names: "all", why: "the reading of an outside calendar's file, for the worker" },
   { module: "@/plugins/outside-calendars/job", names: "all", why: "the worker's read of every outside calendar: it opens their sealed addresses" },
   { module: "@/plugins/outside-calendars/health", names: "all", why: "the Health line: every outside calendar, shown or not, with its host" },
+  { module: "@/plugins/documenso/settings", names: "all", why: "Documenso's connection: it opens the club's sealed API token, which can read every signed form, and its webhook secret (the signing spec, section 7)" },
+  { module: "@/plugins/documenso/service", names: "all", why: "Documenso behind the slot signing.service: it calls with the club's token. The forms code reaches it only through the slot" },
+  { module: "@/plugins/documenso/webhook", names: "all", why: "Documenso's notices, for its webhook route: it finds any family's request by its id" },
+  { module: "@/plugins/documenso/health", names: "all", why: "Documenso's Health line and settings status: every family's forms, counted" },
   { module: "@/plugins/square/connection", names: "all", why: "the club's Square connection: it opens the seller's sealed tokens and the club's own app's secret (the store spec's slice P1)" },
   { module: "@/plugins/square/relay", names: "all", why: "Square's signed calls to Boosters Rocket Connect: they open the portal's private key and carry the club's refresh token" },
   { module: "@/plugins/square/orders", names: "all", why: "the read-back of every family's Square orders, for the webhook and the worker" },
@@ -732,6 +736,12 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/calendar/feed.ts",
   "src/lib/calendar/ics.ts",
   "src/lib/settings/calendar.ts",
+  // Documenso's side of a parent's open that holds no key: its one client (given its key by the service), what a reading
+  // of a document says, and the template's rules and words.
+  "src/plugins/documenso/client.ts",
+  "src/plugins/documenso/reading.ts",
+  "src/plugins/documenso/template.ts",
+  "src/plugins/documenso/template-help.tsx",
   // Whether forms and volunteering are in use or coming soon (issue 214): read by the Forms, Volunteer and Display pages.
   "src/lib/settings/parts.ts",
 ];
@@ -749,7 +759,7 @@ const ENROLMENT_CODE = "src/app/one-more-step/";
  * Parent-facing folders under src/lib/ and a plugin's (src/plugins/quickbooks/money): code that parent pages call to read one family's data. The scan reads every
  * file in them as it reads the pages, so none can reach a staff-only query either.
  */
-const PARENT_FACING_LIB = ["src/plugins/quickbooks/money", "src/lib/forms", "src/lib/documenso"];
+const PARENT_FACING_LIB = ["src/plugins/quickbooks/money", "src/lib/forms"];
 
 describe("parent code never imports the staff-only queries", () => {
   const isSource = (f: string) => /\.(tsx?|jsx?|mjs|cjs)$/.test(f);
@@ -764,7 +774,7 @@ describe("parent code never imports the staff-only queries", () => {
   it("finds the parent code on disk", () => {
     expect(parentCode).toEqual(expect.arrayContaining(["src/app/(parent)/page.tsx", "src/app/(parent)/layout.tsx", "src/app/(parent)/display/display-settings.tsx"]));
     expect(parentCode).toEqual(expect.arrayContaining(["src/app/(parent)/payments/page.tsx", "src/app/(parent)/payments/money-box.tsx", "src/plugins/quickbooks/money/family-money.ts"]));
-    expect(parentCode).toEqual(expect.arrayContaining(["src/app/(parent)/forms/[id]/page.tsx", "src/app/(parent)/forms/actions.ts", "src/lib/forms/my-forms.ts", "src/lib/forms/signing.ts", "src/lib/documenso/client.ts"]));
+    expect(parentCode).toEqual(expect.arrayContaining(["src/app/(parent)/forms/[id]/page.tsx", "src/app/(parent)/forms/actions.ts", "src/lib/forms/my-forms.ts", "src/lib/forms/signing.ts", "src/plugins/documenso/client.ts"]));
     expect(parentCode).toEqual(expect.arrayContaining(["src/app/sign-in/page.tsx", "src/app/sign-in/password-link-page.tsx", "src/app/sign-in/password-form.tsx",
       "src/app/sign-in/password-actions.ts", "src/app/sign-in/set-up/[token]/page.tsx", "src/app/sign-in/reset/[token]/page.tsx",
       "src/app/sign-in/password/page.tsx", "src/app/sign-in/password-request-form.tsx"]));

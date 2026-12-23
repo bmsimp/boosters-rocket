@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { pluginAction, type StaffCtx } from "@/lib/guards";
-import { checkFormsConnection, newWebhookSecret, parseFormsForm, saveFormsSettings } from "@/lib/forms/settings";
+import { checkFormsConnection, newWebhookSecret, parseFormsForm, saveFormsSettings } from "@/plugins/documenso/settings";
 
 const P = "Settings.Forms.ReadWrite" as const;
 const op = (ctx: StaffCtx) => ({ actor: { door: "staff" as const, id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: P });

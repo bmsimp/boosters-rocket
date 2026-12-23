@@ -7,7 +7,7 @@ import { db } from "@/lib/db/client";
 import { requirement, season, seasonStep, type FormSetting } from "@/lib/db/schema";
 import { serviceOf, templateOf } from "@/lib/forms/how";
 import { formsWaiting } from "@/lib/forms/job";
-import { apiFailing, formsSummary } from "@/lib/forms/settings";
+import { apiFailing, formsSummary } from "./settings";
 import type { HealthLine } from "@/lib/health/report";
 import { evidenceHealth } from "@/lib/signed-forms/evidence-job";
 import { accountingOn } from "@/plugins";

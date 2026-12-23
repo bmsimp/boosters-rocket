@@ -1,6 +1,6 @@
 import { requirePluginPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
-import { apiFailing, formsSummary } from "@/lib/forms/settings";
+import { apiFailing, formsSummary } from "@/plugins/documenso/settings";
 import { Card, KeyValue, LinkButton, LocalTime } from "@/app/components/ui";
 import { IntegrationHead, IntegrationHealth } from "../integration-head";
 import { healthLines, signingRow } from "../statuses";

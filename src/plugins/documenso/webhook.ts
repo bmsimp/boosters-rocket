@@ -8,8 +8,8 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { signatureRequest } from "@/lib/db/schema";
 import { isUuid } from "@/lib/seasons/ids";
-import { readAndStore } from "./requests";
-import { serviceActor, signingReady } from "./service";
+import { readAndStore } from "@/lib/forms/requests";
+import { serviceActor, signingReady } from "@/lib/forms/service";
 import { isWebhookSecret, noteWebhook } from "./settings";
 
 /** Far more than a document with two recipients takes; anything longer is not one of Documenso's messages. */

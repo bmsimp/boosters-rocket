@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requirePluginPage } from "@/lib/guards";
-import { apiFailing, formsSummary } from "@/lib/forms/settings";
+import { apiFailing, formsSummary } from "@/plugins/documenso/settings";
 import { checkFormsConnectionAction, newWebhookSecretAction, saveFormsSettingsAction } from "../actions";
 import { CheckConnection, ConnectionForm, WebhookSetup } from "../forms-settings";
 import { StateWords } from "@/app/components/state-words";

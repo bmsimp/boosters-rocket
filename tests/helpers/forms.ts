@@ -10,7 +10,7 @@ import { PLUGINS_ON_KEY, pluginsOn } from "@/plugins";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { secretBox } from "@/lib/crypto/secret-box";
 import { CONSENT_VERSION } from "@/lib/forms/consent";
-import { FORMS_AAD, FORMS_KEY } from "@/lib/forms/settings";
+import { FORMS_AAD, FORMS_KEY } from "@/plugins/documenso/settings";
 import type { ParentFamilySpec } from "./parent";
 import type { SeededSeason } from "./season";
 import { subjectColumns } from "./app-records";

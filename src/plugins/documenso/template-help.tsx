@@ -1,5 +1,5 @@
 import "server-only";
-import { SUBJECT_LABEL, guardianLabel } from "@/lib/forms/template";
+import { SUBJECT_LABEL, guardianLabel } from "./template";
 
 /** How staff set a template up in Documenso so the portal can fill it in, beside the choice of one. */
 export function TemplateHelp({ appliesTo }: { appliesTo: "family" | "student" }) {

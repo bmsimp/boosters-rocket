@@ -14,7 +14,7 @@ import SeasonSetupPage from "@/app/staff/(app)/seasons/[id]/page";
 import { checkFormsConnectionAction, newWebhookSecretAction, saveFormsSettingsAction } from "@/app/staff/(app)/settings/forms/actions";
 import { attachFormTemplateAction } from "@/app/staff/(app)/seasons/form-actions";
 import { addRequirementAction, removeRequirementAction, removeStepAction } from "@/app/staff/(app)/seasons/actions";
-import { FORMS_KEY, getFormsConfig, getFormsStatus, isWebhookSecret, noteApiFailure, noteApiOk, parseOrigin } from "@/lib/forms/settings";
+import { FORMS_KEY, getFormsConfig, getFormsStatus, isWebhookSecret, noteApiFailure, noteApiOk, parseOrigin } from "@/plugins/documenso/settings";
 import { SEALING_LATE_MS } from "@/lib/forms/job";
 import { templateOf } from "@/lib/forms/how";
 import { healthReport } from "@/lib/health/report";

@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, setting, signatureRequest } from "@/lib/db/schema";
 import { ASK_AT_MOST, ASK_EVERY_MS, FORMS_JOB, SEALING_LATE_MS, SEAL_AGAIN_AFTER_MS, checkOpenForms, formsWaiting } from "@/lib/forms/job";
-import { getFormsStatus } from "@/lib/forms/settings";
+import { getFormsStatus } from "@/plugins/documenso/settings";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { resetDb } from "../helpers/db";
 import { seedRosterRead } from "../helpers/roster-cache";

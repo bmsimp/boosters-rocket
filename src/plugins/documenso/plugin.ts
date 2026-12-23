@@ -5,7 +5,7 @@ import { ACTION_NAMES } from "@/lib/audit/actions";
 import type { Plugin, SigningService } from "../types";
 
 const ACTIONS = ["settings.forms.save", "settings.forms.webhook_secret"];
-const service = async (): Promise<SigningService> => (await import("@/lib/documenso/service")).documensoService;
+const service = async (): Promise<SigningService> => (await import("./service")).documensoService;
 
 export const documenso = {
   key: "documenso",

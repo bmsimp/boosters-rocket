@@ -11,7 +11,7 @@ import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { secretBox, SecretBoxError } from "@/lib/crypto/secret-box";
-import { DOCUMENSO_ERRORS, documensoCode, documensoHealth, listTemplates, type DocumensoConfig, type DocumensoErrorCode } from "@/lib/documenso/client";
+import { DOCUMENSO_ERRORS, documensoCode, documensoHealth, listTemplates, type DocumensoConfig, type DocumensoErrorCode } from "./client";
 
 export const FORMS_KEY = "forms";
 export const FORMS_STATUS_KEY = "forms.status";

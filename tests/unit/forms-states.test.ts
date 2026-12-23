@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import type { Envelope, EnvelopeRecipient } from "@/lib/documenso/client";
-import { readDocument as readAt } from "@/lib/documenso/reading";
+import type { Envelope, EnvelopeRecipient } from "@/plugins/documenso/client";
+import { readDocument as readAt } from "@/plugins/documenso/reading";
 import { STATE_WORDS, UNFINISHED, isMet, signersFor, stillRight, wordsFor, type SignerIdentity } from "@/lib/forms/states";
 
 /** The state rules of a form to be signed (v1 spec 9.2, as the Documenso verification changed it). Pure. */

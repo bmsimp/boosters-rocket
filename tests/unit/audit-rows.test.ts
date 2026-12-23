@@ -30,7 +30,7 @@ const NOT_AUDITED: Record<string, string> = {
   "src/plugins/quickbooks/books/refresh-ask.ts#noteRosterTry": "when the roster read under way started, for the worker's wait between its tries: the read's own run is audited (roster.refresh, roster.refresh.failed)",
   "src/plugins/quickbooks/books/refresh-ask.ts#rosterReadMayGo": "the same note, dated too far ahead by a clock since put right, brought back to now so that the wait ends",
   // Caches for the Health page: what an outside service last answered, or what a job last did.
-  "src/lib/forms/settings.ts#patchStatus": "a cache: when Documenso last answered, failed or sent a webhook, for the Health page",
+  "src/plugins/documenso/settings.ts#patchStatus": "a cache: when Documenso last answered, failed or sent a webhook, for the Health page",
   "src/lib/jobs/marks.ts#markJob": "a cache: when the volunteer reminders, the buy-out check, the welcome emails and the sweep of expired passkey challenges last ran, and their counts, for the Health page; what they send or change is audited",
   // The library's own rows past their life.
   "src/lib/jobs/cleanup.ts#sweepExpiredChallenges": "Better Auth's parent verification rows past their expiry (the passkey library's challenges, slice SI-7a), swept at every wake so a flood of challenges can't outlive five minutes; the library's rows, not the club's, counted in the worker's mark, and the daily clean-up's delete of the same rows is audited (cleanup.run)",

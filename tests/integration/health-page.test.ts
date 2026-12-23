@@ -30,7 +30,7 @@ import { BUYOUT_CHECK_MARK, CHALLENGE_SWEEP_MARK, markJob, readMark, REMINDERS_M
 import { BUYOUT_CHECK_LATE_MS } from "@/plugins/quickbooks/buyouts/check-line";
 import { getMailStatus, patchMailStatus } from "@/lib/mail/settings";
 import { ADMIN_ONLY } from "@/lib/permissions/registry";
-import { noteApiOk } from "@/lib/forms/settings";
+import { noteApiOk } from "@/plugins/documenso/settings";
 import { MONEY_JOB } from "@/plugins/quickbooks/money/run-keys";
 import { DUE_REMINDERS_KEY } from "@/lib/seasons/due-reminders";
 import { BREACH_MARK, markBreachCheck, readBreachMark } from "@/lib/parents/breach-mark";

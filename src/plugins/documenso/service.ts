@@ -11,8 +11,8 @@ import {
   type CallOptions, type DocumensoConfig, type Envelope, type EnvelopeRecipient,
 } from "./client";
 import { gone, readDocument } from "./reading";
-import { getFormsConfig, noteApiFailure, noteApiOk, noteAsked } from "@/lib/forms/settings";
-import { checkTemplate } from "@/lib/forms/template";
+import { getFormsConfig, noteApiFailure, noteApiOk, noteAsked } from "./settings";
+import { checkTemplate } from "./template";
 import { TemplateHelp } from "./template-help";
 
 export const DATE_FORMAT = "MM/dd/yyyy";
