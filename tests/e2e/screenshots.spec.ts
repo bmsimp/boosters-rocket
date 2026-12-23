@@ -3498,6 +3498,11 @@ test("a school's calendar on the family's Calendar, for the owner to look at", a
   const close = await openOutsideCalendars(sql);
   try {
     await views("on");
+    await page.goto("/calendar?add=calendar");
+    const drawer = page.getByRole("dialog", { name: "Add the family's calendar to your phone" });
+    await expect(drawer).toContainText("Events from other calendars, like a school's, aren't included.");
+    await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await page.screenshot({ path: `test-results/screenshots/other-calendars-drawer-${info.project.name}.png` });
     for (const [name, key, title] of [["event", E2E_OUTSIDE.play, E2E_OUTSIDE.playTitle], ["cancelled", E2E_OUTSIDE.picnic, E2E_OUTSIDE.picnicTitle]] as const) {
       await page.goto(`/calendar/outside/${key}`);
       await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();

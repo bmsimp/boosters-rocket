@@ -63,13 +63,13 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const name = recordNameWords(family.name, "family");
   // Add to my calendar, the page's main button in either view: the guardian's own link, while the club allows links.
   const [feeds, address] = await Promise.all([calendarFeedsAllowed(), myFeedAddress(who)]);
-  const add = <AddToCalendar address={feeds ? address : null} allowed={feeds} clubName={club.name} />;
+  const add = (others: boolean) => <AddToCalendar address={feeds ? address : null} allowed={feeds} clubName={club.name} others={others} />;
   if (view === "month") {
     const from = monthStart(today, -MONTHS_BACK), until = monthStart(today, MONTHS_AHEAD);
     const [items, others] = await Promise.all([myCalendar(who, from, daysAfter(until, -1)), outsideEvents(ctx.familyId, from, daysAfter(until, -1))]);
     return (
       <main className="wrap single calendar-page">
-        <PageHeader title="Calendar" lede={`Dates for ${name} and the club's events.`} actions={add} />
+        <PageHeader title="Calendar" lede={`Dates for ${name} and the club's events.`} actions={add(others.events.length > 0)} />
         <ViewSwitch view="month" />
         {others.failed && CantShow}
         <Month items={[...items.map(monthItem), ...others.events.map(outsideMonthItem)]} today={today} from={from} until={until} />
@@ -80,7 +80,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const [items, others] = await Promise.all([myCalendar(who, today, daysAfter(until, -1)), outsideEvents(ctx.familyId, today, daysAfter(until, -1))]);
   return (
     <main className="wrap single calendar-page">
-      <PageHeader title="Calendar" lede={`Dates for ${name} and the club's events, for the next eight weeks.`} actions={add} />
+      <PageHeader title="Calendar" lede={`Dates for ${name} and the club's events, for the next eight weeks.`} actions={add(others.events.length > 0)} />
       <ViewSwitch view="agenda" />
       {others.failed && CantShow}
       <Agenda items={[...items.map(agendaItem), ...others.events.map(outsideAgendaItem)]} today={today} until={until} />

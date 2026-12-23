@@ -17,12 +17,13 @@ export function subscribeAddresses(address: string, clubName: string) {
  * guardian's own link for this family (myFeedAddress(), drawn on the server from the session), the three services'
  * buttons, the link to copy, and Make a new link and Turn off this link, each behind a ConfirmDialog. With no link
  * yet, one press makes it. While the club has calendar links off, its button isn't drawn and the Drawer says so.
+ * `others`: the page shows events of outside calendars, which the link never holds, so the Drawer says so.
  * Every prop reaches the browser: only the guardian's own link, its services' addresses and words.
  */
-export function AddToCalendar({ address, allowed, clubName }: { address: string | null; allowed: boolean; clubName: string }) {
+export function AddToCalendar({ address, allowed, clubName, others }: { address: string | null; allowed: boolean; clubName: string; others: boolean }) {
   return (
     <Drawer param="add" value="calendar" label="Add to my calendar" variant="filled" size="lg" trigger={allowed}
-      title="Add the family's calendar to your phone" description="Your calendar app keeps it up to date by itself, every few hours.">
+      title="Add the family's calendar to your phone" description={`Your calendar app keeps it up to date by itself, every few hours.${others ? " Events from other calendars, like a school's, aren't included." : ""}`}>
       {allowed
         ? <FeedBody link={address === null ? null : { address, ...subscribeAddresses(address, clubName) }} make={makeCalendarLinkAction} remove={removeCalendarLinkAction} />
         : <Notice tone="info">Your club has turned calendar links off for now.</Notice>}

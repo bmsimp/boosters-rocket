@@ -96,6 +96,13 @@ describe("the outside calendars a family sees", () => {
     expect((await outsideEvents(b.identity.familyId, today, today)).events.map((e) => e.title)).toEqual([SHOWN.title]);
   });
 
+  it("are said to be left out of the family's private link, only while the page shows some", async () => {
+    const said = "Events from other calendars, like a school's, aren't included.";
+    for (const html of [await agenda(), await month()]) expect(words(html)).toContain(`every few hours. ${said}`);
+    await pluginsAre("quickbooks");
+    for (const html of [await agenda(), await month()]) { expect(words(html)).toContain("every few hours."); expect(words(html)).not.toContain(said); }
+  });
+
   it("are never on Home nor in either family's private link, whose file is the same with them on and off", async () => {
     const feed = async (p: SeededParent) => {
       const file = `${p.calendar!.feed!.token}.ics`;

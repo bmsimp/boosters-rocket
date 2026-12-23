@@ -37,7 +37,7 @@ What this covers: club events, who each is for, the family's one reader and the 
 
 ## Events from outside calendars
 
-- Events of a school's or another public calendar (`docs/agents/outside-calendars.md`) are drawn on the Calendar and on a page of their own, `/calendar/outside/[key]`, the same for every family. The page reads them with `outsideEvents()` (`src/lib/calendar/outside.ts`) beside `myCalendar()`, never through it: Home's Coming up and the private link read `myCalendar()`, and these are in neither.
+- Events of a school's or another public calendar (`docs/agents/outside-calendars.md`) are drawn on the Calendar and on a page of their own, `/calendar/outside/[key]`, the same for every family. The page reads them with `outsideEvents()` (`src/lib/calendar/outside.ts`) beside `myCalendar()`, never through it: Home's Coming up and the private link read `myCalendar()`, and these are in neither. While the page shows any, the Add to my calendar Drawer says they aren't included (the owner's words of 2026-12-23).
 - `outsideAgendaItem()` and `outsideMonthItem()` (`items.ts`) make them the same plain items. They share one look, the tertiary container and its ink, with "Other calendars" in the Month's key only when the Month was given one; a cancelled one takes the neutral fill. In the Month a day's outside events come after the family's own and the club's (`fromOutside` in `eventOrder`), so they are the first to fold behind "+2 more"; the Agenda stays in time order.
 - Such an event may have no end. Its start alone is said (`whenWords()`, `timeWords()`), its item's `end` is null, and both views take it to last a minute (`NO_END`), since FullCalendar's own hour would draw one at 11:30 pm on the next day too.
 
