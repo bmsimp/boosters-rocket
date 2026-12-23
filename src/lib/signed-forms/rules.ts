@@ -120,19 +120,20 @@ export function parseSchedule(raw: { before: readonly unknown[]; weeklyAfter: un
 
 /* ---- Starting a form again ---- */
 
-/** Signed by everyone this long ago and still not sealed: staff may start it again. Documenso's own sweep stops after six hours. */
+/** Signed by everyone this long ago and still not sealed: staff may start it again (Documenso's own sweep stops after six hours). */
 export const UNSEALED_RESTART_MS = 6 * 60 * MINUTE;
 export type RestartReason = "declined" | "not_sealed" | "gone" | "lost_access" | "new_words";
-export const RESTART_REASONS: Record<RestartReason, string> = {
+/** The words of each reason; `service` is the name of the one the document is in. */
+export const restartWords = (service: string): Record<RestartReason, string> => ({
   declined: "A guardian declined it",
   not_sealed: "Everyone signed more than six hours ago and it still isn't sealed",
-  gone: "Documenso no longer has the document",
+  gone: `${service} no longer has the document`,
   lost_access: "A guardian who must sign it has lost access",
   new_words: "The form's words changed after a guardian signed",
-};
-/** The reasons that can hold for a form signed in the portal, and for one signed in Documenso. */
+});
+/** The reasons that can hold for a form signed in the portal, and for one signed in a signing service. */
 export const RESTART_HERE: readonly RestartReason[] = ["new_words", "lost_access"];
-export const RESTART_DOCUMENSO: readonly RestartReason[] = ["declined", "not_sealed", "gone", "lost_access"];
+export const RESTART_THERE: readonly RestartReason[] = ["declined", "not_sealed", "gone", "lost_access"];
 
 export type RestartPlan =
   | { ok: true; withdraw: "none" | "delete" | "cancel" }
@@ -146,15 +147,15 @@ export type RestartPlan =
  * "gone" and "lost_access" for any form that is out and not finished. A form signed in the portal has no document:
  * once a guardian has signed and another hasn't, it can start again, with nothing to withdraw.
  */
-export function restartPlan(row: { state: SignatureRequestState; signedIn?: SignedIn | null; envelopeId: string | null; allSignedAt: Date | null; signers: readonly Pick<RequestSigner, "signedAt">[] },
-  reason: RestartReason, now: Date): RestartPlan {
+export function restartPlan(row: { state: SignatureRequestState; signedIn?: SignedIn | null; documentId: string | null; allSignedAt: Date | null; signers: readonly Pick<RequestSigner, "signedAt">[] },
+  reason: RestartReason, now: Date, service: string): RestartPlan {
   if (row.state === "complete") return { ok: false, why: `This form is ${row.signedIn === "portal" ? "signed" : "signed and sealed"}. A signed form is the club's record and is never started again.` };
   if (row.signedIn === "portal") return RESTART_HERE.includes(reason) ? { ok: true, withdraw: "none" } : { ok: false, why: "That can't be the reason for a form signed in the portal. Choose another." };
   if (reason === "new_words") return { ok: false, why: "That is only for a form signed in the portal. Choose another reason." };
-  if (row.state === "not_opened" || row.envelopeId === null) return { ok: false, why: "Nothing has been made for this form yet, so there is nothing to start again." };
+  if (row.state === "not_opened" || row.documentId === null) return { ok: false, why: "Nothing has been made for this form yet, so there is nothing to start again." };
   if (reason === "declined" && row.state !== "declined") return { ok: false, why: "This form wasn't declined." };
   if (reason === "not_sealed" && (row.state !== "signed" || row.allSignedAt === null || now.getTime() - row.allSignedAt.getTime() <= UNSEALED_RESTART_MS)) {
-    return { ok: false, why: "This form hasn't waited more than six hours to be sealed. Documenso may still finish it." };
+    return { ok: false, why: `This form hasn't waited more than six hours to be sealed. ${service} may still finish it.` };
   }
   const anySigned = row.state === "signed" || row.signers.some((s) => s.signedAt !== null);
   return { ok: true, withdraw: anySigned ? "cancel" : "delete" };

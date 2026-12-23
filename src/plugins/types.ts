@@ -101,10 +101,11 @@ export type RecordSends = {
 };
 
 /**
- * A plugin's kind. One plugin of kind "accounting" is on at a time, and one of kind "store" (where the club's store is:
- * docs/superpowers/specs/2026-11-29-store-plugin-design.md); "integration" makes room for later ones.
+ * A plugin's kind. One plugin of kind "accounting" is on at a time, one of kind "store" (where the club's store is:
+ * docs/superpowers/specs/2026-11-29-store-plugin-design.md) and one of kind "signing" (an outside system that shows and
+ * seals a document: docs/superpowers/specs/2026-12-21-signing-design.md, section 5); "integration" makes room for later ones.
  */
-export type PluginKind = "accounting" | "integration" | "store";
+export type PluginKind = "accounting" | "integration" | "store" | "signing";
 
 /**
  * The optional abilities of an accounting system (section 7 of the app-owned families spec). Every accounting plugin
@@ -389,6 +390,108 @@ export type StoreOrderState = "paid" | "refunded" | "expired" | "open";
  * there was none, and null or left out when it doesn't say. Never worked out here.
  */
 export type StoreOrderStanding = { state: StoreOrderState; paidCents: number | null; taxCents?: number | null };
+
+/* ---- A signing service (docs/superpowers/specs/2026-12-21-signing-design.md, section 5) ---- */
+
+/** Why a call to a signing service failed, as a short code: never the service's own words, which may hold anything. */
+export type SigningFailure = "timeout" | "unreachable" | "unauthorized" | "not_found" | "rate_limited" | "refused" | "server" | "bad_answer" | "too_large" | "unexpected";
+export type SigningAnswer<T> = { ok: true; value: T } | { ok: false; code: SigningFailure };
+/** `page`: someone is waiting for a page, so the service gives up sooner than for the worker or a staff action. */
+export type SigningWait = { page?: boolean };
+
+/**
+ * Where one guardian signs: the address of the service's own frame, which holds that guardian's credential and nobody
+ * else's. `origin` is the only place the frame's messages are believed from, and `finished` the words (its message's
+ * `action`) that mean this guardian is done there, on which the page asks the server to read the document.
+ */
+export type SigningPlace = { url: string; origin: string; finished: readonly string[] };
+
+/** What a document's own record says, read from the service just now. */
+export type SigningReading = {
+  /** "gone": it can't be signed any more, is no longer there, or isn't the request's own; the request goes back to not opened. */
+  state: "waiting" | "signed" | "complete" | "declined" | "gone";
+  /** The service's own word for it, kept as read. */
+  status: string;
+  /** When each signer signed (ISO), by the service's id of them; null for one who hasn't. */
+  signedAt: ReadonlyMap<string, string | null>;
+  anySigned: boolean;
+  completedAt: string | null;
+  /**
+   * The signing place of one signer, from this reading: null unless the document still names them as the portal made
+   * it. It holds a credential, so it is never stored, and handed only to that signed-in guardian.
+   */
+  signingPlace(signer: { recipientId: string; name: string; email: string }): SigningPlace | null;
+};
+
+/** What staff's template is, once the service says documents can safely be made from it. */
+export type SigningTemplate = { templateId: string; title: string; updatedAt: string; signerRoles: 1 | 2 };
+
+/** A document to make for one request: the names to fill in, and who signs, in order. */
+export type SigningAsk = {
+  /** The request's own id, which the document carries, so one an earlier try left behind is found again. */
+  requestId: string;
+  templateId: string; signerRoles: 1 | 2; appliesTo: "family" | "student";
+  title: string; subjectName: string; signers: readonly { name: string; email: string }[]; timeZone: string;
+  /** Called as soon as the document exists, so it can be found whatever happens next. False: the portal no longer wants it, and it is deleted. */
+  started(documentId: string): Promise<boolean>;
+};
+export type SigningMade =
+  /** `recipientIds`: the service's id of each signer, in the order of `ask.signers`. */
+  | { kind: "made"; documentId: string; status: string; templateUpdatedAt: string; recipientIds: string[] }
+  /** One an earlier try left, holding a signature or complete: taken up again, never made twice. */
+  | { kind: "found"; documentId: string; status: string; complete: boolean; signers: { recipientId: string; name: string; email: string; signed: boolean }[] }
+  /** "template": staff must mend or attach the template again. "service": it couldn't be asked just now, and nothing it made is left. */
+  | { kind: "refused"; why: "template" | "service" };
+
+export type SigningFileKind = "sealed_pdf" | "certificate_pdf" | "audit_log_pdf" | "audit_log_json";
+/** The proof files of a complete document, all of them or none, with each original PDF's bytes to hash. */
+export type SigningEvidence = {
+  files: { kind: SigningFileKind; position: number; itemId: string | null; bytes: Buffer }[];
+  originals: { itemId: string; bytes: Buffer }[];
+  completedAt: string | null;
+};
+
+/**
+ * A signing service, all it is asked for. The core keeps the consent, the requests and their states, the matrix, the
+ * reminders, the evidence and the copies, and its rules hold whichever service is on: a state comes only from `read()`,
+ * never from a notice or a frame's message; nothing is made before the guardian agreed to sign electronically; a signing
+ * place goes only to its own guardian. Each call answers in codes, notes its outcome for the service's Health line, and
+ * takes the connection's settings as they are at that moment.
+ */
+export type SigningService = {
+  /** Connected, with a key it can use: families can sign with it. */
+  ready(): Promise<boolean>;
+  /** Its templates for staff to pick from, or null when they can't be listed. */
+  templates(): Promise<{ id: string; title: string }[] | null>;
+  /** The template staff picked or pasted, checked, or in sentences for staff what the portal still needs of it. */
+  checkTemplate(typed: string, appliesTo: "family" | "student"): Promise<{ ok: true; template: SigningTemplate } | { ok: false; errors: string[] }>;
+  /** How staff set a template up there, beside the choice of one. */
+  templateHelp(appliesTo: "family" | "student"): Promise<ReactNode>;
+  /** Makes the document, names filled in and the service's own emails off. */
+  makeDocument(ask: SigningAsk, o: SigningWait): Promise<SigningMade>;
+  /** `requestId`: the request it should carry; null for a document the portal has let go of, whose being gone is no failure. */
+  read(documentId: string, o: SigningWait & { requestId: string | null }): Promise<SigningAnswer<SigningReading>>;
+  /** "delete" for one nobody has signed, "cancel" for one somebody has (`reason` is the club's own sentence, no names). Never asked for a complete one. */
+  withdraw(documentId: string, how: "delete" | "cancel", o: SigningWait & { reason: string }): Promise<SigningAnswer<null>>;
+  /** Everything it holds as the proof of a complete document; "not_complete" when it isn't. */
+  evidence(documentId: string, requestId: string): Promise<{ ok: true; value: SigningEvidence } | { ok: false; code: SigningFailure | "not_complete" }>;
+  /** Asks it to finish a document everyone signed. Left out by one that never needs asking. */
+  sealAgain?(documentId: string): Promise<SigningAnswer<null>>;
+  /** Told after the worker's pass over the open forms, for its Health line. */
+  asked?(): Promise<void>;
+};
+
+/** How a signing service is offered and listed on Integrations, in its own words, with its own page. */
+export type SigningOffer = {
+  /** Beside its Turn on button, while no signing service is on. */
+  turnOnHint: string;
+  /** What the portal does with it: its row once it is on. */
+  does: string;
+  /** Its own Settings page. */
+  href: string;
+  /** Where an Admin goes to connect it, once it is turned on. */
+  connectHref: string;
+};
 
 /**
  * The places on core screens a plugin fills (section 3, "Slots"). Each takes only what the core gives it. A slot no
@@ -675,6 +778,8 @@ export type Slots = {
     status(): Promise<{ connected: boolean; account: string | null }>;
     step(o: { canChange: boolean }): Promise<ReactNode>;
   };
+  /** The signing service that is on (the signing spec, section 5). Parent code: what it answers a guardian's page is that guardian's alone. */
+  "signing.service": SigningService;
   /**
    * What it holds through Boosters Rocket Connect, the portal's one registration with the relay, which the core keeps
    * (src/lib/connect/registration.ts): tokens or an account issued through the relay are known there by this portal's
@@ -716,6 +821,8 @@ export type Plugin = {
   abilities?: readonly AccountingAbility[];
   /** Accounting only: how setup, Integrations and Settings list it among the accounting systems a club may choose. */
   offer?: AccountingOffer;
+  /** Signing only: how Integrations and Settings list it among the signing services a club may choose. */
+  signing?: SigningOffer;
   permissions: readonly PluginPermission[];
   /** Action -> words, as ACTION_NAMES (src/lib/audit/actions.ts) holds them. */
   auditActions: Readonly<Record<string, string>>;

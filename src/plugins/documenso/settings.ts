@@ -1,7 +1,7 @@
 // The portal's connection to the club's own Documenso (v1 spec §9; verification report): its address, the API token
 // and the secret Documenso sends with each webhook. Both secrets are sealed like the others (the mail password, the
-// QuickBooks keys); neither is ever sent to a page after it is saved. Imports no staff-only module: parent pages read
-// through here whether forms are set up (tests/integration/page-guards.test.ts scans this folder).
+// QuickBooks keys); neither is ever sent to a page after it is saved. No parent code imports it: the forms
+// code asks whether Documenso is connected through the slot (STAFF_ONLY_IMPORTS, tests/integration/page-guards.test.ts).
 import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
@@ -11,7 +11,7 @@ import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { secretBox, SecretBoxError } from "@/lib/crypto/secret-box";
-import { DOCUMENSO_ERRORS, documensoCode, documensoHealth, listTemplates, type DocumensoConfig, type DocumensoErrorCode } from "@/lib/documenso/client";
+import { DOCUMENSO_ERRORS, documensoCode, documensoHealth, listTemplates, type DocumensoConfig, type DocumensoErrorCode } from "./client";
 
 export const FORMS_KEY = "forms";
 export const FORMS_STATUS_KEY = "forms.status";

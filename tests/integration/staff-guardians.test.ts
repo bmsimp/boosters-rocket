@@ -421,7 +421,7 @@ describe("staff manage a family's guardians", () => {
   });
 
   describe("removing", () => {
-    const signer = (parentId: string, name: string): RequestSigner => ({ parentId, recipientId: 1, name, email: `${name.toLowerCase()}@example.com`, signedAt: null });
+    const signer = (parentId: string, name: string): RequestSigner => ({ parentId, recipientId: "1", name, email: `${name.toLowerCase()}@example.com`, signedAt: null });
 
     it("closes the row as removed with a note for staff only, ends that family's sessions, starts its waiting forms again, in step", async () => {
       await addGuardian(rivera, { name: "Ana", email: "ana@example.com" }, staffOp);
@@ -431,15 +431,15 @@ describe("staff manage a family's guardians", () => {
       await seedParentSession(user!.id, { familyId: rivera }); await seedParentSession(user!.id, { familyId: chen });
       const s = await seedSeason({ name: "2026-27", steps: [{ name: "Sign-up" }] });
       const req = await seedFormRequirement({ stepId: s.stepIds["Sign-up"]!, title: "Commitment form", appliesTo: "family", form: formSetting({ id: "envelope_t1" }) });
-      const waiting = await seedRequest({ requirementId: req, familyQboId: "10", subjectQboId: "10", state: "waiting", envelopeId: "envelope_rivera", signers: [signer(ana.id, "Ana")] });
+      const waiting = await seedRequest({ requirementId: req, familyQboId: "10", subjectQboId: "10", state: "waiting", documentId: "envelope_rivera", signers: [signer(ana.id, "Ana")] });
       const [row] = await db.select().from(guardian).where(and(eq(guardian.parentId, ana.id), eq(guardian.familyId, rivera)));
 
       expect(await removeGuardianAction(row!.id, "  ")).toEqual({ ok: false, errors: ["Say why, in a few words. Only staff see it."] });
       expect(await removeGuardianAction(row!.id, "Custody order on file.")).toEqual({ ok: true, message: "Removed. They can't sign in to this family any more, and are signed out of it." });
       expect((await rowsOf(ana.id)).map((g) => [g.customer, g.status, g.disabledReason, g.statusBeforeDisable])).toEqual([["10", "disabled", "removed", "invited"], ["20", "invited", null, null]]);
       expect(await sessionsOf(user!.id)).toEqual([{ familyId: chen }]);
-      expect(await requestNow(waiting)).toMatchObject({ state: "not_opened", envelopeId: null });
-      expect((await db.select().from(formWithdrawal)).map((w) => w.envelopeId)).toEqual(["envelope_rivera"]);
+      expect(await requestNow(waiting)).toMatchObject({ state: "not_opened", documentId: null });
+      expect((await db.select().from(formWithdrawal)).map((w) => w.documentId)).toEqual(["envelope_rivera"]);
       expect(await audits("parent.access.ended")).toEqual([expect.objectContaining({ actorId: registrar.id, permission: R, targetId: row!.id, ip: "203.0.113.41",
         after: expect.objectContaining({ parentId: ana.id, familyId: String(rivera), reason: "removed", sessionsEnded: 1, formsReset: 1, note: "Custody order on file." }) })]);
       expect(await whatAFreshRunWouldChange()).toEqual(NO_CHANGES);

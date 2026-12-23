@@ -234,15 +234,15 @@ describe("a write QuickBooks may already have made is never simply sent again (v
   it("a move whose answer was lost, found made after a roster read, is done and follows nothing a second time: its follow-ups ran when the portal saved it (slice 9f)", async () => {
     const season = await seedSeason({ name: "Fall", steps: [{ name: "Forms" }] });
     const requirementId = await seedFormRequirement({ stepId: season.stepIds.Forms!, title: "Medical release", appliesTo: "student", form: null });
-    const requestId = await seedRequest({ requirementId, familyQboId: "10", subjectQboId: "12", state: "waiting", envelopeId: "envelope_leowaiting" });
+    const requestId = await seedRequest({ requirementId, familyQboId: "10", subjectQboId: "12", state: "waiting", documentId: "envelope_leowaiting" });
     const [leoId, chen] = [await recordOfCustomer("12", "student"), await recordOfCustomer("20", "family")];
     const tag = await (await import("@/lib/seasons/roster-lock")).currentRosterTag();
     stub.loseUpdateAnswer = true;
     expect(await moveStudent(String(leoId), String(chen), tag, op)).toMatchObject({ ok: true, status: "waiting", message: expect.stringContaining("can't tell yet") });
     stub.loseUpdateAnswer = false;
     // Saved, and followed, at once: the open form reset under the new family, its document queued to withdraw.
-    expect(await requestByCustomer(requestId)).toMatchObject({ familyQboId: "20", state: "not_opened", envelopeId: null });
-    expect((await db.select().from(formWithdrawal)).map((w) => w.envelopeId)).toEqual(["envelope_leowaiting"]);
+    expect(await requestByCustomer(requestId)).toMatchObject({ familyQboId: "20", state: "not_opened", documentId: null });
+    expect((await db.select().from(formWithdrawal)).map((w) => w.documentId)).toEqual(["envelope_leowaiting"]);
     const [item] = await db.select().from(writeQueue);
     expect(item).toMatchObject({ state: "waiting", sent: true, studentId: leoId });
     stub.calls.length = 0;
@@ -328,7 +328,7 @@ describe("a write QuickBooks may already have made is never simply sent again (v
   it("a move QuickBooks took that the portal couldn't take in is queued as made; its follow-ups ran at the save, and the worker finishes it once a read shows it, following nothing again", async () => {
     const season = await seedSeason({ name: "Fall", steps: [{ name: "Forms" }] });
     const requirementId = await seedFormRequirement({ stepId: season.stepIds.Forms!, title: "Medical release", appliesTo: "student", form: null });
-    const requestId = await seedRequest({ requirementId, familyQboId: "10", subjectQboId: "12", state: "waiting", envelopeId: "envelope_leoheld" });
+    const requestId = await seedRequest({ requirementId, familyQboId: "10", subjectQboId: "12", state: "waiting", documentId: "envelope_leoheld" });
     cacheFails.on = true;
     const tag = await (await import("@/lib/seasons/roster-lock")).currentRosterTag();
     const leo = await recordOfCustomer("12", "student");
@@ -351,14 +351,14 @@ describe("a write QuickBooks may already have made is never simply sent again (v
   it("a move whose follow-up fails part way keeps nothing and sends nothing: no record moved, no follow-up, no item", async () => {
     const season = await seedSeason({ name: "Fall", steps: [{ name: "Forms" }] });
     const requirementId = await seedFormRequirement({ stepId: season.stepIds.Forms!, title: "Medical release", appliesTo: "student", form: null });
-    const requestId = await seedRequest({ requirementId, familyQboId: "10", subjectQboId: "12", state: "waiting", envelopeId: "envelope_leopart" });
+    const requestId = await seedRequest({ requirementId, familyQboId: "10", subjectQboId: "12", state: "waiting", documentId: "envelope_leopart" });
     const leo = await recordOfCustomer("12", "student"), chen = await recordOfCustomer("20", "family");
     // The forms follow-up runs and resets the request, then the volunteer one throws: all of it is rolled back together.
     followFails.times = 1;
     const tag = await (await import("@/lib/seasons/roster-lock")).currentRosterTag();
     expect(await moveStudent(String(leo), String(chen), tag, op)).toEqual({ ok: false, errors: ["That didn't go through, so nothing was changed: the student is still in the family they were in. Try again in a minute."] });
     expect(posts()).toEqual([]);
-    expect(await requestByCustomer(requestId)).toMatchObject({ familyQboId: "10", state: "waiting", envelopeId: "envelope_leopart" });
+    expect(await requestByCustomer(requestId)).toMatchObject({ familyQboId: "10", state: "waiting", documentId: "envelope_leopart" });
     expect(await db.select().from(formWithdrawal)).toEqual([]);
     expect(await auditsOf("roster.student.move.followed")).toEqual([]);
     expect(await auditsOf("forms.request.moved")).toEqual([]);
@@ -369,7 +369,7 @@ describe("a write QuickBooks may already have made is never simply sent again (v
     expect(await moveStudent(String(leo), String(chen), tag, op)).toMatchObject({ ok: true });
     expect(posts()).toHaveLength(1);
     expect((await auditsOf("roster.student.move.followed")).map((r) => (r.after as { formsReset: number }).formsReset)).toEqual([1]);
-    expect((await db.select().from(formWithdrawal)).map((w) => w.envelopeId)).toEqual(["envelope_leopart"]);
+    expect((await db.select().from(formWithdrawal)).map((w) => w.documentId)).toEqual(["envelope_leopart"]);
     expect((await db.select().from(student).where(eq(student.id, leo)))[0]).toMatchObject({ familyId: chen });
   });
 

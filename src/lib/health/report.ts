@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, jobRun, requirement, season, seasonStep } from "@/lib/db/schema";
+import { auditLog, jobRun } from "@/lib/db/schema";
 import { lastWake } from "@/lib/jobs/runner";
 import { CLEANUP_JOB } from "@/lib/jobs/cleanup";
 import { CHALLENGE_SWEEP_MARK, failedLast, readMark, WELCOME_MARK } from "@/lib/jobs/marks";
@@ -14,10 +14,6 @@ import { readBreachMark, type BreachMark } from "@/lib/parents/breach-mark";
 import { oldAddressPasskeys } from "@/lib/parents/signin-reset";
 import { OLD_PASSKEYS_COPY } from "@/lib/parents/old-passkeys-copy";
 import { BREACH_TIMEOUT_MS, type BreachNotChecked } from "@/lib/parents/breach-check";
-import { apiFailing as formsApiFailing, formsSummary } from "@/lib/forms/settings";
-import { templateOf } from "@/lib/forms/how";
-import { formsWaiting } from "@/lib/forms/job";
-import { evidenceHealth } from "@/lib/signed-forms/evidence-job";
 import { lastDueReminders } from "@/lib/seasons/due-reminders";
 import { partInUse } from "@/lib/settings/parts";
 import { dateWords } from "@/lib/volunteer/clock";
@@ -174,7 +170,7 @@ const bytesWords = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n
 export async function healthReport(now: Date = new Date()): Promise<HealthLine[]> {
   // The database first, on its own: if it can't answer, nothing below can be read, and the page says so.
   await db.execute(sql`select 1`);
-  const [wake, [cleanup], mail, parents, backup, signins, forms, waiting, seasonForms] = await Promise.all([
+  const [wake, [cleanup], mail, parents, backup, signins] = await Promise.all([
     lastWake(),
     db.select().from(jobRun).where(eq(jobRun.job, CLEANUP_JOB)).orderBy(desc(jobRun.id)).limit(1),
     mailSummary(), getParentSettings(), lastBackup(),
@@ -182,10 +178,6 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
     db.select({ ip: auditLog.ip }).from(auditLog)
       .where(and(inArray(auditLog.action, ["signin.code_sent", "signin"]), gte(auditLog.at, new Date(now.getTime() - SIGNIN_ADDRESS_LOOKBACK_MS))))
       .orderBy(desc(auditLog.id)).limit(20),
-    formsSummary(), formsWaiting(now),
-    // The current season's forms: which are signed in the portal, which have no words or template yet (parents read "not ready" for them).
-    db.select({ form: requirement.form }).from(requirement).innerJoin(seasonStep, eq(requirement.stepId, seasonStep.id)).innerJoin(season, eq(seasonStep.seasonId, season.id))
-      .where(and(eq(season.isCurrent, true), eq(requirement.kind, "form"))),
   ]);
   const lines: HealthLine[] = [];
 
@@ -216,7 +208,7 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
   });
 
   // The lines of the plugins that are on (stage 5's slice P3): QuickBooks' connection, Boosters Rocket Connect, the read
-  // of every family's invoices and the buy-out check, while QuickBooks is on. With none on, none of them, and nothing
+  // of every family's invoices and the buy-out check, while QuickBooks is on; Documenso's, while it is. With none on, none of them, and nothing
   // of theirs is read.
   const on = await pluginsOn();
   for (const p of on) lines.push(...(await p.health(now)));
@@ -242,46 +234,6 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
   // The volunteer reminders the worker sends (./job-lines.ts).
   lines.push(await volunteerRemindersLine({ signin: parents.signin, welcome: parents.welcome, mailWorking: mail.working }));
   lines.push(await volunteerWaitlistLine({ volunteering: await partInUse("volunteering"), signin: parents.signin, mailWorking: mail.working }));
-
-  // Forms: the club's Documenso, from what the portal recorded of its own calls (this page calls nothing outside the
-  // portal). Documenso can't be asked whether its webhook is set up, so the line shows when one last arrived.
-  const formsFix = { href: "/staff/settings/forms", label: "Open Forms settings" };
-  const formsTimes = [{ label: "Last answered", at: forms.status.lastApiOkAt }, { label: "Last webhook", at: forms.status.lastWebhookAt }, { label: "Last asked about open forms", at: forms.status.lastAskedAt }];
-  // Signed forms whose evidence (the sealed PDF, the certificate, the audit log) isn't kept yet, and any kept file a later fetch gave a different hash.
-  const evidence = await evidenceHealth(now);
-  const evidenceNotes = [
-    ...(evidence.waiting > 0 ? [`Evidence waiting: ${evidence.waiting === 1 ? "1 signed form hasn't" : `${evidence.waiting} signed forms haven't`} had the signed copy and its record kept yet. The worker fetches them from Documenso a few at a time.`] : []),
-    ...(evidence.late > 0 ? [`${evidence.late === 1 ? "1 signed form has" : `${evidence.late} signed forms have`} waited more than an hour for the signed copy to be kept. Check that Documenso answers, and the forms line above.`] : []),
-    ...(evidence.otherCompany > 0 ? [`${evidence.otherCompany === 1 ? "1 signed form can't" : `${evidence.otherCompany} signed forms can't`} be filed yet: QuickBooks is connected to a company other than the one the roster was read from, so the portal can't look up whose form it is in QuickBooks, and asks Documenso nothing for it. Once QuickBooks is connected to the roster's company again it tries again on its own schedule (within a few hours), and this count goes by its last try until then. Check the QuickBooks line.`] : []),
-    ...(evidence.mismatches > 0 ? [`${evidence.mismatches === 1 ? "1 signed form" : `${evidence.mismatches} signed forms`} came back from Documenso with a different file than the one kept. The first copy is kept; the audit log has the details (forms.evidence.mismatch).`] : []),
-  ];
-  if (forms.origin === null && evidence.waiting + evidence.mismatches === 0) {
-    lines.push({ key: "forms", title: "Forms (Documenso)", state: "off", word: "Not set up", says: seasonForms.some((r) => templateOf(r.form)) ? "Not set up. A form signed in Documenso can't be signed until it is; one signed in the portal needs no service." : "Not set up. Forms signed in the portal don't need it.", times: [], notes: [], fix: formsFix });
-  } else {
-    const apiFailing = formsApiFailing(forms.status);
-    const notes: string[] = [];
-    if (waiting.open > 0) notes.push(`${waiting.open === 1 ? "1 form is" : `${waiting.open} forms are`} out for signing and not finished. The worker asks Documenso about each every few minutes.`);
-    if (waiting.sealingLate > 0) notes.push(`${waiting.sealingLate === 1 ? "1 form was" : `${waiting.sealingLate} forms were`} signed by everyone more than an hour ago and Documenso still hasn't finished the signed copy. Check Documenso on its server: its signing certificate, and its timestamp service if one is set.`);
-    if (!forms.webhookSecretSaved) notes.push("No webhook secret is made, so Documenso can't tell the portal when a form is signed. The portal still asks every few minutes.");
-    notes.push(...evidenceNotes);
-    const unwritten = seasonForms.filter((r) => r.form === null).length;
-    if (unwritten > 0) notes.push(`${unwritten === 1 ? "1 form requirement" : `${unwritten} form requirements`} of the current season ${unwritten === 1 ? "isn't" : "aren't"} written yet, so parents read that ${unwritten === 1 ? "it isn't" : "they aren't"} ready.`);
-    const verdict: Verdict = forms.origin === null ? { state: "attention", word: "Needs attention", says: "Forms aren't set up any more, but signed forms still wait to have their evidence kept, or a kept file was found changed." }
-      : !forms.tokenReadable ? { state: "attention", word: "Needs attention", says: "The saved API token can't be opened with this server's encryption key. Enter it again in Forms settings." }
-      : apiFailing ? { state: "attention", word: "Needs attention", says: "The last call to Documenso failed. Parents can't open a form to sign until it answers again." }
-        : evidence.otherCompany > 0 ? { state: "attention", word: "Needs attention", says: `Connected to Documenso at ${forms.origin}, but signed forms can't be filed while QuickBooks is connected to a company other than the one the roster was read from.` }
-        : waiting.sealingLate > 0 ? { state: "attention", word: "Needs attention", says: `Connected to Documenso at ${forms.origin}, but signed forms are waiting too long to be finished.` }
-          : evidence.late > 0 || evidence.mismatches > 0 ? { state: "attention", word: "Needs attention", says: `Connected to Documenso at ${forms.origin}, but ${evidence.mismatches > 0 ? "a signed form's file came back different from the one kept" : "signed forms are waiting too long for their evidence to be kept"}.` }
-          : !forms.status.lastApiOkAt ? { state: "attention", word: "Not checked", says: `Set up for Documenso at ${forms.origin}, but no call has worked yet. Check the connection in Forms settings.` }
-            : { state: "ok", word: "Connected", says: `Connected to Documenso at ${forms.origin}.` };
-    // Forms that can't be filed while QuickBooks is connected to another company are QuickBooks' connection to mend, not
-    // Documenso's: the way to it is QuickBooks. A family with no link is no warning: its evidence is kept with no copy.
-    const otherCompanyOnly = evidence.otherCompany > 0 && forms.origin !== null && forms.tokenReadable && !apiFailing;
-    lines.push({ key: "forms", title: "Forms (Documenso)", ...verdict, times: formsTimes, fix: verdict.state !== "attention" ? null
-      // QuickBooks' settings, only while it is on: while it is off its page answers Not found (stage 5's slice P3).
-      : otherCompanyOnly && on.some((p) => p.key === "quickbooks") ? { href: "/staff/settings/quickbooks", label: "Open QuickBooks settings" } : formsFix,
-      notes: [...(apiFailing && forms.status.lastApiError ? [`The failure: ${forms.status.lastApiError}.`] : []), ...notes] });
-  }
 
   const staffSignin = staffSigninLine(await providerSummaries(), mail.config?.method === "graph", now);
   if (staffSignin) lines.push(staffSignin);
@@ -349,7 +301,7 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
   // Whether Documenso's database was in it, as scripts/backup.sh recorded (a record from before it did says nothing).
   const documensoNote = !backup || backup.documenso === "unknown" ? []
     : backup.documenso === "none"
-      ? [forms.origin !== null
+      ? [lines.some((l) => l.key === "forms" && l.state !== "off")
         ? "Documenso's database wasn't part of this backup, though forms are signed in Documenso. Its templates and unfinished forms are only in its own database: back that up too."
         : "Documenso's database wasn't part of this backup."]
       : [`Documenso's database too: ${backup.documenso.file}${backup.documenso.bytes !== null ? `, ${bytesWords(backup.documenso.bytes)}` : ""}`];

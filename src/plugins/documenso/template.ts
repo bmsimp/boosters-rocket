@@ -6,7 +6,7 @@
  * The portal fills in names, and a signer holds a token that can change any field that is not read-only: so every
  * field the portal fills must be read-only, or a guardian could put another student's name on a signed form.
  */
-import type { Envelope, EnvelopeField, EnvelopeRecipient } from "@/lib/documenso/client";
+import type { Envelope, EnvelopeField, EnvelopeRecipient } from "./client";
 
 /** The labels staff give the text fields in Documenso's editor. Matched without regard to case or spacing. */
 export const SUBJECT_LABEL = { student: "Student name", family: "Family name" } as const;

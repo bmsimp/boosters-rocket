@@ -272,7 +272,9 @@ and near the shift emails everyone waiting instead.
 
 ## Forms (Documenso)
 
-- **"Not set up."** Parents read that forms aren't ready; nothing else is affected. [Documenso](documenso.md).
+This line is here only while Documenso is turned on, under **Settings**, **Integrations**.
+
+- **"Not set up."** Parents can't sign a form that has a Documenso template; forms signed in the portal are not affected. [Documenso](documenso.md).
 - **"Not checked."** Saved, but no call has worked yet: **Settings**, **Forms (Documenso)**, **Configure**, **Check the
   connection**.
 - **"The last call to Documenso failed."** Parents can't open a form to sign. The note gives the reason in words:

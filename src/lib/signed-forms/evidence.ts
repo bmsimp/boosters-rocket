@@ -6,7 +6,8 @@ import { and, asc, desc, eq, isNotNull, notInArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { family, requirement, student, signatureConsent, signatureRequest, signedFormCopy, signedFormEvidence, signedFormFile } from "@/lib/db/schema";
 import { currentEvidence, isCurrentEvidence } from "@/lib/forms/evidence-company";
-import { signedHere } from "@/lib/forms/how";
+import { canBeSigned, signedHere } from "@/lib/forms/how";
+import { signingReady } from "@/lib/forms/service";
 import { isUuid } from "@/lib/seasons/ids";
 
 export type EvidenceRow = typeof signedFormEvidence.$inferSelect;
@@ -65,7 +66,7 @@ export function evidenceRecord(view: EvidenceView) {
     evidenceId: e.id, requestId: e.requestId, quickBooksCompany: e.realmId, archivedAsEarlierCompany: view.earlier, earlierCompanySince: e.earlierCompanyAt?.toISOString() ?? null,
     form: e.formTitle, season: e.seasonName, family: { qboId: e.familyQboId, name: e.familyName }, signedFor: { kind: e.subjectKind, qboId: e.subjectQboId, name: e.subjectName },
     signedIn: e.signedIn,
-    documenso: e.signedIn === "portal" ? null : { envelopeId: e.envelopeId, templateId: e.templateId, templateUpdatedAt: e.templateUpdatedAt?.toISOString() ?? null, completedAt: e.completedAt?.toISOString() ?? null },
+    document: e.signedIn === "portal" ? null : { documentId: e.documentId, templateId: e.templateId, templateUpdatedAt: e.templateUpdatedAt?.toISOString() ?? null, completedAt: e.completedAt?.toISOString() ?? null },
     signers: e.signers, consents: e.consents,
     files: view.files.map((f) => ({ kind: f.kind, position: f.position, size: f.size, sha256: f.sha256 })),
     originals: e.originals, storedAt: e.storedAt.toISOString(), hashMismatchSeenAt: e.mismatchAt?.toISOString() ?? null,
@@ -109,6 +110,8 @@ export type RequestView = {
   evidenceId: string | null;
   /** Signed in the portal, or to be signed there. */
   here: boolean;
+  /** Families can sign it now (canBeSigned()). */
+  ready: boolean;
 };
 /** One request of the company connected now, as it stands; null for an id that isn't one. */
 export async function loadRequest(id: unknown): Promise<RequestView | null> {
@@ -123,7 +126,7 @@ export async function loadRequest(id: unknown): Promise<RequestView | null> {
     .where(eq(signatureConsent.requestId, id)).orderBy(asc(signatureConsent.agreedAt));
   const [evidence] = await db.select({ id: signedFormEvidence.id }).from(signedFormEvidence)
     .where(and(eq(signedFormEvidence.requestId, id), currentEvidence()));
-  return { row: found.row, title: found.title, appliesTo: found.appliesTo, here: found.row.signedIn === "portal" || (found.row.signedIn === null && signedHere(found.form)),
+  return { row: found.row, title: found.title, appliesTo: found.appliesTo, ready: canBeSigned(found.form, await signingReady()), here: found.row.signedIn === "portal" || (found.row.signedIn === null && signedHere(found.form)),
     // Settled by the first signature in the portal; the form's own until then.
     signersMode: (found.row.signedIn === "portal" ? found.row.signersMode : null) ?? found.form?.signers ?? found.row.signersMode,
     familyName: mine?.name ?? null, subjectName: (found.row.studentId === null ? mine?.name : theirs?.name) ?? found.row.subjectName, consents, evidenceId: evidence?.id ?? null };

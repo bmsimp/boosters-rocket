@@ -9,7 +9,7 @@ import { env } from "@/env";
 import { db } from "@/lib/db/client";
 import { family, formReminderClaim, formReminderRound, guardian, parent, requirement, signatureRequest, type FormReminders } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
-import { getFormsConfig } from "@/lib/forms/settings";
+import { signingReady } from "@/lib/forms/service";
 import { formReminderMessage } from "@/lib/mail/messages";
 import { currentBrand, sendMail } from "@/lib/mail/send";
 import { getStoredMailConfig } from "@/lib/mail/settings";
@@ -38,7 +38,7 @@ type Totals = ReminderCounts & { guardians: Set<string> };
 type Op = { actor: Actor; ip: string | null; permission?: string };
 type Done<T = object> = ({ ok: true } & T) | { ok: false; errors: string[] };
 
-/** Said when no form of the season can be signed: none is written, and Documenso isn't connected for the ones it holds. */
+/** Said when no form of the season can be signed: none is written, and no signing service is connected for the ones it holds. */
 export const NOTHING_TO_SIGN = "There is no form families can sign yet. Write one on its page under Seasons.";
 
 const base = () => env.APP_URL.replace(/\/+$/, "");
@@ -55,8 +55,8 @@ type Owed = { requirementId: string; parentId: string; names: string[]; requestI
 async function owedReminders(scope: ReminderScope | null, requirementIds: string[] | null): Promise<{ owed: Owed[]; forms: { id: string; title: string; dueOn: string | null }[]; anyForm: boolean } | null> {
   const s = await currentSeason();
   if (!s) return null;
-  const documenso = (await getFormsConfig()) !== null;
-  let forms = (await seasonForms(s.id)).filter((f) => canBeSigned(f.row.form, documenso));
+  const signing = await signingReady();
+  let forms = (await seasonForms(s.id)).filter((f) => canBeSigned(f.row.form, signing));
   const anyForm = forms.length > 0;
   if (requirementIds) forms = forms.filter((f) => requirementIds.includes(f.row.id));
   let requestFilter: typeof signatureRequest.$inferSelect | null = null;
@@ -180,11 +180,11 @@ export async function runScheduledReminders(now: Date = new Date(), op: Op = { a
   const { timeZone } = await getClubSettings();
   if (clubHour(timeZone, now) < REMINDER_HOUR) return done;
   if (!(await getStoredMailConfig())) return done;
-  const documenso = (await getFormsConfig()) !== null;
+  const signing = await signingReady();
   const s = await currentSeason();
   if (!s) return done;
   const today = calendarDayIn(timeZone, now);
-  const due = (await seasonForms(s.id)).filter((f) => canBeSigned(f.row.form, documenso) && isReminderDay(today, f.row.dueOn, f.row.formReminders ?? null));
+  const due = (await seasonForms(s.id)).filter((f) => canBeSigned(f.row.form, signing) && isReminderDay(today, f.row.dueOn, f.row.formReminders ?? null));
   for (const f of due) {
     const round = await db.insert(formReminderRound).values({ requirementId: f.row.id, onDate: today }).onConflictDoNothing().returning({ id: formReminderRound.id });
     if (round.length === 0) continue;

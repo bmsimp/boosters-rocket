@@ -1,4 +1,4 @@
-// Which guardians of a family can sign its forms, for the two ways a form is signed: Documenso (./signing.ts) and the
+// Which guardians of a family can sign its forms, for the two ways a form is signed: a signing service (./signing.ts) and the
 // portal (./sign-here.ts). The family is always the caller's own, from the session or the request. Imports no
 // staff-only module (tests/integration/page-guards.test.ts scans this folder).
 import "server-only";

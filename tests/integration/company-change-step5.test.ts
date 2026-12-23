@@ -207,7 +207,7 @@ describe("connecting a different company, by open question 16", () => {
       await tx.execute(sql`select pg_advisory_xact_lock_shared(${ROSTER_LOCK})`);
       await tx.select().from(signatureRequest).where(eq(signatureRequest.id, requestId)).for("update");
       await tx.insert(signedFormEvidence).values({ requestId, realmId: "1111", requirementId: null, familyQboId: a.spec.family.qboId, subjectQboId: a.spec.family.qboId,
-        subjectKind: "family", familyId, formTitle: "In flight", envelopeId: "envelope_inflight", signers: [], consents: [], originals: [] });
+        subjectKind: "family", familyId, formTitle: "In flight", signedIn: "documenso", documentId: "envelope_inflight", signers: [], consents: [], originals: [] });
       inserted();
       await held;
     });

@@ -84,7 +84,7 @@ export default async function SignedFormsPage({ searchParams }: { searchParams: 
                 { key: "signed", header: "Signed", numeric: true, cell: (f) => tally(f.counts) },
                 ...(writes ? [{ key: "remind", header: "Reminders", quiet: true, cell: (f: MatrixForm) => (f.setting ? (
                   <>
-                    <RemindButton label="Remind now" run={remindFormAction.bind(null, f.id)} />
+                    {f.ready ? <RemindButton label="Remind now" run={remindFormAction.bind(null, f.id)} /> : <span>{CELL_WORDS.not_ready}</span>}
                     <span className="when">{scheduleWords(f.reminders)}</span>
                     <Drawer param="reminders" value={f.id} label="Change the reminder schedule" size="sm" title={`Reminder schedule for ${f.title}`}>
                       <ScheduleForm before={f.reminders?.before ?? []} weeklyAfter={f.reminders?.weeklyAfter ?? false} hasDueDate={f.dueOn !== null} save={saveScheduleAction.bind(null, f.id)} />

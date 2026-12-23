@@ -1,5 +1,5 @@
 // The names and copies a signed form's evidence keeps, for the one request it is of: read by the worker's store of a
-// form signed in Documenso (src/lib/signed-forms/evidence-job.ts) and by a guardian's own signature in the portal
+// form signed in a signing service (src/lib/signed-forms/evidence-job.ts) and by a guardian's own signature in the portal
 // (./portal-record.ts). It reads that request's records alone, and imports no staff-only module
 // (tests/integration/page-guards.test.ts scans this folder).
 import "server-only";

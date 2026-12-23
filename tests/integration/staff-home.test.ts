@@ -9,6 +9,7 @@ import StaffHome from "@/app/staff/(app)/page";
 import { resetDb, seedStaff } from "../helpers/db";
 import { FAMILY_A, FAMILY_B, seedTwoFamilies } from "../helpers/parent";
 import { NO_FILTERS, filtersQuery } from "@/lib/audit/query";
+import { documensoOn } from "../helpers/forms";
 import { seedQueued, staffWith } from "../helpers/roster-writes";
 import { seedEvent, seedSignup } from "../helpers/volunteer";
 
@@ -23,6 +24,7 @@ let families: Awaited<ReturnType<typeof seedTwoFamilies>>;
 beforeEach(async () => {
   await resetDb();
   families = await seedTwoFamilies();
+  await documensoOn();
   // Two changes waiting to reach QuickBooks, one stuck, and one saved in the portal first that QuickBooks didn't take
   // (stage 3's slice 9e), kept: filed under no record, as only its count is read.
   await seedQueued({ op: "deactivate", role: "parent", qboId: "21", syncToken: "0" }, { familyQboId: FAMILY_A.family.qboId });
@@ -44,7 +46,7 @@ beforeEach(async () => {
 
 describe("the counts", () => {
   it("count forms waiting too long and shifts with places to fill, and nothing else", async () => {
-    expect(await formsToChase()).toEqual({ sealingLate: 1, evidenceLate: 1, dueSoon: { forms: 1, unsigned: 2 } });
+    expect(await formsToChase()).toEqual({ service: "Documenso", sealingLate: 1, evidenceLate: 1, dueSoon: { forms: 1, unsigned: 2 } });
     expect(await shiftsToFill()).toEqual({ shifts: 2, places: 3 });
     // A form due further off than a week is not near; one past its due date still is.
     await db.update(requirement).set({ dueOn: addDays(await clubToday(), 8) }).where(eq(requirement.title, "Travel consent"));

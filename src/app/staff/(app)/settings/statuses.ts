@@ -5,9 +5,8 @@ import { listRoles, listStaff } from "@/lib/staff/roles";
 import { readStoredSettings } from "@/lib/parents/settings";
 import { parentProviderSummaries, providerSummaries, type ParentProviderKey, type ProviderSummary } from "@/lib/auth/providers";
 import { mailAttention, mailSummary } from "@/lib/mail/settings";
-import { accountingPlugins, installedPlugin } from "@/plugins";
+import { accountingPlugins, installedPlugin, signingPlugins, signingProvider } from "@/plugins";
 import type { PluginLogo } from "@/plugins/types";
-import { apiFailing, formsSummary } from "@/lib/forms/settings";
 import { healthReport } from "@/lib/health/report";
 import { messagesEmailAllowed } from "@/lib/settings/messages";
 import { calendarFeedsAllowed } from "@/lib/settings/calendar";
@@ -78,15 +77,13 @@ export const accountingRow = cache(async (key: string): Promise<IntegrationRow> 
   return { key: p.key, logo: p.offer.logo, item: p.settings ?? p.key, name: p.name, does: p.offer.does, status: s, href: p.offer.href, expires: null, badge };
 });
 
-export const documensoRow = cache(async (): Promise<IntegrationRow> => {
-  const f = await formsSummary();
-  const status: Status = f.origin === null ? { tone: "neutral", words: "Not set up" }
-    : !f.tokenReadable ? { tone: "due", words: "Token can't be read" }
-    : apiFailing(f.status) ? { tone: "due", words: "Last call failed" }
-    : !f.status.lastApiOkAt ? { tone: "due", words: "Not checked yet" }
-    : { tone: "done", words: "Connected" };
-  return { key: "documenso", item: "forms", name: "Documenso", does: "Sends each form to sign and tells the portal when it is signed.", status,
-    href: "/staff/settings/forms", badge: null, expires: null };
+/** The signing service's row, while it is on: its plugin's words (`signing`), its status its plugin's (slot `settings.status`). */
+export const signingRow = cache(async (): Promise<IntegrationRow | null> => {
+  const on = await signingProvider(), p = signingPlugins().find((x) => x.key === on?.key);
+  if (!p) return null;
+  const status = p.slots["settings.status"];
+  const { status: s, badge } = status ? await status(await healthLines()) : { status: { tone: "neutral" as const, words: "Not set up" }, badge: null };
+  return { key: p.key as "documenso", item: p.settings ?? p.key, name: p.name, does: p.signing.does, status: s, href: p.signing.href, badge, expires: null };
 });
 
 export const mailRows = cache(async (): Promise<IntegrationRow[]> => {
@@ -186,7 +183,7 @@ export async function integrationRows(items: readonly SettingsItem[]): Promise<I
   const keys = new Set(items.map((i) => i.key));
   const books = accountingPlugins().filter((p) => p.settings !== null && keys.has(p.settings as SettingsItem["key"]));
   const [accounting, doc, mail, signin, pg, pm, sq, brc] = await Promise.all([
-    Promise.all(books.map((p) => accountingRow(p.key))), keys.has("forms") ? documensoRow() : null,
+    Promise.all(books.map((p) => accountingRow(p.key))), keys.has("forms") ? signingRow() : null,
     keys.has("mail") ? mailRows() : [], keys.has("sign-in") ? signInRows() : [],
     keys.has("parent-google") ? parentProviderRow("parent-google") : null, keys.has("parent-microsoft") ? parentProviderRow("parent-microsoft") : null, keys.has("square") ? storeRow("square") : null,
     keys.has("connect") ? connectRow() : null,

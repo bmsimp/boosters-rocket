@@ -7,6 +7,7 @@ import { findMyRecord, mySignedDownloads } from "@/lib/forms/my-evidence";
 import { openMyForm, type FormView } from "@/lib/forms/signing";
 import { renderBody } from "@/lib/messages/body";
 import { STATE_WORDS } from "@/lib/forms/states";
+import { signingProvider } from "@/plugins";
 import { dueState } from "@/lib/due";
 import { CalendarDate } from "../../../components/calendar-date";
 import { StateWords } from "../../../components/state-words";
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const form = ctx ? await findMyForm(ctx, id) : null;
   return { title: form?.line.title ?? "Form" };
 }
-// Every open reads the form's state, and a guardian's own signing token, from Documenso: never from a cache.
+// Every open reads the form's state, and a guardian's own signing token, from the signing service: never from a cache.
 export const dynamic = "force-dynamic";
 
 const listed = (names: string[]) => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
@@ -46,9 +47,9 @@ function Signers({ signers }: { signers: FormView["signers"] }) {
  * family's season asks for, and anything else answers 404, the same as an id that doesn't exist.
  *
  * Before the guardian has agreed to sign electronically, the page shows the consent text and nothing has been made
- * or read in Documenso. After it, a form signed in the portal is on the page itself, its words in full and a name to
- * type (docs/superpowers/specs/2026-12-21-signing-design.md); for any other the page shows Documenso's signing frame: its address holds this guardian's own
- * signing token, read from Documenso as the page is drawn, never stored, and sent to nobody else.
+ * or read in a signing service. After it, a form signed in the portal is on the page itself, its words in full and a name to
+ * type (docs/superpowers/specs/2026-12-21-signing-design.md); for any other the page shows the signing service's frame: its address holds this guardian's own
+ * signing token, read from the service as the page is drawn, never stored, and sent to nobody else.
  */
 export default async function FormPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -59,6 +60,7 @@ export default async function FormPage({ params }: { params: Promise<{ id: strin
   const { step } = view;
   // The signed copy the club kept, once it is kept: the download is the family's own, found by the same rule.
   const parts = step.kind === "complete" ? (await mySignedDownloads(ctx, [form.row.id])).get(form.row.id) ?? 0 : 0;
+  const filing = form.row.evidenceOwed && (await signingProvider())?.key === form.row.signedIn;
   // The same for a form signed in the portal: its page to open and print.
   const record = step.kind === "complete" && view.here && (await findMyRecord(ctx, form.row.id)) !== null;
   // A waiver is the club's word on the requirement; the form's own state is said beside it only when it was signed.
@@ -97,7 +99,7 @@ export default async function FormPage({ params }: { params: Promise<{ id: strin
           </>
         )}
 
-        {step.kind === "sign" && <SigningFrame requestId={form.row.id} frameUrl={step.frameUrl} origin={step.origin} title={form.line.title} />}
+        {step.kind === "sign" && <SigningFrame requestId={form.row.id} place={step.place} title={form.line.title} />}
 
         {step.kind === "waiting" && (
           <SignedAnswer>{step.signedByYou ? "Thank you, you've signed. " : ""}{others.length > 0
@@ -124,7 +126,10 @@ export default async function FormPage({ params }: { params: Promise<{ id: strin
                   Download the signed form{parts > 1 ? ` (part ${i + 1})` : ""}
                 </a>))}
               </div>
-            ) : form.row.evidenceOwed
+            ) : form.row.evidenceOwed && !filing
+              // Its service was turned off before the portal kept the copy: none is on its way.
+              ? <p className="help">There&apos;s no copy to download here. If you need one, just ask the club.</p>
+              : filing
               ? <p className="help">The club is filing the signed copy. You&apos;ll be able to download it here soon.</p>
               // Filed, but not offered to this family (signed by guardians of another family, before a student moved here).
               : <p className="help">The club keeps the signed copy. If you&apos;d like one, just ask the club.</p>}

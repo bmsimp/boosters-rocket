@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, setting, signatureRequest } from "@/lib/db/schema";
 import { ASK_AT_MOST, ASK_EVERY_MS, FORMS_JOB, SEALING_LATE_MS, SEAL_AGAIN_AFTER_MS, checkOpenForms, formsWaiting } from "@/lib/forms/job";
-import { getFormsStatus } from "@/lib/forms/settings";
+import { getFormsStatus } from "@/plugins/documenso/settings";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { resetDb } from "../helpers/db";
 import { seedRosterRead } from "../helpers/roster-cache";
@@ -23,13 +23,13 @@ const ago = (ms: number) => new Date(Date.now() - ms);
 let requirementId: string, templateId: string;
 /** A request with a real document in the stub, last read `checkedAgo` ago. */
 async function outForSigning(subject: string, o: { checkedAgo?: number | null } = {}): Promise<{ id: string; document: StubEnvelope }> {
-  const id = await seedRequest({ requirementId, familyQboId: `FAM-${subject}`, subjectQboId: subject, state: "waiting", envelopeId: `envelope_placeholder${subject.replace(/\W/g, "")}`,
+  const id = await seedRequest({ requirementId, familyQboId: `FAM-${subject}`, subjectQboId: subject, state: "waiting", documentId: `envelope_placeholder${subject.replace(/\W/g, "")}`,
     checkedAt: o.checkedAgo === null ? null : ago(o.checkedAgo ?? ASK_EVERY_MS + 1000) });
   const template = stub.envelopes.get(templateId)!;
   const made = await (await fetch(`${stub.origin}/api/v2/envelope/use`, { method: "POST", headers: { authorization: stub.token, "content-type": "application/json" },
     body: JSON.stringify({ envelopeId: templateId, externalId: id, distributeDocument: true, recipients: [{ id: template.recipients[0]!.id, email: `${subject.toLowerCase()}@example.com`, name: subject }] }) })).json() as { id: string };
   const document = stub.envelopes.get(made.id)!;
-  await db.update(signatureRequest).set({ envelopeId: document.id, signers: [{ parentId: crypto.randomUUID(), recipientId: document.recipients[0]!.id, name: subject, email: document.recipients[0]!.email, signedAt: null }] })
+  await db.update(signatureRequest).set({ documentId: document.id, signers: [{ parentId: crypto.randomUUID(), recipientId: String(document.recipients[0]!.id), name: subject, email: document.recipients[0]!.email, signedAt: null }] })
     .where(eq(signatureRequest.id, id));
   return { id, document };
 }
@@ -111,7 +111,7 @@ describe("the worker asks Documenso about forms that are out", () => {
     expect(stub.apiCalls("/envelope/distribute").at(-1)!.body).toEqual({ envelopeId: document.id });
     expect((await requestNow(id)).sealAskedAt?.getTime()).toBe(later.getTime());
     expect((await audits("form.seal.ask"))[0]).toMatchObject({ door: "system", actorLabel: "worker", targetId: id });
-    expect((await audits("form.seal.ask"))[0]!.after).toMatchObject({ envelopeId: document.id, accepted: true });
+    expect((await audits("form.seal.ask"))[0]!.after).toMatchObject({ documentId: document.id, accepted: true });
 
     // Five minutes after that it is read again, and not asked again: the wait starts over from the last ask.
     await db.update(signatureRequest).set({ checkedAt: ago(ASK_EVERY_MS + 1000) }).where(eq(signatureRequest.id, id));

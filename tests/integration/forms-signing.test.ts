@@ -12,8 +12,8 @@ import { CONSENT_VERSION } from "@/lib/forms/consent";
 import { findMyForm, loadMyForms } from "@/lib/forms/my-forms";
 import { agreeToSign, checkMyForm, openMyForm, startMyFormAgain, type FormView } from "@/lib/forms/signing";
 import { checkOpenForms } from "@/lib/forms/job";
-import { getFormsStatus } from "@/lib/forms/settings";
-import { hearWebhook } from "@/lib/forms/webhook";
+import { getFormsStatus } from "@/plugins/documenso/settings";
+import { hearWebhook } from "@/plugins/documenso/webhook";
 import { resetDb } from "../helpers/db";
 import { startDocumensoStub, type DocumensoStub, type StubEnvelope } from "../helpers/documenso-stub";
 import { connectForms, formSetting, groupOf, requestCustomers, requestNow, saveWords, seedConsent, seedFormRequirement } from "../helpers/forms";
@@ -34,7 +34,7 @@ const ctxOf = (identity: SeededParent["identity"], ip = "203.0.113.50"): ParentC
 const audits = async (action: string) => db.select().from(auditLog).where(eq(auditLog.action, action));
 const tokenIn = (view: FormView): string => {
   if (view.step.kind !== "sign") throw new Error(`expected the signing frame, got "${view.step.kind}"`);
-  return decodeURIComponent(/\/embed\/sign\/([^#]+)#/.exec(view.step.frameUrl)![1]!);
+  return decodeURIComponent(/\/embed\/sign\/([^#]+)#/.exec(view.step.place.url)![1]!);
 };
 
 type Scene = { a: SeededParent; ctx: ParentCtx; template: StubEnvelope; requirementId: string; stepId: string };
@@ -73,7 +73,7 @@ describe("signing a form", () => {
     expect(view.step).toEqual({ kind: "consent" });
     expect(view.words).toBe("Not signed yet");
     expect(stub.calls).toEqual([]);
-    expect((await requestNow(id)).envelopeId).toBeNull();
+    expect((await requestNow(id)).documentId).toBeNull();
 
     expect(await agreeToSign(ctx, id, "Mozilla/5.0 (test)")).toEqual({ ok: true, message: "Thank you. The form is next." });
     expect(stub.calls).toEqual([]); // agreeing makes nothing either: the next open does
@@ -125,20 +125,20 @@ describe("signing a form", () => {
     // The guardian's own token, in the address of the frame, on Documenso's own origin.
     expect(view.step.kind).toBe("sign");
     expect(tokenIn(view)).toBe(document.recipients[0]!.token);
-    expect(view.step.kind === "sign" && view.step.frameUrl.startsWith(`${stub.origin}/embed/sign/`)).toBe(true);
-    expect(view.step.kind === "sign" && view.step.origin).toBe(stub.origin);
+    expect(view.step.kind === "sign" && view.step.place.url.startsWith(`${stub.origin}/embed/sign/`)).toBe(true);
+    expect(view.step.kind === "sign" && view.step.place.origin).toBe(stub.origin);
     expect(view.signers).toEqual([{ name: FAMILY_A.parent.name, signed: false, you: true }]);
 
     // What the portal keeps: the document's id and who it was made for. Never the token.
     const row = await requestNow(id);
-    expect(row).toMatchObject({ state: "waiting", envelopeId: document.id, templateId: template.id, signersMode: "any", subjectName: student.name, preparingAt: null, evidenceOwed: false });
+    expect(row).toMatchObject({ state: "waiting", documentId: document.id, templateId: template.id, signersMode: "any", subjectName: student.name, preparingAt: null, evidenceOwed: false });
     expect(row.templateUpdatedAt?.toISOString()).toBe(template.updatedAt);
-    expect(row.signers).toEqual([{ parentId: ctx.parentId, recipientId: document.recipients[0]!.id, name: FAMILY_A.parent.name, email: FAMILY_A.parent.email, signedAt: null }]);
+    expect(row.signers).toEqual([{ parentId: ctx.parentId, recipientId: String(document.recipients[0]!.id), name: FAMILY_A.parent.name, email: FAMILY_A.parent.email, signedAt: null }]);
     const everythingStored = JSON.stringify([await db.select().from(signatureRequest), await db.select().from(auditLog), await db.select().from(setting)]);
     expect(everythingStored).not.toContain(document.recipients[0]!.token);
     const [made] = await audits("form.document.create");
     expect(made).toMatchObject({ door: "parent", actorId: ctx.parentId, targetId: id });
-    expect(made!.after).toMatchObject({ envelopeId: document.id, templateId: template.id, signers: "any", subjectName: student.name });
+    expect(made!.after).toMatchObject({ documentId: document.id, templateId: template.id, signers: "any", subjectName: student.name });
 
     // A second open makes nothing new: it reads the document and hands the same token again.
     stub.calls.length = 0;
@@ -161,14 +161,14 @@ describe("signing a form", () => {
     expect(document.recipients.map((r) => r.name).sort()).toEqual(["Ansgar Alderquist", "Astrid Alderquist"]);
     const tokenOf = (email: string) => document.recipients.find((r) => r.email === email)!.token;
     expect(tokenIn(mine)).toBe(tokenOf(FAMILY_A.parent.email));
-    expect(mine.step.kind === "sign" && mine.step.frameUrl).not.toContain(tokenOf("astrid.alderquist@family-a.example"));
+    expect(mine.step.kind === "sign" && mine.step.place.url).not.toContain(tokenOf("astrid.alderquist@family-a.example"));
     expect(document.fields.find((f) => f.fieldMeta?.label === "Guardian 2 name")?.customText).toBe("Astrid Alderquist");
 
     // The other guardian has not agreed: no token for them yet, whatever the document says.
     expect((await open(other, id)).step).toEqual({ kind: "consent" });
     const theirs = await agreeAndOpen(other, id);
     expect(tokenIn(theirs)).toBe(tokenOf("astrid.alderquist@family-a.example"));
-    expect(theirs.step.kind === "sign" && theirs.step.frameUrl).not.toContain(tokenOf(FAMILY_A.parent.email));
+    expect(theirs.step.kind === "sign" && theirs.step.place.url).not.toContain(tokenOf(FAMILY_A.parent.email));
     expect(theirs.signers).toEqual([{ name: "Ansgar Alderquist", signed: false, you: false }, { name: "Astrid Alderquist", signed: false, you: true }]);
     expect(stub.documents()).toHaveLength(1); // the same document: nothing was made again
     expect(template.recipients).toHaveLength(2);
@@ -219,7 +219,7 @@ describe("signing a form", () => {
     expect((await requestNow(id)).signers.map((s) => s.parentId)).toEqual([other.parentId]);
     const [withdrawn] = await audits("form.document.withdraw");
     expect(withdrawn).toMatchObject({ door: "parent", actorId: other.parentId, targetId: id });
-    expect(withdrawn!.before).toMatchObject({ envelopeId: first.id });
+    expect(withdrawn!.before).toMatchObject({ documentId: first.id });
 
     // Once someone has signed it is left alone: the first guardian opens it and nothing is made again.
     stub.sealing = "held";
@@ -239,7 +239,7 @@ describe("signing a form", () => {
     stub.sign(stub.documentFor(two)!.id, FAMILY_A.parent.email);
     await saveWords(requirementId, ["The words."]);
     expect((await open(ctx, one)).step).toMatchObject({ kind: "read" });
-    expect(await requestNow(one)).toMatchObject({ state: "not_opened", signedIn: null, envelopeId: null });
+    expect(await requestNow(one)).toMatchObject({ state: "not_opened", signedIn: null, documentId: null });
     expect(stub.documents()).toHaveLength(1);
     expect((await open(ctx, two)).step).toEqual({ kind: "sealing" });
     expect(await db.select().from(formWithdrawal)).toEqual([]);
@@ -249,14 +249,14 @@ describe("signing a form", () => {
     const { ctx, requirementId } = await scene({ signers: "any", roles: 1 });
     const id = await requestIdFor(ctx, FAMILY_A.students[0]!.qboId);
     tokenIn(await agreeAndOpen(ctx, id));
-    const envelopeId = stub.documentFor(id)!.id;
+    const documentId = stub.documentFor(id)!.id;
     await saveWords(requirementId, ["The words."]);
     await connectForms({ origin: "http://127.0.0.1:9", token: "none" }); // nothing listens there
     expect((await open(ctx, id)).step).toEqual({ kind: "unavailable" });
-    expect((await requestNow(id)).envelopeId).toBe(envelopeId);
+    expect((await requestNow(id)).documentId).toBe(documentId);
     await db.update(signatureRequest).set({ checkedAt: new Date(Date.now() - 25 * 60 * 60_000) }).where(eq(signatureRequest.id, id));
     expect((await open(ctx, id)).step).toMatchObject({ kind: "read" });
-    expect(await db.select().from(formWithdrawal)).toMatchObject([{ envelopeId, anySigned: false }]);
+    expect(await db.select().from(formWithdrawal)).toMatchObject([{ documentId, anySigned: false }]);
     expect((await audits("form.document.withdraw"))[0]!.after).toMatchObject({ later: true });
   });
 
@@ -326,7 +326,7 @@ describe("signing a form", () => {
     expect(await checkMyForm(ctx, id)).toEqual({ ok: true, message: "Signed", state: "complete" });
     const row = await requestNow(id);
     // Complete, and its evidence (the sealed PDF and the audit record) is marked as still to be fetched.
-    expect(row).toMatchObject({ state: "complete", envelopeStatus: "COMPLETED", evidenceOwed: true });
+    expect(row).toMatchObject({ state: "complete", documentStatus: "COMPLETED", evidenceOwed: true });
     expect(row.completedAt?.toISOString()).toBe(document.completedAt);
     expect(row.signers[0]!.signedAt).toBe(document.recipients[0]!.signedAt);
     expect(await line()).toMatchObject({ state: "done", words: "Signed" });
@@ -356,7 +356,7 @@ describe("signing a form", () => {
     expect(JSON.stringify(view)).not.toContain(first.recipients[0]!.token);
 
     expect(await startMyFormAgain(ctx, id)).toEqual({ ok: true, message: "Started again. You can sign it now." });
-    expect(await requestNow(id)).toMatchObject({ state: "not_opened", envelopeId: null, declinedAt: null });
+    expect(await requestNow(id)).toMatchObject({ state: "not_opened", documentId: null, declinedAt: null });
     expect((await audits("form.document.restart"))[0]).toMatchObject({ door: "parent", actorId: ctx.parentId, targetId: id });
     const again = await open(ctx, id); // consent was already given for this form
     const second = stub.documents().at(-1)!;
@@ -365,7 +365,7 @@ describe("signing a form", () => {
     expect(stub.envelopes.get(first.id)?.status).toBe("REJECTED"); // the declined document stays in Documenso as it was
     // Only a declined form can be started again.
     expect((await startMyFormAgain(ctx, id)).ok).toBe(false);
-    expect((await requestNow(id)).envelopeId).toBe(second.id);
+    expect((await requestNow(id)).documentId).toBe(second.id);
   });
 
   it("says the form can't be shown right now when Documenso can't be reached, and makes nothing", async () => {
@@ -374,7 +374,7 @@ describe("signing a form", () => {
     stub.drop = true;
     const view = await agreeAndOpen(ctx, id);
     expect(view.step).toEqual({ kind: "unavailable" });
-    expect(await requestNow(id)).toMatchObject({ state: "not_opened", envelopeId: null, preparingAt: null });
+    expect(await requestNow(id)).toMatchObject({ state: "not_opened", documentId: null, preparingAt: null });
     stub.drop = false;
     tokenIn(await open(ctx, id));
     // With a document out, an outage changes nothing that is stored.
@@ -382,7 +382,7 @@ describe("signing a form", () => {
     const before = await requestNow(id);
     expect((await open(ctx, id)).step).toEqual({ kind: "unavailable" });
     expect((await checkMyForm(ctx, id)).ok).toBe(false);
-    expect(await requestNow(id)).toMatchObject({ state: before.state, envelopeId: before.envelopeId });
+    expect(await requestNow(id)).toMatchObject({ state: before.state, documentId: before.documentId });
   });
 
   it("deletes a half-made document when a call in the middle of the recipe fails, and the next open starts clean", async () => {
@@ -391,7 +391,7 @@ describe("signing a form", () => {
     stub.failPathOnce = "/envelope/distribute";
     expect((await agreeAndOpen(ctx, id)).step).toEqual({ kind: "unavailable" });
     expect(stub.documents()).toEqual([]); // the draft was deleted again
-    expect(await requestNow(id)).toMatchObject({ state: "not_opened", envelopeId: null, preparingAt: null });
+    expect(await requestNow(id)).toMatchObject({ state: "not_opened", documentId: null, preparingAt: null });
     tokenIn(await open(ctx, id));
     expect(stub.documents()).toHaveLength(1);
   });
@@ -434,7 +434,7 @@ describe("signing a form", () => {
     expect(view.step).toEqual({ kind: "not_ready" });
     expect(stub.apiCalls("/envelope/use")).toEqual([]);
     expect(stub.documents()).toEqual([]);
-    expect(await requestNow(id)).toMatchObject({ state: "not_opened", envelopeId: null, preparingAt: null });
+    expect(await requestNow(id)).toMatchObject({ state: "not_opened", documentId: null, preparingAt: null });
   });
 
   it("says the form isn't ready, and makes nothing, when the template's signers changed in Documenso since staff attached it", async () => {
@@ -511,7 +511,7 @@ describe("a form's document is never lost track of", () => {
     expect(heard).toEqual(["not_read"]);
     const document = stub.documentFor(id)!;
     expect(tokenIn(view)).toBe(document.recipients[0]!.token);
-    expect(await requestNow(id)).toMatchObject({ state: "waiting", envelopeId: document.id, preparingAt: null });
+    expect(await requestNow(id)).toMatchObject({ state: "waiting", documentId: document.id, preparingAt: null });
     expect(stub.documents().map((d) => d.status)).toEqual(["PENDING"]);
   });
 
@@ -531,7 +531,7 @@ describe("a form's document is never lost track of", () => {
     const later = new Date(Date.now() + 10 * 60_000);
     expect(await checkOpenForms(later)).toMatchObject({ asked: 1, failed: 1 });
     expect((await open(other, id)).step).toEqual({ kind: "unavailable" });
-    expect(await requestNow(id)).toMatchObject({ state: "waiting", envelopeId: document.id, signers: before.signers });
+    expect(await requestNow(id)).toMatchObject({ state: "waiting", documentId: document.id, signers: before.signers });
     expect((await getFormsStatus()).lastApiError).toBe("not_found");
     expect(await audits("form.state.change")).toEqual([]);
 
@@ -553,7 +553,7 @@ describe("a form's document is never lost track of", () => {
     expect((await checkMyForm(ctx, id)).state).toBe("signed");
     stub.envelopes.delete(document.id);
     expect((await checkMyForm(ctx, id)).ok).toBe(false);
-    expect(await requestNow(id)).toMatchObject({ state: "signed", envelopeId: document.id });
+    expect(await requestNow(id)).toMatchObject({ state: "signed", documentId: document.id });
   });
 
   it("takes up again a signed document the request lost track of, instead of refusing every open", async () => {
@@ -565,13 +565,13 @@ describe("a form's document is never lost track of", () => {
     const document = stub.documentFor(id)!;
     stub.sign(document.id, FAMILY_A.parent.email);
     // What an earlier version did on a 404: the request was set back to not opened, the document still out.
-    await db.update(signatureRequest).set({ state: "not_opened", envelopeId: null, envelopeStatus: null, signers: [] }).where(eq(signatureRequest.id, id));
+    await db.update(signatureRequest).set({ state: "not_opened", documentId: null, documentStatus: null, signers: [] }).where(eq(signatureRequest.id, id));
 
     const theirs = await open(other, id);
     expect(tokenIn(theirs)).toBe(document.recipients.find((r) => r.email === "astrid.alderquist@family-a.example")!.token);
     expect(stub.documents()).toHaveLength(1); // nothing new was made, nothing deleted
     const row = await requestNow(id);
-    expect(row).toMatchObject({ state: "waiting", envelopeId: document.id });
+    expect(row).toMatchObject({ state: "waiting", documentId: document.id });
     expect(row.signers.map((s) => [s.parentId, s.signedAt !== null])).toEqual([[ctx.parentId, true], [other.parentId, false]]);
     expect(theirs.words).toBe("Not signed yet"); // to the guardian who still has to sign it
     const [recovered] = await audits("form.document.recover");
@@ -581,15 +581,40 @@ describe("a form's document is never lost track of", () => {
     expect((await checkMyForm(other, id)).state).toBe("complete");
   });
 
+  it("never takes up another family's signature on an unfinished document, and never says who signed a complete one", async () => {
+    // The student was another family's when its guardian signed, and Documenso was turned off anyway before it was sealed.
+    const signedElsewhere = async (complete: boolean) => {
+      const { ctx } = await scene({ signers: "any", roles: 1 });
+      const id = await requestIdFor(ctx, FAMILY_A.students[0]!.qboId);
+      tokenIn(await agreeAndOpen(ctx, id));
+      const document = stub.documentFor(id)!;
+      if (!complete) stub.sealing = "held";
+      stub.sign(document.id, FAMILY_A.parent.email);
+      const mine = await secondGuardian();
+      await db.update(signatureRequest).set({ state: "not_opened", documentId: null, documentStatus: null, signers: [] }).where(eq(signatureRequest.id, id));
+      await db.delete(guardian).where(and(eq(guardian.parentId, ctx.parentId), eq(guardian.familyId, ctx.familyId)));
+      return { view: await agreeAndOpen(mine, id), id, document };
+    };
+    const open = await signedElsewhere(false);
+    expect(open.view.step).toEqual({ kind: "unavailable" });
+    expect(open.view.signers).toEqual([]);
+    expect(await requestNow(open.id)).toMatchObject({ state: "not_opened", documentId: null, signers: [] });
+    expect(await db.select({ documentId: formWithdrawal.documentId, anySigned: formWithdrawal.anySigned }).from(formWithdrawal)).toEqual([{ documentId: open.document.id, anySigned: true }]);
+
+    await resetDb(); stub.reset();
+    const done = await signedElsewhere(true);
+    expect(done.view).toMatchObject({ step: { kind: "complete", signedByYou: false }, signers: [] });
+  });
+
   it("takes up a completed document the request lost track of, and the form reads signed", async () => {
     const { ctx } = await scene({ signers: "any", roles: 1 });
     const id = await requestIdFor(ctx, FAMILY_A.students[0]!.qboId);
     tokenIn(await agreeAndOpen(ctx, id));
     const document = stub.documentFor(id)!;
     stub.sign(document.id, FAMILY_A.parent.email);
-    await db.update(signatureRequest).set({ state: "not_opened", envelopeId: null, envelopeStatus: null, signers: [] }).where(eq(signatureRequest.id, id));
+    await db.update(signatureRequest).set({ state: "not_opened", documentId: null, documentStatus: null, signers: [] }).where(eq(signatureRequest.id, id));
     expect((await open(ctx, id)).step).toEqual({ kind: "complete", signedByYou: true });
-    expect(await requestNow(id)).toMatchObject({ state: "complete", envelopeId: document.id, evidenceOwed: true });
+    expect(await requestNow(id)).toMatchObject({ state: "complete", documentId: document.id, evidenceOwed: true });
     expect(stub.documents()).toHaveLength(1);
   });
 });
@@ -619,11 +644,11 @@ describe("what each guardian reads", () => {
     const id = await requestIdFor(ctx, FAMILY_A.students[0]!.qboId);
     tokenIn(await agreeAndOpen(ctx, id));
     const document = stub.documentFor(id)!;
-    const recipientOf = (email: string) => document.recipients.find((r) => r.email === email)!.id;
+    const recipientOf = (email: string) => String(document.recipients.find((r) => r.email === email)!.id);
     tokenIn(await agreeAndOpen(other, id));
     tokenIn(await open(other, id)); // a second open is a second hand-out
     const opens = await audits("form.sign.open");
-    expect(opens.map((r) => [r.actorId, r.ip, (r.after as { recipientId: number }).recipientId])).toEqual([
+    expect(opens.map((r) => [r.actorId, r.ip, (r.after as { recipientId: string }).recipientId])).toEqual([
       [ctx.parentId, "203.0.113.50", recipientOf(FAMILY_A.parent.email)],
       [other.parentId, "198.51.100.7", recipientOf("astrid.alderquist@family-a.example")],
       [other.parentId, "198.51.100.7", recipientOf("astrid.alderquist@family-a.example")],
@@ -762,7 +787,7 @@ describe("a guardian removed or blocked while their form is being made", () => {
       expect(stub.apiCalls("/envelope/use")).toHaveLength(1);
       expect(stub.apiCalls("/envelope/delete")).toHaveLength(1);
       expect(stub.documents()).toEqual([]); // withdrawn in Documenso: nobody had signed it
-      expect(await requestNow(id)).toMatchObject({ state: "not_opened", envelopeId: null, preparingAt: null, signers: [] });
+      expect(await requestNow(id)).toMatchObject({ state: "not_opened", documentId: null, preparingAt: null, signers: [] });
       expect(await audits("form.document.create")).toEqual([]);
       // They can't open it again; the guardian who remains can, afresh, for themself.
       expect((await open(ctx, id)).step).toEqual({ kind: "unavailable" });
@@ -783,19 +808,19 @@ describe("a guardian removed or blocked while their form is being made", () => {
       stub.sign(document.id, FAMILY_A.parent.email);
       // The request lost track of the document (what an earlier version did on a 404), and then the guardian it still
       // waits for is removed or blocked: nothing points at the document, so the removal has nothing to start again.
-      await db.update(signatureRequest).set({ state: "not_opened", envelopeId: null, envelopeStatus: null, signers: [] }).where(eq(signatureRequest.id, id));
+      await db.update(signatureRequest).set({ state: "not_opened", documentId: null, documentStatus: null, signers: [] }).where(eq(signatureRequest.id, id));
       const [row] = await db.select().from(guardian).where(and(eq(guardian.parentId, other.parentId), eq(guardian.familyId, other.familyId)));
       expect(how === "removed" ? await removeGuardian(row!.id, "Custody order on file.", staff) : await blockPerson(other.parentId, "Custody order on file.", staff)).toMatchObject({ ok: true });
 
       // The guardian who remains opens it: the left-behind document is found, and not taken up with the other on it.
       const view = await open(ctx, id);
       expect(view.step).toEqual({ kind: "unavailable" });
-      expect(await requestNow(id)).toMatchObject({ state: "not_opened", envelopeId: null, preparingAt: null, signers: [] });
+      expect(await requestNow(id)).toMatchObject({ state: "not_opened", documentId: null, preparingAt: null, signers: [] });
       expect(await audits("form.document.recover")).toEqual([]);
       expect(stub.apiCalls("/envelope/use")).toHaveLength(1); // nothing new made
       expect(stub.apiCalls("/envelope/delete")).toEqual([]); // it holds a signature: the worker cancels it
-      expect(await db.select({ envelopeId: formWithdrawal.envelopeId, anySigned: formWithdrawal.anySigned }).from(formWithdrawal))
-        .toEqual([{ envelopeId: document.id, anySigned: true }]);
+      expect(await db.select({ documentId: formWithdrawal.documentId, anySigned: formWithdrawal.anySigned }).from(formWithdrawal))
+        .toEqual([{ documentId: document.id, anySigned: true }]);
       const gone = (await audits("forms.request.signer_gone")).filter((a) => (a.after as { reason?: string } | null)?.reason === "gone_before_taken_up");
       expect(gone).toHaveLength(1);
       expect(gone[0]).toMatchObject({ door: "parent", actorId: ctx.parentId, targetId: id });

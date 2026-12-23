@@ -1,5 +1,5 @@
 // When a guardian can no longer sign for a family: staff blocked the person, or their membership was closed (closeMembership()) for the
-// family. A document already made for them keeps them as a Documenso recipient with a working signing token (the
+// family. A document already made for them keeps them as a signer with a working signing place (the
 // portal handed it to their page), and readAndStore() would count their signature or decline for the family. So the
 // family's unfinished forms that still wait for that guardian's signature are reset to not opened, in the caller's
 // transaction, and their documents withdrawn by the worker (form_withdrawal: cancelled when anyone signed, deleted when
@@ -36,14 +36,14 @@ export async function formsForGoneSigner(tx: Tx, o: { parentId: string; family: 
   let reset = 0;
   for (const row of rows) {
     const mine = row.signers.find((s) => s.parentId === o.parentId);
-    if (!mine || mine.signedAt !== null || (row.envelopeId === null && row.signedIn !== "portal")) continue;
+    if (!mine || mine.signedAt !== null || (row.documentId === null && row.signedIn !== "portal")) continue;
     const anySigned = row.signers.some((s) => s.signedAt !== null);
     await tx.update(signatureRequest).set({ ...NO_DOCUMENT, preparingAt: null, evidenceOwed: false, updatedAt: now }).where(eq(signatureRequest.id, row.id));
-    if (row.envelopeId !== null) await tx.insert(formWithdrawal).values({ envelopeId: row.envelopeId, anySigned }).onConflictDoNothing();
+    if (row.documentId !== null && row.signedIn !== null) await tx.insert(formWithdrawal).values({ signedIn: row.signedIn, documentId: row.documentId, anySigned }).onConflictDoNothing();
     else await endSignatures(tx, row.id, now);
     await writeAudit({ actor: o.actor, action: "forms.request.signer_gone", targetType: "signature_request", targetId: row.id, ip: o.ip ?? null,
-      before: { state: row.state, envelopeId: row.envelopeId },
-      after: { state: "not_opened", parentId: o.parentId, ...requestRecords(row), reason: o.reason, withdraw: row.envelopeId === null ? null : anySigned ? "cancel" : "delete" } }, tx);
+      before: { state: row.state, documentId: row.documentId },
+      after: { state: "not_opened", parentId: o.parentId, ...requestRecords(row), reason: o.reason, withdraw: row.documentId === null ? null : anySigned ? "cancel" : "delete" } }, tx);
     reset++;
   }
   return reset;

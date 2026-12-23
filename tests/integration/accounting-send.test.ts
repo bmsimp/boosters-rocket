@@ -280,7 +280,7 @@ describe("the family a student is under, sent to the books", () => {
   async function leosThings() {
     const season = await seedSeason({ name: "Fall", steps: [{ name: "Join" }] });
     const req = await seedFormRequirement({ stepId: season.stepIds.Join!, title: "Medical release", appliesTo: "student", form: formSetting({ id: "envelope_tmplsend" }) });
-    const open = await seedRequest({ requirementId: req, familyQboId: "10", subjectQboId: "12", state: "waiting", envelopeId: "envelope_sendopen" });
+    const open = await seedRequest({ requirementId: req, familyQboId: "10", subjectQboId: "12", state: "waiting", documentId: "envelope_sendopen" });
     const { shifts: [soon] } = await seedEvent({ name: "Fall fair", inDays: 20 });
     const place = await seedSignup({ shiftId: soon!.id, familyQboId: "10", signedUpBy: ana.id, student: { qboId: "12", name: "Leo Rivera" } });
     const perStudent = await seedBuyoutRequirement({ appliesTo: "student" });
@@ -313,7 +313,7 @@ describe("the family a student is under, sent to the books", () => {
     expect(await auditsOf("roster.record.moved")).toEqual([]);
     expect(await studentRow(leo)).toMatchObject({ familyId: rivera, active: true });
     // His form still waiting in Rivera, his place to come kept, nobody told by email, and no buy-out invoice voided or queued.
-    expect(await requestNow(open)).toMatchObject({ state: "waiting", envelopeId: "envelope_sendopen", familyId: rivera });
+    expect(await requestNow(open)).toMatchObject({ state: "waiting", documentId: "envelope_sendopen", familyId: rivera });
     expect((await db.select().from(volunteerSignup).where(eq(volunteerSignup.id, place.id)))[0]!.cancelledAt).toBeNull();
     expect(mail.outbox).toEqual([]);
     expect(stub.apiCalls().filter((c) => /\/invoice$/.test(c.path))).toEqual([]);

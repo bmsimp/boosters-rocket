@@ -12,23 +12,23 @@
 import "server-only";
 import { and, eq, isNotNull } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
-import { formWithdrawal, signatureConsent, signatureRequest, signedFormEvidence, type RequestSigner, type SignatureRequestState } from "@/lib/db/schema";
+import { formWithdrawal, signatureConsent, signatureRequest, signedFormEvidence, type RequestSigner, type SignatureRequestState, type SignedIn } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { NO_DOCUMENT } from "./requests";
 import { endSignatures } from "./words";
 
 /** What becomes of one of the student's requests. */
-export type MovedPlan = { requestId: string; do: "move" | "reset"; withdraw: { envelopeId: string; anySigned: boolean } | null };
+export type MovedPlan = { requestId: string; do: "move" | "reset"; withdraw: { signedIn: SignedIn; documentId: string; anySigned: boolean } | null };
 
 /**
  * The rule, pure: a complete request moves to the new family as it is; any other is reset to not opened under the new
  * family, and a document it had is withdrawn (cancelled when anyone signed it, deleted when nobody did).
  */
-export function movedStudentPlan(rows: readonly { id: string; state: SignatureRequestState; envelopeId: string | null; signers: readonly Pick<RequestSigner, "signedAt">[] }[]): MovedPlan[] {
+export function movedStudentPlan(rows: readonly { id: string; state: SignatureRequestState; signedIn: SignedIn | null; documentId: string | null; signers: readonly Pick<RequestSigner, "signedAt">[] }[]): MovedPlan[] {
   return rows.map((r) => r.state === "complete"
     ? { requestId: r.id, do: "move", withdraw: null }
-    : { requestId: r.id, do: "reset", withdraw: r.envelopeId === null ? null : { envelopeId: r.envelopeId, anySigned: r.state === "signed" || r.signers.some((s) => s.signedAt !== null) } });
+    : { requestId: r.id, do: "reset", withdraw: r.documentId === null || r.signedIn === null ? null : { signedIn: r.signedIn, documentId: r.documentId, anySigned: r.state === "signed" || r.signers.some((s) => s.signedAt !== null) } });
 }
 
 /**
@@ -63,9 +63,9 @@ export async function formsForMovedStudent(tx: Tx, o: { studentId: AppStudentId;
       if (plan.withdraw) await tx.insert(formWithdrawal).values(plan.withdraw).onConflictDoNothing();
     }
     await writeAudit({ actor, action: "forms.request.moved", targetType: "signature_request", targetId: row.id, ip: o.ip ?? null,
-      before: { familyId: String(fromFamilyId), studentId: String(studentId), state: row.state, envelopeId: row.envelopeId },
+      before: { familyId: String(fromFamilyId), studentId: String(studentId), state: row.state, documentId: row.documentId },
       after: { familyId: String(familyId), studentId: String(studentId), state: plan.do === "move" ? row.state : "not_opened", withdraw: plan.withdraw ? (plan.withdraw.anySigned ? "cancel" : "delete") : null } }, tx);
   }
-  const toWithdraw = plans.flatMap((p) => (p.withdraw ? [p.withdraw.envelopeId] : []));
+  const toWithdraw = plans.flatMap((p) => (p.withdraw ? [p.withdraw.documentId] : []));
   return { moved: plans.filter((p) => p.do === "move").length, reset: plans.filter((p) => p.do === "reset").length, toWithdraw };
 }

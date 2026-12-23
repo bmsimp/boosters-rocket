@@ -30,7 +30,7 @@ import { BUYOUT_CHECK_MARK, CHALLENGE_SWEEP_MARK, markJob, readMark, REMINDERS_M
 import { BUYOUT_CHECK_LATE_MS } from "@/plugins/quickbooks/buyouts/check-line";
 import { getMailStatus, patchMailStatus } from "@/lib/mail/settings";
 import { ADMIN_ONLY } from "@/lib/permissions/registry";
-import { noteApiOk } from "@/lib/forms/settings";
+import { noteApiOk } from "@/plugins/documenso/settings";
 import { MONEY_JOB } from "@/plugins/quickbooks/money/run-keys";
 import { DUE_REMINDERS_KEY } from "@/lib/seasons/due-reminders";
 import { BREACH_MARK, markBreachCheck, readBreachMark } from "@/lib/parents/breach-mark";
@@ -75,8 +75,7 @@ describe("the health page", () => {
   it("on a portal that was just installed, says in plain words what isn't set up yet", async () => {
     await admin();
     const lines = await healthReport(NOW);
-    expect(lines.map((l) => l.key)).toEqual(["database", "worker", "cleanup", "quickbooks", "money", "buyout_check", "quickbooks_calls", "mail", "volunteer_reminders", "volunteer_waitlist", "forms", "parents", "breach_check", "due_reminders", "push", "backup", "backup_agent", "version"]);
-    expect(line(lines, "forms")).toMatchObject({ state: "off", word: "Not set up" });
+    expect(lines.map((l) => l.key)).toEqual(["database", "worker", "cleanup", "quickbooks", "money", "buyout_check", "quickbooks_calls", "mail", "volunteer_reminders", "volunteer_waitlist", "parents", "breach_check", "due_reminders", "push", "backup", "backup_agent", "version"]);
     expect(line(lines, "database")).toMatchObject({ state: "ok", word: "Working" });
     expect(line(lines, "worker")).toMatchObject({ state: "attention", times: [{ label: "Last woke", at: null }] });
     expect(line(lines, "worker").says).toMatch(/has never checked in/);

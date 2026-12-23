@@ -1,5 +1,6 @@
-import { WEBHOOK_BODY_MAX, hearWebhook } from "@/lib/forms/webhook";
-import { isWebhookSecret } from "@/lib/forms/settings";
+import { pluginOn } from "@/plugins";
+import { WEBHOOK_BODY_MAX, hearWebhook } from "@/plugins/documenso/webhook";
+import { isWebhookSecret } from "@/plugins/documenso/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -7,8 +8,8 @@ const answer = (status: number, body: string) => new Response(body, { status, he
 
 /**
  * Where the club's Documenso sends its webhooks (v1 spec §9.2 step 5). What guards it is the shared secret Documenso
- * sends in X-Documenso-Secret, compared in constant time (src/lib/forms/settings.ts); without it the answer is a
- * bare 404 that says nothing about why, the same as when forms aren't set up.
+ * sends in X-Documenso-Secret, compared in constant time (src/plugins/documenso/settings.ts); without it the answer is a
+ * bare 404 that says nothing about why, the same as when forms aren't set up, or Documenso is off.
  *
  * A message is only a hint: the portal reads the one request it names from Documenso's own API and stores what the
  * API says, so a forged, repeated or out-of-order message changes nothing. Nothing of the body is logged, stored or
@@ -17,6 +18,7 @@ const answer = (status: number, body: string) => new Response(body, { status, he
  * worker's job asks about every unfinished form every few minutes.
  */
 export async function POST(req: Request): Promise<Response> {
+  if (!(await pluginOn("documenso"))) return answer(404, '{"ok":false}');
   const secret = req.headers.get("x-documenso-secret");
   const declared = Number(req.headers.get("content-length") ?? "0");
   if (!secret || !Number.isFinite(declared) || declared > WEBHOOK_BODY_MAX) return answer(404, '{"ok":false}');

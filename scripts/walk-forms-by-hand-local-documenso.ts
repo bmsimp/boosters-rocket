@@ -144,11 +144,11 @@ async function main() {
 async function signatureField(url: string, token: string): Promise<{ x: number; y: number; w: number; h: number }> {
   const sql = postgres(url);
   // A request names the app's own student; E2E-S1 is the customer that student's link names.
-  const [request] = await sql`SELECT s.envelope_id, s.signers FROM signature_request s JOIN accounting_link l ON l.student_id = s.student_id AND l.customer_id = 'E2E-S1'
-    WHERE s.envelope_id IS NOT NULL`;
+  const [request] = await sql`SELECT s.document_id, s.signers FROM signature_request s JOIN accounting_link l ON l.student_id = s.student_id AND l.customer_id = 'E2E-S1'
+    WHERE s.document_id IS NOT NULL`;
   await sql.end();
   if (!request) fail("the portal made no document for Xochitl's form.");
-  const res = await fetch(`${DOCUMENSO}/api/v2/envelope/${request.envelope_id as string}`, { headers: { Authorization: token } });
+  const res = await fetch(`${DOCUMENSO}/api/v2/envelope/${request.document_id as string}`, { headers: { Authorization: token } });
   if (!res.ok) fail(`Documenso answered ${res.status} for the document.`);
   const envelope = await res.json() as { recipients: { id: number; email: string }[]; fields: { recipientId: number; type: string; positionX: string; positionY: string; width: string; height: string }[] };
   const me = envelope.recipients.find((r) => r.email === "zelda@example.com") ?? fail("Zelda is not a recipient of the document.");

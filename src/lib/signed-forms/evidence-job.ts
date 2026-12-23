@@ -1,9 +1,9 @@
 // Staff only (it reads every family's completed forms): the worker's part in keeping signed forms (v1 spec §9.2 step 6
 // and §9.4, as the Documenso verification changed them). A request that becomes complete is marked `evidence_owed`;
-// a few of them each wake, oldest first, have their evidence fetched from Documenso and kept in the portal's database:
-// every item's sealed PDF, the certificate and the audit log as PDFs, the audit log as JSON, and the hash of each
-// original PDF. Nothing is assumed about what the sealed PDF holds: the certificate and the audit log are kept as their
-// own files whatever Documenso put inside it (verification, 1a point 4). Never imported by parent code
+// a few of them each wake, oldest first, have their evidence fetched from the signing service that is on and kept in the
+// portal's database: every part's sealed PDF, the certificate and the audit log as PDFs, the audit log as JSON, and the hash
+// of each original PDF, as far as the service has them. Nothing is assumed about what the sealed PDF holds: the certificate
+// and the audit log are kept as their own files whatever the service put inside it (verification, 1a point 4). Never imported by parent code
 // (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts).
 import "server-only";
 import { createHash } from "node:crypto";
@@ -14,15 +14,12 @@ import {
   type EvidenceOriginal,
 } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
-import {
-  auditLogEntries, cancelEnvelope, deleteEnvelope, documensoCode, downloadAuditLogPdf, downloadCertificate, downloadItem, getEnvelope, isEnvelopeItemId,
-  type DocumensoConfig,
-} from "@/lib/documenso/client";
 import { RECORDS_LOCK } from "@/lib/families/records-lock";
 import { evidenceConsent, evidenceSigners, linksReadable, namesOf } from "@/lib/forms/evidence-names";
-import { FORMS_WORKER, requestRecords, type FormsFailure } from "@/lib/forms/requests";
-import { readDocument } from "@/lib/forms/states";
-import { getFormsConfig, noteApiFailure, noteApiOk } from "@/lib/forms/settings";
+import { FORMS_WORKER, requestRecords } from "@/lib/forms/requests";
+import { signingReady, type Signing } from "@/lib/forms/service";
+import { signingProvider } from "@/plugins";
+import type { SigningEvidence } from "@/plugins/types";
 import { sendOwedCopies } from "./copies";
 import { EVIDENCE_LATE_MS, nextEvidenceTry } from "./rules";
 
@@ -32,36 +29,18 @@ export const EVIDENCE_PER_WAKE = 5;
 
 export const sha256 = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
 
-type FileKind = (typeof signedFormFile.$inferInsert)["kind"];
-type Fetched = { kind: FileKind; position: number; itemId: string | null; bytes: Buffer; sha256: string };
+type Fetched = { kind: SigningEvidence["files"][number]["kind"]; position: number; itemId: string | null; bytes: Buffer; sha256: string };
 type Evidence = { files: Fetched[]; originals: EvidenceOriginal[]; completedAt: Date | null };
 type RequestRow = typeof signatureRequest.$inferSelect;
 
-/** Everything Documenso holds as the evidence of one completed document, fetched in full or not at all. */
-async function fetchEvidence(config: DocumensoConfig, row: RequestRow): Promise<{ ok: true; evidence: Evidence } | { ok: false; code: FormsFailure | "not_complete" }> {
-  try {
-    const envelope = await getEnvelope(config, row.envelopeId!);
-    // The document must still be this request's, and sealed: only a COMPLETED document has a sealed PDF.
-    if (envelope.externalId !== row.id) return { ok: false, code: "not_found" };
-    if (envelope.status !== "COMPLETED") return { ok: false, code: "not_complete" };
-    const items = [...(envelope.envelopeItems ?? [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-    if (items.length === 0 || items.some((i) => !isEnvelopeItemId(i.id))) return { ok: false, code: "bad_answer" };
-    const files: Fetched[] = [];
-    const originals: EvidenceOriginal[] = [];
-    const keep = (kind: FileKind, position: number, itemId: string | null, bytes: Buffer) => files.push({ kind, position, itemId, bytes, sha256: sha256(bytes) });
-    for (const [i, item] of items.entries()) {
-      keep("sealed_pdf", i + 1, item.id, await downloadItem(config, item.id, "signed"));
-      const original = await downloadItem(config, item.id, "original");
-      originals.push({ itemId: item.id, sha256: sha256(original), size: original.byteLength });
-    }
-    keep("certificate_pdf", 1, null, await downloadCertificate(config, row.envelopeId!));
-    keep("audit_log_pdf", 1, null, await downloadAuditLogPdf(config, row.envelopeId!));
-    keep("audit_log_json", 1, null, (await auditLogEntries(config, row.envelopeId!)).json);
-    const completedAt = envelope.completedAt ? new Date(envelope.completedAt) : null;
-    return { ok: true, evidence: { files, originals, completedAt: completedAt && !Number.isNaN(completedAt.getTime()) ? completedAt : null } };
-  } catch (e) {
-    return { ok: false, code: documensoCode(e) };
-  }
+/** What the service gave as the proof of one complete document, each file with its hash; the originals are hashed and let go. */
+function hashed(got: SigningEvidence): Evidence {
+  const at = got.completedAt ? new Date(got.completedAt) : null;
+  return {
+    files: got.files.map((f) => ({ ...f, sha256: sha256(f.bytes) })),
+    originals: got.originals.map((o) => ({ itemId: o.itemId, sha256: sha256(o.bytes), size: o.bytes.byteLength })),
+    completedAt: at && !Number.isNaN(at.getTime()) ? at : null,
+  };
 }
 
 const shown = (f: Pick<Fetched, "kind" | "position" | "sha256"> & { size: number }) => ({ kind: f.kind, position: f.position, sha256: f.sha256, size: f.size });
@@ -69,7 +48,7 @@ const shown = (f: Pick<Fetched, "kind" | "position" | "sha256"> & { size: number
 export type StoreOutcome = "stored" | "same" | "mismatch" | "gone";
 
 /**
- * Why evidence fetched (or about to be) can't be kept yet, in the portal's own records rather than in Documenso:
+ * Why evidence fetched (or about to be) can't be kept yet, in the portal's own records rather than in the signing service:
  * `other_company`, QuickBooks is connected to a company other than the roster's, so the request's links can't be read
  * and the evidence couldn't keep whose form it was (a family or student with no link is no reason: its evidence is kept
  * with no copy); `moved_while_fetched`, the request moved to another family while its files were being fetched.
@@ -85,7 +64,7 @@ export class EvidenceNotStored extends Error {
  * Keeps what was fetched, in one transaction with the audit row, and only then clears `evidence_owed`. A request that
  * already has its evidence (two wakes fetched it at once, or it was fetched again) keeps the first copy: the sealed
  * PDFs and the originals are compared by hash, and one that differs is audited as a mismatch and shown on the Health
- * page. The certificate and the audit log PDF are made afresh by Documenso at each download, so theirs are not compared.
+ * page. The certificate and the audit log PDF may be made afresh by the service at each download, so theirs are not compared.
  */
 export async function storeEvidence(row: RequestRow, got: Evidence, at: Date = new Date()): Promise<StoreOutcome> {
   const consents = await db.select().from(signatureConsent).where(eq(signatureConsent.requestId, row.id)).orderBy(asc(signatureConsent.agreedAt));
@@ -99,7 +78,7 @@ export async function storeEvidence(row: RequestRow, got: Evidence, at: Date = n
     if (names === null) throw new EvidenceNotStored("other_company");
     const realmId = names.realmId;
     const [current] = await tx.select().from(signatureRequest).where(eq(signatureRequest.id, row.id)).for("update");
-    if (!current || current.state !== "complete" || current.envelopeId !== row.envelopeId) return "gone";
+    if (!current || current.state !== "complete" || current.documentId === null || current.signedIn === null || current.documentId !== row.documentId || current.signedIn !== row.signedIn) return "gone";
     // Moved to another family while this was fetched: its names and customers are read again on the next try.
     if (String(current.familyId) !== String(row.familyId) || String(current.studentId) !== String(row.studentId)) throw new EvidenceNotStored("moved_while_fetched");
     const clear = () => tx.update(signatureRequest).set({ evidenceOwed: false, evidenceTries: 0, evidenceError: null, evidenceNextAt: null, updatedAt: at }).where(eq(signatureRequest.id, row.id));
@@ -116,7 +95,7 @@ export async function storeEvidence(row: RequestRow, got: Evidence, at: Date = n
       if (differs.length === 0) return "same";
       await tx.update(signedFormEvidence).set({ mismatchAt: kept.mismatchAt ?? at }).where(eq(signedFormEvidence.id, kept.id));
       await writeAudit({ actor: FORMS_WORKER, action: "forms.evidence.mismatch", targetType: "signed_form_evidence", targetId: kept.id,
-        after: { requestId: row.id, envelopeId: row.envelopeId, differs, keptFirst: true } }, tx);
+        after: { requestId: row.id, documentId: row.documentId, differs, keptFirst: true } }, tx);
       return "mismatch";
     }
     const signers = evidenceSigners(current);
@@ -125,13 +104,13 @@ export async function storeEvidence(row: RequestRow, got: Evidence, at: Date = n
       requestId: row.id, realmId, requirementId: row.requirementId, familyQboId: names.familyQboId, subjectQboId: names.subjectQboId, subjectKind: names.subjectKind,
       familyId: current.familyId, studentId: current.studentId,
       formTitle: names.formTitle, familyName: names.familyName, subjectName: current.subjectName, seasonName: names.seasonName,
-      signedIn: "documenso", envelopeId: current.envelopeId!, templateId: current.templateId, templateUpdatedAt: current.templateUpdatedAt, signers, consents: consent, originals: got.originals,
+      signedIn: current.signedIn, documentId: current.documentId, templateId: current.templateId, templateUpdatedAt: current.templateUpdatedAt, signers, consents: consent, originals: got.originals,
       completedAt: got.completedAt ?? current.completedAt, storedAt: at,
     }).returning({ id: signedFormEvidence.id });
     await tx.insert(signedFormFile).values(got.files.map((f) => ({ evidenceId: evidence!.id, kind: f.kind, position: f.position, itemId: f.itemId, bytes: f.bytes, size: f.bytes.byteLength, sha256: f.sha256 })));
     await clear();
     await writeAudit({ actor: FORMS_WORKER, action: "forms.evidence.stored", targetType: "signed_form_evidence", targetId: evidence!.id,
-      after: { requestId: row.id, envelopeId: row.envelopeId, realmId, ...requestRecords(current),
+      after: { requestId: row.id, documentId: row.documentId, realmId, ...requestRecords(current),
         files: got.files.map((f) => shown({ ...f, size: f.bytes.byteLength })), originals: got.originals } }, tx);
     return "stored";
   });
@@ -147,39 +126,37 @@ async function noteFailure(row: RequestRow, code: string, at: Date): Promise<voi
 export type EvidenceRun = { fetched: number; stored: number; failed: number; mismatches: number; copies: { sent: number; failed: number; skipped: number }; withdrawn: number };
 
 /**
- * One wake's share: nothing while forms aren't set up. The evidence of up to EVIDENCE_PER_WAKE forms, the longest
+ * One wake's share: nothing but the copies while no signing service is on and connected. The evidence of up to EVIDENCE_PER_WAKE forms, the longest
  * waiting first; then the guardians' copies owed for evidence already kept; then any document a moved student left to
- * withdraw. A Documenso that can't be reached, or refuses the token, ends the fetching for this wake.
+ * withdraw. A service that can't be reached, or refuses its key, ends the fetching for this wake.
  */
 export async function runEvidenceJob(now: Date = new Date()): Promise<EvidenceRun> {
   const run: EvidenceRun = { fetched: 0, stored: 0, failed: 0, mismatches: 0, copies: { sent: 0, failed: 0, skipped: 0 }, withdrawn: 0 };
-  const config = await getFormsConfig();
-  if (config) {
+  const signing = await signingReady();
+  if (signing) {
     const due = await db.select().from(signatureRequest)
-      .where(and(eq(signatureRequest.evidenceOwed, true), eq(signatureRequest.state, "complete"), isNotNull(signatureRequest.envelopeId),
+      .where(and(eq(signatureRequest.evidenceOwed, true), eq(signatureRequest.state, "complete"), isNotNull(signatureRequest.documentId), eq(signatureRequest.signedIn, signing.key),
         or(isNull(signatureRequest.evidenceNextAt), lte(signatureRequest.evidenceNextAt, now))))
       .orderBy(sql`${signatureRequest.completedAt} asc nulls first`, asc(signatureRequest.id)).limit(EVIDENCE_PER_WAKE);
     for (const row of due) {
       run.fetched++;
-      // Nothing is asked of Documenso for evidence that couldn't be kept: QuickBooks is connected to a company other
+      // Nothing is asked of the service for evidence that couldn't be kept: QuickBooks is connected to a company other
       // than the roster's, so the request's links can't be read. That is QuickBooks' connection to mend, not
-      // Documenso's, and its code says so. A record with no link is no reason to wait: its evidence keeps no copy.
+      // the service's, and its code says so. A record with no link is no reason to wait: its evidence keeps no copy.
       if (!(await linksReadable()).readable) {
         run.failed++;
         await noteFailure(row, "other_company", now);
         continue;
       }
-      const got = await fetchEvidence(config, row);
+      const got = await signing.service.evidence(row.documentId!, row.id);
       if (!got.ok) {
         run.failed++;
         await noteFailure(row, got.code, now);
-        if (got.code !== "not_complete" && got.code !== "not_found") await noteApiFailure(got.code); else await noteApiOk();
         if (got.code === "unreachable" || got.code === "timeout" || got.code === "unauthorized") break;
         continue;
       }
-      await noteApiOk();
       try {
-        const outcome = await storeEvidence(row, got.evidence, now);
+        const outcome = await storeEvidence(row, hashed(got.value), now);
         if (outcome === "stored") run.stored++;
         if (outcome === "mismatch") run.mismatches++;
       } catch (e) {
@@ -187,7 +164,7 @@ export async function runEvidenceJob(now: Date = new Date()): Promise<EvidenceRu
         await noteFailure(row, e instanceof EvidenceNotStored ? e.code : "unexpected", now);
       }
     }
-    run.withdrawn = await withdrawLeftDocuments(config);
+    run.withdrawn = await withdrawLeftDocuments(signing);
   }
   run.copies = await sendOwedCopies();
   return run;
@@ -195,33 +172,35 @@ export async function runEvidenceJob(now: Date = new Date()): Promise<EvidenceRu
 
 /**
  * Withdraws the documents a moved student's forms left behind (formsForMovedStudent). Each is read first, since the
- * move planned from what the portal last stored: one Documenso has sealed since is never deleted or cancelled (it is
- * left in Documenso and audited for staff, form.document.withdraw.kept); one that can't be signed any more needs
+ * move planned from what the portal last stored: one the service has sealed since is never deleted or cancelled (it is
+ * left there and audited for staff, form.document.withdraw.kept); one that can't be signed any more needs
  * nothing; otherwise it is deleted while nobody has signed it and cancelled once anyone has. A withdrawal that still
  * fails after ten wakes is audited as failed, with its code, and dropped: never recorded as done.
  */
-async function withdrawLeftDocuments(config: DocumensoConfig): Promise<number> {
-  const rows = await db.select().from(formWithdrawal).orderBy(asc(formWithdrawal.createdAt)).limit(EVIDENCE_PER_WAKE);
+async function withdrawLeftDocuments(signing: Signing): Promise<number> {
+  const rows = await db.select().from(formWithdrawal).where(eq(formWithdrawal.signedIn, signing.key)).orderBy(asc(formWithdrawal.createdAt)).limit(EVIDENCE_PER_WAKE);
   let done = 0;
   for (const w of rows) {
-    let how: "cancel" | "delete" | "already_gone" | "kept_complete";
+    const one = and(eq(formWithdrawal.signedIn, w.signedIn), eq(formWithdrawal.documentId, w.documentId));
+    let how: "cancel" | "delete" | "already_gone" | "kept_complete" = "already_gone";
     let failure: string | null = null;
-    try {
-      const reading = readDocument(await getEnvelope(config, w.envelopeId));
-      how = reading.state === "complete" ? "kept_complete" : reading.state === "gone" || reading.state === "declined" ? "already_gone" : w.anySigned || reading.anySigned ? "cancel" : "delete";
-      if (how === "cancel") await cancelEnvelope(config, w.envelopeId, "Started again for another family");
-      if (how === "delete") await deleteEnvelope(config, w.envelopeId);
-    } catch (e) {
-      const code = documensoCode(e);
-      how = "already_gone";
-      if (code !== "not_found") failure = code;
+    const read = await signing.service.read(w.documentId, { requestId: null });
+    if (!read.ok) failure = read.code;
+    else {
+      const { state, anySigned } = read.value;
+      how = state === "complete" ? "kept_complete" : state === "gone" || state === "declined" ? "already_gone" : w.anySigned || anySigned ? "cancel" : "delete";
+      if (how === "cancel" || how === "delete") {
+        const withdrawn = await signing.service.withdraw(w.documentId, how, { reason: "Started again for another family" });
+        if (!withdrawn.ok && withdrawn.code === "not_found") how = "already_gone";
+        else if (!withdrawn.ok) failure = withdrawn.code;
+      }
     }
-    if (failure !== null && w.tries < 10) { await db.update(formWithdrawal).set({ tries: w.tries + 1 }).where(eq(formWithdrawal.envelopeId, w.envelopeId)); continue; }
+    if (failure !== null && w.tries < 10) { await db.update(formWithdrawal).set({ tries: w.tries + 1 }).where(one); continue; }
     await db.transaction(async (tx) => {
-      await tx.delete(formWithdrawal).where(eq(formWithdrawal.envelopeId, w.envelopeId));
+      await tx.delete(formWithdrawal).where(one);
       const action = failure !== null ? "form.document.withdraw.failed" : how === "kept_complete" ? "form.document.withdraw.kept" : "form.document.withdraw";
-      await writeAudit({ actor: FORMS_WORKER, action, targetType: "envelope", targetId: w.envelopeId,
-        after: failure !== null ? { reason: "student_moved", error: failure, tries: w.tries + 1 } : { reason: "student_moved", how } }, tx);
+      await writeAudit({ actor: FORMS_WORKER, action, targetType: "envelope", targetId: w.documentId,
+        after: { signedIn: w.signedIn, reason: "student_moved", ...(failure !== null ? { error: failure, tries: w.tries + 1 } : { how }) } }, tx);
     });
     if (failure === null) done++;
   }
@@ -231,15 +210,16 @@ async function withdrawLeftDocuments(config: DocumensoConfig): Promise<number> {
 /**
  * For the Health page: complete forms whose evidence isn't kept yet, how many waited more than an hour, how many of
  * those last waited because QuickBooks is connected to a company other than the roster's (`otherCompany`), and any
- * hash mismatch.
+ * hash mismatch. Only the service that is on can be waited for: one turned off with copies still there brings none.
  */
 export async function evidenceHealth(now: Date = new Date()): Promise<{ waiting: number; late: number; oldestCompletedAt: Date | null; mismatches: number; otherCompany: number }> {
-  const [owed] = await db.select({ n: count(), oldest: min(signatureRequest.completedAt) }).from(signatureRequest)
-    .where(and(eq(signatureRequest.evidenceOwed, true), eq(signatureRequest.state, "complete")));
+  const on = (await signingProvider())?.key ?? null;
+  const awaited = and(eq(signatureRequest.evidenceOwed, true), eq(signatureRequest.state, "complete"), on === null ? sql`false` : eq(signatureRequest.signedIn, on));
+  const [owed] = await db.select({ n: count(), oldest: min(signatureRequest.completedAt) }).from(signatureRequest).where(awaited);
   const [late] = await db.select({ n: count() }).from(signatureRequest)
-    .where(and(eq(signatureRequest.evidenceOwed, true), eq(signatureRequest.state, "complete"), lte(signatureRequest.completedAt, new Date(now.getTime() - EVIDENCE_LATE_MS))));
+    .where(and(awaited, lte(signatureRequest.completedAt, new Date(now.getTime() - EVIDENCE_LATE_MS))));
   const [mismatched] = await db.select({ n: count() }).from(signedFormEvidence).where(isNotNull(signedFormEvidence.mismatchAt));
   const [elsewhere] = await db.select({ n: count() }).from(signatureRequest)
-    .where(and(eq(signatureRequest.evidenceOwed, true), eq(signatureRequest.state, "complete"), eq(signatureRequest.evidenceError, "other_company")));
+    .where(and(awaited, eq(signatureRequest.evidenceError, "other_company")));
   return { waiting: owed?.n ?? 0, late: late?.n ?? 0, oldestCompletedAt: owed?.oldest ?? null, mismatches: mismatched?.n ?? 0, otherCompany: elsewhere?.n ?? 0 };
 }

@@ -67,7 +67,7 @@ test("QuickBooks is refused off while changes are on their way, then turned off 
     await page.getByRole("button", { name: "Turn on QuickBooks Online" }).click();
     await expect(page).toHaveURL(/\/staff\/settings\/quickbooks\/setup$/);
     const [on] = await sql`SELECT value FROM setting WHERE key = 'plugins.on'`;
-    expect(on!.value).toEqual(["quickbooks"]);
+    expect(on!.value).toEqual(["documenso", "quickbooks"]);
   } finally {
     for (const r of held) await sql`UPDATE write_queue SET state = ${r.state as string} WHERE id = ${r.id as string}`;
     // The connection as the seed made it, whole: the turn-off forgot its tokens.
@@ -75,6 +75,6 @@ test("QuickBooks is refused off while changes are on their way, then turned off 
     await sql`DELETE FROM requirement_progress WHERE paid_note = ${CARRIED} AND NOT (id = ANY(${marksBefore}::uuid[]))`;
     if (choice) await sql`UPDATE setting SET value = ${sql.json(choice.value as never)} WHERE key = 'payments.byHand'`;
     else await sql`DELETE FROM setting WHERE key = 'payments.byHand'`;
-    await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks", "documenso"])} WHERE key = 'plugins.on'`;
   }
 });

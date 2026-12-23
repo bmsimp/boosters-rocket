@@ -75,7 +75,7 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
     await markJob(CHALLENGE_SWEEP_MARK, "threw");
     ran.push({ job: CHALLENGE_SWEEP_JOB, ok: false });
   }
-  // Forms out for signing are asked about every few minutes (Documenso's webhooks are not retried). It needs Documenso
+  // Forms out for signing are asked about every few minutes (a service's webhooks may not be retried). It needs the signing service
   // and neither mail nor QuickBooks; each form is asked about only when its own last read is old enough, so most wakes
   // ask nothing and say nothing.
   try {
@@ -88,7 +88,7 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
   // copies, and the scheduled reminders. Guarded like the steps above; in this wake's answer only when it did something.
   ran.push(...(await runSignedFormsJobs(now)));
   // Volunteer reminders (the day before a shift, and nudges before a due date) need mail and neither QuickBooks nor
-  // Documenso; a few go per wake, from 9:00 on the club's clock, so most wakes send nothing and say nothing.
+  // a signing service; a few go per wake, from 9:00 on the club's clock, so most wakes send nothing and say nothing.
   try {
     const reminders = await sendVolunteerReminders(now);
     await markJob(REMINDERS_MARK, { counts: { sent: reminders.sent }, failed: reminders.failed }); // for the Health page

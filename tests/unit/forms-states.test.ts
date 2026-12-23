@@ -1,12 +1,16 @@
 import { describe, it, expect } from "vitest";
-import type { Envelope, EnvelopeRecipient } from "@/lib/documenso/client";
-import { STATE_WORDS, UNFINISHED, isMet, readDocument, signersFor, stillRight, wordsFor, type SignerIdentity } from "@/lib/forms/states";
+import type { Envelope, EnvelopeRecipient } from "@/plugins/documenso/client";
+import { readDocument as readAt } from "@/plugins/documenso/reading";
+import { STATE_WORDS, UNFINISHED, isMet, signersFor, stillRight, wordsFor, type SignerIdentity } from "@/lib/forms/states";
 
 /** The state rules of a form to be signed (v1 spec 9.2, as the Documenso verification changed it). Pure. */
 const recipient = (id: number, signingStatus = "NOT_SIGNED", role = "SIGNER"): EnvelopeRecipient => ({ id, role, email: `g${id}@example.org`, name: `G ${id}`, token: "t", signingStatus,
   signedAt: signingStatus === "SIGNED" ? `2026-11-15T0${id}:00:00.000Z` : null, signingOrder: id });
 const doc = (status: string, recipients: EnvelopeRecipient[], o: Partial<Envelope> = {}): Envelope => ({ id: "envelope_doc0001", type: "DOCUMENT", status, externalId: "x", title: "t",
   updatedAt: "2026-11-15T00:00:00.000Z", completedAt: null, deletedAt: null, recipients, fields: [], ...o });
+
+const ORIGIN = "https://sign.example";
+const readDocument = (e: Envelope) => readAt(e, ORIGIN);
 
 describe("reading a document's state", () => {
   it("is complete only when Documenso's status is COMPLETED", () => {
@@ -20,7 +24,7 @@ describe("reading a document's state", () => {
   it("is waiting while a signer has not signed, and says who has", () => {
     const reading = readDocument(doc("PENDING", [recipient(1, "SIGNED"), recipient(2)]));
     expect(reading).toMatchObject({ state: "waiting", anySigned: true });
-    expect([...reading.signedAt]).toEqual([[1, "2026-11-15T01:00:00.000Z"], [2, null]]);
+    expect([...reading.signedAt]).toEqual([["1", "2026-11-15T01:00:00.000Z"], ["2", null]]);
     expect(readDocument(doc("PENDING", [recipient(1), recipient(2)]))).toMatchObject({ state: "waiting", anySigned: false });
   });
 
@@ -37,6 +41,17 @@ describe("reading a document's state", () => {
     expect(readDocument(doc("SOMETHING_NEW", [recipient(1)])).state).toBe("gone");
     // A pending document with no signer at all is not "signed by everyone".
     expect(readDocument(doc("PENDING", [])).state).toBe("waiting");
+  });
+
+  it("gives a signing place only to the signer it names, by their id and their address", () => {
+    const reading = readDocument(doc("PENDING", [recipient(1), recipient(2, "NOT_SIGNED", "VIEWER"), { ...recipient(3), token: "" }]));
+    const place = reading.signingPlace({ recipientId: "1", name: "G 1", email: "G1@example.org" });
+    expect(place).toMatchObject({ origin: ORIGIN, finished: ["document-completed", "document-rejected"] });
+    expect(place!.url.startsWith(`${ORIGIN}/embed/sign/t#`)).toBe(true);
+    expect(reading.signingPlace({ recipientId: "1", name: "G 1", email: "g2@example.org" })).toBeNull();
+    expect(reading.signingPlace({ recipientId: "2", name: "G 2", email: "g2@example.org" })).toBeNull(); // not a signer
+    expect(reading.signingPlace({ recipientId: "3", name: "G 3", email: "g3@example.org" })).toBeNull(); // no token
+    expect(reading.signingPlace({ recipientId: "9", name: "G 9", email: "g9@example.org" })).toBeNull();
   });
 });
 

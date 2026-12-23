@@ -708,6 +708,20 @@
       "when": 1797996815762,
       "tag": "0100_family_registration",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1797997325149,
+      "tag": "0101_signing_service_additive",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1797997326628,
+      "tag": "0102_signing_service_finish",
+      "breakpoints": true
     }
   ]
 }

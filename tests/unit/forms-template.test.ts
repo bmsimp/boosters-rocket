@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import type { Envelope, EnvelopeField, EnvelopeRecipient } from "@/lib/documenso/client";
-import { checkTemplate } from "@/lib/forms/template";
+import type { Envelope, EnvelopeField, EnvelopeRecipient } from "@/plugins/documenso/client";
+import { checkTemplate } from "@/plugins/documenso/template";
 
 /**
  * The check a Documenso template passes before the portal makes documents from it (v1 spec 9.1; verification 1a):

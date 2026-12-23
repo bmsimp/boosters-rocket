@@ -13,7 +13,7 @@ const root = path.resolve(__dirname, "../..");
 const isClient = (source: string) => /^(["'])use client\1/.test(source.replace(/^﻿/, "").replace(/^(?:\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*/, ""));
 const clientFiles = readdirSync(path.join(root, "src"), { recursive: true }).map((f) => `src/${String(f).replaceAll("\\", "/")}`)
   .filter((f) => /\.tsx?$/.test(f) && isClient(readFileSync(path.join(root, f), "utf8")));
-const SERVER_ONLY = /^@\/(env|lib\/(db|crypto|quickbooks|documenso|mail\/(?!.*types)|settings|auth\/(?!client|provider-fields)|guards|audit\/log|jobs))/;
+const SERVER_ONLY = /^@\/(env|plugins\/documenso|lib\/(db|crypto|quickbooks|mail\/(?!.*types)|settings|auth\/(?!client|provider-fields)|guards|audit\/log|jobs))/;
 
 /** What a client module must not do, as found in its source: read the environment, or import a module that reaches a secret. */
 function reachesSecrets(source: string): string[] {

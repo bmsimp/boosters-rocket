@@ -1,15 +1,16 @@
 import { createHash } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { accountingLink, auditLog, formSignature, requirement, requirementCover, setting, signatureConsent, signatureRequest, signedFormEvidence, signedFormFile, type DocumensoFormSetting, type FormSetting, type RequestSigner, type SignatureRequestState } from "@/lib/db/schema";
+import { accountingLink, auditLog, formSignature, requirement, requirementCover, setting, signatureConsent, signatureRequest, signedFormEvidence, signedFormFile, type ServiceFormSetting, type FormSetting, type RequestSigner, type SignatureRequestState } from "@/lib/db/schema";
 import { getClubSettings } from "@/lib/settings/club";
 import { storePortalRecord } from "@/lib/forms/portal-record";
 import { newestVersion, saveFormWords } from "@/lib/forms/words";
 import type { MessageBody } from "@/lib/messages/body";
+import { PLUGINS_ON_KEY, pluginsOn } from "@/plugins";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { secretBox } from "@/lib/crypto/secret-box";
 import { CONSENT_VERSION } from "@/lib/forms/consent";
-import { FORMS_AAD, FORMS_KEY } from "@/lib/forms/settings";
+import { FORMS_AAD, FORMS_KEY } from "@/plugins/documenso/settings";
 import type { ParentFamilySpec } from "./parent";
 import type { SeededSeason } from "./season";
 import { subjectColumns } from "./app-records";
@@ -22,19 +23,26 @@ import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
  * (tests/helpers/documenso-stub.ts) and pass it to connectForms(): the portal's real client then calls it.
  */
 
-/** Stores the forms settings: Documenso at `origin` with this API token, and a webhook secret. Returns the secret. */
+/** Turns Documenso on beside what is on already, not connected yet. */
+export async function documensoOn(): Promise<void> {
+  const on = [...(await pluginsOn()).map((p) => p.key).filter((k) => k !== "documenso"), "documenso"];
+  await db.insert(setting).values({ key: PLUGINS_ON_KEY, value: on }).onConflictDoUpdate({ target: setting.key, set: { value: on } });
+}
+
+/** Turns Documenso on and stores its settings: Documenso at `origin` with this API token, and a webhook secret. Returns the secret. */
 export async function connectForms(documenso: { origin: string; token: string }, o: { webhookSecret?: string | null } = {}): Promise<{ webhookSecret: string | null }> {
   const webhookSecret = o.webhookSecret === undefined ? "stub-webhook-secret-0123456789" : o.webhookSecret;
   const token = secretBox().seal(documenso.token, FORMS_AAD.token);
   const secret = webhookSecret === null ? null : secretBox().seal(webhookSecret, FORMS_AAD.webhookSecret);
   const value = { origin: documenso.origin, tokenCiphertext: token.ciphertext, tokenKeyId: token.keyId, webhookSecretCiphertext: secret?.ciphertext ?? null, webhookSecretKeyId: secret?.keyId ?? null };
   await db.insert(setting).values({ key: FORMS_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value } });
+  await documensoOn();
   return { webhookSecret };
 }
 
 /** What staff's attach would have stored for a template (attachTemplate in src/lib/forms/attach.ts). */
-export const formSetting = (template: { id: string; title?: string; updatedAt?: string }, o: { signers?: "any" | "every"; signerRoles?: 1 | 2 } = {}): DocumensoFormSetting => ({
-  templateId: template.id, templateTitle: template.title ?? "Commitment form", templateUpdatedAt: template.updatedAt ?? "2026-11-01T12:00:00.000Z",
+export const formSetting = (template: { id: string; title?: string; updatedAt?: string }, o: { signers?: "any" | "every"; signerRoles?: 1 | 2 } = {}): ServiceFormSetting => ({
+  signedIn: "documenso", templateId: template.id, templateTitle: template.title ?? "Commitment form", templateUpdatedAt: template.updatedAt ?? "2026-11-01T12:00:00.000Z",
   signerRoles: o.signerRoles ?? 2, signers: o.signers ?? "any", attachedAt: "2026-11-02T12:00:00.000Z",
 });
 
@@ -83,7 +91,7 @@ export async function seedPortalSigned(o: { requirementId: string; familyQboId: 
  */
 export type SeedRequest = {
   requirementId: string; familyQboId: string; subjectQboId: string; state?: SignatureRequestState;
-  envelopeId?: string | null; signers?: RequestSigner[]; subjectName?: string; form?: DocumensoFormSetting;
+  documentId?: string | null; signers?: RequestSigner[]; subjectName?: string; form?: ServiceFormSetting;
   checkedAt?: Date | null; allSignedAt?: Date | null; sealAskedAt?: Date | null; evidenceOwed?: boolean;
 };
 /** One request as the portal would have left it in that state. Returns its id. */
@@ -93,8 +101,8 @@ export async function seedRequest(o: SeedRequest): Promise<string> {
   const [r] = await db.select({ appliesTo: requirement.appliesTo }).from(requirement).where(eq(requirement.id, o.requirementId));
   const [row] = await db.insert(signatureRequest).values({
     requirementId: o.requirementId, familyId: await familyRecord(o.familyQboId), studentId: r?.appliesTo === "student" ? await studentRecord(o.subjectQboId) : null, state,
-    signedIn: has ? "documenso" : null, envelopeId: has ? (o.envelopeId ?? `envelope_seed${Math.random().toString(36).slice(2, 12)}`) : null,
-    envelopeStatus: !has ? null : state === "complete" ? "COMPLETED" : state === "declined" ? "REJECTED" : "PENDING",
+    signedIn: has ? "documenso" : null, documentId: has ? (o.documentId ?? `envelope_seed${Math.random().toString(36).slice(2, 12)}`) : null,
+    documentStatus: !has ? null : state === "complete" ? "COMPLETED" : state === "declined" ? "REJECTED" : "PENDING",
     templateId: has ? (o.form?.templateId ?? "envelope_seedtemplate") : null, templateUpdatedAt: has ? new Date(o.form?.templateUpdatedAt ?? "2026-11-01T12:00:00.000Z") : null,
     signersMode: has ? (o.form?.signers ?? "any") : null, subjectName: has ? (o.subjectName ?? null) : null, signers: has ? (o.signers ?? []) : [],
     documentCreatedAt: has ? now : null, checkedAt: o.checkedAt === undefined ? (has ? now : null) : o.checkedAt,
@@ -128,7 +136,7 @@ export async function seedEvidence(requestId: string, o: { tag: string; formTitl
     { kind: "sealed_pdf" as const, itemId: `envelope_item_${o.tag.replace(/\W/g, "").slice(0, 20)}1x`, bytes: sealed },
     { kind: "certificate_pdf" as const, itemId: null, bytes: fakePdf(`certificate ${o.tag}`) },
     { kind: "audit_log_pdf" as const, itemId: null, bytes: fakePdf(`audit log ${o.tag}`) },
-    { kind: "audit_log_json" as const, itemId: null, bytes: Buffer.from(JSON.stringify({ envelopeId: row.envelopeId, count: 1, entries: [{ type: "DOCUMENT_COMPLETED", tag: o.tag }] })) },
+    { kind: "audit_log_json" as const, itemId: null, bytes: Buffer.from(JSON.stringify({ envelopeId: row.documentId, count: 1, entries: [{ type: "DOCUMENT_COMPLETED", tag: o.tag }] })) },
   ];
   // The customers of the request's records, which the evidence keeps as its own copies (null with no link); the app's
   // records only for the current company's evidence (an earlier company's names none: signed_form_evidence_app_records).
@@ -139,7 +147,7 @@ export async function seedEvidence(requestId: string, o: { tag: string; formTitl
     requirementId: row.requirementId, familyQboId, subjectQboId, subjectKind: row.studentId === null ? "family" : "student",
     familyId: o.earlierCompanyAt ? null : row.familyId, studentId: o.earlierCompanyAt ? null : row.studentId,
     formTitle: o.formTitle ?? "Seeded form", familyName: o.familyName ?? null, subjectName: o.subjectName ?? row.subjectName, seasonName: null,
-    envelopeId: row.envelopeId ?? `envelope_seed${o.tag.replace(/\W/g, "")}`, templateId: row.templateId, templateUpdatedAt: row.templateUpdatedAt,
+    signedIn: "documenso", documentId: row.documentId ?? `envelope_seed${o.tag.replace(/\W/g, "")}`, templateId: row.templateId, templateUpdatedAt: row.templateUpdatedAt,
     signers: row.signers.map((s) => ({ parentId: s.parentId, name: s.name, email: s.email, signedAt: s.signedAt })),
     consents: (o.consents ?? []).map((c) => ({ ...c, textVersion: CONSENT_VERSION, agreedAt: "2026-11-10T14:00:00.000Z", ip: "203.0.113.50", userAgent: null })),
     originals: [{ itemId: files[0]!.itemId!, sha256: hash(fakePdf(`original ${o.tag}`)), size: 64 }],
@@ -155,9 +163,9 @@ export async function seedEvidence(requestId: string, o: { tag: string; formTitl
  * this request's id as externalId, each guardian a recipient, then signed (and sealed, unless the stub holds sealing
  * back). The request is stored as the portal would have left it: complete (or signed), `evidence_owed` set.
  */
-export async function signedInStub(stub: { origin: string; token: string; envelopes: Map<string, { recipients: { id: number; email: string }[] }>; sign(envelopeId: string, who: string): void },
-  o: { requirementId: string; templateId: string; familyQboId: string; subjectQboId: string; subjectName?: string; guardians: { parentId: string; name: string; email: string }[]; items?: number; sign?: boolean }): Promise<{ id: string; envelopeId: string }> {
-  const id = await seedRequest({ requirementId: o.requirementId, familyQboId: o.familyQboId, subjectQboId: o.subjectQboId, state: "waiting", envelopeId: `envelope_pending${Math.random().toString(36).slice(2, 10)}`, subjectName: o.subjectName });
+export async function signedInStub(stub: { origin: string; token: string; envelopes: Map<string, { recipients: { id: number; email: string }[] }>; sign(documentId: string, who: string): void },
+  o: { requirementId: string; templateId: string; familyQboId: string; subjectQboId: string; subjectName?: string; guardians: { parentId: string; name: string; email: string }[]; items?: number; sign?: boolean }): Promise<{ id: string; documentId: string }> {
+  const id = await seedRequest({ requirementId: o.requirementId, familyQboId: o.familyQboId, subjectQboId: o.subjectQboId, state: "waiting", documentId: `envelope_pending${Math.random().toString(36).slice(2, 10)}`, subjectName: o.subjectName });
   const template = stub.envelopes.get(o.templateId)!;
   const made = await (await fetch(`${stub.origin}/api/v2/envelope/use`, { method: "POST", headers: { authorization: stub.token, "content-type": "application/json" },
     body: JSON.stringify({ envelopeId: o.templateId, externalId: id, distributeDocument: true, recipients: o.guardians.map((g, i) => ({ id: template.recipients[i]!.id, email: g.email, name: g.name })) }) })).json() as { id: string; recipients: { id: number; email: string }[] };
@@ -167,10 +175,10 @@ export async function signedInStub(stub: { origin: string; token: string; envelo
   if (o.sign !== false) for (const g of o.guardians) stub.sign(made.id, g.email);
   const done = doc.status === "COMPLETED";
   await db.update(signatureRequest).set({
-    envelopeId: made.id, envelopeStatus: doc.status, state: o.sign === false ? "waiting" : done ? "complete" : "signed", completedAt: done ? new Date() : null, allSignedAt: o.sign === false ? null : new Date(),
-    evidenceOwed: done, signers: o.guardians.map((g) => ({ parentId: g.parentId, name: g.name, email: g.email, recipientId: doc.recipients.find((r) => r.email === g.email)!.id, signedAt: o.sign === false ? null : at })),
+    documentId: made.id, documentStatus: doc.status, state: o.sign === false ? "waiting" : done ? "complete" : "signed", completedAt: done ? new Date() : null, allSignedAt: o.sign === false ? null : new Date(),
+    evidenceOwed: done, signers: o.guardians.map((g) => ({ parentId: g.parentId, name: g.name, email: g.email, recipientId: String(doc.recipients.find((r) => r.email === g.email)!.id), signedAt: o.sign === false ? null : at })),
   }).where(eq(signatureRequest.id, id));
-  return { id, envelopeId: made.id };
+  return { id, documentId: made.id };
 }
 
 /** The customer a family or student record is linked to, in the roster's company, or null when it has no link there. */
@@ -214,7 +222,7 @@ export const requestByCustomer = async (id: string) => ({ ...(await requestNow(i
 
 export const requestNow = async (id: string) => (await db.select().from(signatureRequest).where(eq(signatureRequest.id, id)))[0]!;
 
-const signer = (parentId: string, name: string, email: string, recipientId: number, signedAt: string | null = null): RequestSigner => ({ parentId, recipientId, name, email, signedAt });
+const signer = (parentId: string, name: string, email: string, recipientId: number, signedAt: string | null = null): RequestSigner => ({ parentId, recipientId: String(recipientId), name, email, signedAt });
 
 export type FamilyForms = {
   /** Strings that belong to this family's forms alone: its request ids, its documents' ids, a form asked only of it, its other guardian's name. */
@@ -253,12 +261,12 @@ export async function seedTwoFamilyForms(a: { spec: ParentFamilySpec; parentId: 
     const [s1, s2] = spec.students as [{ qboId: string; name: string }, { qboId: string; name: string }];
     const signedAt = "2026-11-10T15:00:00.000Z";
     const ids = {
-      waiting: await seedRequest({ ...base, requirementId: travel, subjectQboId: spec.family.qboId, state: "waiting", envelopeId: `envelope_${tag}waiting`, signers: [me()], subjectName: spec.family.name }),
+      waiting: await seedRequest({ ...base, requirementId: travel, subjectQboId: spec.family.qboId, state: "waiting", documentId: `envelope_${tag}waiting`, signers: [me()], subjectName: spec.family.name }),
       not_opened: await seedRequest({ ...base, requirementId: ownRequirement, subjectQboId: spec.family.qboId }),
-      signed: await seedRequest({ ...base, requirementId: agreement, subjectQboId: s1.qboId, state: "signed", envelopeId: `envelope_${tag}signed`, signers: [me(signedAt)], subjectName: s1.name }),
-      complete: await seedRequest({ ...base, requirementId: agreement, subjectQboId: s2.qboId, state: "complete", envelopeId: `envelope_${tag}complete`, signers: [me(signedAt)], subjectName: s2.name }),
-      declined: await seedRequest({ ...base, requirementId: photo, subjectQboId: s1.qboId, state: "declined", envelopeId: `envelope_${tag}declined`, signers: [me()], subjectName: s1.name, form: every }),
-      waitingOther: await seedRequest({ ...base, requirementId: photo, subjectQboId: s2.qboId, state: "waiting", envelopeId: `envelope_${tag}other`, subjectName: s2.name, form: every,
+      signed: await seedRequest({ ...base, requirementId: agreement, subjectQboId: s1.qboId, state: "signed", documentId: `envelope_${tag}signed`, signers: [me(signedAt)], subjectName: s1.name }),
+      complete: await seedRequest({ ...base, requirementId: agreement, subjectQboId: s2.qboId, state: "complete", documentId: `envelope_${tag}complete`, signers: [me(signedAt)], subjectName: s2.name }),
+      declined: await seedRequest({ ...base, requirementId: photo, subjectQboId: s1.qboId, state: "declined", documentId: `envelope_${tag}declined`, signers: [me()], subjectName: s1.name, form: every }),
+      waitingOther: await seedRequest({ ...base, requirementId: photo, subjectQboId: s2.qboId, state: "waiting", documentId: `envelope_${tag}other`, subjectName: s2.name, form: every,
         signers: [me(signedAt), signer(crypto.randomUUID(), own.otherGuardian, `${tag}.other.guardian@forms.example`, 2)] }),
     };
     // The complete one's evidence, as the worker would have kept it: the sealed PDF's bytes say whose it is.

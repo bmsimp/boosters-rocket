@@ -5,11 +5,11 @@ import { readFileSync, readdirSync } from "node:fs";
 import {
   DOCUMENSO_ERRORS, DocumensoError, EMAILS_OFF, EMAIL_FLAGS, deleteEnvelope, documensoCode, documensoHealth, envelopeIdIn, findDocumentsByExternalId, getEnvelope, isEnvelopeId,
   listTemplates, signingFrameUrl, documentFromTemplate,
-} from "@/lib/documenso/client";
+} from "@/plugins/documenso/client";
 import { startDocumensoStub, type DocumensoStub } from "../helpers/documenso-stub";
 
 /**
- * The portal's Documenso client (src/lib/documenso/client.ts): a timeout on every call, errors reduced to short
+ * The portal's Documenso client (src/plugins/documenso/client.ts): a timeout on every call, errors reduced to short
  * codes, nothing logged, and no token in any message.
  */
 let stub: DocumensoStub;
@@ -130,10 +130,11 @@ describe("the Documenso client", () => {
   });
 });
 
-describe("the Documenso client's source", () => {
-  const files = readdirSync("src/lib/documenso").map((f) => `src/lib/documenso/${f}`);
+describe("the Documenso plugin's source", () => {
+  // Its manifest and the template's rules are pure: they hold no key and call nothing.
+  const files = readdirSync("src/plugins/documenso").filter((f) => f !== "plugin.ts" && f !== "template.ts").map((f) => `src/plugins/documenso/${f}`);
   it("is server-only and writes nothing to the log", () => {
-    expect(files).toEqual(["src/lib/documenso/client.ts"]);
+    expect(files).toEqual(["client.ts", "health.ts", "reading.ts", "service.ts", "settings.ts", "template-help.tsx", "webhook.ts"].map((f) => `src/plugins/documenso/${f}`));
     for (const file of files) {
       const text = readFileSync(file, "utf8");
       expect(text, file).toMatch(/^import "server-only";$/m);
@@ -147,7 +148,7 @@ describe("the Documenso client's source", () => {
     // A type-only import carries no code to the browser; anything else from these folders would.
     // The checks of what is typed run in the browser first: they import nothing that isn't as pure.
     for (const pure of ["typed-name", "words-check"]) expect(readFileSync(`src/lib/forms/${pure}.ts`, "utf8").match(/from "([^"]+)"/g) ?? [], pure).toEqual(pure === "typed-name" ? [] : ['from "@/lib/messages/body"']);
-    const reaching = client.filter((f) => /^import (?!type\b)[^;]*from\s*["']@\/lib\/(documenso|forms)\/(?!(?:typed-name|words-check)")/m.test(readFileSync(f, "utf8")));
+    const reaching = client.filter((f) => /^import (?!type\b)[^;]*from\s*["']@\/(?:plugins\/documenso|lib\/forms)\/(?!(?:typed-name|words-check)")/m.test(readFileSync(f, "utf8")));
     expect(reaching).toEqual([]);
   });
 });

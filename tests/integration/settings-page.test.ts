@@ -25,6 +25,7 @@ import FormsSetupPage from "@/app/staff/(app)/settings/forms/setup/page";
 import { saveClubAction } from "@/app/staff/(app)/settings/club/actions";
 import { AccessDenied } from "@/lib/guards";
 import { resetDb, seedStaff, seedProvider, seedWorkingMail } from "../helpers/db";
+import { documensoOn } from "../helpers/forms";
 import { seedSignedInParent } from "../helpers/parent";
 
 const textOf = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -44,10 +45,12 @@ async function rail(): Promise<string[]> {
 }
 const titles = async () => (await rail()).map((r) => r.split(":")[0]);
 const CLUB = { name: "Lakeside Band", shortName: "LB", color: "#225588", treasurerEmail: "", timeZone: "America/Chicago" };
+/** Every integration on, Documenso among them; off is tests/integration/turn-signing.test.ts's. */
+const withDocumenso = async () => { await resetDb(); await documensoOn(); };
 const SYSTEM = { door: "system" as const, id: null, label: "t" };
 
 describe("the Settings rail", () => {
-  beforeEach(resetDb);
+  beforeEach(withDocumenso);
 
   it("shows an Admin every item in its group, each with its status in words, and no secret", async () => {
     await asAdmin();
@@ -99,7 +102,7 @@ describe("the Settings rail", () => {
 });
 
 describe("the Overview", () => {
-  beforeEach(resetDb);
+  beforeEach(withDocumenso);
 
   it("names what needs attention in a notice, each a link to it, an integration by its own name", async () => {
     await asAdmin();
@@ -137,7 +140,7 @@ describe("the Overview", () => {
 });
 
 describe("the settings pages", () => {
-  beforeEach(resetDb);
+  beforeEach(withDocumenso);
 
   it("refuses a parent session on every settings page", async () => {
     asParent((await seedSignedInParent()).identity);
@@ -188,7 +191,7 @@ describe("the settings pages", () => {
 });
 
 describe("the Integrations page", () => {
-  beforeEach(resetDb);
+  beforeEach(withDocumenso);
 
   it("groups an Admin's integrations by kind, each with its rule, a row for each system leading to its page", async () => {
     await asAdmin();
@@ -217,7 +220,7 @@ describe("the Integrations page", () => {
 });
 
 describe("the Club pages", () => {
-  beforeEach(resetDb);
+  beforeEach(withDocumenso);
 
   it("shows the club settings plainly to someone who may read them, without the way to change them", async () => {
     await staffWith("Settings.Club.Read");

@@ -8,8 +8,9 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { signatureRequest } from "@/lib/db/schema";
 import { isUuid } from "@/lib/seasons/ids";
-import { DOCUMENSO_ACTOR, readAndStore } from "./requests";
-import { getFormsConfig, isWebhookSecret, noteWebhook } from "./settings";
+import { readAndStore } from "@/lib/forms/requests";
+import { serviceActor, signingReady } from "@/lib/forms/service";
+import { isWebhookSecret, noteWebhook } from "./settings";
 
 /** Far more than a document with two recipients takes; anything longer is not one of Documenso's messages. */
 export const WEBHOOK_BODY_MAX = 256 * 1024;
@@ -31,11 +32,11 @@ export async function hearWebhook(secret: string | null, body: string): Promise<
   if (!isUuid(externalId)) return "ignored";
   const [row] = await db.select().from(signatureRequest).where(eq(signatureRequest.id, externalId));
   // The document read is the one the portal itself recorded for the request, never one the message names.
-  if (!row || row.envelopeId === null) return "ignored";
+  if (!row || row.documentId === null || row.signedIn !== "documenso") return "ignored";
   // A request that is finished stays as it is whatever is read later, so Documenso isn't asked.
   if (row.state === "complete" || row.state === "declined") return "ignored";
-  const config = await getFormsConfig();
-  if (!config) return "not_read";
-  const read = await readAndStore(row, config, { actor: DOCUMENSO_ACTOR, ip: null });
+  const signing = await signingReady();
+  if (signing?.key !== "documenso") return "not_read";
+  const read = await readAndStore(row, signing, { actor: serviceActor("documenso"), ip: null });
   return read.ok ? "read" : "not_read";
 }

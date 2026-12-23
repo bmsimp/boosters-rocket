@@ -11,7 +11,7 @@ import { CLAIM_MS } from "./requests";
 export async function formsHolding(requirementIds: readonly string[], tx: Tx): Promise<number> {
   if (requirementIds.length === 0) return 0;
   const [n] = await tx.select({ n: count() }).from(signatureRequest)
-    .where(and(inArray(signatureRequest.requirementId, [...requirementIds]), or(isNotNull(signatureRequest.envelopeId), ne(signatureRequest.state, "not_opened"),
+    .where(and(inArray(signatureRequest.requirementId, [...requirementIds]), or(isNotNull(signatureRequest.documentId), ne(signatureRequest.state, "not_opened"),
       exists(tx.select({ id: formSignature.id }).from(formSignature).where(eq(formSignature.requestId, signatureRequest.id))))));
   return n?.n ?? 0;
 }
@@ -52,7 +52,7 @@ export async function wordsHeld(requirementIds: readonly string[], tx: Tx): Prom
 /** Deletes the requests of these requirements that nothing was ever made for, and their unsigned words, so the requirements themselves can go. Asked after formsHolding() found nothing. */
 export async function dropUnopenedForms(requirementIds: readonly string[], tx: Tx): Promise<void> {
   if (requirementIds.length === 0) return;
-  await tx.delete(signatureRequest).where(and(inArray(signatureRequest.requirementId, [...requirementIds]), isNull(signatureRequest.envelopeId), eq(signatureRequest.state, "not_opened")));
+  await tx.delete(signatureRequest).where(and(inArray(signatureRequest.requirementId, [...requirementIds]), isNull(signatureRequest.documentId), eq(signatureRequest.state, "not_opened")));
   await tx.delete(formVersion).where(inArray(formVersion.requirementId, [...requirementIds]));
 }
 

@@ -168,7 +168,7 @@ describe("signing a form on its page", () => {
     expect(consent).toContain(CONSENT_TEXT.agree);
     expect(consent).not.toContain("<iframe");
     expect(stub.calls).toEqual([]);
-    expect((await requestNow(id)).envelopeId).toBeNull();
+    expect((await requestNow(id)).documentId).toBeNull();
 
     expect(await agreeToSignAction(id)).toEqual({ ok: true, message: "Thank you. The form is next." });
     expect(revalidatedPaths()).toEqual(expect.arrayContaining(["/forms", "/forms/[id]"]));
@@ -288,7 +288,7 @@ describe("the note that forms can't be signed yet (forms not set up)", () => {
     const requirementId = await seedFormRequirement({ stepId: season.stepIds.Forms!, title: "Travel consent", appliesTo: "family", form: formSetting({ id: "envelope_seedtemplate", updatedAt: "2026-11-01T12:00:00.000Z" }) });
     asParent(a.identity);
     expect(textOf(await renderPage(FormsPage))).toContain("Some forms aren't ready to sign yet.");
-    await db.update(signatureRequest).set({ state: "complete", envelopeId: "envelope_seeddone", envelopeStatus: "COMPLETED", completedAt: new Date(), allSignedAt: new Date() })
+    await db.update(signatureRequest).set({ state: "complete", signedIn: "documenso", documentId: "envelope_seeddone", documentStatus: "COMPLETED", completedAt: new Date(), allSignedAt: new Date() })
       .where(eq(signatureRequest.requirementId, requirementId));
     const text = textOf(await renderPage(FormsPage));
     expect(text).toMatch(/Travel consent \(optional\) Signed · Forms/);

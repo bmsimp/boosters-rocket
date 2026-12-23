@@ -90,7 +90,7 @@ describe("migration 0036: signed-form evidence keeps no QuickBooks copy for a re
   });
 
   it("changes no row, and then both copies take null, with or without a company; the app-records check still holds", async () => {
-    await migrateWith(path.resolve("drizzle"));
+    await migrateWith(migrationsUpTo(100)); // before 0101 gives the document new names (migrate-signing-service.test.ts)
     const after = await q((pg) => pg`SELECT * FROM signed_form_evidence ORDER BY envelope_id COLLATE "C"`);
     expect([...after]).toEqual(before.map((e) => ({ ...e, signed_in: "documenso" }))); // with where each was signed (0086)
 

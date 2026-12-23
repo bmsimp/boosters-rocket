@@ -19,7 +19,7 @@ import { linkTokenHash } from "./signin-links";
  *
  * Each pass (phone, then desktop) makes its own family, student and guardian, named for the pass, and removes them,
  * with everything they made, before and after; the settings it changed (setup's state and code, `plugins.on`, and the
- * payments choice the step saves) are put back as they were, `plugins.on` to ["quickbooks"] as the seed has it.
+ * payments choice the step saves) are put back as they were, `plugins.on` to what the seed has.
  */
 const sql = postgres(process.env.DATABASE_URL!);
 
@@ -65,7 +65,7 @@ async function putSettingsBack(): Promise<void> {
 async function finishSetupAgain(): Promise<void> {
   await putSettingsBack();
   // The seed's club keeps QuickBooks on (as parent-no-books.spec.ts puts it back), whatever was kept.
-  await sql`INSERT INTO setting (key, value) VALUES ('plugins.on', ${sql.json(["quickbooks"])})
+  await sql`INSERT INTO setting (key, value) VALUES ('plugins.on', ${sql.json(["quickbooks", "documenso"])})
             ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`;
 }
 

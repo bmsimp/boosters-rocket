@@ -136,8 +136,8 @@ describe("staff change the roster in QuickBooks, and the cache follows QuickBook
     const stepId = season.stepIds["Join"]!;
     const openReq = await seedFormRequirement({ stepId, title: "Medical release", appliesTo: "student", form: formSetting({ id: "envelope_tmplmedical" }) });
     const signedReq = await seedFormRequirement({ stepId, title: "Photo consent", appliesTo: "student", form: formSetting({ id: "envelope_tmplphoto" }), position: 60 });
-    const open = await seedRequest({ requirementId: openReq, familyQboId: "10", subjectQboId: "12", state: "waiting", envelopeId: "envelope_movedopen1" });
-    const signed = await seedRequest({ requirementId: signedReq, familyQboId: "10", subjectQboId: "12", state: "complete", envelopeId: "envelope_movedsigned" });
+    const open = await seedRequest({ requirementId: openReq, familyQboId: "10", subjectQboId: "12", state: "waiting", documentId: "envelope_movedopen1" });
+    const signed = await seedRequest({ requirementId: signedReq, familyQboId: "10", subjectQboId: "12", state: "complete", documentId: "envelope_movedsigned" });
     const evidence = await seedEvidence(signed, { tag: "moved" });
     const ana = await seedParent({ name: "Ana Rivera", email: "ana@example.com" });
     const { shifts: [shift] } = await seedEvent({ inDays: 20 });
@@ -146,10 +146,10 @@ describe("staff change the roster in QuickBooks, and the cache follows QuickBook
     expect(await move("12", "20")).toEqual({ ok: true, message: "Moved Leo Rivera to Chen Family in the portal and in QuickBooks." });
 
     // The open form starts again under the new family, and its document waits for the worker to withdraw it.
-    expect(await requestByCustomer(open)).toMatchObject({ familyQboId: "20", state: "not_opened", envelopeId: null });
-    expect(await db.select().from(formWithdrawal)).toEqual([expect.objectContaining({ envelopeId: "envelope_movedopen1" })]);
+    expect(await requestByCustomer(open)).toMatchObject({ familyQboId: "20", state: "not_opened", documentId: null });
+    expect(await db.select().from(formWithdrawal)).toEqual([expect.objectContaining({ documentId: "envelope_movedopen1" })]);
     // The signed form moves with its evidence, every byte kept.
-    expect(await requestByCustomer(signed)).toMatchObject({ familyQboId: "20", state: "complete", envelopeId: "envelope_movedsigned" });
+    expect(await requestByCustomer(signed)).toMatchObject({ familyQboId: "20", state: "complete", documentId: "envelope_movedsigned" });
     const [kept] = await db.select().from(signedFormEvidence).where(eq(signedFormEvidence.id, evidence.id));
     // It names the new family's record now; its own copy of the QuickBooks ids stays as it was stored.
     expect(kept).toMatchObject({ requestId: signed, familyId: await recordOfCustomer("20", "family"), familyQboId: "10", subjectQboId: "12" });
@@ -434,7 +434,7 @@ describe("each write QuickBooks took changes the app's own record too, in its tr
       const rivera = await recordOfCustomer("10", "family"), chen = await recordOfCustomer("20", "family"), leo = await recordOfCustomer("12", "student");
       const season = await seedSeason({ name: "Fall", steps: [{ name: "Forms" }] });
       const requirementId = await seedFormRequirement({ stepId: season.stepIds.Forms!, title: "Medical release", appliesTo: "student", form: null });
-      const requestId = await seedRequest({ requirementId, familyQboId: "10", subjectQboId: "12", state: "waiting", envelopeId: "envelope_leoapart" });
+      const requestId = await seedRequest({ requirementId, familyQboId: "10", subjectQboId: "12", state: "waiting", documentId: "envelope_leoapart" });
       Object.assign(inStub("12"), { ParentRef: { value: "20" }, SyncToken: "1" });
       expect((await refreshRoster(WORKER)).ok).toBe(true);
       expect(await studentRow(leo)).toMatchObject({ familyId: rivera });
@@ -470,7 +470,7 @@ describe("each write QuickBooks took changes the app's own record too, in its tr
       const rivera = await recordOfCustomer("10", "family"), chen = await recordOfCustomer("20", "family"), leo = await recordOfCustomer("12", "student");
       const season = await seedSeason({ name: "Fall", steps: [{ name: "Forms" }] });
       const requirementId = await seedFormRequirement({ stepId: season.stepIds.Forms!, title: "Medical release", appliesTo: "student", form: null });
-      const requestId = await seedRequest({ requirementId, familyQboId: "10", subjectQboId: "12", state: "waiting", envelopeId: "envelope_leookafor" });
+      const requestId = await seedRequest({ requirementId, familyQboId: "10", subjectQboId: "12", state: "waiting", documentId: "envelope_leookafor" });
       // A family made in QuickBooks alone, which has no record since slice 9c, and Leo moved under it there.
       stub.customers.push({ Id: "70", DisplayName: "Okafor Family", Active: true, SyncToken: "0", CustomerTypeRef: { value: "1" } });
       Object.assign(inStub("12"), { ParentRef: { value: "70" }, SyncToken: "1" });

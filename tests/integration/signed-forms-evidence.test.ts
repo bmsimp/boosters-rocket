@@ -62,35 +62,35 @@ beforeEach(async () => {
 describe("the worker keeps a completed form's evidence", () => {
   it("fetches every file, keeps it with the names and consents as they were, clears evidence_owed and audits the hashes, never the bytes", async () => {
     stub.auditEntries = 230; // three pages of the audit log
-    const { id, envelopeId } = await signedForA();
+    const { id, documentId } = await signedForA();
     await seedConsent(id, guardianOf(a));
     const run = await runEvidenceJob();
     expect(run).toMatchObject({ fetched: 1, stored: 1, failed: 0, mismatches: 0 });
 
     const [evidence] = await db.select().from(signedFormEvidence);
     expect(evidence).toMatchObject({ requestId: id, realmId: REALM, earlierCompanyAt: null, familyQboId: FAMILY_A.family.qboId, subjectQboId: FAMILY_A.students[0]!.qboId,
-      subjectKind: "student", formTitle: "Medical release", familyName: FAMILY_A.family.name, subjectName: FAMILY_A.students[0]!.name, seasonName: "Fall", envelopeId, templateId: "envelope_seedtemplate" });
+      subjectKind: "student", formTitle: "Medical release", familyName: FAMILY_A.family.name, subjectName: FAMILY_A.students[0]!.name, seasonName: "Fall", documentId, templateId: "envelope_seedtemplate" });
     // Beside its own copies of the QuickBooks ids, the app's records whose form it is: the family's and the student's.
     expect(evidence).toMatchObject({ familyId: await familyRecord(FAMILY_A.family.qboId), studentId: await studentRecord(FAMILY_A.students[0]!.qboId) });
     expect(evidence!.signers).toEqual([{ parentId: a.identity.parentId, name: FAMILY_A.parent.name, email: FAMILY_A.parent.email, signedAt: expect.any(String) }]);
     expect(evidence!.consents).toEqual([expect.objectContaining({ parentId: a.identity.parentId, name: FAMILY_A.parent.name, textVersion: expect.any(String), ip: "203.0.113.50" })]);
-    expect(evidence!.originals).toEqual([{ itemId: expect.stringMatching(/^envelope_item_/), sha256: hash(stub.originalBytes(envelopeId)), size: 1585 }]);
+    expect(evidence!.originals).toEqual([{ itemId: expect.stringMatching(/^envelope_item_/), sha256: hash(stub.originalBytes(documentId)), size: 1585 }]);
 
     const files = await db.select().from(signedFormFile).orderBy(asc(signedFormFile.kind));
     expect(files.map((f) => f.kind).sort()).toEqual(["audit_log_json", "audit_log_pdf", "certificate_pdf", "sealed_pdf"]);
     const sealed = files.find((f) => f.kind === "sealed_pdf")!;
-    expect(Buffer.compare(sealed.bytes, stub.sealedBytes(envelopeId))).toBe(0);
-    expect(sealed.sha256).toBe(hash(stub.sealedBytes(envelopeId)));
+    expect(Buffer.compare(sealed.bytes, stub.sealedBytes(documentId))).toBe(0);
+    expect(sealed.sha256).toBe(hash(stub.sealedBytes(documentId)));
     for (const f of files) { expect(f.size).toBe(f.bytes.byteLength); expect(f.sha256).toBe(hash(f.bytes)); }
     // Every page of the audit log, in order.
     const json = JSON.parse(files.find((f) => f.kind === "audit_log_json")!.bytes.toString("utf8"));
     expect(json.count).toBe(230);
     expect(json.entries.map((e: { data: { n: number } }) => e.data.n)).toEqual(Array.from({ length: 230 }, (_, i) => i + 1));
-    expect(stub.apiCalls(`/envelope/${envelopeId}/audit-log`).map((c) => c.query.get("page"))).toEqual(["1", "2", "3"]);
+    expect(stub.apiCalls(`/envelope/${documentId}/audit-log`).map((c) => c.query.get("page"))).toEqual(["1", "2", "3"]);
 
     expect(await requestNow(id)).toMatchObject({ evidenceOwed: false, evidenceTries: 0, evidenceError: null });
     const [stored] = await audits("forms.evidence.stored");
-    expect(stored!.after).toMatchObject({ requestId: id, envelopeId, realmId: REALM });
+    expect(stored!.after).toMatchObject({ requestId: id, documentId, realmId: REALM });
     expect((stored!.after as { files: unknown[] }).files).toHaveLength(4);
     expect(JSON.stringify(stored!.after)).not.toContain(sealed.bytes.subarray(0, 40).toString("base64"));
     expect(JSON.stringify(stored!.after)).not.toContain("%PDF");
@@ -101,11 +101,11 @@ describe("the worker keeps a completed form's evidence", () => {
   });
 
   it("keeps each item of a document of several items", async () => {
-    const { envelopeId } = await signedForA({ items: 3 });
+    const { documentId } = await signedForA({ items: 3 });
     await runEvidenceJob();
     const sealed = await db.select().from(signedFormFile).where(eq(signedFormFile.kind, "sealed_pdf")).orderBy(asc(signedFormFile.position));
     expect(sealed.map((f) => f.position)).toEqual([1, 2, 3]);
-    for (const f of sealed) expect(f.sha256).toBe(hash(stub.sealedBytes(envelopeId, f.position)));
+    for (const f of sealed) expect(f.sha256).toBe(hash(stub.sealedBytes(documentId, f.position)));
     expect((await db.select().from(signedFormEvidence))[0]!.originals).toHaveLength(3);
   });
 
@@ -155,8 +155,8 @@ describe("the worker keeps a completed form's evidence", () => {
   });
 
   it("refuses a file that isn't a PDF and a document that isn't the request's or isn't sealed", async () => {
-    const { id, envelopeId } = await signedForA();
-    const doc = stub.envelopes.get(envelopeId)!;
+    const { id, documentId } = await signedForA();
+    const doc = stub.envelopes.get(documentId)!;
     doc.externalId = "someone-else";
     await runEvidenceJob();
     expect(await requestNow(id)).toMatchObject({ evidenceOwed: true, evidenceError: "not_found" });
@@ -167,7 +167,7 @@ describe("the worker keeps a completed form's evidence", () => {
   });
 
   it("gives the same hash when the same document is fetched again; a different one keeps the first, is audited and shows on the Health page", async () => {
-    const { id, envelopeId } = await signedForA();
+    const { id, documentId } = await signedForA();
     await runEvidenceJob();
     const [kept] = await db.select().from(signedFormFile).where(eq(signedFormFile.kind, "sealed_pdf"));
     // Fetched again (the request owes its evidence once more): the same bytes, so nothing changes.
@@ -178,7 +178,7 @@ describe("the worker keeps a completed form's evidence", () => {
     expect(await audits("forms.evidence.mismatch")).toEqual([]);
     expect((await evidenceHealth()).mismatches).toBe(0);
 
-    stub.alterSealed.add(envelopeId);
+    stub.alterSealed.add(documentId);
     await db.update(signatureRequest).set({ evidenceOwed: true }).where(eq(signatureRequest.id, id));
     expect((await runEvidenceJob()).mismatches).toBe(1);
     const files = await db.select().from(signedFormFile).where(eq(signedFormFile.kind, "sealed_pdf"));
@@ -186,7 +186,7 @@ describe("the worker keeps a completed form's evidence", () => {
     expect(files[0]!.sha256).toBe(kept!.sha256);
     expect(Buffer.compare(files[0]!.bytes, kept!.bytes)).toBe(0);
     const [mismatch] = await audits("forms.evidence.mismatch");
-    expect(mismatch!.after).toMatchObject({ requestId: id, keptFirst: true, differs: [{ kind: "sealed_pdf", kept: kept!.sha256, fetched: hash(stub.sealedBytes(envelopeId)) }] });
+    expect(mismatch!.after).toMatchObject({ requestId: id, keptFirst: true, differs: [{ kind: "sealed_pdf", kept: kept!.sha256, fetched: hash(stub.sealedBytes(documentId)) }] });
     expect((await requestNow(id)).evidenceOwed).toBe(false);
     expect(await evidenceHealth()).toMatchObject({ mismatches: 1 });
     const line = (await healthReport()).find((l) => l.key === "forms")!;
@@ -223,18 +223,18 @@ describe("evidence of a family or student with no QuickBooks link, and the one s
 
   it("keeps a per-family form of a family with no link, with no QuickBooks copy and no company, and warns of nothing", async () => {
     const familyId = await familyRecord(FAMILY_A.family.qboId);
-    const { id, envelopeId } = await signedFamilyFormForA();
+    const { id, documentId } = await signedFamilyFormForA();
     await unlinkFamily(familyId);
     expect(await runEvidenceJob()).toMatchObject({ fetched: 1, stored: 1, failed: 0 });
     const [evidence] = await db.select().from(signedFormEvidence);
     expect(evidence).toMatchObject({ requestId: id, realmId: null, familyQboId: null, subjectQboId: null, subjectKind: "family", familyId, studentId: null,
-      earlierCompanyAt: null, formTitle: "Code of conduct", familyName: FAMILY_A.family.name, envelopeId });
+      earlierCompanyAt: null, formTitle: "Code of conduct", familyName: FAMILY_A.family.name, documentId });
     expect(evidence!.signers).toEqual([{ parentId: a.identity.parentId, name: FAMILY_A.parent.name, email: FAMILY_A.parent.email, signedAt: expect.any(String) }]);
     expect((await db.select().from(signedFormFile).where(eq(signedFormFile.evidenceId, evidence!.id))).map((f) => f.kind).sort())
       .toEqual(["audit_log_json", "audit_log_pdf", "certificate_pdf", "sealed_pdf"]);
     expect(await requestNow(id)).toMatchObject({ evidenceOwed: false, evidenceError: null });
     const stored = (await audits("forms.evidence.stored")).find((r) => r.targetId === evidence!.id);
-    expect(stored!.after).toMatchObject({ requestId: id, envelopeId, realmId: null, familyId: String(familyId) });
+    expect(stored!.after).toMatchObject({ requestId: id, documentId, realmId: null, familyId: String(familyId) });
     expect(await evidenceHealth()).toMatchObject({ waiting: 0, otherCompany: 0 });
     const line = (await healthReport()).find((l) => l.key === "forms")!;
     expect(line.notes.join(" ")).not.toContain("can't be filed");
@@ -365,7 +365,7 @@ describe("evidence of a family or student with no QuickBooks link, and the one s
 
 describe("the guardians' copies", () => {
   it("emails each guardian who signed it, once, with the sealed PDF attached when it is under 3 MB", async () => {
-    const { id, envelopeId } = await signedForA();
+    const { id, documentId } = await signedForA();
     await runEvidenceJob();
     expect(mail.outbox).toHaveLength(1);
     const [m] = mail.outbox;
@@ -374,7 +374,7 @@ describe("the guardians' copies", () => {
     expect(m!.text).toContain(`Medical release for ${FAMILY_A.students[0]!.name}`);
     expect(m!.attachments).toHaveLength(1);
     expect(m!.attachments![0]).toMatchObject({ filename: "signed-form.pdf", contentType: "application/pdf" });
-    expect(Buffer.compare(m!.attachments![0]!.content as Buffer, stub.sealedBytes(envelopeId))).toBe(0);
+    expect(Buffer.compare(m!.attachments![0]!.content as Buffer, stub.sealedBytes(documentId))).toBe(0);
     expect((await audits("forms.copy.sent"))[0]!.after).toEqual({ parentId: a.identity.parentId, requestId: id, how: "attached" });
     expect(JSON.stringify(await audits("forms.copy.sent"))).not.toContain(FAMILY_A.parent.email);
     // Once only: another wake, or the evidence fetched again, sends nothing more.
@@ -420,14 +420,14 @@ describe("the guardians' copies", () => {
   });
 
   it("reaches a guardian whose student moved to another family before the evidence was kept, by their link to the family they signed in", async () => {
-    const { id, envelopeId } = await signedForA();
+    const { id, documentId } = await signedForA();
     const move = { studentId: await studentRecord(FAMILY_A.students[0]!.qboId), fromFamilyId: await familyRecord(FAMILY_A.family.qboId), toFamilyId: await familyRecord(FAMILY_B.family.qboId) };
     await db.transaction((tx) => formsForMovedStudent(tx, move));
     await runEvidenceJob();
     // Kept after the move: it names the family the request is under now, by its record and, as its own copy, its customer.
     expect((await db.select().from(signedFormEvidence))[0]).toMatchObject({ familyId: await familyRecord(FAMILY_B.family.qboId), familyQboId: FAMILY_B.family.qboId });
     expect(mail.outbox.map((m) => m.to)).toEqual([FAMILY_A.parent.email]);
-    expect(Buffer.compare(mail.outbox[0]!.attachments![0]!.content as Buffer, stub.sealedBytes(envelopeId))).toBe(0);
+    expect(Buffer.compare(mail.outbox[0]!.attachments![0]!.content as Buffer, stub.sealedBytes(documentId))).toBe(0);
     expect((await audits("forms.copy.sent"))[0]!.after).toEqual({ parentId: a.identity.parentId, requestId: id, how: "attached" });
   });
 
