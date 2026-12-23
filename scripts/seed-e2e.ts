@@ -16,6 +16,7 @@ import { E2E_MESSAGE } from "../tests/e2e/messages-seed";
 import { storeClubFiles } from "../tests/e2e/club-files-seed";
 import { storeCalendar } from "../tests/e2e/calendar-seed";
 import { storeLent } from "../tests/e2e/lent-seed";
+import { PREVIEW_DATABASE, storeLentTrial } from "../tests/e2e/lent-trial-seed";
 import { fixStudentIds, storeHealth } from "../tests/e2e/health-seed";
 import { storeStore } from "../tests/e2e/store-seed";
 import { E2E_REQUEST } from "../tests/e2e/guardian-request-seed";
@@ -458,6 +459,8 @@ async function main() {
     await storeCalendar(tx, staff!.id as string, stepIds["Wrap-up"]!, (customer) => recordOf("student", customer, "a calendar group"));
     // What the club lends (tests/e2e/lent-seed.ts): its loans name the app's students.
     await storeLent(tx, staff!.id as string, (customer) => recordOf("student", customer, "a loan"));
+    // On a pull request's preview alone: 20 made-up students to try Hand out with (tests/e2e/lent-trial-seed.ts).
+    if (new URL(url).pathname === `/${PREVIEW_DATABASE}`) await storeLentTrial(tx);
     // The club store (tests/e2e/store-seed.ts): the portal's own, open, with the Quetzalcoatl family's bag and orders.
     await storeStore(tx, { zeldaId: p!.id as string, anaId: ana!.id as string, staffId: staff!.id as string,
       familyOf: (customer) => recordOf("family", customer, "a store order"), studentOf: (customer) => recordOf("student", customer, "a store line") });
