@@ -135,8 +135,8 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
         .onConflictDoUpdate({ target: setting.key, set: { value: { at: before.at }, updatedAt: new Date() } });
     }
     // An item staff changed at the source while this read was being made: what the source answered to that stands.
-    if (before && catalog.changedSince) {
-      const changed = await catalog.changedSince(tx, scope ?? "", before.at);
+    const changed = before && catalog.changedSince ? await catalog.changedSince(tx, scope ?? "", before.at) : null;
+    if (changed) {
       items.forEach((i, at) => {
         const c = changed.get(i.sourceId);
         if (c) items[at] = { ...i, name: sourceText(c.name, 200, { oneLine: true }) || i.name, description: sourceText(c.description, 4000),
@@ -187,8 +187,10 @@ export async function syncCatalog(plugin: Plugin, actor: Actor = { door: "system
       if (had && i.photoUrl !== undefined) photos.set(had.id, i.photoUrl);
       if (had?.ownSizes) {
         // Its sizes are the portal's: only its words are the source's, and the price of each size that follows it. A
-        // price of 0 or none there is no price to follow, so such a size keeps its last one.
-        const priceCents = sourcePriceOf(i.options[0]!.priceCents);
+        // price of 0 or none there is no price to follow, so such a size keeps its last one: also when it was found so
+        // while this read, which still holds the older price, was being made.
+        const newer = changed?.get(i.sourceId);
+        const priceCents = sourcePriceOf(newer ? newer.priceCents : i.options[0]!.priceCents);
         await tx.update(storeItem).set({ name: i.name, description: i.description, sourcePriceCents: priceCents, goneAt: null, updatedAt: now }).where(eq(storeItem.id, had.id));
         if (priceCents !== null) await tx.update(storeOption).set({ priceCents, updatedAt: now })
           .where(and(eq(storeOption.itemId, had.id), eq(storeOption.priceFollows, true), isNull(storeOption.goneAt), ne(storeOption.priceCents, priceCents)));
