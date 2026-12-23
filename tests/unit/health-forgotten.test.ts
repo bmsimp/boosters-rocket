@@ -56,6 +56,18 @@ describe("the screens that make a student inactive or move one", () => {
   });
 });
 
+describe("the screens that make a student or a family inactive", () => {
+  it("each say first what they still have of the club's (docs/agents/lent-items.md), Accounting links' take included", () => {
+    const forms = src.filter((f) => f.endsWith(".tsx")).flatMap((f) => [...read(f).matchAll(/<(DeactivateForm|FamilyInactiveForm)\b/g)].map((m) => {
+      const s = read(f), end = s.indexOf("/>\n", s.indexOf("act=", m.index));
+      return { at: `${f}: ${m[1]}`, says: s.slice(m.index, end).includes("<LentNote") };
+    }));
+    expect(forms.length).toBeGreaterThanOrEqual(6);
+    expect(forms.filter((f) => !f.says).map((f) => f.at)).toEqual([]);
+    expect(read("src/plugins/quickbooks/links/links-page.tsx")).toContain('take?.field === "inactive" && <LentNote');
+  });
+});
+
 /** Who may import the modules that open a student's details. Adding a file here is a decision named in a brief. */
 const OPENERS: Record<string, string[]> = {
   "student-health/seal": ["src/lib/student-health/job.ts", "src/lib/student-health/my-health.ts", "src/lib/student-health/staff.ts"],

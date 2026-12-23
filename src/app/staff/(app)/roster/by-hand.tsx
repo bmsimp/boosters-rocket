@@ -1,4 +1,5 @@
 import type { StaffCtx } from "@/lib/guards";
+import { familyLent } from "./[id]/family-lent";
 import { familyStoreOrders } from "./[id]/family-store";
 import { can } from "@/lib/permissions/effective";
 import { writeAudit } from "@/lib/audit/log";
@@ -12,6 +13,7 @@ import { DownloadListButton } from "@/app/staff/(app)/download-list-button";
 import { familyPage } from "@/app/staff/(app)/family-pages";
 import { MakeFamilyActive, PortalChanges } from "./portal-changes";
 import { HealthNote } from "./health-note";
+import { LentNote } from "./lent-note";
 import { ActivateStudentButton, DeactivateForm, MoveForm, NameForm } from "./write-forms";
 import { activateStudentAction, createAction, deactivateHereAction, moveAction, renameHereAction } from "./write-actions";
 import { Elsewhere, SignIns } from "./[id]/family-parts";
@@ -79,7 +81,7 @@ function StudentChanges({ id, name, families }: { id: string; name: string; fami
         <p className="hint">Completed forms and earned credit stay where they are; unfinished forms start again and places on shifts still to come are given up.</p>
         <MoveForm families={families} note={<HealthNote />} act={moveAction.bind(null, NO_BOOKS, id)} />
       </>}
-      <DeactivateForm answerOnPage label={`Make ${name} inactive`} warning={`${name} is no longer counted in the family's season. Their places on volunteer shifts that haven't started are freed.`} note={<HealthNote />}
+      <DeactivateForm answerOnPage label={`Make ${name} inactive`} warning={`${name} is no longer counted in the family's season. Their places on volunteer shifts that haven't started are freed.`} note={<><LentNote of={{ kind: "student", id }} /><HealthNote /></>}
         act={deactivateHereAction.bind(null, NO_BOOKS, "student", id)} />
     </Drawer>
   );
@@ -118,6 +120,7 @@ export async function FamilyByHand({ ctx, familyId }: { ctx: StaffCtx; familyId:
         addable={fam.active ? null : "This family is inactive in the portal, so nobody can be added to it."} />
       <Elsewhere familyId={familyId} money={false} buyouts={false}
         season={fam.active && can(ctx.effective, "Season.Progress.Read")} credit={fam.active && can(ctx.effective, "Volunteer.Credit.ReadWrite")} />
+      {await familyLent({ ctx, familyId })}
       {await familyStoreOrders({ ctx, familyId })}
       </PageAnswer>
     </main>
