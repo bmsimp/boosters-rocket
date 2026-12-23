@@ -45,8 +45,8 @@ export const isMoment = (v: unknown): v is string => typeof v === "string" && /^
 /** Not what a swap ended: that is Hand out's, which undoes it with the loan the swap began. */
 const notSwapped = sql`not exists (select 1 from lent_loan n where n.student_id = ${lentLoan.studentId} and n.lent_by = ${lentLoan.endedBy} and n.created_at = ${lentLoan.updatedAt})`;
 
-/** Whether loan `o` began after that moment, by hand and not undone: someone has had the piece since, though it may be back. */
-const lentSince = (moment: SQL) => sql`(o.created_at > ${moment} and o.ended_how is distinct from 'undone')`;
+/** Whether loan `o` was going after that moment, and not undone: someone has had the piece since, though it may be back. By `updated_at`, since a hand-out that waited for its lock was created before it. */
+const lentSince = (moment: SQL) => sql`(o.updated_at > ${moment} and o.ended_how is distinct from 'undone')`;
 
 export type JustTakenBack = { loanId: string; moment: string; student: string; pieces: { id: string; item: string; number: string }[]; undo: boolean };
 const JUST_BACK_MAX = 5;
