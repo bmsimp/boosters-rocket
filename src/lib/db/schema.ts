@@ -831,14 +831,22 @@ export type StoreInvoiceWrite =
  * they are sent, in QuickBooks ids. Who an item is for in the app is `write_queue.family_id` and `student_id`, never read from here.
  */
 /**
+ * What staff add to a new store item beside its source's own fields: a held photo, by its id, and the sizes kept here,
+ * each with its price in cents (null: it follows the source's) and its stock (null: not counted).
+ */
+export type StoreItemAdditions = { photo: string | null; sizes: { name: string; priceCents: number | null; stock: number | null }[] };
+/**
  * A new QuickBooks item for the club's store (the store spec's section 9.4, slice Q1): what Create an item in QuickBooks
  * sends, every try the same. `fromItemId`: the portal's own item from before (9.5) that becomes it once it is made.
+ * `additions` (issue #343): what the portal saves with it once it is made, never sent; left out when there is nothing,
+ * as on every one queued before it was built. The photo is kept for it while it waits (`waitsWithCreate()`).
  */
 export type StoreItemWrite = {
   op: "store_item_create"; name: string; type: "Service" | "NonInventory" | "Inventory"; priceCents: number; description: string;
   incomeAccountQboId: string; incomeAccountName: string; taxable: boolean;
   inventory: { qtyOnHand: number; startDate: string; assetAccountQboId: string; assetAccountName: string; expenseAccountQboId: string; expenseAccountName: string } | null;
   fromItemId: string | null;
+  additions?: StoreItemAdditions;
 };
 /** The fields of a QuickBooks item that Change in QuickBooks may change: never its income account or its count. */
 export type StoreItemFields = { name: string; priceCents: number | null; description: string; taxable: boolean | null };
@@ -2342,6 +2350,7 @@ export const absenceMail = pgTable("absence_mail", {
  * what a camera writes about where and when it was taken stripped before it is kept (src/lib/store/photos.ts). Held by
  * the staff member whose Add an item or Change this item form uploaded it (`held_by`) until the item is saved with it;
  * then `held_by` is null and an item names it. A held photo no item names is cleared by the daily clean-up after a day,
+ * unless an item on its way to QuickBooks waits with it (`StoreItemWrite.additions`, from when `uploaded_at` starts again),
  * and a photo an item stops naming is deleted with the save. A photo the portal copied from a store plugin's item
  * (src/lib/store/photo-copy.ts) is saved with its item and never held. Served by the portal's own routes, never from elsewhere.
  */
