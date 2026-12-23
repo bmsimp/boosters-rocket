@@ -661,7 +661,7 @@ rows here yet. Tests are in `tests/`, named by file.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
-| R.1 | An Admin turns registration on through a last day, only once sign-ins, welcomes and mail work and families can be made; copies the link, prints its QR code, replaces it, turns it off (2) | Built | `src/lib/registration/link-settings.ts`; "the club's link, in Settings"; "isn't offered in books with no families"; `tests/e2e/registration.spec.ts` |
+| R.1 | An Admin turns registration on through a last day, only once sign-ins, welcomes and mail work and families can be made; copies the link, prints its QR code, replaces it, turns it off (2) | Built. Owner check 49: a printed code, a phone and real mail | `src/lib/registration/link-settings.ts`; "the club's link, in Settings"; "isn't offered in books with no families"; `tests/e2e/registration.spec.ts` |
 | R.2 | One answer for every address; only the email differs (3, 6) | Built | `ask.ts`; "answers the same for an unknown address, a parent's and a blocked person's; only the email differs" |
 | R.3 | Opening either page writes nothing, every refused link gives one page, and neither shows a family's data (3, 6) | Built | "opening either page writes nothing…", "every refused club link gives the same page…"; `doors.test.ts` |
 | R.4 | One page for the family, up to eight students and another guardian; what is typed makes nobody (3, 6) | Built | `send.ts`; "keeps what the family typed for staff, and makes nobody" |

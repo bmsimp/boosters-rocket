@@ -517,6 +517,13 @@ it to Strict and check 43 back; where a check says what happens at Strict too, i
     and after it **Open** beside the picture.
     **Pass:** the PDF opens or saves, the picture opens, and after each you can get back to the portal without closing the app.
     **If not:** note the phone, its version, what the screen showed and a screenshot.
+49. **A new family registers itself from a printed code,** with real mail and a real phone. As an Admin, open Settings,
+    **New families**, press **Turn on registration**, then **Print a QR code** and print it. Scan it with the phone, enter
+    an address the portal doesn't have, open the emailed link and send a made-up family. As staff, open **Requests** and
+    press **Add this family**. Then **Turn off registration** and scan the paper again.
+    **Pass:** the code prints on one page; the emailed link arrives and opens the form; the family gets its welcome email
+    after the add and can sign in; and the paper now opens "This link isn't working now".
+    **If not:** note the phone, the step and a screenshot. Make the made-up family inactive when you are done.
 
 Checks 23 to 34, 42 and 45 are what Playwright's own authenticator can't show (`tests/e2e/passkey-signin.spec.ts`,
 `tests/e2e/passkeys.spec.ts` and `tests/e2e/strict-enrolment.spec.ts` say so in their heads): a real authenticator, a
