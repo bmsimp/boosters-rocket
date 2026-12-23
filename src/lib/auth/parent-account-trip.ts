@@ -90,6 +90,7 @@ export async function finishAccountTrip(ctx: GenericEndpointContext, who: Adder 
   if (stops) return refuse(stops, stops === "not_proved" ? "again" : "refused");
   const account = await accountThatCameBack(provider, { code: query.code, nonce: trip.nonce, verifier: trip.verifier });
   if (!account) return refuse("not_verified");
-  const done = await connectMyAccount({ ...who, ip }, provider, account);
+  // A write that failed is refused like the rest: its error quotes the account's id and address, so it goes no further.
+  const done = await connectMyAccount({ ...who, ip }, provider, account).catch(() => ({ ok: false, reason: "not_recorded" } as const));
   return done.ok ? address(back, provider, "connected") : refuse(done.reason, done.reason === "not_proved" ? "again" : "refused");
 }

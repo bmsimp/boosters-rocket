@@ -37,7 +37,8 @@ export async function accountAddress(provider: AccountProvider, t: { state: stri
 /** The account that came back: the provider's fixed id for it, and the address it shows, which is only ever a label. */
 export type CameBack = { accountId: string; shownEmail: string | null };
 
-const text = (v: unknown, most: number): string | null => (typeof v === "string" && v.trim() !== "" && v.length <= most ? v.trim() : null);
+/** A claim as text, or null: empty, too long, or holding a control character (Postgres refuses a NUL). */
+const text = (v: unknown, most: number): string | null => (typeof v === "string" && v.trim() !== "" && v.length <= most && !/\p{Cc}/u.test(v) ? v.trim() : null);
 
 /** The provider's fixed id for the account: Google's `sub`; Microsoft's `tid` and `oid` together, since an `oid` alone is one directory's. */
 function idOf(provider: AccountProvider, claims: Record<string, unknown>): string | null {

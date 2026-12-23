@@ -4,7 +4,8 @@ import { ZELDA_EMAIL } from "./signin-links";
 
 /**
  * Google switched on for parents, from outside src/ (issue #406): the club's app saved and sealed as a save seals it, and
- * the setting the club's switch will write (slice 3). `restore()` puts both, and Zelda's connections, back as they were.
+ * the setting the club's switch will write (slice 3). `restore()` puts both back as they were, and removes Zelda's connections (the
+ * seed has none).
  */
 export const E2E_ACCOUNT = { clientId: "22222222-3333-4444-5555-666666666666.apps.googleusercontent.com", id: "e2e-google-sub-zelda", shown: "zelda.outside@e2e-accounts.example" } as const;
 const KEY = "parents.outside_accounts";

@@ -132,7 +132,7 @@ export async function resetSignin(sentId: string, raw: { reason: string; calledB
       .returning({ id: parentAuthAccount.id })).length > 0;
     const removed = await removeAuthenticator(tx, p.id);
     const passkeysRemoved = await removeAllPasskeys(tx, p.id);
-    const accountsDisconnected = await dropConnectedAccounts(tx, p.id, { actor: o.actor, ip: o.ip }, "reset");
+    const accountsDisconnected = await dropConnectedAccounts(tx, p.id, { actor: o.actor, ip: o.ip, permission }, "reset");
     const devicesForgotten = await forgetDevices(p.id, tx);
     const sessionsEnded = await endParentSessions(p.id, tx);
     // Their private calendar links too (the calendar spec, section 5): a reset ends everything that answers for them.

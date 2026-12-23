@@ -4,7 +4,7 @@ type Msg = { to: string; subject: string; text: string; html: string };
 const outbox = vi.hoisted(() => [] as Msg[]);
 vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password", buildSender: async () => async (m: Msg) => { outbox.push(m); } }));
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { env } from "@/env";
 import { db } from "@/lib/db/client";
 import { auditLog, authProvider, guardian, parent, parentAuthAccount, parentAuthSession, parentAuthUser, parentConnectedAccount, setting, signinCode } from "@/lib/db/schema";
@@ -14,11 +14,16 @@ import { clubUsesAccounts, connectMyAccount, disconnectMyAccount, myAccounts } f
 import { changeMyPassword, signOutEverywhere } from "@/lib/parents/signin-settings";
 import { moveSigninEmail } from "@/lib/parents/email-address";
 import { resetSignin } from "@/lib/parents/signin-reset";
+import { askEmailChange } from "@/lib/parents/staff-email-change";
+import { confirmEmailFromLink } from "@/lib/parents/email-link";
+import { choosePasswordFromLink } from "@/lib/parents/password-set";
+import { blockPerson } from "@/lib/parents/people";
+import { factorCounts, setLevel } from "@/lib/parents/switches";
 import { sessionStrongAt } from "@/lib/parents/asking-again";
 import { resetDb, seedGuardianInFamily, seedParent, seedStaff, seedWorkingMail } from "../helpers/db";
 import { SIGNINS_ON, seedParentSettings } from "../helpers/roster-cache";
 import { DOOR_IP, DOOR_PASSWORD, cookieNamed, cookiesSet, getDoor, postDoor, setCookieLine, signInThroughDoor } from "../helpers/parent-door";
-import { seedPassword } from "../helpers/signin-links";
+import { mintLink, seedPassword } from "../helpers/signin-links";
 import { seedPasskey } from "../helpers/passkey";
 import { GOOGLE_APP, MICROSOFT_APP, providersOn, seedConnectedAccount, standInProviders, switchProviders, type Claims } from "../helpers/connected-accounts";
 
@@ -298,6 +303,23 @@ describe("the return (/portal-account/:provider)", () => {
   });
 });
 
+describe("a write that fails", () => {
+  it("is refused like the rest, and neither the log nor the audit row holds the account's id or address", async () => {
+    const said: string[] = [];
+    for (const k of ["error", "warn", "log", "info"] as const) vi.spyOn(console, k).mockImplementation((...x) => { said.push(x.map((v) => (v instanceof Error ? `${v.message} ${v.stack}` : String(v))).join(" ")); });
+    await db.execute(sql`ALTER TABLE parent_connected_account ADD CONSTRAINT no_more CHECK (false) NOT VALID`);
+    try {
+      expect(await connect(a, { sub: "SECRET-SUB", email: "secret.addr@gmail.example" })).toBe("refused");
+    } finally {
+      await db.execute(sql`ALTER TABLE parent_connected_account DROP CONSTRAINT no_more`);
+      vi.restoreAllMocks();
+    }
+    expect((await refusals()).at(-1)).toEqual([ana.id, { reason: "not_recorded", connecting: "google" }]);
+    expect(said.join("\n") + JSON.stringify(await db.select().from(auditLog))).not.toMatch(/SECRET-SUB|secret\.addr/);
+    expect(await rows()).toHaveLength(0);
+  });
+});
+
 describe("disconnecting", () => {
   it("takes the session's own person's alone, and is refused without the proof, or for anything but a provider's name", async () => {
     await seedConnectedAccount(ana.id); await seedConnectedAccount(ben.id);
@@ -365,12 +387,33 @@ describe("what ends a connection (section 5)", () => {
     expect(outbox.find((m) => m.to === ana.email)!.text).toContain("Your Google and Microsoft accounts were disconnected too.");
   });
 
-  it("signing out everywhere, a changed password, a block and Strict don't", async () => {
+  it("the new address is told when a staff change's link is confirmed, and nobody who had none is", async () => {
+    const staff = await seedStaff({ email: "admin@example.org", name: "Dana", admin: true });
+    const op = { actor: { door: "staff" as const, id: staff.id, label: "Dana" }, permission: "Roster.Family.ReadWrite", ip: null, mayReset: true };
+    const change = async (p: Person, to: string) => {
+      expect(await askEmailChange(p.id, { email: to, reason: "New address", calledBack: true }, op)).toMatchObject({ ok: true });
+      const token = /\/sign-in\/email\/([\w-]+)/.exec(outbox.find((m) => m.to === to)!.text)![1];
+      expect(await confirmEmailFromLink(token, { ip: null })).toMatchObject({ ok: true });
+    };
+    await db.delete(parentConnectedAccount).where(eq(parentConnectedAccount.parentId, ben.id));
+    await change(ben, "ben.new@example.com");
+    await change(ana, "ana.new@example.com");
+    const told = () => outbox.filter((m) => m.subject.includes("disconnected"));
+    await vi.waitFor(() => expect(told()).toHaveLength(1));
+    expect(told()[0]).toMatchObject({ to: "ana.new@example.com", subject: expect.stringMatching(/^Your Google and Microsoft accounts were disconnected from /) });
+    expect(told()[0]!.text).not.toContain("outside@example.net");
+  });
+
+  it("signing out everywhere, a changed or reset password, a block and the switch to Strict don't", async () => {
+    const staff = await seedStaff({ email: "admin@example.org", name: "Dana", admin: true });
+    const op = { actor: { door: "staff" as const, id: staff.id, label: "Dana" }, ip: null, permission: "Settings.Parents.ReadWrite" };
     await signOutEverywhere(a.ctx);
     const again = await signedIn(ana);
     expect((await changeMyPassword(again.ctx, { password: "a brand new password, long enough", again: "a brand new password, long enough" })).ok).toBe(true);
-    await db.update(parent).set({ blocked: true }).where(eq(parent.id, ana.id));
-    await seedParentSettings({ ...SIGNINS_ON, level: "strict" });
+    const password = "another brand new one, long enough";
+    expect(await choosePasswordFromLink({ purpose: "reset", token: await mintLink(ana.id, "reset"), password, again: password }, { ip: null })).toMatchObject({ ok: true });
+    expect(await setLevel("strict", (await factorCounts()).neither, op)).toMatchObject({ ok: true });
+    expect(await blockPerson(ana.id, "Custody order on file.", op)).toMatchObject({ ok: true });
     expect(await rows()).toHaveLength(3);
     expect(await disconnected()).toEqual([]);
   });

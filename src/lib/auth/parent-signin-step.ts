@@ -104,7 +104,10 @@ export function setDeviceCookie(ctx: GenericEndpointContext, d: DeviceCookie, no
 /** A round trip to a provider as the server signed it. */
 export type AccountTrip = { provider: AccountProvider; state: string; nonce: string; verifier: string; reason: "connect"; sessionId: string; next: string; endsAt: Date };
 
-/** Sets the round trip's cookie, over any earlier one: the last press is the one whose return counts. */
+/**
+ * Sets the round trip's cookie, over any earlier one: an earlier press's return is refused, and since any return clears the
+ * cookie, one that comes back late ends the newer press too. The parent presses again.
+ */
 export async function setAccountTrip(ctx: GenericEndpointContext, t: AccountTrip, now: Date): Promise<void> {
   const value = Buffer.from(JSON.stringify({ a: t.provider, s: t.state, n: t.nonce, v: t.verifier, r: t.reason, i: t.sessionId, g: t.next, x: t.endsAt.getTime() })).toString("base64url");
   const c = cookieOf(ctx, TRIP, seconds(t.endsAt.getTime() - now.getTime()));
