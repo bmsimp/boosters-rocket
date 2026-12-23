@@ -48,7 +48,7 @@ describe("a student made inactive or moved", () => {
 describe("the screens that make a student inactive or move one", () => {
   it("each hand their form the line that says the health details are deleted", () => {
     const forms = src.filter((f) => f.endsWith(".tsx")).flatMap((f) => [...read(f).matchAll(/<(DeactivateForm|MoveForm|FamilyInactiveForm)\b/g)].map((m) => {
-      const s = read(f), end = s.indexOf("/>\n", s.indexOf("act=", m.index));
+      const s = read(f), end = s.indexOf("act=", m.index); // the note comes before it: a slice past the form would read the next one's
       return { at: `${f}: ${m[1]}`, says: s.slice(m.index, end).includes("<HealthNote") };
     }));
     expect(forms.length).toBeGreaterThanOrEqual(8);
@@ -59,7 +59,7 @@ describe("the screens that make a student inactive or move one", () => {
 describe("the screens that make a student or a family inactive", () => {
   it("each say first what they still have of the club's (docs/agents/lent-items.md), Accounting links' take included", () => {
     const forms = src.filter((f) => f.endsWith(".tsx")).flatMap((f) => [...read(f).matchAll(/<(DeactivateForm|FamilyInactiveForm)\b/g)].map((m) => {
-      const s = read(f), end = s.indexOf("/>\n", s.indexOf("act=", m.index));
+      const s = read(f), end = s.indexOf("act=", m.index); // the note comes before it: a slice past the form would read the next one's
       return { at: `${f}: ${m[1]}`, says: s.slice(m.index, end).includes("<LentNote") };
     }));
     expect(forms.length).toBeGreaterThanOrEqual(6);
