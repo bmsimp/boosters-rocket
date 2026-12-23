@@ -14,7 +14,7 @@ import { resetDb, seedStaff } from "../helpers/db";
 import { addToCache, fam, moveInCache, moveInQuickBooksOnly, P_SHAPE, par, seedRosterRead, seedShape, stu } from "../helpers/roster-cache";
 import { recordOfCustomer } from "../helpers/app-records";
 import { seedSeason } from "../helpers/season";
-import { formSetting, seedFormRequirement } from "../helpers/forms";
+import { connectForms, formSetting, seedFormRequirement } from "../helpers/forms";
 
 /**
  * The one reader the staff side's seasons, volunteering, forms and staff home take their families from
@@ -134,7 +134,8 @@ describe("loadSeasonFamilies()", () => {
     expect(ticked!.counts).toMatchObject({ asked: 3, done: 1 });
     // A payment is met from invoices on the family's customer: with none, there is none yet.
     expect((await loadRequirementProgress(deposit, "all"))!.rows.find((r) => r.id === hand.id)!.words).toBe("No invoice yet");
-    // Its student is asked for the form like any other, and counted.
+    // Its student is asked for the form like any other, and counted. The service only has to be connected: nothing is asked of it.
+    await connectForms({ origin: "https://sign.example.org", token: "api_test" });
     const matrix = (await loadMatrix({ formId: null, state: null, search: "" }))!;
     const row = matrix.families.find((f) => f.id === String(hand.id))!.rows.find((r) => r.kind === "student")!;
     expect([row.name, row.cells[0]!.state]).toEqual(["Hal Handmade", "not_opened"]);

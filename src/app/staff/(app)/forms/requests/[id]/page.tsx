@@ -13,6 +13,7 @@ import { remindRequestAction, startAgainAction } from "../../actions";
 import { RemindButton, StartAgainForm } from "../../forms";
 import { requestRecords } from "@/lib/forms/requests";
 import { serviceName } from "@/lib/forms/service";
+import { signingProvider } from "@/plugins";
 import { recordNameWords } from "@/lib/families/words";
 
 export const metadata = { title: "Form" };
@@ -31,8 +32,10 @@ export default async function FormRequestPage({ params }: { params: Promise<{ id
   await writeAudit({ actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, action: "forms.request.read", permission: "Forms.Signature.Read",
     targetType: "signature_request", targetId: view.row.id, ip: ctx.ip, after: requestRecords(view.row) });
   const { row } = view;
-  const state = cellState({ covered: true, waived: false, here: view.here, request: row });
+  const state = cellState({ covered: true, waived: false, ready: view.ready, here: view.here, request: row });
   const there = serviceName(row.signedIn);
+  // Its service is off since: Start again asks nothing of it, and leaves the declined document there.
+  const left = row.state === "declined" && (await signingProvider())?.key !== row.signedIn;
   const writes = can(ctx.effective, "Forms.Signature.ReadWrite");
   const open = row.state !== "complete";
   const restartable = open && (row.documentId !== null || row.signedIn === "portal");
@@ -68,7 +71,8 @@ export default async function FormRequestPage({ params }: { params: Promise<{ id
         )}
       </section>
 
-      {writes && open && (
+      {/* A reminder about a form nobody can sign yet would reach nobody. */}
+      {writes && open && view.ready && (
         <section className="box" aria-labelledby="remind-h">
           <h2 id="remind-h">Remind</h2>
           <p>Emails the guardians who still have to sign it, with a link to the form. Nobody is reminded about one form more than once a day.</p>
@@ -83,6 +87,7 @@ export default async function FormRequestPage({ params }: { params: Promise<{ id
           {!view.here && <p>Use it when the form was declined, isn&apos;t sealed six hours after everyone signed, is gone from {there}, or a guardian who must sign can&apos;t reach it.</p>}
           <StartAgainForm reasons={(view.here ? RESTART_HERE : RESTART_THERE).map((value) => ({ value, label: restartWords(there)[value] }))}
             consequence={view.here ? "Every guardian signs again, on the form's words as they are now. The signatures so far are kept, but no longer count."
+              : left ? `The declined document stays in ${there}. The family can sign once the form is ready to sign.`
               : `The document in ${there} is withdrawn, and the family reads only that the form is ready to sign again.`} run={startAgainAction.bind(null, row.id)} />
         </section>
       )}

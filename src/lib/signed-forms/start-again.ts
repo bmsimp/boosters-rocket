@@ -2,16 +2,18 @@
 // section 6 "Withdrawing a document"). Its document is withdrawn (deleted while nobody has signed it, cancelled once
 // someone has; a completed one is never touched), and the request goes back to not opened, so the next open makes a
 // new document. A form signed in the portal has no document: its signatures are kept, ended, and the family signs the
-// form's words as they are now. The reason is kept for staff, in the audit row; the parent reads only that the form is ready to sign.
+// form's words as they are now. A form declined in a service that is off since is freed without asking it: the declined
+// document stays there. The reason is kept for staff, in the audit row; the parent reads only that the form is ready to sign.
 import "server-only";
 import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { signatureRequest } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { NO_DOCUMENT, claim, readAndStore, release, requestRecords } from "@/lib/forms/requests";
-import { serviceName, signingReady } from "@/lib/forms/service";
+import { serviceName, signingReady, stillOn } from "@/lib/forms/service";
 import { endSignatures } from "@/lib/forms/words";
 import { isUuid } from "@/lib/seasons/ids";
+import { signingProvider } from "@/plugins";
 import { RESTART_HERE, RESTART_THERE, restartPlan, type RestartReason } from "./rules";
 
 type Op = { actor: Actor; ip: string | null; permission?: string };
@@ -30,7 +32,9 @@ export async function startRequestAgain(requestId: unknown, reason: unknown, raw
   const first = restartPlan(stored, reason as RestartReason, now, serviceName(stored.signedIn));
   if (!first.ok) return { ok: false, errors: [first.why] };
   if (stored.signedIn === "portal") return startHereAgain(stored.id, reason as RestartReason, note, op, now);
-  const signing = await signingReady(), there = serviceName(stored.signedIn);
+  const there = serviceName(stored.signedIn);
+  if (stored.state === "declined" && (await signingProvider())?.key !== stored.signedIn) return freeDeclined(stored.id, reason as RestartReason, note, op, now);
+  const signing = await signingReady();
   if (!signing || signing.key !== stored.signedIn) return { ok: false, errors: [`${there} isn't connected, so the document there can't be withdrawn. An Admin can connect it under Settings, Integrations.`] };
   // What the service says now, not what the portal last stored: a guardian may have signed, or the form been sealed,
   // since the last read. A form found complete is stored as such (its evidence is then owed) and never withdrawn.
@@ -62,6 +66,25 @@ export async function startRequestAgain(requestId: unknown, reason: unknown, raw
   } finally {
     await release(row.id);
   }
+}
+
+/**
+ * A form declined in a service that is off since: nobody can sign the declined document, and nothing may be asked of the
+ * service, so the request is freed and the document left there. Refused if the service came on in the meantime.
+ */
+async function freeDeclined(requestId: string, reason: RestartReason, note: string, op: Op, now: Date): Promise<Done> {
+  return db.transaction(async (tx): Promise<Done> => {
+    const [seen] = await tx.select({ signedIn: signatureRequest.signedIn }).from(signatureRequest).where(eq(signatureRequest.id, requestId));
+    // The setting's row before the request's, as everything that takes both does.
+    if (!seen?.signedIn || (await stillOn(tx, seen.signedIn))) return { ok: false, errors: [CHANGED] };
+    const [row] = await tx.select().from(signatureRequest).where(eq(signatureRequest.id, requestId)).for("update");
+    if (!row || row.state !== "declined" || row.signedIn !== seen.signedIn || !restartPlan(row, reason, now, "").ok) return { ok: false, errors: [CHANGED] };
+    await tx.update(signatureRequest).set({ ...NO_DOCUMENT, updatedAt: now }).where(eq(signatureRequest.id, row.id));
+    await writeAudit({ actor: op.actor, action: "forms.request.restart", permission: op.permission, targetType: "signature_request", targetId: row.id, ip: op.ip,
+      before: { state: row.state, signedIn: row.signedIn, documentId: row.documentId, documentStatus: row.documentStatus, signers: row.signers.map((s) => ({ parentId: s.parentId || null, name: s.name, signedAt: s.signedAt })), ...requestRecords(row) },
+      after: { state: "not_opened", reason, note: note || null, withdrawn: "left_there" } }, tx);
+    return { ok: true, message: "Started again. The family can sign it once the form is ready to sign." };
+  });
 }
 
 /** The same for a form signed in the portal, in one transaction: a guardian signing at this moment is waited for, and then counts. */

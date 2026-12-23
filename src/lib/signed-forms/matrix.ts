@@ -13,7 +13,8 @@ import { everyCover, everyRecorded } from "@/lib/seasons/everyone";
 import { isCovered, type SubjectId } from "@/lib/seasons/progress";
 import { toRequirement } from "@/lib/seasons/recorded";
 import { loadSeasonFamilies, type SeasonFamily } from "@/lib/seasons/subjects";
-import { signedHere } from "@/lib/forms/how";
+import { canBeSigned, signedHere } from "@/lib/forms/how";
+import { signingReady } from "@/lib/forms/service";
 import { subjectOfRequest } from "@/lib/forms/requests";
 import { currentEvidence } from "@/lib/forms/evidence-company";
 import { CELL_WORDS, FILTER_STATES, REMINDABLE_STATES, cellState, type CellState } from "./rules";
@@ -74,12 +75,14 @@ export async function loadMatrix(filter: MatrixFilter): Promise<Matrix | null> {
   if (!s) return null;
   const formRows = await seasonForms(s.id);
   const ids = formRows.map((f) => f.row.id);
-  const [subjects, covers, waivers, requests] = await Promise.all([
-    loadSeasonFamilies(), everyCover(formRows.map((f) => f.row)),
+  const [signing, subjects, covers, waivers, requests] = await Promise.all([
+    signingReady(), loadSeasonFamilies(), everyCover(formRows.map((f) => f.row)),
     everyRecorded(ids).then((rows) => rows.filter((w) => w.waivedAt !== null)),
     ids.length ? db.select({ id: signatureRequest.id, requirementId: signatureRequest.requirementId, familyId: signatureRequest.familyId, studentId: signatureRequest.studentId,
       state: signatureRequest.state, signers: signatureRequest.signers }).from(signatureRequest).where(inArray(signatureRequest.requirementId, ids)) : Promise.resolve([]),
   ]);
+  // As parents read it: a form in a service that is off or not connected is not ready, and no reminder could help.
+  const ready = formRows.map((f) => canBeSigned(f.row.form, signing));
   const complete = requests.filter((r) => r.state === "complete").map((r) => r.id);
   // Evidence is matched by request, whatever company copy it holds: never one archived as an earlier company's.
   const evidence = complete.length ? await db.select({ id: signedFormEvidence.id, requestId: signedFormEvidence.requestId }).from(signedFormEvidence)
@@ -91,7 +94,7 @@ export async function loadMatrix(filter: MatrixFilter): Promise<Matrix | null> {
     const r = requirements[formIndex]!;
     const covered = r.appliesTo === kind && isCovered(r, subject);
     const request = covered ? requests.find((q) => q.requirementId === r.id && String(subjectOfRequest(q)) === String(subject) && String(q.familyId) === String(familyId)) ?? null : null;
-    const state = cellState({ covered, waived: waived.has(`${r.id}|${String(subject)}`), ready: formRows[formIndex]!.row.form !== null, here: signedHere(formRows[formIndex]!.row.form), request });
+    const state = cellState({ covered, waived: waived.has(`${r.id}|${String(subject)}`), ready: ready[formIndex]!, here: signedHere(formRows[formIndex]!.row.form), request });
     return { state, words: CELL_WORDS[state], requestId: request?.id ?? null, evidenceId: request ? evidence.find((e) => e.requestId === request.id)?.id ?? null : null };
   };
   const rowsOf = (f: SeasonFamily): MatrixRow[] => [
@@ -120,9 +123,9 @@ export async function loadMatrix(filter: MatrixFilter): Promise<Matrix | null> {
     const anyStudent = rows.some((r) => r.kind === "student");
     // A family with nothing of its own to show is still named above the students who are shown.
     const kept = familyMatches || anyStudent ? rows : [];
-    // Reminders go for every form of the family that is written or has a template (src/lib/signed-forms/reminders.ts), so whether one
+    // Reminders go for every form of the family that can be signed now (src/lib/signed-forms/reminders.ts), so whether one
     // could help is judged from all of those, not from the filter's.
-    const remindable = fam.rows.some((r) => r.cells.some((c, i) => formRows[i]!.row.form !== null && REMINDABLE_STATES.includes(c.state)));
+    const remindable = fam.rows.some((r) => r.cells.some((c, i) => ready[i]! && REMINDABLE_STATES.includes(c.state)));
     return { id: fam.id, name: fam.name, rows: kept, remindable };
   }).filter((fam) => fam.rows.length > 0);
   const shownEvidenceIds = all.flatMap((fam) => fam.rows.flatMap((r) => r.cells.flatMap((c) => (c.evidenceId ? [c.evidenceId] : []))));

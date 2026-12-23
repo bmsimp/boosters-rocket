@@ -116,6 +116,7 @@ describe("the permissions", () => {
 
 describe("the matrix", () => {
   it("lists the season's students by family and its forms across, each cell in words, and is not audited", async () => {
+    await connectForms(stub);
     asStaff(reader);
     const html = await renderPage(SignedFormsPage, { searchParams: {} });
     // Each form's column header names its step too, as words a screen reader reads with it.
@@ -161,6 +162,7 @@ describe("the matrix", () => {
 
 describe("a form with no template in the matrix", () => {
   it("reads Not ready yet, has its own filter, and offers no Remind for a family whose only outstanding forms have none", async () => {
+    await connectForms(stub);
     await seedNotReadyForm();
     asStaff(writer);
     const html = await renderPage(SignedFormsPage, { searchParams: {} });
