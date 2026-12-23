@@ -78,7 +78,7 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ ord
       {order.state === "refunded" && <Notice tone="info" live="none">This order was refunded.</Notice>}
       {sent && (
         <Card title={<>Sent <LocalTime iso={sent.at.toISOString()} dateOnly />{sent.carrier && ` by ${sent.carrier}`}</>} titleId="sent-h">
-          {sent.tracking && <p>Tracking number: {sent.link ? <a href={sent.link} rel="noreferrer">{sent.tracking}</a> : sent.tracking}</p>}
+          {sent.tracking && <p>Tracking number: {sent.link ? <a className="link-line" href={sent.link} rel="noreferrer">{sent.tracking}</a> : sent.tracking}</p>}
           {address && <AddressText address={address} />}
         </Card>
       )}

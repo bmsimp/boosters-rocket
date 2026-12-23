@@ -43,12 +43,12 @@ export default async function StaffStoreOrderPage({ params }: { params: Promise<
         : sent?.canUndo ? <UndoSent familyName={order.familyName} what={`${order.items}.`} emailed={sent.emailed} act={undoSentAction.bind(null, order.id)} />
         : order.state === "paid" && !sent ? <LinkButton href="/staff/store/orders?show=ship">Go to To ship</LinkButton> : undefined}>
         <KeyValue items={[
-          { key: "family", label: "Family", value: can(ctx.effective, "Roster.Read") ? <Link href={familyPage(order.familyId)}>{order.familyName}</Link> : order.familyName },
+          { key: "family", label: "Family", value: can(ctx.effective, "Roster.Read") ? <Link className="link-line" href={familyPage(order.familyId)}>{order.familyName}</Link> : order.familyName },
           { key: "items", label: "Items", value: order.items },
           { key: "for", label: "For", value: order.forNames },
           { key: "total", label: "Total", value: <OrderTotal totalCents={order.totalCents} tax={order.tax} discount={order.discount} shipCents={order.shipCents} /> },
           ...(sent ? [{ key: "sent", label: "Sent", value: <><LocalTime iso={sent.at.toISOString()} dateOnly />{sent.carrier && ` by ${sent.carrier}`}</> }] : []),
-          ...(sent?.tracking ? [{ key: "tracking", label: "Tracking number", value: sent.link ? <a href={sent.link} rel="noreferrer">{sent.tracking}</a> : sent.tracking }] : []),
+          ...(sent?.tracking ? [{ key: "tracking", label: "Tracking number", value: sent.link ? <a className="link-line" href={sent.link} rel="noreferrer">{sent.tracking}</a> : sent.tracking }] : []),
         ]} />
       </Card>
     </PageAnswer></main>
