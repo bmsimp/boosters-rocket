@@ -265,8 +265,8 @@ test("a time that ends on a later day wraps inside the Agenda at 360px with larg
 test("a school's calendar beside the family's own dates", async ({ page, context }) => {
   test.setTimeout(90_000);
   await context.addCookies([parentSessionCookie()]);
-  const close = await openOutsideCalendars(sql), long = "Westfield Consolidated Independent School District arts, athletics and family engagement calendar for every campus, 26-27", o = E2E_OUTSIDE;
-  expect(long.length).toBeGreaterThanOrEqual(115);
+  const close = await openOutsideCalendars(sql), long = "Westfield Consolidated Independent School District arts, athletics and family engagement calendar for all of its campuse", o = E2E_OUTSIDE;
+  expect(long).toHaveLength(120); // the longest a name may be
   try {
     await addOutsideCalendar(sql, o.extra, long, true, [{ key: "e2e0000000000000000000000000000000000010", title: "Districtwide interdisciplinary showcase", day: 1, from: "23:30" },
       { key: "e2e0000000000000000000000000000000000011", title: "Midnight ticket release", day: 4, from: "00:00" }]);
