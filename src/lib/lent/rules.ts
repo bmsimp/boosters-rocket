@@ -73,3 +73,63 @@ export function numbersWords(numbers: readonly string[], most = 5): string {
   const shown = numbers.length > most ? [...numbers.slice(0, most), `${numbers.length - most} more`] : [...numbers];
   return shown.length < 2 ? shown.join("") : `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
 }
+
+// ---- Hand out (section 2) ----
+
+/** The most items one hand-out has a number box for. */
+export const HAND_OUT_MAX = 6;
+
+/** Names that keep their capital mid-sentence though the rest is small: "French horn", "Yamaha trumpet". */
+const KEEPS_CAPITAL = /^(French|English|American|Scottish|Irish|Yamaha)\b/;
+/**
+ * An item's name inside a sentence: "Marching jacket" as "marching jacket". One with a capital or a figure further on
+ * ("Marching Jacket", "Shako 2024"), or a short first word ("Bb clarinet"), stays as its club wrote it.
+ */
+export function itemMidWords(name: string): string {
+  if (/\p{Lu}|\d/u.test(name.slice(1)) || !/^\p{Lu}\p{Ll}{2,}/u.test(name) || KEEPS_CAPITAL.test(name)) return name;
+  return name.slice(0, 1).toLowerCase() + name.slice(1);
+}
+/** "marching jacket 114": a piece inside a sentence. At the start of one: `${item} ${number}`. */
+export const pieceMidWords = (item: string, number: string) => `${itemMidWords(item)} ${number}`;
+/** "A", "A and b", "A, b and c": pieces in a row, the first as a sentence starts it when `start`. */
+export function piecesListed(pieces: readonly { item: string; number: string }[], start = false): string {
+  return numbersWords(pieces.map((p, i) => (start && i === 0 ? `${p.item} ${p.number}` : pieceMidWords(p.item, p.number))), Infinity);
+}
+
+/** Why a piece that nobody has can't be lent: "Marching jacket 118 is set aside, so it can't be lent." */
+export const STATE_WORDS: Record<Exclude<LentState, "ready">, string> = { set_aside: "set aside", lost: "lost", retired: "retired" };
+
+/** "14 students still have no marching jacket." */
+export function stillNoneWords(item: string, without: number): string {
+  if (without === 0) return `Every student has their ${itemMidWords(item)}.`;
+  return `${without} ${without === 1 ? "student still has" : "students still have"} no ${itemMidWords(item)}.`;
+}
+
+/** The swap's question: a student who has 114 is about to get 123 of the same item. */
+export type SwapAsked = { item: string; from: string; to: string; who: string; rest: boolean };
+/** The dialog in words. `rest`: other pieces were typed, which either answer lends too. */
+export const swapWords = (s: SwapAsked) => ({
+  title: `Swap ${pieceMidWords(s.item, s.from)} for ${s.to}?`,
+  body: `Number ${s.from} is taken back, and ${s.who} gets ${s.to}.`,
+  swap: `Swap for ${s.to}`,
+  keep: s.rest ? `Keep ${s.from} and lend the rest` : `Keep ${s.from}`,
+});
+
+/** Said before a press that makes a student, or a family's students, inactive while they have lent pieces. */
+export function stillLentWords(who: string, n: number, items: readonly string[], several = false): string {
+  const which = numbersWords(items.map(itemMidWords), 6);
+  return `${who} still ${several ? "have" : "has"} ${n} lent ${n === 1 ? "piece" : "pieces"} (${which}), which ${n === 1 ? "stays" : "stay"} on the list until you take ${n === 1 ? "it" : "them"} back.`;
+}
+
+/** A name or a search as it is compared: any case, any accent. */
+export const foldedName = (v: string) => v.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+/** The students a typed part of a name finds: every word typed starts a word of the name, a first name that does first. */
+export function studentsMatching<S extends { name: string; family?: string }>(students: readonly S[], typed: string): S[] {
+  const wanted = foldedName(typed).split(/[\s,]+/).filter(Boolean);
+  if (wanted.length === 0) return [];
+  const scored = students.flatMap((s) => {
+    const words = foldedName(`${s.name} ${s.family ?? ""}`).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    return wanted.every((w) => w.split(/[^\p{L}\p{N}]+/u).every((part) => words.some((x) => x.startsWith(part)))) ? [{ s, first: words[0]!.startsWith(wanted[0]!) }] : [];
+  });
+  return [...scored.filter((x) => x.first), ...scored.filter((x) => !x.first)].map((x) => x.s);
+}

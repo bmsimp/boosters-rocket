@@ -1,6 +1,6 @@
 # Lent items
 
-What this covers: the uniforms and instruments the club lends to students: items, their numbered pieces, who has each one, and the switch that turns lending on. The design is `docs/superpowers/specs/2026-12-22-lent-items-design.md`. Built so far: slice L1, the list. Nothing in the portal makes a loan yet (Hand out is L2, Take back L3), parents see nothing of it (L4), and no requirement asks for things back (L5, which adds `requirement.return_of`).
+What this covers: the uniforms and instruments the club lends to students: items, their numbered pieces, who has each one, and the switch that turns lending on. The design is `docs/superpowers/specs/2026-12-22-lent-items-design.md`. Built so far: slice L1, the list, and L2, Hand out with its swap and Undo, a family's Lent items box and the words before a press that makes someone inactive. Nothing takes a piece back but a swap or Undo yet (Take back is L3), parents see nothing of it (L4), and no requirement asks for things back (L5, which adds `requirement.return_of`).
 
 It is the core's, not a plugin: it asks no outside service for anything and stands on students and seasons.
 
@@ -15,20 +15,34 @@ It is the core's, not a plugin: it asks no outside service for anything and stan
 - Tables (migration `0098_lent_items`): `lent_item`, `lent_piece`, `lent_loan`. Every foreign key is `restrict`, all three are in `KEPT_TABLES`, and none is keyed by a QuickBooks id, so a change of company clears nothing.
 - **Whether a piece is lent is read from its open loan** (`ended_on` null; one at most, `lent_loan_open_piece_uq`), never from `lent_piece.state`, which says only whether it may be lent: `ready`, `set_aside`, `lost`, `retired`. Late is an open loan whose `back_by` is before the club's today.
 - One active item of a name and one piece of a number within its item, case ignored, by unique indexes (`lent_item_active_name_uq`, `lent_piece_item_number_uq`). A retired item's name is free; a retired piece's number is not.
-- **Locks, in one order: the setting, the item, the piece.** Whatever lends or takes back a piece takes the same. Two presses adding the same numbers wait on the item, and the second is told which are taken; it adds none.
+- **Locks, in one order: the setting, the item, the piece.** Whatever lends or takes back a piece takes the same, several items in the order of their ids, then the pieces in theirs, then the student (for share), so two presses never wait for each other in a ring. Two presses adding the same numbers wait on the item, and the second is told which are taken; it adds none.
 - Add pieces is all or nothing, 200 at the most (`numbersFrom()`, `rules.ts`). A range is whole numbers and keeps the zeros in front; one piece alone may be any text and may have a serial number.
 - An item or a piece ever lent (an undone loan counts) can't be removed, only retired; one never lent can be removed. Retired is for good: nothing brings an item or a piece back. An item can't be retired while a piece of it is lent, and a retired item and its pieces are changed no more.
 - Change this item and Change this piece send what the form began with too: a field left alone keeps what is stored now, and one someone else changed since is refused (`merged()`).
 - An item's count of pieces leaves the retired ones out.
 
+## Hand out
+
+- `src/lib/lent/hand-out.ts`. Step 1's choices are the address of `/staff/lent/out`: `item` (one to six, `HAND_OUT_MAX`), `group` (empty for everyone), `back`, and `since`, when the visit began, for Just lent (a day at the most). `handOutChoices()` checks them at every load; anything wrong draws step 1 again with the choices kept, and `change` goes back to it.
+- **`lendPieces()` saves every piece typed or nothing.** It answers what to fix by box, or the swap to answer first. A piece the student has already counts as lent and is said so, so a press made again after a lost connection makes no second loan. An answer to a swap names the loan it was about; another loan by then is asked about again.
+- With a group chosen, only its students can be lent to. Two students of one name are told apart by their family's.
+- **A press has no row of its own**: its loans share `lent_by`, `student_id` and `created_at` (the transaction's time), and the loan a swap ended has `updated_at` at that same moment, with `ended_by` the same person. So nothing else may write `updated_at` on an ended loan, and the moment is compared in the database, never as a JavaScript date, which drops the microseconds.
+- **Undo** (`undoLend()`) takes back the whole press: its loans end as `undone`, and the loan a swap ended is open again, the same row. Only for one's own press, and only while all of it is still with the student and the piece a swap took back is free and ready. Pressed twice, it changes nothing.
+- The phone trial's 20 students and their paper list are `tests/e2e/lent-trial-seed.ts`, on a pull request's preview only.
+
+## On the records' own pages
+
+- `src/lib/lent/on-records.ts`. A family's page has the **Lent items** box (`familyLent()`, `roster/[id]/family-lent.tsx`), with and without the books, after the page's `roster.family.read` row, for `Lent.Items.Read`. None of it is drawn with nothing lent.
+- **Every press that makes a student or a family inactive hands its form `<LentNote />`** (`roster/lent-note.tsx`), Accounting links' take of the books' inactive included: how many pieces they still have, and of which items, whatever the reader may see of the list. The press goes through and the loans stay open. `tests/unit/health-forgotten.test.ts` finds a form without it.
+
 ## Who may, and the audit
 
 - `Lent.Items.Read` sees the list and which students have what; `Lent.Items.ReadWrite` changes it and brings the first. Neither is Admin only. They show a student's name, never a guardian's contact details.
-- Every write is in `src/lib/lent/items.ts`, one transaction with its audit row: `lent.item.add`, `.change`, `.retire`, `.remove`; `lent.piece.add` (one row for a press, with every number), `.change` (a new state too), `.remove`. The pages write no read row: they list students of many families, as the roster and a group do, and show no one family's data.
+- Every write of the list is in `src/lib/lent/items.ts`, and of a loan in `hand-out.ts`, one transaction with its audit row: `lent.item.add`, `.change`, `.retire`, `.remove`; `lent.piece.add` (one row for a press, with every number), `.change` (a new state too), `.remove`; `lent.loan.give` (one row for a press, with every piece), `.back` (each piece a swap took back) and `.undo`, whose target is the student. The pages write no read row: they list students of many families, as the roster and a group do, and show no one family's data.
 - The staff note on a piece is for staff. `seedTwoFamilies()` lends each family's student a piece with such a note, so `tests/integration/parent-isolation.test.ts` fails a parent page that shows one, or the other family's item.
 
 ## The screens
 
-`/staff/lent` (the items, retired ones apart; `?add=item`), `/staff/lent/[itemId]` (its pieces; `?show=lent|late|ready`, `?add=pieces`, `?change=item`) and `/staff/lent/pieces/[pieceId]` (`?change=piece`), in `src/app/staff/(app)/lent/`. The buttons on a piece follow where it is: Set aside for repair and Retire while it is ready, Put 114 back in use while it is set aside, none of them while it is lent. No button is drawn for a slice not built.
+`/staff/lent` (the items, retired ones apart; `?add=item`), `/staff/lent/[itemId]` (its pieces; `?show=lent|late|ready`, `?add=pieces`, `?change=item`) `/staff/lent/pieces/[pieceId]` (`?change=piece`) and `/staff/lent/out` (Hand out, the list's main button once a piece is ready), in `src/app/staff/(app)/lent/`. The buttons on a piece follow where it is: Set aside for repair and Retire while it is ready, Put 114 back in use while it is set aside, none of them while it is lent. No button is drawn for a slice not built.
 
-Tests: `tests/integration/lent-items.test.ts`, `tests/unit/lent-rules.test.ts`; helpers in `tests/helpers/lent.ts` (`lending(true)` first: a test's club starts with it off); the browser seed in `tests/e2e/lent-seed.ts`.
+Tests: `tests/integration/lent-items.test.ts`, `lent-hand-out.test.ts`, `tests/unit/lent-rules.test.ts`, `tests/e2e/lent-hand-out.spec.ts`; helpers in `tests/helpers/lent.ts` (`lending(true)` first: a test's club starts with it off); the browser seed in `tests/e2e/lent-seed.ts`.

@@ -29,7 +29,7 @@ export default async function LentPiecePage({ params }: { params: Promise<{ piec
   return (
     <main className="wrap single">
       <PageAnswer head={<PageHeader title={`${p.itemName} ${p.number}`} back={{ href: `/staff/lent/${p.itemId}`, label: `Back to ${p.itemName}` }}
-        lede={<><WhereItIs piece={p} />{p.lentTo?.backBy && <>. Back by <BackBy piece={p} /></>}</>}
+        lede={<><WhereItIs piece={p} />{p.lentTo?.backBy && <>. Back by <BackBy backBy={p.lentTo.backBy} late={p.lentTo.late} /></>}</>}
         actions={ready ? <PiecePress key="aside" label="Set aside for repair" variant="outlined" act={move.bind(null, "set_aside")} />
           : free && p.state === "set_aside" ? <PiecePress key="back" label={`Put ${p.number} back in use`} variant="filled" act={move.bind(null, "back_in_use")} /> : undefined} />}>
         {!mayChange && <Notice tone="info" live="none">Only staff who may keep the lent items can change them.</Notice>}

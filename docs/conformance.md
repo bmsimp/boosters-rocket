@@ -55,12 +55,13 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
 | Club files | 5 | 0 | 0 | 0 | 0 |
-| Lent items | 9 | 0 | 0 | 0 | 0 |
-| **All** | **361** | **6** | **3** | **22** | **8** |
+| Lent items | 14 | 0 | 0 | 0 | 1 |
+| **All** | **366** | **6** | **3** | **22** | **9** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
-Stripe and Intuit; the one of notifications, only on real phones. The partly built rows, and what each lacks, are listed at the foot
+Stripe and Intuit; the one of notifications, only on real phones;
+and the one of lending, by a person at a door with a phone and a list. The partly built rows, and what each lacks, are listed at the foot
 of this page with a rough size; the changes the step made are under "Fixed in this step", and the roadmap's Known gaps
 are checked one by one after that.
 
@@ -763,8 +764,8 @@ Issue #341, the owner's decision of 2026-12-22. No spec.
 
 ## Lent items
 
-`docs/superpowers/specs/2026-12-22-lent-items-design.md`, its slice L1, the list (issue #365), which overrides the v1 spec's
-section 2 ("uniform and instrument inventory" not in v1). Slices L2 to L6 have no rows here yet. Tests are in `tests/`,
+`docs/superpowers/specs/2026-12-22-lent-items-design.md`, its slices L1, the list (issue #365), and L2, Hand out (issue #408), which override the v1 spec's
+section 2 ("uniform and instrument inventory" not in v1). Slices L3 to L6 have no rows here yet. Tests are in `tests/`,
 named by file; those of `lent-items.test.ts` unless another is named.
 
 | # | Requirement | State | Proof |
@@ -778,6 +779,12 @@ named by file; those of `lent-items.test.ts` unless another is named.
 | LI.7 | A number is never doubled within an item, case ignored, two presses at once included (6, 10) | Built | "never share a number within an item…", "never share a number when two add them at once…" |
 | LI.8 | A piece is set aside, put back in use, retired; what was never lent can be removed, what was ever lent can't (2, 6) | Built | `movePiece()`, `removePiece()`, `removeItem()`; "are set aside, put back in use and retired…", the two "never lent…" tests |
 | LI.9 | Each write's audit row in its transaction, the staff-only modules kept from parent code (7, 8) | Built | `src/lib/lent/items.ts`; the audit checks throughout; `page-guards.test.ts`, `parent-isolation.test.ts` |
+| LI.10 | Hand out in two steps, the choices in the address and checked on the server: one to six items, everyone or a group, a date or none (2) | Built | `src/app/staff/(app)/lent/out/`, `handOutChoices()`; `lent-hand-out.test.ts` "step 1 offers the items…", "a load with the choices is step 2…"; `lent-hand-out.spec.ts` |
+| LI.11 | One press saves every piece typed or nothing, each refusal by its box; two presses at once make one loan; pressed again, it says the loan is made (2, 9) | Built | `lendPieces()`; `lent-hand-out.test.ts` "saves nothing unless every number is right…", "makes one loan of two presses at once…", "pressed again after its answer was lost…" |
+| LI.12 | A second piece of an item the student has is asked about: swap, or keep the first and lend the rest (2) | Built | `lendPieces()`; `lent-hand-out.test.ts` "a second one of the same item" |
+| LI.13 | Undo ends the press as `undone`, a swap's first piece given back, and each piece can be lent again at once (2, 9) | Built | `undoLend()`; `lent-hand-out.test.ts` "Undo" |
+| LI.14 | A family's page has a Lent items box, with QuickBooks and without; a press that makes someone inactive says what they still have (2) | Built | `family-lent.tsx`, `lent-note.tsx`; `lent-hand-out.test.ts` "on other pages"; `health-forgotten.test.ts` |
+| LI.15 | A person tries Hand out on a phone with 20 made-up students against a paper list, before L2 merges (10) | Owner check | `tests/e2e/lent-trial-seed.ts`, on the pull request's preview |
 
 ## What is partly built or missing, and what it would take
 

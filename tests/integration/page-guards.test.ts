@@ -274,6 +274,8 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/calendar/attendance", names: "all", why: "who can't make an event and who came: the students of every family it is for, with the reasons their families wrote" },
   { module: "@/lib/calendar/absence-mail", names: "all", why: "the mail about who can't make an event reads a staff member's address and a guardian's, and clears every family's answers when the day moves" },
   { module: "@/lib/lent/items", names: "all", why: "what the club lends: students of every family who have a piece, and staff notes" },
+  { module: "@/lib/lent/hand-out", names: "all", why: "Hand out: it lends to students of every family, and names who has a piece" },
+  { module: "@/lib/lent/on-records", names: "all", why: "what any family's students have from the club, for its staff page" },
   { module: "@/lib/lent/rules", names: "all", why: "the staff words and rules of the lent items pages" },
   { module: "@/lib/lent/menu", names: "all", why: "the staff menu's entry for lent items" },
   { module: "@/lib/groups/requirements", names: "all", why: "which requirements every group is on, and what each of its students, of any family, is asked for only through it" },

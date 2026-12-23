@@ -10,7 +10,7 @@ export function WhereItIs({ piece: p }: { piece: Pick<PieceRow, "state" | "lentT
 }
 
 /** When a lent piece is due back, marked once the day has passed; nothing for one that isn't lent or has no date. */
-export function BackBy({ piece: { lentTo } }: { piece: Pick<PieceRow, "lentTo"> }) {
-  if (!lentTo?.backBy) return null;
-  return <><CalendarDate iso={lentTo.backBy} />{lentTo.late && <> <StatusBadge tone="late">Late</StatusBadge></>}</>;
+export function BackBy({ backBy, late }: { backBy: string | null; late: boolean }) {
+  if (!backBy) return null;
+  return <><CalendarDate iso={backBy} />{late && <> <StatusBadge tone="late">Late</StatusBadge></>}</>;
 }

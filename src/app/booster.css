@@ -1447,6 +1447,19 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
   .table .file-actions, .table .file-actions .row-actions { flex-wrap: nowrap; width: max-content; margin-left: auto; }
   .table .file-actions > *, .table .file-actions .btn:not(dialog *) { flex: none; }
 }
+/* Hand out (staff/lent/out): the student's list opens over what is under it, so nothing moves as a name is typed; each
+   choice is a 48px target. The number boxes stand side by side where a label still has room. */
+.combo { position: relative; }
+.combo-pop { position: absolute; z-index: 6; top: calc(100% + var(--s1)); inset-inline: 0; padding: var(--s2) 0; border-radius: var(--shape-m); background: var(--surface-container-high); box-shadow: var(--shadow-3); }
+.combo-pop[hidden], .combo-pop ul[hidden] { display: none; }
+.combo-pop ul { list-style: none; padding: 0; margin: 0; }
+.combo-pop [role="option"] { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); min-height: var(--target); padding: var(--s1) var(--s4); font: var(--body-l); cursor: pointer; overflow-wrap: anywhere; }
+.combo-pop [role="option"]:hover { background: color-mix(in srgb, var(--on-surface) var(--sl-hover), var(--surface-container-high)); }
+.combo-pop [role="option"][aria-selected="true"] { background: var(--secondary-container); color: var(--on-secondary-container); }
+.combo-pop .combo-more { font: var(--body-m); }
+.combo-note { padding: var(--s2) var(--s4); font: var(--body-m); color: var(--on-surface-variant); }
+.combo-note:empty { display: none; }
+.hand-out-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); align-items: start; gap: var(--s4); }
 /* ---- End of Staff pages ---- */
 
 /* ---- Settings and the staff menu: the Settings page and every settings page, the roles checklist, the Staff page and
