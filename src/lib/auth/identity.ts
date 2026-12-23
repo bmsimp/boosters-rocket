@@ -9,9 +9,11 @@ import { resolveStaff, resolveParentSession, type StaffIdentity, type ParentIden
 import { renewParentSession } from "@/lib/parents/sessions";
 import { asAppFamilyId } from "@/lib/families/ids";
 
-export async function getStaffIdentity(): Promise<StaffIdentity | null> {
+/** The signed-in staff member, with their session's own id (never its token), which their account page's changes are tied to. */
+export async function getStaffIdentity(): Promise<(StaffIdentity & { sessionId: string }) | null> {
   const session = await (await getStaffAuth()).api.getSession({ headers: stampClientIp(await headers()) });
-  return session ? resolveStaff(session.user.id, await requestIp()) : null;
+  const who = session && await resolveStaff(session.user.id, await requestIp());
+  return who ? { ...who, sessionId: session.session.id } : null;
 }
 
 /**

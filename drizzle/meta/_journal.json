@@ -764,6 +764,13 @@
       "when": 1798051876022,
       "tag": "0108_message_family",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1798059306028,
+      "tag": "0109_staff_session_proved_at",
+      "breakpoints": true
     }
   ]
 }

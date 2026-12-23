@@ -5,6 +5,7 @@ import { clientIpFrom } from "@/lib/request";
 import { staffLinkVerdict } from "@/lib/staff/signin/links";
 import { checkStaffPasskey } from "@/lib/staff/signin/passkey-signin";
 import { checkStaffPassword, checkStaffSecondStep, MOST_STAFF_ADDRESS, MOST_STAFF_CODE, MOST_STAFF_PASSWORD } from "@/lib/staff/signin/password-signin";
+import { accountContext } from "@/lib/staff/signin/proof";
 import type { StaffProof } from "@/lib/staff/signin/signin-stands";
 import { portalSigninOn } from "@/lib/staff/signin/state";
 import { challengeCookieOnly, verifyStaffAssertion } from "./staff-passkey-check";
@@ -27,11 +28,21 @@ async function finishWith(ctx: GenericEndpointContext, proof: StaffProof, ip: st
   return done ? { ok: true } : { ok: false, error: "rejected" };
 }
 
+/** What Your account asks the registration options for, in place of a link's hash: the person is the session's. */
+export const STAFF_ACCOUNT_CONTEXT = "account";
+/** The request's own staff session, if it has one: its row's id. */
+async function sessionOf(request: Request): Promise<string | null> {
+  const { getStaffAuth } = await import("./staff-auth"); // here, not at the top: staff-auth.ts imports this module
+  const s = await (await getStaffAuth()).api.getSession({ headers: request.headers });
+  return s?.session.id ?? null;
+}
+
 /**
  * Portal sign-in's endpoints on the staff instance (the staff sign-in spec). While portal sign-in is off all five
  * answer as a path that isn't there. The registration options are given only for a set-up link that may be used now,
- * named by its hash (`context`, never the link itself, since the library stores what it is given), and nothing else in
- * the query (`name` would become the passkey's name). Both challenges are asked with every other cookie taken out, so
+ * named by its hash (`context`, never the link itself, since the library stores what it is given), or for the signed-in
+ * person who may add a passkey now (`context=account`, exchanged here for their session's own context, which the browser is
+ * never given), and nothing else in the query (`name` would become the passkey's name). Both challenges are asked with every other cookie taken out, so
  * the library never acts for a session's person.
  */
 export const staffPasskeyPlugin = () => ({
@@ -42,7 +53,14 @@ export const staffPasskeyPlugin = () => ({
     const path = [...CHALLENGES, STAFF_CHECK_PATH, STAFF_PASSWORD_PATH, STAFF_CODE_PATH].find((p) => url.pathname === `${base}${p}`);
     if (!path) return;
     const query = [...url.searchParams.keys()];
-    const allowed = (await portalSigninOn()) && (path === STAFF_REGISTER_PATH
+    const on = await portalSigninOn();
+    if (on && path === STAFF_REGISTER_PATH && url.search === `?context=${STAFF_ACCOUNT_CONTEXT}`) {
+      const context = await accountContext(await sessionOf(request));
+      if (!context) return { response: new Response("Not Found", { status: 404 }) };
+      url.searchParams.set("context", context);
+      return { request: new Request(url, { method: request.method, headers: challengeCookieOnly(request.headers) }) };
+    }
+    const allowed = on && (path === STAFF_REGISTER_PATH
       ? query.length === 1 && query[0] === "context" && (await staffLinkVerdict(url.searchParams.get("context"))).ok
       : query.length === 0);
     if (!allowed) return { response: new Response("Not Found", { status: 404 }) };

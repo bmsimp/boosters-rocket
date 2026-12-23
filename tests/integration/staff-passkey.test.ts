@@ -268,7 +268,7 @@ describe("signing in with a passkey", () => {
   it("the last check refuses when the switch, the person, the passkey or the session changed since", async () => {
     const pat = await seedStaff({ email: "pat@example.org" });
     const key = await seedStaffPasskey(pat.id);
-    const proof = { staffUserId: pat.id, authUserId: key.authUserId, passkeyId: key.rowId, counter: 1 };
+    const proof = { staffUserId: pat.id, authUserId: key.authUserId, passkeyId: key.rowId, counter: 1, signedOutSeen: 0 };
     await db.insert(staffAuthSession).values({ id: "s", token: "t", userId: key.authUserId, expiresAt: new Date(Date.now() + 60_000) });
     expect(await staffSigninStands(proof, "s", null)).toBe(true);
     expect(await staffSigninStands(proof, "gone", null)).toBe(false);
@@ -285,7 +285,7 @@ describe("signing in with a passkey", () => {
     const { finishStaffSignin } = await import("@/lib/auth/staff-signin-finish");
     const { getStaffAuth } = await import("@/lib/auth/staff-auth");
     const context = await (await getStaffAuth()).$context;
-    const proof = { staffUserId: pat.id, authUserId: key.authUserId, passkeyId: key.rowId, counter: 1 };
+    const proof = { staffUserId: pat.id, authUserId: key.authUserId, passkeyId: key.rowId, counter: 1, signedOutSeen: 0 };
     // Gone after the finish has read it, then gone before.
     const real = context.internalAdapter.findUserById.bind(context.internalAdapter);
     vi.spyOn(context.internalAdapter, "findUserById").mockImplementationOnce(async (id) => {

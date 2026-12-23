@@ -296,7 +296,7 @@ export type Confirmed = { ok: true; message: string } | { ok: false; errors: str
 export function ConfirmDialog({ label, context, title, consequence, check, reason, confirmLabel, cancelLabel = "Cancel", busyLabel = "Working…", variant = "danger", size, answerHere = true, act, children }: {
   label: string;
   /** Words for a screen reader after the label, so a row's button names its row ("Give up on this change: Rivera Family"). */
-  context?: string;
+  context?: ReactNode;
   title?: ReactNode; consequence: ReactNode; check?: string;
   /** A few words the press needs (a note for the audit log): one field, sent as `act`'s one argument. */
   reason?: { label: string; maxLength: number; hint?: string };

@@ -8,7 +8,7 @@ import { staffAuthPasskey, staffUser } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import type { VerifiedAssertion } from "@/lib/auth/staff-passkey-check";
 import { takeRateLimit } from "@/lib/parents/rate-limit";
-import type { PasskeyProof } from "./signin-stands";
+import { newestSignedOut, type PasskeyProof } from "./signin-stands";
 import { presentAndVerified, readStaffAssertion, type StaffAssertion } from "./webauthn-input";
 
 export type StaffPasskeyCheck = { ok: true; proof: PasskeyProof } | { ok: false; error: "rejected" | "rate_limited" };
@@ -39,8 +39,9 @@ export async function checkStaffPasskey(raw: unknown, verify: VerifyAssertion, i
   const [named] = await db.select({ passkeyId: staffAuthPasskey.id, authUserId: staffAuthPasskey.userId, id: staffUser.id, email: staffUser.email })
     .from(staffAuthPasskey).innerJoin(staffUser, eq(staffUser.authUserId, staffAuthPasskey.userId)).where(eq(staffAuthPasskey.credentialID, assertion.id));
   if (!presentAndVerified(assertion.response.authenticatorData)) { await refused("not_verified", named ?? null, ip); return REJECTED; }
+  const signedOutSeen = named ? await newestSignedOut(db, named.id) : 0;
   const verified = await verify(assertion);
   if (!named) { await refused("passkey_unknown", null, ip); return REJECTED; }
   if (!verified.ok || verified.passkey.credentialId !== assertion.id) { await refused(verified.ok ? "passkey_failed" : verified.reason, named, ip); return REJECTED; }
-  return { ok: true, proof: { staffUserId: named.id, authUserId: named.authUserId, passkeyId: named.passkeyId, counter: verified.passkey.counter } };
+  return { ok: true, proof: { staffUserId: named.id, authUserId: named.authUserId, passkeyId: named.passkeyId, counter: verified.passkey.counter, signedOutSeen } };
 }
