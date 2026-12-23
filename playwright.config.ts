@@ -1,6 +1,6 @@
 import { defineConfig } from "@playwright/test";
 import path from "node:path";
-import { assertAppUrlIsThisRun, assertE2eDatabase, e2eBaseUrl, e2ePort } from "./tests/e2e/run-config";
+import { assertAppUrlIsThisRun, assertE2eDatabase, ciLimits, e2eBaseUrl, e2ePort } from "./tests/e2e/run-config";
 
 // One run per tree: its own app port (E2E_PORT), mail sink port (E2E_MAIL_PORT) and, in a git worktree, its own database.
 // Refused here, before a server starts, when the database is the shared one in a worktree or APP_URL is another run's.
@@ -12,6 +12,7 @@ export default defineConfig({
   testDir: "tests/e2e",
   testMatch: "**/*.spec.ts",
   workers: 1,
+  ...ciLimits(),
   use: { baseURL },
   webServer: {
     command: `pnpm tsx tests/e2e/mail-sink-cert.ts && pnpm start -p ${e2ePort()}`,

@@ -30,7 +30,7 @@ import { detailsOf, seedHealth } from "../helpers/student-health";
 import { seedEvent, seedSignup } from "../helpers/volunteer";
 import { fznCompany, FZN_SHAPE, startQboStub, type QboStub } from "../helpers/qbo-stub";
 import { seedParentSettings, SIGNINS_ON } from "../helpers/roster-cache";
-import { asOp, auditsOf, connectRoster, queueItem, REALM, seedAnaRivera, seedQueued, staffWith, WORKER } from "../helpers/roster-writes";
+import { asOp, auditsOf, auditText, connectRoster, queueItem, REALM, seedAnaRivera, seedQueued, staffWith, WORKER } from "../helpers/roster-writes";
 import { enterableGuardianRows } from "@/lib/parents/sessions";
 import { holdTheRosterLock } from "../helpers/reconcile";
 
@@ -561,7 +561,22 @@ describe("nobody with a balance is made inactive (the owner's decision of 2026-1
     expect(posts()).toEqual([]);
     expect(await cached("10")).toMatchObject({ active: true });
     expect((await auditsOf("roster.family.deactivate"))[0]!.after).toEqual({ outcome: "refused", code: "open_balance", made: [], notMade: ["11", "12", "10"] });
-    expect(JSON.stringify(await audits())).not.toContain("42.5");
+    expect(auditText(await audits())).not.toContain("42.5");
+  });
+
+  it("the check for the amount passes over a row's own time, and finds the amount in any other field", async () => {
+    const row = { at: new Date("2026-12-23T16:53:42.530Z"), door: "system" as const, actorLabel: "test", action: "roster.family.deactivate" };
+    await db.insert(auditLog).values(row);
+    const at = (await audits()).filter((a) => a.at.getTime() === row.at.getTime());
+    expect(at).toHaveLength(1);
+    expect(JSON.stringify(at)).toContain("42.5"); // the time alone, as failed CI on 2026-12-23
+    expect(auditText(at)).not.toContain("42.5");
+    const [stored] = at;
+    for (const holds of [{ actorLabel: "owes 42.5" }, { targetId: "42.5" }, { before: { balance: 42.5 } }, { after: { balance: 42.5 } }]) {
+      expect(auditText([{ ...stored!, ...holds }]), JSON.stringify(holds)).toContain("42.5");
+    }
+    await db.insert(auditLog).values({ ...row, after: { outcome: "refused", balance: 42.5 } });
+    expect(auditText(await audits())).toContain("42.5");
   });
 
   it("a balance on one member of the family: nobody is made inactive, the others neither", async () => {

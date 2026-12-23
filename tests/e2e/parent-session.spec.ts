@@ -56,6 +56,8 @@ const routes = parentRoutes();
 // strings that would give that family away, in the HTML or in the data sent with it. When the seed gives another
 // family something new (a customer, an invoice, a form), add its recognizable strings here.
 const OTHER_FAMILIES = [
+  // The message to the Rivera family alone: its id, title and words (tests/e2e/messages-seed.ts).
+  "7c1d2f0e-5e2e-4000-8000-00000000e2f7", "Marimba deposit", "marimba deposit",
   // The second family's form signed in the portal: its id and the name typed (tests/e2e/portal-form-seed.ts).
   "e2e00000-0000-4000-8000-000000000012", "Hallsigner",
   // The Rivera family's store order: its id and its total (tests/e2e/store-seed.ts).
