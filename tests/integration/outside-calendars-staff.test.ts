@@ -358,6 +358,9 @@ describe("a calendar that can't be read", () => {
     expect(text(await list())).toContain("Not shown yet");
     expect(text(await page(id))).toContain("The last read didn't work Change its address if it has moved.");
     expect(await outsideCalendarsStatus()).toMatchObject({ status: { tone: "neutral", words: "None shown yet" } });
+    await db.update(outsideCalendar).set({ lastCode: "too_many_events" }).where(eq(outsideCalendar.id, id));
+    expect(text(await page(id))).toContain("The last read didn't work It has grown too big to read, so ask whoever runs it for a smaller one.");
+    await db.update(outsideCalendar).set({ lastCode: "not_public" }).where(eq(outsideCalendar.id, id));
     await showCalendarAction(id);
     expect(text(await list())).toMatch(/Can't be read Families still see its events as of/);
     expect(text(await page(id))).toMatch(/Can't be read Read it again, or change its address if it has moved\. Families still see its events as of/);

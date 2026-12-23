@@ -53,7 +53,7 @@ const askedWords = (code: string): string => ASKED[code as ReadFailure] ?? COULD
 function failingWords(code: string, shown: boolean): string {
   const said = ASKED[code as ReadFailure];
   if (code === "address_sealed") return "Change this calendar and give its address again.";
-  if (said === TOO_BIG || said === TOO_MANY) return "It's too big to show here now.";
+  if (said === TOO_BIG || said === TOO_MANY) return "It has grown too big to read, so ask whoever runs it for a smaller one.";
   return shown ? "Read it again, or change its address if it has moved." : "Change its address if it has moved.";
 }
 

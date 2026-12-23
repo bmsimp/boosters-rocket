@@ -3152,6 +3152,7 @@ test("outside calendars, for the owner to look at", async ({ page }, info) => {
     await page.getByRole("button", { name: "Remove this calendar" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Remove this calendar" }).click();
     await expect(page.getByText("The calendar is removed.")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (document.activeElement === document.body ? "" : document.activeElement?.textContent ?? "")), "the answer has the focus").toContain("The calendar is removed.");
     await both("removed");
     // Turned off by its own button: Integrations says so, and the page is gone.
     await page.goto(base);
