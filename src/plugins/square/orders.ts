@@ -40,9 +40,12 @@ async function paymentsOf(s: SquareSession, order: unknown): Promise<{ paid: num
   return { paid, refunded, pending };
 }
 
-/** One order's standing, from what Square says of it and its payments. */
+/**
+ * One order's standing, from what Square says of it and its payments. The sales tax is the order's own `total_tax_money`,
+ * null (not known) when Square gives no whole amount in US dollars: never 0 for that, and never worked out here.
+ */
 export function standingOf(order: unknown, pay: { paid: number; refunded: number; pending: boolean }): StoreOrderStanding {
-  if (pay.paid > 0) return pay.refunded >= pay.paid ? { state: "refunded", paidCents: pay.paid } : { state: "paid", paidCents: pay.paid };
+  if (pay.paid > 0) return { state: pay.refunded >= pay.paid ? "refunded" : "paid", paidCents: pay.paid, taxCents: usdCents(field(order, "total_tax_money")) };
   if (field(order, "state") === "CANCELED" && !pay.pending) return { state: "expired", paidCents: null };
   return { state: "open", paidCents: null };
 }

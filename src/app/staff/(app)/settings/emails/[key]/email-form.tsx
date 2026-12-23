@@ -67,7 +67,7 @@ export function EmailForm({ emailKey, initial, brand, testTo, canChange }: {
     </Card>
   );
   const previewCard = (
-    <Card title="Preview" titleId="preview-h" description={canChange ? "As a family gets it, with sample values. It follows what you type." : "As a family gets it, with sample values."}>
+    <Card title="Preview" titleId="preview-h" description={canChange ? "As it arrives, with sample values. It follows what you type." : "As it arrives, with sample values."}>
       <EmailPreview subject={preview.subject} html={preview.html} />
     </Card>
   );
@@ -87,7 +87,7 @@ export function EmailForm({ emailKey, initial, brand, testTo, canChange }: {
       <Card title="Words" titleId="words-h">
         <form className="stack" onSubmit={(ev) => { ev.preventDefault(); save(); }}>
           {fixedSubject
-            ? <p className="hint"><b>Subject:</b> {preview.subject}. The portal writes this subject, since it carries the code.</p>
+            ? <p className="hint"><b>Subject:</b> {preview.subject}. The portal writes this subject.</p>
             : <TextInput id="email-subject" label="Subject" hint="Put a field in braces, such as {Club name}." required maxLength={200} value={subject} onChange={(ev) => setSubject(ev.target.value)} />}
           <RichTextEditor id="email-body" label="Email" hint="Type { or press Insert field to add a field. Blocks marked Fixed are written by the portal and can be moved, not removed."
             initial={initial.body} email={editing} onChange={setBody} />
@@ -97,7 +97,7 @@ export function EmailForm({ emailKey, initial, brand, testTo, canChange }: {
             <Button type="submit" busy={saving}>Save the email</Button>
             <Button variant="tonal" busy={testing} onClick={test}>Send me a test</Button>
           </div>
-          <p className="hint">{testTo ? `The test goes to ${testTo}, with the sample values. ` : ""}Saving changes the next &quot;{e.title}&quot; email families get.</p>
+          <p className="hint">{testTo ? `The test goes to ${testTo}, with the sample values. ` : ""}Saving changes the next &quot;{e.title}&quot; email.</p>
         </form>
       </Card>
       <div className="stack">

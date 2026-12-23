@@ -1,7 +1,7 @@
 // The `store.checkout` slot for Square (docs/superpowers/specs/2026-11-29-store-plugin-design.md, sections 2 and 4):
 // one payment link for the whole order, made by Square's Checkout API with an order at the connected location: each
-// line by its variation's id (so Square prices it and adds the tax the club set on the item), its quantity, and "For"
-// as the line's note; the portal's reference as the order's `reference_id`; and the order's own page as the way back.
+// line by its variation's id (so Square prices it), its quantity, and "For" as the line's note; the taxes the club set
+// on each item in Square, asked for (docs/superpowers/specs/2026-12-22-store-sales-tax-design.md, section 4); the portal's reference as the order's `reference_id`; and the order's own page as the way back.
 // Square is told nothing else: no email, no family name. The page is Square's: no card reaches the portal.
 //
 // The link is checked before it is used: its order must be at this location, carry this reference, and price every
@@ -46,6 +46,8 @@ export async function beginSquareCheckout(order: StoreCheckoutOrder): Promise<St
       order: {
         location_id: s.locationId, reference_id: order.reference.slice(0, 40),
         line_items: order.lines.map((l) => ({ catalog_object_id: l.optionSourceId, quantity: String(l.quantity), note: noteFor(l.forName) })),
+        // Asked for, not assumed: Square's guide to orders says so, and what a payment link does without it isn't documented.
+        pricing_options: { auto_apply_taxes: true },
       },
       checkout_options: { redirect_url: order.returnUrl, ask_for_shipping_address: false, allow_tipping: false },
     } });
@@ -77,7 +79,8 @@ export async function beginSquareCheckout(order: StoreCheckoutOrder): Promise<St
 
 /**
  * Whether Square's order is the one asked for: at this location, with this reference, and every line the variation,
- * quantity and price the portal charged (a price Square changed since the last read would charge another amount).
+ * quantity and price the portal charged (a price Square changed since the last read would charge another amount). The
+ * price checked is the line's before tax, so a tax Square adds never reads as a changed price.
  */
 export function madeAsAsked(made: unknown, order: StoreCheckoutOrder, s: { locationId: string }): "price" | "other" | null {
   if (!made || field(made, "location_id") !== s.locationId || field(made, "reference_id") !== order.reference.slice(0, 40)) return "other";

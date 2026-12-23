@@ -1,6 +1,6 @@
 import { GRANTABLE, isPermission, type Permission } from "./registry";
 import { expandRules, type RoleRules } from "./rules";
-import { readTwinOf } from "./words";
+import { readTwinsOf } from "./words";
 
 /**
  * A role as the checklist shows it. `granted` is what its rules give today, worked out by the same expandRules() that
@@ -29,8 +29,7 @@ export function rulesFromChecklist(ticked: readonly unknown[]): ChecklistRules {
   for (const t of ticked) {
     if (typeof t !== "string" || !isPermission(t) || !GRANTABLE.includes(t)) return { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
     chosen.add(t);
-    const twin = readTwinOf(t);
-    if (twin) chosen.add(twin);
+    for (const twin of readTwinsOf(t)) chosen.add(twin);
   }
   if (chosen.size === 0) return { ok: false, errors: ["Tick at least one thing this role lets people do."] };
   return { ok: true, rules: { include: GRANTABLE.filter((p) => chosen.has(p)), exclude: [] } };

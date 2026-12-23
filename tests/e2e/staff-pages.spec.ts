@@ -40,7 +40,8 @@ const VISITS: Record<string, Visit[]> = {
   "/staff/volunteer/credit/[familyId]": [{ family: familyPages.credit, customer: "E2E-FAMILY" }],
   "/staff/forms/evidence/[id]": [{ from: "/staff/forms", links: ['a[href^="/staff/forms/evidence/"]'] }],
   "/staff/forms/requests/[id]": [{ from: "/staff/forms", links: ['a[href^="/staff/forms/requests/"]'] }],
-  "/staff/calendar/[id]": [{ path: `/staff/calendar/${E2E_CALENDAR.game}` }, { path: `/staff/calendar/${E2E_CALENDAR.meeting}` }],
+  "/staff/calendar/[id]": [{ path: `/staff/calendar/${E2E_CALENDAR.game}` }, { path: `/staff/calendar/${E2E_CALENDAR.meeting}` }, { path: `/staff/calendar/${E2E_CALENDAR.practice}` }, { path: `/staff/calendar/${E2E_CALENDAR.rehearsal}` }],
+  "/staff/calendar/[id]/who-came": [{ path: `/staff/calendar/${E2E_CALENDAR.rehearsal}/who-came` }],
   "/staff/groups/[id]": [{ path: `/staff/groups/${E2E_CALENDAR.ownGroup}` }],
   "/staff/messages/[id]": [{ path: `/staff/messages/${E2E_MESSAGE.id}` }],
   "/staff/messages/[id]/edit": [{ path: `/staff/messages/${E2E_MESSAGE.id}/edit` }],
@@ -76,9 +77,10 @@ async function withStore<T>(key: string | undefined, measure: () => Promise<T>):
 /**
  * Pages that are Not found in the seed: Square settings, there only while the club's store is in Square (opened by
  * tests/e2e/screenshots.spec.ts with the store turned to Square, which checks there that it doesn't scroll sideways), and
- * Add families from a spreadsheet, there only with no books (tests/e2e/roster-import.spec.ts, which checks the same).
+ * Add families from a spreadsheet and Discount codes, there only with no books (tests/e2e/roster-import.spec.ts and
+ * tests/e2e/screenshots.spec.ts, which check the same).
  */
-const OFF_IN_SEED = ["/staff/settings/square", "/staff/roster/import"];
+const OFF_IN_SEED = ["/staff/settings/square", "/staff/roster/import", "/staff/store/codes"];
 
 const staffRoutes = () => parentRoutes(STAFF_DIR).map((r) => (r === "/" ? "/staff" : `/staff${r}`)).filter((r) => !OFF_IN_SEED.includes(r));
 const visitsOf = (route: string): Visit[] => VISITS[route] ?? (route.includes("[") ? [] : [{ path: route }]);

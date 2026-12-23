@@ -378,7 +378,7 @@ function confirmRowsOf(r: RecordNames): SQL | undefined {
 
 /**
  * The rows a family or student record's older names find:a row naming one of its customers under a target type that
- * names a customer of that kind (CUSTOMER_TARGET_TYPES), and a tick's or waiver's row, whose target is
+ * names a customer of that kind (CUSTOMER_TARGET_TYPES), and a tick's, waiver's or answer's row, whose target is
  * "<requirement>:<subject>", naming the customer (before the seasons moved) or the record (since).
  */
 function recordsOlderNames(r: RecordNames): SQL | undefined {
@@ -392,7 +392,7 @@ function recordsOlderNames(r: RecordNames): SQL | undefined {
     confirmRowsOf(r),
     ...named(sql`${auditLog.targetId}`, r.families, (e, c) => and(inArray(auditLog.targetType, [...CUSTOMER_TARGET_TYPES.family]), inArray(e, c))!),
     ...named(sql`${auditLog.targetId}`, r.students, (e, c) => and(inArray(auditLog.targetType, [...CUSTOMER_TARGET_TYPES.student]), inArray(e, c))!),
-    and(eq(auditLog.targetType, "requirement_progress"), or(endsWith(sql`${auditLog.targetId}`, [r.id]), ...named(sql`${auditLog.targetId}`, r.families, endsWith), ...named(sql`${auditLog.targetId}`, r.students, endsWith))),
+    and(inArray(auditLog.targetType, ["requirement_progress", "requirement_answer"]), or(endsWith(sql`${auditLog.targetId}`, [r.id]), ...named(sql`${auditLog.targetId}`, r.families, endsWith), ...named(sql`${auditLog.targetId}`, r.students, endsWith))),
   );
 }
 

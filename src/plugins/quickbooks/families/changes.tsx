@@ -181,7 +181,7 @@ function RecordChanges({ who, c, rename, deactivate, warning, edit, extra, follo
         : deactivate && c.active && <DeactivateForm label={`Make ${c.displayName} inactive`} warning={warning} note={record && <HealthNote of={record.kind === "student" ? "this student" : "its students"} />}
         act={record ? deactivateLinkedAction.bind(null, edit.rosterTag, record.kind, record.id) : deactivateAction.bind(null, edit.rosterTag, c.qboId, version)} />}
       {deactivate && !c.active && follow && record && !(record.kind === "student" && edit.keptMoves?.has(c.qboId)) && <DeactivateForm label={`Make ${c.displayName} inactive in the portal`} note={<HealthNote of={record.kind === "student" ? "this student" : "its students"} />}
-        warning={`QuickBooks already has ${c.displayName} inactive. This makes the portal's record match, and sends nothing.`}
+        warning={`QuickBooks already has ${c.displayName} inactive. This makes the portal's record match, and sends nothing. Their places on volunteer shifts that haven't started are freed.`}
         act={deactivateLinkedAction.bind(null, edit.rosterTag, record.kind, record.id)} />}
     </Drawer>
   );
@@ -264,7 +264,7 @@ export function FamilyChanges({ shape, family, edit, cover, inactiveRecords, lin
       )}
       {family.students.filter((s) => !inactiveRecords.has(s.qboId)).map((s) => (
         <RecordChanges key={s.qboId} who="the student" c={s} rename={offered.has("rename_student")} deactivate={offered.has("deactivate_student")} edit={edit} follow
-          warning="They're no longer counted in the family's season, and their invoices stop showing to the family. If QuickBooks shows a balance, owed or a credit, or the portal can't read it, nothing is made inactive until it's settled there." />
+          warning="They're no longer counted in the family's season, and their invoices stop showing to the family. Their places on volunteer shifts that haven't started are freed. If QuickBooks shows a balance, owed or a credit, or the portal can't read it, nothing is made inactive until it's settled there." />
       ))}
       {/* A Parent customer a portal guardian is linked to is changed through the guardian (stage 3's slice 9h); one that
           exists in QuickBooks alone keeps its own forms, QuickBooks first, changing nothing in the portal. */}
@@ -297,7 +297,7 @@ export function MemberChanges({ member, edit, shape }: { member: Cust; edit: Edi
   return (
     <Card title="Change in QuickBooks" titleId="member-changes-h">
       <ChangesInQuickBooks shape={shape} />
-      <RecordChanges who="the member" c={member} rename deactivate edit={edit} follow warning="They can no longer sign in. If QuickBooks shows a balance, owed or a credit, or the portal can't read it, nothing is made inactive until it's settled there." />
+      <RecordChanges who="the member" c={member} rename deactivate edit={edit} follow warning="They can no longer sign in. Their places on volunteer shifts that haven't started are freed. If QuickBooks shows a balance, owed or a credit, or the portal can't read it, nothing is made inactive until it's settled there." />
     </Card>
   );
 }

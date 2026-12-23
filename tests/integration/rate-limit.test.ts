@@ -63,7 +63,7 @@ describe("database rate limits", () => {
     // registration night (spec §1 Rate limits). All in 15 minutes.
     const window = { windowMs: 15 * 60 * 1000 };
     const { contact_save_parent, form_open_parent, volunteer_checkin_parent, volunteer_signup_parent, email_request_parent, email_confirm_parent, staff_email_person, email_link_ip, email_link_token, buyout_parent,
-      password_reask_parent, password_change_parent, signin_settings_parent, signin_reset_person, calendar_feed_token, calendar_feed_miss_ip, calendar_link_parent, store_check_parent, store_checkout_parent, staff_passkey_ip, staff_link_ip, staff_link_token, staff_link_person, guardian_ask_parent, ...signIn } = RATE_LIMITS;
+      password_reask_parent, password_change_parent, signin_settings_parent, signin_reset_person, calendar_feed_token, calendar_feed_miss_ip, calendar_link_parent, absence_parent, store_check_parent, store_checkout_parent, store_code_parent, staff_passkey_ip, staff_link_ip, staff_link_token, staff_link_person, guardian_ask_parent, ...signIn } = RATE_LIMITS;
     // A parent asking for another guardian: five a day per person, never per family.
     expect(guardian_ask_parent).toEqual({ max: 5, windowMs: 24 * 60 * 60 * 1000 });
     expect(signIn).toEqual({ code_send_email: { max: 3, ...window }, code_send_ip: { max: 60, ...window }, code_check_ip: { max: 180, ...window },
@@ -94,10 +94,14 @@ describe("database rate limits", () => {
     expect(calendar_feed_token).toEqual({ max: 60, windowMs: 60 * 60 * 1000 });
     expect(calendar_feed_miss_ip).toEqual({ max: 600, windowMs: 60 * 60 * 1000 });
     expect(calendar_link_parent).toEqual({ max: 10, windowMs: 60 * 60 * 1000 });
+    // Saying a student can't make an event (src/lib/calendar/my-absences.ts): each press may email a staff member.
+    expect(absence_parent).toEqual({ max: 60, windowMs: 60 * 60 * 1000 });
     // The club store (src/lib/store/states.ts and bag.ts), counted per person: Check again asks the store service, 30
     // in 15 minutes; a checkout may make a payment page there, 10 an hour.
     expect(store_check_parent).toEqual({ max: 30, ...window });
     expect(store_checkout_parent).toEqual({ max: 10, windowMs: 60 * 60 * 1000 });
+    // A discount code typed in the bag, per person (the discount codes spec, section 7).
+    expect(store_code_parent).toEqual({ max: 10, ...window });
     // Opening a form to sign and checking how it stands (src/lib/forms/signing.ts), counted per person: each asks the
     // club's Documenso once. A family signing a dozen forms in a sitting stays well under it.
     expect(form_open_parent).toEqual({ max: 120, ...window });

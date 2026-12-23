@@ -1,5 +1,5 @@
 import { db } from "@/lib/db/client";
-import { calendarFeed, clubEvent, clubEventGroup, clubGroup, clubGroupMember } from "@/lib/db/schema";
+import { calendarFeed, clubEvent, clubEventGroup, clubGroup, clubGroupMember, eventAbsence, eventAttendance } from "@/lib/db/schema";
 import { feedTokenColumns, newFeedToken } from "@/lib/calendar/feed";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { clubToday } from "@/lib/settings/club";
@@ -13,6 +13,8 @@ export async function seedClubEvent(o: {
   title: string; createdBy: string; inDays?: number; on?: string; endsOn?: string; kind?: ClubEventKind; allDay?: boolean; startsAt?: string; endsAt?: string;
   place?: string; details?: string; staffNote?: string; groups?: string[]; seriesId?: string;
   cancelled?: { by: string; words?: string };
+  /** It asks families to say if a student can't make it; a staff member's id is emailed each time. */
+  asks?: true | string;
 }): Promise<string> {
   const startsOn = o.on ?? daysAfter(await clubToday(), o.inDays ?? 3);
   const allDay = o.allDay ?? false;
@@ -21,6 +23,7 @@ export async function seedClubEvent(o: {
     id, seriesId: o.seriesId ?? id, title: o.title, kind: o.kind ?? "practice", startsOn, endsOn: o.endsOn ?? startsOn, allDay,
     startsAt: allDay ? null : (o.startsAt ?? "18:00"), endsAt: allDay ? null : (o.endsAt ?? "20:00"),
     place: o.place ?? "", details: o.details ?? "", staffNote: o.staffNote ?? "", audience: o.groups ? "groups" : "everyone", createdBy: o.createdBy,
+    asksAbsence: o.asks !== undefined, absenceToldTo: typeof o.asks === "string" ? o.asks : null,
     ...(o.cancelled ? { cancelledAt: new Date(), cancelledBy: o.cancelled.by, cancelWords: o.cancelled.words ?? null } : {}),
   });
   if (o.groups?.length) await db.insert(clubEventGroup).values(o.groups.map((groupId) => ({ eventId: id, groupId })));
@@ -40,7 +43,7 @@ export type FamilyCalendar = {
   groupId: string;
   /** The event for a group only this family's student is in: its id opens /calendar/[id] for this family alone. */
   groupEventId: string;
-  /** Its title and group name: this family's alone. */
+  /** Its title, its group's name and the reason the family gave for a student who can't make it: this family's alone. */
   markers: string[];
   /** The Everyone event's title and this family's group event's, which /calendar must show it. */
   page: string[];
@@ -53,22 +56,27 @@ export type FamilyCalendar = {
 /**
  * The club calendar for family A and family B (tests/helpers/parent.ts): an Everyone event, the same for both, with a
  * note for staff; and for each family a group only its first student is in, with an event for that group alone and a
- * note for staff on it. Each group's name and its event's title are that family's markers.
+ * note for staff on it. That event asks who can't make it: the family has said its student can't, with a reason, and
+ * staff have marked them (a mark no family reads before the event ends). Each group's name, its event's title and the
+ * reason are that family's markers.
  */
-export async function seedTwoFamilyCalendar(a: { studentQboId: string }, b: { studentQboId: string }): Promise<{ everyoneId: string; a: FamilyCalendar; b: FamilyCalendar }> {
+export async function seedTwoFamilyCalendar(a: { studentQboId: string; parentId: string }, b: { studentQboId: string; parentId: string }): Promise<{ everyoneId: string; a: FamilyCalendar; b: FamilyCalendar }> {
   const staff = await seedStaff({ email: "calendar.keeper@club.example", name: "Calla Calendarkeeper" });
   const everyone = "Spring concert dress rehearsal";
   const everyoneNote = "Staff only: the piano tuner comes at 3 QR-CAL-STAFF-01";
   const everyoneId = await seedClubEvent({ title: everyone, kind: "concert", inDays: 2, place: "Fine Arts Center", details: "Wear concert black.", staffNote: everyoneNote, createdBy: staff.id });
-  const own = async (family: "A" | "B", studentQboId: string, title: string, group: string, note: string): Promise<FamilyCalendar> => {
-    const groupId = await seedClubGroup(group, [studentQboId]);
-    const groupEventId = await seedClubEvent({ title, kind: "practice", inDays: family === "A" ? 4 : 5, place: "Band room", staffNote: note, groups: [groupId], createdBy: staff.id });
-    return { groupId, groupEventId, markers: [title, group], page: [everyone, title], staffOnly: [everyoneNote, note] };
+  const own = async (family: "A" | "B", who: { studentQboId: string; parentId: string }, title: string, group: string, note: string, reason: string): Promise<FamilyCalendar> => {
+    const groupId = await seedClubGroup(group, [who.studentQboId]);
+    const groupEventId = await seedClubEvent({ title, kind: "practice", inDays: family === "A" ? 4 : 5, place: "Band room", staffNote: note, groups: [groupId], createdBy: staff.id, asks: true });
+    const studentId = await studentRecord(who.studentQboId);
+    await db.insert(eventAbsence).values({ eventId: groupEventId, studentId, saidBy: who.parentId, reason });
+    await db.insert(eventAttendance).values({ eventId: groupEventId, studentId, came: false, markedBy: staff.id });
+    return { groupId, groupEventId, markers: [title, group, reason], page: [everyone, title], staffOnly: [everyoneNote, note] };
   };
   return {
     everyoneId,
-    a: await own("A", a.studentQboId, "Quillfeather sectional rehearsal", "Quillfeather ensemble", "Staff only: Quillfeather bus QR-CAL-STAFF-A"),
-    b: await own("B", b.studentQboId, "Wrenhallow sectional rehearsal", "Wrenhallow ensemble", "Staff only: Wrenhallow bus QR-CAL-STAFF-B"),
+    a: await own("A", a, "Quillfeather sectional rehearsal", "Quillfeather ensemble", "Staff only: Quillfeather bus QR-CAL-STAFF-A", "Quillfeather reunion upstate"),
+    b: await own("B", b, "Wrenhallow sectional rehearsal", "Wrenhallow ensemble", "Staff only: Wrenhallow bus QR-CAL-STAFF-B", "Wrenhallow reunion downstate"),
   };
 }
 

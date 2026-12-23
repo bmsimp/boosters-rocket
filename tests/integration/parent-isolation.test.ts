@@ -116,6 +116,8 @@ const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   "/payments": (family) => [family.spec.family.name, ...moneyMarkers(family.spec)],
   // Every step of the current season, the family's own requirements among them, and its students by name.
   "/season": (family) => [family.spec.family.name, ...family.spec.students.map((s) => s.name), ...family.season!.page],
+  // The question asked of the family's own student alone, with its answer.
+  "/season/questions": (family) => family.season!.questions,
   // The event both families signed up for, the one count every family sees, and the family's own sign-up.
   "/volunteer": (family) => [family.spec.family.name, ...family.volunteer!.page, ...family.buyout!.page],
   // The family's own buy-out: the requirement and where it stands, A's invoiced and B's paid.

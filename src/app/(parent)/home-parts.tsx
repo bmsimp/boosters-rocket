@@ -3,6 +3,7 @@ import type { MySeason } from "@/lib/seasons/my-season";
 import type { Line } from "@/lib/seasons/progress";
 import type { HomeCards } from "@/plugins/types";
 import { dueState } from "@/lib/due";
+import { CLOSED_UNANSWERED, isClosed } from "@/lib/seasons/question";
 import { STATE_WORDS } from "@/lib/forms/states";
 import { firstName } from "@/lib/parents/first-name";
 import { List, ListRow, ListSubRow } from "../components/ui/list";
@@ -34,15 +35,16 @@ function askedNow(season: MySeason | null, students: MyStudent[] | null): { key:
 
 /**
  * The way to a requirement still to do, where the parent can act on it: a form on the Forms page ("Sign" while it waits
- * for their signature), a volunteering one on Volunteer. A plain link: the Forms page makes a form's request when it is
+ * for their signature), a volunteering one on Volunteer, a question on Questions until its due date has passed. A plain link: the Forms page makes a form's request when it is
  * opened, which must happen when a guardian asks for it and never ahead of time. Nothing for what staff record.
  */
-function LineAction({ line, who }: { line: Line; who: string | null }) {
+function LineAction({ line, who, today }: { line: Line; who: string | null; today: string }) {
   const named = <span className="visually-hidden">: {line.title}{who ? `, ${who}` : ""}</span>;
   if (line.kind === "form" && line.words !== STATE_WORDS.notReady) {
     return <LinkButton plain size="sm" variant="tonal" href="/forms">{line.words === STATE_WORDS.notSigned ? "Sign" : "Open"}{named}</LinkButton>;
   }
   if (line.kind === "volunteer") return <LinkButton plain size="sm" variant="tonal" href="/volunteer">Open{named}</LinkButton>;
+  if (line.kind === "question" && !isClosed(line.dueOn, today)) return <LinkButton plain size="sm" variant="tonal" href="/season/questions">Answer{named}</LinkButton>;
   return null;
 }
 
@@ -68,7 +70,8 @@ export function HomeToDo({ money, season, students, health = [], paymentsByHand 
         {left.map(({ key, line, who }) => (
           <ListRow key={key} status={{ tone: isLate(line, today) ? "late" : "due", words: line.words }} title={<RequirementTitle line={line} />}
             meta={[who && <span className="when">{firstName(who) ?? who}</span>, line.dueOn && <RequirementDue key="due" line={line} today={today} />]}
-            action={<LineAction line={line} who={who} />} />
+            action={<LineAction line={line} who={who} today={today} />}
+            detail={line.kind === "question" && isClosed(line.dueOn, today) && <p className="hint">{CLOSED_UNANSWERED}</p>} />
         ))}
         {health.map((s) => <ListRow key={s.studentId} href={`/family/health/${s.studentId}`} status={{ tone: "due", words: s.again ? "Please write these again" : "Not added yet" }} title={`Add ${s.call}'s health details`} meta="For trips" />)}
         {empty && <ListRow status={{ tone: "done" }} title={money?.figures ? "Nothing to do right now" : "Nothing to sign or do right now"} />}

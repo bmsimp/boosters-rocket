@@ -13,7 +13,8 @@ import { recordNameWords } from "./words";
 // (changeInPortal(), src/plugins/quickbooks/writes/writes.ts). Each caller holds the records lock, has looked the
 // record up and locked its row, and has made its own refusals first. Nothing is sent anywhere. No guardian row is
 // touched and no sign-in hold is set or ended: who may sign in follows by the gate's own rule (guardianRowCounts()),
-// and is said. A student's forms, season ticks and volunteer places stay as they were while inactive, so they carry on.
+// and is said. A student's forms and season ticks stay as they were while inactive, so they carry on; places on
+// shifts to come were freed by the worker (src/lib/volunteer/inactive.ts) and don't come back.
 // Staff-only: any family's guardians by name (tests/integration/page-guards.test.ts, STAFF_ONLY_IMPORTS).
 
 /**
