@@ -24,8 +24,8 @@ function state(key: string, s: ProviderSummary | undefined): { state: "done" | "
 
 /**
  * Staff sign-in, an integration's page (the Settings spec): its head with the status, then one card for each provider
- * (Microsoft, Google: the spec's decision 7), each with what is set, its credential's expiry (staff sign-in has no
- * Health line, so the expiry is said here), and the change. Each card is an anchor the Integrations page's rows lead
+ * (Microsoft, Google: the spec's decision 7), each with what is set, its credential's expiry (Health's
+ * Staff sign-in line warns of it too), and the change. Each card is an anchor the Integrations page's rows lead
  * to (`#staff-microsoft`, `#staff-google`). Removing a provider is on the steps' page, as it is today.
  */
 export default async function SignInSettingsPage() {
