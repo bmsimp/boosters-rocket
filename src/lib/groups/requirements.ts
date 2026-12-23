@@ -7,14 +7,14 @@ import { and, asc, count, desc, eq, exists, gt, inArray, or, sql } from "drizzle
 import { alias } from "drizzle-orm/pg-core";
 import { db, type Tx } from "@/lib/db/client";
 import { clubGroup, clubGroupMember, family, requirement, requirementCoverGroup, season, seasonStep, student } from "@/lib/db/schema";
-import { firstName } from "@/lib/parents/first-name";
 import { memberIsAsked } from "./rule";
+import { ASKS_NOTHING, type OnlyThrough } from "./words";
 
 /**
  * The seasons whose requirements the Groups pages count and speak of: the current one (or the newest, when none is
  * current) and any made after it. A past season follows its groups too, but nobody is asked for anything in it.
  */
-const seasonCounts = (q: Tx | typeof db) => {
+export const seasonCounts = (q: Tx | typeof db) => {
   const current = alias(season, "current_season");
   const isCurrent = q.select({ one: sql`1` }).from(current).where(eq(current.isCurrent, true));
   const madeBefore = q.select({ one: sql`1` }).from(current).where(and(eq(current.isCurrent, true), gt(season.createdAt, current.createdAt)));
@@ -42,9 +42,7 @@ export async function requirementCounts(): Promise<Map<string, number>> {
   return new Map(rows.map((r) => [r.groupId, r.n]));
 }
 
-/** How many requirements ask a student, and how many their family, only because the student is in one group. */
-export type OnlyThrough = { student: number; family: number };
-export const ASKS_NOTHING: OnlyThrough = { student: 0, family: 0 };
+export { ASKS_NOTHING, nowAskedWords, requirementsWords, stopsWords, type OnlyThrough } from "./words";
 
 /**
  * For each student of a group, the requirements that ask them, or their family, through this group and nothing else:
@@ -71,30 +69,6 @@ export async function onlyThrough(groupId: string, tx?: Tx): Promise<Map<string,
     out.set(String(r.studentId), { ...had, [r.appliesTo]: had[r.appliesTo] + 1 });
   }
   return out;
-}
-
-/** "1 requirement", "2 requirements". */
-export const requirementsWords = (n: number) => `${n} ${n === 1 ? "requirement" : "requirements"}`;
-
-/** Who is asked, by first name where it can be told: "Maya", "Maya's family", or "Maya and their family". */
-function whoWords(name: string, n: OnlyThrough): { words: string; many: boolean } {
-  const first = firstName(name) ?? name;
-  if (n.family === 0) return { words: first, many: false };
-  return n.student === 0 ? { words: `${first}'s family`, many: false } : { words: `${first} and their family`, many: true };
-}
-
-/** What leaving the group does, said first: "Maya stops being asked for 2 requirements." Null when it changes nothing. */
-export function stopsWords(name: string, n: OnlyThrough): string | null {
-  const total = n.student + n.family;
-  if (total === 0) return null;
-  const who = whoWords(name, n);
-  return `${who.words} ${who.many ? "stop" : "stops"} being asked for ${requirementsWords(total)}.`;
-}
-
-/** What joining the group did: "2 requirements are now asked of Maya." Null when nothing more is asked. */
-export function nowAskedWords(name: string, n: OnlyThrough): string | null {
-  const total = n.student + n.family;
-  return total === 0 ? null : `${requirementsWords(total)} ${total === 1 ? "is" : "are"} now asked of ${whoWords(name, n).words}.`;
 }
 
 /** The groups each of these requirements is asked of, by name, active or not, by the requirement's id. */

@@ -752,6 +752,14 @@ Issue #244, with the owner's decisions of 2026-12-21, beside section 6 of
 |---|---|---|---|
 | N.1 | Home offers notifications right below To do on a device that doesn't have them on: one press that turns every kind on, or the Home Screen steps on an iPhone or iPad that needs them first; nothing where they are on, blocked or not possible, after "Not now" on that device, beside the passkey offer, or for a family the portal may not show | Built. Owner check 47: real phones | `src/lib/push/offer.ts`, `src/app/(parent)/notification-offer.tsx`; `notification-offer.test.ts`, `push-rules.test.ts` "Home offers the button where one press can turn them on…", `tests/e2e/notification-offer.spec.ts` |
 
+## A student's groups
+
+`docs/superpowers/specs/2026-12-21-groups-everywhere-design.md`, its slice G3 (issue #409). Slice G1's requirement is row 10.1.10.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| SG.1 | A family's page names each active student's groups, with QuickBooks on and with no books, and Choose groups changes several at once, all or nothing, for staff who may keep groups; the answer says what is asked now and no longer (sections 4, 6, 8 and 9) | Built | `src/lib/groups/student-groups.ts`, `src/app/staff/(app)/roster/[id]/student-groups.tsx`; `student-groups.test.ts` "names each active student's groups…", "joins and leaves several at once…", "changes nothing at all when one group is unknown or inactive…", "needs both permissions…"; `tests/e2e/student-groups.spec.ts` |
+
 ## Lists staff download
 
 Issue #341, the owner's decision of 2026-12-22. No spec.
