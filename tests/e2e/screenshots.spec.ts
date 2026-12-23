@@ -2023,6 +2023,57 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await change.getByRole("button", { name: "Save to QuickBooks" }).click(); // nothing changed: nothing is asked of QuickBooks
     await expect(change.getByText("Nothing to save")).toBeVisible();
     await drawerShot(change, "store-i1-change-answer");
+    await page.keyboard.press("Escape");
+
+    // Retire (slice I2): the tee, which that payment uses, and the ticket ticked; its confirm. Nothing is pressed in it.
+    await page.goto("/staff/store/items");
+    for (const name of ["Spirit tee", "Spring concert ticket"]) await page.getByRole("checkbox", { name: new RegExp(name) }).check();
+    if (info.project.name === "phone") await page.getByRole("button", { name: /selected · Actions/ }).click();
+    await settle(page);
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot(shot(`store-i2-ticked-${scheme}`, info.project.name));
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.getByRole("button", { name: "Retire 2 items" }).click();
+    const retire = page.getByRole("dialog", { name: "Retire 2 items?" });
+    await expect(retire.getByText(/^Spirit tee is used for Spirit wear package, .*No new invoice for it can be made from the portal\.$/)).toBeVisible();
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await drawerShot(retire, `store-i2-retire-${scheme}`);
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    // Retired items, with one whose bring back is on its way.
+    await page.goto("/staff/store/items?show=retired");
+    await expect(page.getByText("No retired items.")).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("store-i2-retired-none", info.project.name));
+    await sql`UPDATE store_item SET shown = false, gone_at = now(), retired_at = '2026-12-20T18:00:00Z' WHERE id IN (${ids.tee}, ${ids.ticket})`;
+    await sql`INSERT INTO write_queue (realm_id, request, state, sent, last_code, next_try_at) VALUES
+      (${REALM}, ${sql.json({ op: "store_item_active", itemQboId: "9205", active: true, name: "Spring concert ticket" })}, 'waiting', false, 'busy', ${new Date(Date.now() + 3_600_000).toISOString()})`;
+    await page.goto("/staff/store/items?show=retired");
+    await expect(page.getByText("Change on its way")).toBeVisible();
+    await page.getByRole("checkbox", { name: /Spirit tee/ }).check();
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot(shot(`store-i2-retired-${scheme}`, info.project.name));
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    if (info.project.name === "desktop") {
+      const size = page.viewportSize()!;
+      await page.setViewportSize({ width: 2560, height: 1440 });
+      await settle(page);
+      await page.screenshot(shot("store-i2-retired-2560", info.project.name));
+      await page.setViewportSize(size);
+    }
+    if (info.project.name === "phone") await page.getByRole("button", { name: /selected · Actions/ }).click();
+    await page.getByRole("button", { name: "Bring back 1 item" }).click();
+    await drawerShot(page.getByRole("dialog", { name: "Bring back 1 item" }), "store-i2-bring-back");
+    await sql`DELETE FROM write_queue WHERE request->>'op' = 'store_item_active'`;
+    await sql`UPDATE store_item SET shown = true, gone_at = null, retired_at = null WHERE id IN (${ids.tee}, ${ids.ticket})`;
     await sql`DELETE FROM requirement WHERE item_qbo_id = '9201'`;
 
     // The widest rows there are: a shown group of two prices between two shown items (so both Move buttons), and a group
@@ -2171,7 +2222,7 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
     await settle(page);
     await page.screenshot(shot("store-q1-settings-other", info.project.name));
   } finally {
-    await sql`DELETE FROM write_queue WHERE request->>'op' = 'store_item_update'`;
+    await sql`DELETE FROM write_queue WHERE request->>'op' IN ('store_item_update', 'store_item_active')`;
     await sql`DELETE FROM requirement WHERE item_qbo_id = '9201'`;
     await sql`DELETE FROM store_option WHERE item_id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket}, ${ids.group})`;
     await sql`DELETE FROM store_item WHERE id IN (${ids.tee}, ${ids.ym}, ${ids.yl}, ${ids.am}, ${ids.ticket}, ${ids.group}, ${ids.empty})`;

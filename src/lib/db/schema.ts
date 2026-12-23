@@ -858,7 +858,12 @@ export type StoreItemFields = { name: string; priceCents: number | null; descrip
  * `keptAt`, the database's clock: when the store last took the item's words from QuickBooks for this change, made or not.
  */
 export type StoreItemChange = { op: "store_item_update"; itemQboId: string; was: StoreItemFields; change: Partial<StoreItemFields>; sentVersion?: string; keptAt?: string };
-export type QueuedWrite = RosterWrite | BuyoutWrite | StoreInvoiceWrite | StoreItemWrite | StoreItemChange;
+/**
+ * A QuickBooks item the store sells made inactive there (retired), or active again (brought back): slice I2 of the same
+ * spec. `active` is what is asked, `name` the item's as the press found it. `sentVersion` and `keptAt` are as a change's.
+ */
+export type StoreItemActive = { op: "store_item_active"; itemQboId: string; active: boolean; name: string; sentVersion?: string; keptAt?: string };
+export type QueuedWrite = RosterWrite | BuyoutWrite | StoreInvoiceWrite | StoreItemWrite | StoreItemChange | StoreItemActive;
 
 /**
  * Staff roster writes and buy-out invoice writes that QuickBooks didn't take at the time and may take later (v1 spec §4,
@@ -2399,6 +2404,9 @@ export const storeItem = pgTable("store_item", {
   ownDescription: text("own_description").notNull().default(""),
   ships: text("ships", { enum: ITEM_SHIPS }).notNull().default("no"),
   goneAt: timestamp("gone_at", { withTimezone: true }),
+  // When staff made it inactive at its source from the portal (Retire, QuickBooks'): what Retired items lists. Null once
+  // it is brought back, or a read finds it active again.
+  retiredAt: timestamp("retired_at", { withTimezone: true }),
   createdAt: created(),
   updatedAt: updated(),
 }, (t) => [

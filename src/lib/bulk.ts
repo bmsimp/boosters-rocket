@@ -10,9 +10,9 @@ export const PRESS_MAX = 200;
 /** At most this many ids are taken from the browser in one press (the rows past PRESS_MAX are handed back untried). */
 export const ASK_MAX = 2000;
 
-type Done = { ok: true; message: string } | { ok: false; errors: string[] };
+type Done = { ok: true; message: string; /** What this row's answer says in place of the press's own word for done. */ said?: string } | { ok: false; errors: string[] };
 /** One row's outcome: done, skipped with a plain reason (the single press's refusal), or failed (it threw). */
-export type RowDone = { id: string; outcome: "done" } | { id: string; outcome: "skipped" | "failed"; why: string };
+export type RowDone = { id: string; outcome: "done"; said?: string } | { id: string; outcome: "skipped" | "failed"; why: string };
 /**
  * A bulk press's answer: each row tried, in the order sent, and the ids left untried past the cap (`left`), for the next
  * press. Or a refusal of the whole press before any row was tried (its arguments weren't ones a page sends).
@@ -38,15 +38,16 @@ export function idsFrom(raw: unknown, valid: (id: string) => boolean): string[] 
 }
 
 /**
- * Does each of the first PRESS_MAX items by the single row's press (`one`), one after the other, each its own
+ * Does each of the first `max` items (PRESS_MAX) by the single row's press (`one`), one after the other, each its own
  * transaction: done, skipped with the refusal's words (`why`, which may shorten them), or failed when it threw. A
  * refusal `stop` names (one every later row would meet too: the roster read from another company, the roster lock
  * busy) skips the rest with the same words, untried.
  */
 export async function eachRow<T>(items: readonly T[], idOf: (item: T) => string, one: (item: T) => Promise<Done>,
-  o: { why?: (errors: string[]) => string; stop?: (errors: string[]) => boolean } = {}): Promise<{ rows: RowDone[]; left: string[] }> {
+  o: { why?: (errors: string[]) => string; stop?: (errors: string[]) => boolean; max?: number } = {}): Promise<{ rows: RowDone[]; left: string[] }> {
   const why = o.why ?? ((errors: string[]) => errors.join(" "));
-  const now = items.slice(0, PRESS_MAX);
+  const max = Math.min(o.max ?? PRESS_MAX, PRESS_MAX);
+  const now = items.slice(0, max);
   const rows: RowDone[] = [];
   let stopped: string | null = null;
   for (const item of now) {
@@ -60,11 +61,11 @@ export async function eachRow<T>(items: readonly T[], idOf: (item: T) => string,
       rows.push({ id, outcome: "failed", why: ROW_FAILED });
       continue;
     }
-    if (r.ok) { rows.push({ id, outcome: "done" }); continue; }
+    if (r.ok) { rows.push({ id, outcome: "done", ...(r.said === undefined ? {} : { said: r.said }) }); continue; }
     rows.push({ id, outcome: "skipped", why: why(r.errors) });
     if (o.stop?.(r.errors)) stopped = why(r.errors);
   }
-  return { rows, left: items.slice(PRESS_MAX).map(idOf) };
+  return { rows, left: items.slice(max).map(idOf) };
 }
 
 /** "10 linked, 2 skipped, 1 failed.", with "N more are still selected" when the cap left some untried. */

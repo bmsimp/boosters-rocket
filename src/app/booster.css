@@ -524,6 +524,8 @@ dialog.sheet[open]:not(:modal) { position: static; display: block; width: auto; 
 .bulk-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .bulk-bar .btn-text:not(dialog .btn) { --btn-fg: var(--on-primary-container); }
 .bulk-actions .btn:not(.btn-danger):not(dialog .btn) { --btn-bg: var(--primary); --btn-fg: var(--on-primary); } /* the toolbar's action is its filled button */
+.bulk-actions .btn-danger:not(dialog .btn) { --btn-bg: var(--late-container); } /* its words don't reach 4.5:1 on the bar's own color in dark */
+.bulk-actions .btn-danger:not(dialog .btn):hover { background-color: color-mix(in srgb, var(--late) var(--sl-hover), var(--late-container)); }
 .bulk-menu { display: none; }
 .bulk-note { font: var(--body-m); } /* what the press will do, in one sentence, given with the action: on the bar's first line, and in the phone's sheet */
 @media (min-width: 840px) {

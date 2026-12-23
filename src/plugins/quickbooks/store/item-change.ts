@@ -58,7 +58,7 @@ export const formOf = (f: StoreItemFields): ItemForm => ({ name: f.name, price: 
   tax: f.taxable === null ? "" : f.taxable ? "taxable" : "exempt" });
 
 /** An item's fields as QuickBooks answers them, read as the list's own read does; null when it isn't this item, or can't be read. */
-function fieldsOf(raw: Record<string, unknown> | undefined, itemQboId: string): StoreItemFields | null {
+export function fieldsOf(raw: Record<string, unknown> | undefined, itemQboId: string): StoreItemFields | null {
   const name = typeof raw?.Name === "string" ? raw.Name.trim().slice(0, 200) : "";
   if (!raw || raw.Id !== itemQboId || !name) return null;
   const f = storeFieldsOf(raw);
@@ -98,13 +98,29 @@ export async function itemUses(itemQboIds: readonly string[], tx?: Tx): Promise<
   return uses;
 }
 
-/** The changes asked for and not yet in QuickBooks, by item: on their way, or stuck on Reconciliation. */
+/** The queue's rows that change an item QuickBooks has: its fields, or whether it is active (./item-retire.ts). */
+const CHANGES_ITEM = sql`${writeQueue.request}->>'op' in ('store_item_update', 'store_item_active')`;
+
+/**
+ * One change at a time for an item, whichever kind: a second press, or another staff member's, waits here until the
+ * caller's transaction ends, then finds the first. Why it must wait for that one, in words, or null when none is open.
+ */
+export async function openChangeWords(tx: Tx, realmId: string, itemQboId: string, name: string): Promise<string | null> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_item_update'), hashtext(${itemQboId}))`);
+  const [open] = await tx.select({ state: writeQueue.state }).from(writeQueue).where(and(eq(writeQueue.realmId, realmId), inArray(writeQueue.state, ["waiting", "stuck"]),
+    CHANGES_ITEM, sql`${writeQueue.request}->>'itemQboId' = ${itemQboId}`)).limit(1);
+  if (!open) return null;
+  return open.state === "stuck" ? `An earlier change to ${name} needs a look on Reconciliation first.` : `A change to ${name} is already on its way to QuickBooks. You can change it again once QuickBooks has it.`;
+}
+
+/** The changes asked for and not yet in QuickBooks, by item, a retire or a bring back too: on their way, or stuck on Reconciliation. */
 export async function openItemChanges(): Promise<Map<string, { id: string; name: string; stuck: boolean }>> {
   const realmId = await getRosterSource();
   if (realmId === null) return new Map();
   const rows = await db.select({ id: writeQueue.id, request: writeQueue.request, state: writeQueue.state }).from(writeQueue)
-    .where(and(eq(writeQueue.realmId, realmId), inArray(writeQueue.state, ["waiting", "stuck"]), sql`${writeQueue.request}->>'op' = 'store_item_update'`)).orderBy(writeQueue.createdAt);
-  return new Map(rows.flatMap((r) => (isItemChange(r.request) ? [[r.request.itemQboId, { id: r.id, name: r.request.was.name, stuck: r.state === "stuck" }] as const] : [])));
+    .where(and(eq(writeQueue.realmId, realmId), inArray(writeQueue.state, ["waiting", "stuck"]), CHANGES_ITEM)).orderBy(writeQueue.createdAt);
+  return new Map(rows.flatMap(({ id, request: r, state }) => (r.op === "store_item_update" || r.op === "store_item_active"
+    ? [[r.itemQboId, { id, name: r.op === "store_item_update" ? r.was.name : r.name, stuck: state === "stuck" }] as const] : [])));
 }
 
 /** The store's row for a QuickBooks item it sells now: the item itself, or the group it is a size of. Null when it sells it no more. */
@@ -162,15 +178,14 @@ export async function askItemChange(itemQboId: string, typed: ItemForm, was: Ite
     if (realmId === null) return refuse(CHANGE_COPY.notConnected);
     const at = await storeWhere(tx);
     if (at.kind !== "provider" || at.plugin.key !== "quickbooks") return refuse("Items are changed in QuickBooks here only while the club's store is in QuickBooks.");
-    // One change at a time for an item: a second press, or another staff member's, waits here, then finds the first.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_item_update'), hashtext(${itemQboId}))`);
-    const [open] = await tx.select({ state: writeQueue.state }).from(writeQueue).where(and(eq(writeQueue.realmId, realmId), inArray(writeQueue.state, ["waiting", "stuck"]),
-      sql`${writeQueue.request}->>'op' = 'store_item_update'`, sql`${writeQueue.request}->>'itemQboId' = ${itemQboId}`)).limit(1);
-    const [kept] = await tx.select({ name: qboItem.name, priceCents: qboItem.unitPriceCents, description: qboItem.description, taxable: qboItem.taxable }).from(qboItem)
+    const keptRow = () => tx.select({ name: qboItem.name, priceCents: qboItem.unitPriceCents, description: qboItem.description, taxable: qboItem.taxable }).from(qboItem)
       .where(and(eq(qboItem.qboId, itemQboId), eq(qboItem.realmId, realmId)));
+    const [named] = await keptRow();
+    if (!named) return refuse(CHANGE_COPY.gone);
+    const open = await openChangeWords(tx, realmId, itemQboId, named.name);
+    if (open !== null) return refuse(open);
+    const [kept] = await keptRow(); // again: one that was being made as this waited may have changed it
     if (!kept) return refuse(CHANGE_COPY.gone);
-    if (open?.state === "stuck") return refuse(`An earlier change to ${kept.name} needs a look on Reconciliation first.`);
-    if (open) return refuse(`A change to ${kept.name} is already on its way to QuickBooks. You can change it again once QuickBooks has it.`);
     const sold = await soldAs(tx, itemQboId);
     if (!sold) return refuse(CHANGE_COPY.gone);
     // What the item was comes from the list, never from the browser. Where the Drawer showed something else in a field
@@ -221,7 +236,7 @@ type Tried = { step: ItemStep; code?: string; now?: StoreItemFields; seen?: bool
  * price. Of sizes kept here, only one whose price staff left blank (`price_follows`) does, as after a read of the catalog:
  * a price of 0 or none is no price to follow, so it keeps its last. Whether families see any of it.
  */
-async function keep(tx: Tx, realmId: string, itemQboId: string, live: StoreItemFields): Promise<{ storeItemId: string | null; seen: boolean }> {
+export async function keep(tx: Tx, realmId: string, itemQboId: string, live: StoreItemFields): Promise<{ storeItemId: string | null; seen: boolean }> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_sync'), hashtext('quickbooks'))`);
   const sizes = await tx.select({ id: storeOption.id, was: storeOption.priceCents, itemId: storeItem.id, shown: storeItem.shown, optionGone: storeOption.goneAt, itemGone: storeItem.goneAt }).from(storeOption)
     .innerJoin(storeItem, eq(storeItem.id, storeOption.itemId)).where(and(eq(storeItem.source, "quickbooks"), or(eq(storeOption.sourceId, itemQboId), and(eq(storeItem.sourceId, itemQboId), eq(storeItem.ownSizes, true), eq(storeOption.priceFollows, true), isNull(storeOption.goneAt)))))
@@ -245,7 +260,7 @@ async function keep(tx: Tx, realmId: string, itemQboId: string, live: StoreItemF
 }
 
 /** The change with the time the store took the item's words for it, which a read asked for earlier is held against (itemsChangedSince()). */
-const keptNow = sql`${writeQueue.request} || jsonb_build_object('keptAt', clock_timestamp())`;
+export const keptNow = sql`${writeQueue.request} || jsonb_build_object('keptAt', clock_timestamp())`;
 
 /**
  * The change isn't made. At the press (`told`) the staff member reads why, so the queue's item is closed; on the

@@ -694,6 +694,13 @@
       "when": 1797991347756,
       "tag": "0098_lent_items",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797995470955,
+      "tag": "0099_store_item_retired",
+      "breakpoints": true
     }
   ]
 }

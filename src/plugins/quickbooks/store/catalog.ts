@@ -11,7 +11,7 @@ import { z } from "zod";
 import { db, type Tx } from "@/lib/db/client";
 import { elapsed } from "@/lib/store/pace";
 import { qboConnection, qboItem, setting, storeItem } from "@/lib/db/schema";
-import type { StoreCatalogItem, StoreItemFacts } from "@/plugins/types";
+import type { StoreCatalogItem, StoreChangedItem, StoreItemFacts } from "@/plugins/types";
 import { isQboId, qboAccounts, qboPreferences } from "@/plugins/quickbooks/connection/client";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { errorNeedsAdmin } from "@/plugins/quickbooks/connection/endpoints";
@@ -69,13 +69,14 @@ export async function readStoreCatalog(o: { asked: boolean; now: Date; signal?: 
   }));
 }
 
-/** The items Change in QuickBooks took from QuickBooks since `at`, as it answered (the slot's `changedSince`). */
-export async function changedSince(tx: Tx, realmId: string, at: string): Promise<Map<string, { name: string; description: string; priceCents: number | null }>> {
-  const ids = await itemsChangedSince(tx, realmId, at);
-  if (ids.length === 0) return new Map();
+/** The items staff changed, retired or brought back in QuickBooks since `at`, as it answered (the slot's `changedSince`). */
+export async function changedSince(tx: Tx, realmId: string, at: string): Promise<Map<string, StoreChangedItem>> {
+  const { kept: ids, retired } = await itemsChangedSince(tx, realmId, at);
+  const gone = retired.map((id) => [id, "retired" as const] as const);
+  if (ids.length === 0) return new Map(gone);
   const rows = await tx.select({ id: qboItem.qboId, name: qboItem.name, description: qboItem.description, priceCents: qboItem.unitPriceCents }).from(qboItem)
     .where(and(eq(qboItem.realmId, realmId), inArray(qboItem.qboId, ids)));
-  return new Map(rows.map(({ id, ...r }) => [id, r]));
+  return new Map<string, StoreChangedItem>([...gone, ...rows.map(({ id, ...r }) => [id, r] as const)]);
 }
 
 /** Whether the roster is still this company's, held so until the transaction ends (its lock shared: a change of company takes it alone). */

@@ -853,6 +853,12 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
    Drawer: it says someone changed the item there, and QuickBooks keeps its own. Give one the other's name: it says the
    name is taken. Empty its description: QuickBooks' is empty too. **If not:** note the words shown, and look at the item
    in QuickBooks and at Reconciliation.
+   Then tick one and press **Retire 1 item**.
+   **Pass:** it is inactive in QuickBooks and gone from Store items. Choose **Retired items** under Show, tick it and
+   press **Bring back 1 item**: it is active in QuickBooks again, with its price, income account and sales tax as they
+   were, and hidden in the store under the name it had, with nothing added to it. Retire a product QuickBooks counts:
+   with some left it is refused; at 0 it is retired, and QuickBooks' inventory reports show no adjustment made for it.
+   **If not:** note the words shown, the item's name in QuickBooks, and any adjustment.
 9. **Order both and pay.** Show both. As a guardian of a family linked to a customer, buy one of each and press **Pay** …
    **online**; then receive the payment in full on that invoice in QuickBooks.
    **Pass:** one invoice is on that family's customer, with a line for each and tax on the taxable one alone (if the
