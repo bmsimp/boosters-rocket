@@ -26,7 +26,7 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Season.Steps.Read": "See the seasons, their steps and requirements",
   "Season.Steps.ReadWrite": "Set seasons up: steps, requirements and the current season",
   "Season.Progress.Read": "See which families have met each requirement",
-  "Season.Progress.ReadWrite": "Tick checklist items off and waive a requirement",
+  "Season.Progress.ReadWrite": "Tick checklist items off, answer a question for a family, and waive a requirement",
   "Finance.Balance.Read": "See what every family owes, and ask for a fresh read from QuickBooks",
   "Volunteer.Event.Read": "See volunteer events, shifts and who signed up",
   "Volunteer.Event.ReadWrite": "Make, change and cancel volunteer events and shifts",
@@ -40,6 +40,8 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Settings.StudentHealth.ReadWrite": "Turn students' health details on or off, and name who can read them",
   "Settings.Parts.ReadWrite": "Choose whether forms and volunteering are in use or coming soon",
   "Calendar.Groups.ReadWrite": "Keep the groups of students: make and rename them, and add or remove students",
+  "Calendar.Attendance.Read": "See who can't make an event, with their families and any reason given",
+  "Calendar.Attendance.ReadWrite": "Mark who came to an event, and download the list",
   "Messages.Post.ReadWrite": "Post messages to every family, edit your own, and see every message with who it was emailed to",
   "Files.Club.ReadWrite": "Add, replace, rename, reorder and remove the files every family can open",
   "Messages.Delete.ReadWrite": "Delete any message for good, with every earlier version and its files",
@@ -48,6 +50,7 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Store.Items.ReadWrite": "Add and change store items, and choose which ones families see",
   "Store.Orders.Read": "See every family's store orders",
   "Store.Orders.ReadWrite": "Mark store orders paid at the booster table or picked up, and cancel them",
+  "Store.Codes.ReadWrite": "Make, change and end discount codes for the store",
   "Settings.OutsideCalendars.ReadWrite": "Add public calendars, such as a school's, and choose which of their events families see",
   "Settings.Store.ReadWrite": "Say where the club's store is, and connect it",
   "Admin.Backups.ReadWrite": "See backups, make one, download one, restore one, and set up off-site copies",
@@ -59,9 +62,9 @@ export const PERMISSION_AREAS: { area: string; permissions: readonly Permission[
   { area: "Seasons", permissions: ["Season.Steps.Read", "Season.Steps.ReadWrite", "Season.Progress.Read", "Season.Progress.ReadWrite"] },
   { area: "Forms", permissions: ["Forms.Signature.Read", "Forms.Signature.ReadWrite"] },
   { area: "Volunteering", permissions: ["Volunteer.Event.Read", "Volunteer.Event.ReadWrite", "Volunteer.Credit.ReadWrite"] },
-  { area: "Calendar", permissions: ["Calendar.Event.Read", "Calendar.Event.ReadWrite"] },
+  { area: "Calendar", permissions: ["Calendar.Event.Read", "Calendar.Event.ReadWrite", "Calendar.Attendance.Read", "Calendar.Attendance.ReadWrite"] },
   { area: "Money", permissions: ["Finance.Balance.Read"] },
-  { area: "Store", permissions: ["Store.Items.ReadWrite", "Store.Orders.Read", "Store.Orders.ReadWrite"] },
+  { area: "Store", permissions: ["Store.Items.ReadWrite", "Store.Orders.Read", "Store.Orders.ReadWrite", "Store.Codes.ReadWrite"] },
   { area: "Messages", permissions: ["Messages.Post.ReadWrite"] },
   { area: "Files", permissions: ["Files.Club.ReadWrite"] },
   { area: "Staff and club", permissions: ["Staff.Users.Read", "Settings.Club.Read", "Settings.Club.ReadWrite", "Settings.Emails.ReadWrite"] },
@@ -71,10 +74,10 @@ export const PERMISSION_AREAS: { area: string; permissions: readonly Permission[
  * A change whose "see" permission has another name: its pages and actions all need that one too, so the checklist
  * brings it (the roster's changes are made from the roster pages, behind Roster.Read; a family is made from a customer
  * on Reconciliation, a Roster.Read page too; the emails' words are changed on Settings, behind Settings.Club.Read; the groups of students list every family's
- * students, behind Roster.Read).
+ * students, behind Roster.Read; who can't make an event is read on the event's page, behind Calendar.Event.Read).
  */
 const SEE_WITH: Partial<Record<Permission, Permission>> = { "Roster.Family.ReadWrite": "Roster.Read", "Accounting.Link.ReadWrite": "Roster.Read", "Settings.Emails.ReadWrite": "Settings.Club.Read",
-  "Calendar.Groups.ReadWrite": "Roster.Read" };
+  "Calendar.Groups.ReadWrite": "Roster.Read", "Calendar.Attendance.Read": "Calendar.Event.Read" };
 
 /**
  * The permission a ticked one brings with it: a ReadWrite brings its Read (rules.ts gives X.Read to a role that names
@@ -89,13 +92,20 @@ export function readTwinOf(p: Permission): Permission | null {
   return (GRANTABLE as readonly string[]).includes(twin) ? (twin as Permission) : null;
 }
 
+/** Everything a ticked permission brings, nearest first: its twin, and what that one is seen with (marking who came brings seeing it, which brings the events). */
+export function readTwinsOf(p: Permission): Permission[] {
+  const out: Permission[] = [];
+  for (let next = readTwinOf(p); next !== null && !out.includes(next); next = readTwinOf(next)) out.push(next);
+  return out;
+}
+
 /**
- * What a checklist save of these permissions writes: each with the permission it brings (readTwinOf). The Roles page
+ * What a checklist save of these permissions writes: each with the permissions it brings (readTwinsOf). The Roles page
  * starts its ticks from this, so a role written with patterns that holds a change without its "see" permission shows
  * what saving will give it, not a box that reads "comes with" while it isn't granted.
  */
 export function withReadTwins(granted: readonly Permission[]): Permission[] {
   const out = new Set(granted);
-  for (const p of granted) { const twin = readTwinOf(p); if (twin) out.add(twin); }
+  for (const p of granted) for (const twin of readTwinsOf(p)) out.add(twin);
   return [...out];
 }

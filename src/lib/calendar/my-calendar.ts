@@ -8,18 +8,20 @@
 // an amount, or who else is in a group or a shift: each item carries a title and words, and the event's own id. It
 // never imports a staff-only module (./staff.ts among them): tests/integration/page-guards.test.ts scans this file.
 import "server-only";
-import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { clubEvent, requirement, volunteerEvent, volunteerShift, volunteerSignup } from "@/lib/db/schema";
+import { absenceMail, clubEvent, eventAbsence, eventAttendance, requirement, volunteerEvent, volunteerShift, volunteerSignup } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { activeFamilyOf, studentsStillIn } from "@/lib/families/session-family";
 import { loadMySeason } from "@/lib/seasons/my-season";
 import type { LineState } from "@/lib/seasons/progress";
 import { isUuid } from "@/lib/seasons/ids";
-import { clubToday } from "@/lib/settings/club";
+import { clubToday, getClubSettings } from "@/lib/settings/club";
 import { clockOf, nextDay } from "@/lib/volunteer/clock";
 import { pluginCalendarItems } from "@/plugins/index";
-import { forWords, seenBy } from "./audience";
+import { hasEnded, listOpen, maySay } from "./absence-rules";
+import { toldName } from "./absence-told";
+import { forWords, myStudentsFor, seenBy } from "./audience";
 import { KIND_WORDS, type ClubEventKind } from "./rules";
 
 /** Whose calendar: the session's family, and the guardian looking (their own sign-ups read "You"). */
@@ -58,7 +60,7 @@ export type CalendarItem = ClubItem | SignupItem | DueItem;
 
 const STATE_WORDS: Record<LineState, string> = { done: "Done", waived: "Waived", todo: "To do" };
 /** Where a due date opens: what it is due for. */
-const DUE_HREF: Record<string, string> = { form: "/forms", volunteer: "/volunteer", payment: "/season", checklist: "/season" };
+const DUE_HREF: Record<string, string> = { form: "/forms", volunteer: "/volunteer", payment: "/season", checklist: "/season", question: "/season/questions" };
 
 const allDayOn = (onDate: string): Timed => ({ startsOn: onDate, endsOn: onDate, allDay: true, startsAt: null, endsAt: null });
 
@@ -173,4 +175,63 @@ export async function myClubEvent(who: Pick<CalendarReader, "familyId">, id: unk
   const [e] = await db.select().from(clubEvent).where(and(eq(clubEvent.id, id), seenBy(familyId)));
   if (!e || (e.cancelledAt !== null && e.endsOn < (await clubToday()))) return null;
   return clubItem(e, await forWords([e]));
+}
+
+/** One of the family's own students on Who can't make it. */
+export type MyAnswer = {
+  studentId: string; name: string; out: boolean;
+  /** The reason either guardian wrote, for the family itself and staff alone. */
+  reason: string | null;
+  /** The email about it is on its way, or went, to the person named, who may still be told. */
+  emailing: boolean;
+  /** It was said for a day the event has moved from, so they are expected again. */
+  dayMoved: boolean;
+};
+/**
+ * What the event's page says of the family's own students (docs/superpowers/specs/2026-12-22-cant-make-it-design.md,
+ * section 2). `ask`: Who can't make it; while `open` every student the event is for, with `told` the person each answer is
+ * emailed to, and once the event has started only those who were said to be out. `came`: Who came, once the event has
+ * ended and staff have marked them; `mayCorrect` while staff can still change it.
+ */
+export type MyAnswers =
+  | { card: "ask"; open: boolean; told: string | null; students: MyAnswer[] }
+  | { card: "came"; mayCorrect: boolean; students: { studentId: string; name: string; came: boolean; saidOut: boolean }[] };
+
+/**
+ * The family's own students on one event that asks, or null when there is nothing to say: an event this family may not
+ * see, one that doesn't ask or is cancelled, or none of its students the event is for. Never another family's student,
+ * how many are out, or a mark before the event has ended.
+ */
+export async function myEventAnswers(who: Pick<CalendarReader, "familyId">, id: unknown, now: Date = new Date()): Promise<MyAnswers | null> {
+  if (!isUuid(id)) return null;
+  const familyId = await activeFamilyOf(who.familyId);
+  if (familyId === null) return null;
+  const [e] = await db.select().from(clubEvent).where(and(eq(clubEvent.id, id), seenBy(familyId)));
+  if (!e || !e.asksAbsence || e.cancelledAt !== null) return null;
+  const mine = await myStudentsFor(familyId, e.id);
+  if (mine.length === 0) return null;
+  const ids = mine.map((s) => s.id);
+  // With the email made in the same press (its row has the same time), to the person the event names now, unless it failed for good.
+  const said = await db.select({ studentId: eventAbsence.studentId, reason: eventAbsence.reason, dayMovedAt: eventAbsence.dayMovedAt, mailId: absenceMail.id })
+    .from(eventAbsence).leftJoin(absenceMail, and(eq(absenceMail.eventId, eventAbsence.eventId), eq(absenceMail.studentId, eventAbsence.studentId), eq(absenceMail.kind, "said"),
+      ne(absenceMail.status, "failed"), e.absenceToldTo === null ? sql`false` : eq(absenceMail.toStaffId, e.absenceToldTo), gte(absenceMail.createdAt, eventAbsence.saidAt)))
+    .where(and(eq(eventAbsence.eventId, e.id), inArray(eventAbsence.studentId, ids)));
+  const saidOf = new Map(said.map((r) => [String(r.studentId), r]));
+  const isOut = (studentId: string) => saidOf.get(studentId)?.dayMovedAt === null;
+  const zone = (await getClubSettings()).timeZone;
+  const kept = listOpen(e, now, zone);
+  if (hasEnded(e, now, zone)) {
+    const marks = await db.select({ studentId: eventAttendance.studentId, came: eventAttendance.came }).from(eventAttendance)
+      .where(and(eq(eventAttendance.eventId, e.id), inArray(eventAttendance.studentId, ids)));
+    const cameOf = new Map(marks.map((m) => [String(m.studentId), m.came]));
+    const marked = mine.flatMap((s) => { const came = cameOf.get(String(s.id)); return came === undefined ? [] : [{ studentId: String(s.id), name: s.name, came, saidOut: isOut(String(s.id)) }]; });
+    if (marked.length > 0) return { card: "came", mayCorrect: kept, students: marked };
+  }
+  const open = maySay(e, now, zone);
+  const told = open ? await toldName(e.absenceToldTo) : null;
+  const students = mine.map((s): MyAnswer => {
+    const row = saidOf.get(String(s.id)), out = isOut(String(s.id));
+    return { studentId: String(s.id), name: s.name, out, reason: out && kept ? row!.reason : null, emailing: out && told !== null && row!.mailId !== null, dayMoved: open && !!row && !out };
+  }).filter((s) => open || s.out);
+  return students.length === 0 ? null : { card: "ask", open, told, students };
 }

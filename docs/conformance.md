@@ -16,7 +16,8 @@ the "Sign-in" entry of section 9, open questions 20 to 36, Appendix A under "Sig
 in", as the sign-in release built them; and, for how the portal connects to QuickBooks,
 `docs/superpowers/specs/2026-11-24-connect-through-boosters-rocket-design.md` (rows 8.1.5 to 8.1.9, 14.7 and 14.9); and,
 for accounting as a plugin, `docs/superpowers/specs/2026-11-28-accounting-plugin-design.md` (rows A.1 to A.30); and,
-for the club store, `docs/superpowers/specs/2026-11-29-store-plugin-design.md` (the S rows); for forms signed in
+for the club store, `docs/superpowers/specs/2026-11-29-store-plugin-design.md` (the S rows), with its sales tax as
+`docs/superpowers/specs/2026-12-22-store-sales-tax-design.md` has it; for forms signed in
 the portal, `docs/superpowers/specs/2026-12-21-signing-design.md` (rows F.1 to F.10); and, for students' health details,
 `docs/superpowers/specs/2026-12-21-health-details-design.md` (the H rows).
 
@@ -37,7 +38,7 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | §8 Money | 29 | 0 | 0 | 0 | 0 |
 | §9 Forms | 23 | 0 | 0 | 2 | 0 |
 | §10 Seasons | 18 | 0 | 0 | 0 | 0 |
-| §11 Volunteering | 26 | 0 | 0 | 0 | 0 |
+| §11 Volunteering | 27 | 0 | 0 | 0 | 0 |
 | §12 Privacy invariants | 9 | 0 | 0 | 0 | 0 |
 | §13 Audit log | 11 | 0 | 0 | 0 | 0 |
 | §14 Operations | 9 | 3 | 0 | 2 | 0 |
@@ -45,16 +46,17 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: the mapping screen | 21 | 0 | 0 | 0 | 0 |
 | App-owned families: signing in | 40 | 0 | 0 | 0 | 4 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
-| The club store | 50 | 3 | 1 | 3 | 3 |
+| The club store | 59 | 3 | 3 | 3 | 3 |
 | Students' health details | 9 | 0 | 0 | 0 | 0 |
 | Outside calendars | 10 | 0 | 0 | 0 | 0 |
 | Signing in the portal | 10 | 0 | 0 | 0 | 0 |
+| Who can't make it, and who came | 11 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
 | Club files | 5 | 0 | 0 | 0 | 0 |
-| **All** | **325** | **6** | **1** | **22** | **8** |
+| **All** | **346** | **6** | **3** | **22** | **8** |
 
-Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43). The four owner checks of
+Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
 Stripe and Intuit; the one of notifications, only on real phones. The partly built rows, and what each lacks, are listed at the foot
 of this page with a rough size; the changes the step made are under "Fixed in this step", and the roadmap's Known gaps
@@ -69,7 +71,7 @@ are checked one by one after that.
 | 2.3 | Balance, open invoices, a Pay link per invoice | | Built | §8.2 below |
 | 2.4 | Parent contact edits written back to QuickBooks | Owner decision 3: phone and address of the parent's own record; email by confirmed link. Since stage 3's slice 11a of the app-owned families spec the phone and address are the portal's own, saved in the portal first (that spec's section 5), and since its slice 11b each change a parent saves is sent on to their own record (or, in books with no parent type, the family's) by the write queue's worker, and since its slice 11c staff change them too (the person's page, or the family's in books with no parent type), each staff change tried at once after the save and otherwise left for the worker, never over details QuickBooks holds that the portal didn't know of; since its slice 11d the sign-in email is changed in the portal first, and since its slice S11e the worker sends it on to each record of the person's, replacing only the address the portal knew there (`email-sent-on.test.ts`) | Changed | §6.2 below |
 | 2.5 | Commitment forms signed in Documenso, with completion tracking | Owner decision 2; the Documenso verification corrects §9 | Built | §9 below |
-| 2.6 | Season steps with four kinds of requirement, shown as the ruler | | Built | §10 below |
+| 2.6 | Season steps with four kinds of requirement, shown as the ruler | A fifth kind, a question (issue #333) | Built | §10 below |
 | 2.7 | Volunteer sign-up, reminders, check-in, credit, buy-outs | | Built | §11 below |
 | 2.8 | Permissions for staff | | Built | `src/lib/permissions/`; `tests/unit/permissions/rules.test.ts`, `registry.test.ts`, `tests/integration/roles.test.ts`, `roles-checklist.test.ts` |
 | 2.9 | Audit log | | Built | §13 below |
@@ -221,11 +223,11 @@ For a linked family, making someone inactive (and a parent's changes) go to Quic
 | 10.1.2 | A step has an optional date range | | Built | as 10.1.1; `tests/unit/season-progress.test.ts` "the current step" |
 | 10.1.3 | A new season can be copied from the last one | Each kind's own settings copied too (buy-out price and item, a form's template, signers and reminders), fixed in this step | Built | `seasons-staff.test.ts` "copies the last season", "copies what each kind is met or billed by" |
 | 10.1.4 | New installs start with a template season (Join, Forms, Volunteer, Season, Wrap-up) | Offered when there are none | Built | `seasons-staff.test.ts` "offers the template when there are none" |
-| 10.1.5 | Requirement kind: form, payment, volunteer, checklist | | Built | `tests/unit/season-kinds.test.ts` "lets staff create every kind" |
+| 10.1.5 | Requirement kind: form, payment, volunteer, checklist | And a question with set choices (`2026-12-22-questions-for-families-design.md`): a parent answers until the due date, staff answer for a family and read every answer | Built | `tests/unit/season-kinds.test.ts` "lets staff create every kind"; `src/lib/seasons/question.ts`, `my-questions.ts`; `tests/integration/questions.test.ts`; `tests/e2e/questions.spec.ts` |
 | 10.1.6 | Required or optional; optional never holds a step open | | Built | `season-progress.test.ts` "never lets an optional item hold a step open, and still shows its progress" |
 | 10.1.7 | Applies to each family or each student | Fixed once made | Built | `season-progress.test.ts` "tracks a per-family requirement once for the family and a per-student one for each active student"; `seasons-staff.test.ts` "offers requirements for each student in every club but one with flat books on and no student in the portal"; `parent-home-family.test.ts` "a form the step asks of a student is in To do, which doesn't say there is nothing to sign" |
 | 10.1.8 | Amount: volunteer only, shifts or hours | | Built | `seasons-staff.test.ts` "refuses an amount on a checklist item" |
-| 10.1.9 | Due date: drives reminders and the "due soon" state | Reminders for forms (a schedule), volunteering (nudges), and since step 8 for payment and checklist items: 14 and 3 days before, one email per guardian, family and due date, a payment's amount only from fresh figures and nothing when the figures can't tell it is unpaid | Built | Due words: `seasons-parent.test.ts` "says a due date in words on the club's day". Reminders: `signed-forms-staff.test.ts`, `volunteer-reminders.test.ts` "the nudges before a due date", `src/lib/seasons/due-reminders.ts` and `due-reminder-rules.ts`; `tests/unit/due-reminder-rules.test.ts`, `tests/integration/due-reminders.test.ts` |
+| 10.1.9 | Due date: drives reminders and the "due soon" state | Reminders for forms (a schedule), volunteering (nudges), and since step 8 for payment and checklist items (and required questions, issue #333): 14 and 3 days before, one email per guardian, family and due date, a payment's amount only from fresh figures and nothing when the figures can't tell it is unpaid | Built | Due words: `seasons-parent.test.ts` "says a due date in words on the club's day". Reminders: `signed-forms-staff.test.ts`, `volunteer-reminders.test.ts` "the nudges before a due date", `src/lib/seasons/due-reminders.ts` and `due-reminder-rules.ts`; `tests/unit/due-reminder-rules.test.ts`, `tests/integration/due-reminders.test.ts` |
 | 10.1.10 | Who it covers: everyone, or a subset by a fixed filter (grade, section) | Everyone, chosen groups of students, or a hand-picked list. Groups staff keep (Drumline, Class of 2030) take the place of the grade or section filter, by the owner's decision of 2026-12-21 (`docs/superpowers/specs/2026-12-21-groups-everywhere-design.md`) | Built | `src/lib/groups/rule.ts`; `requirement-groups.test.ts` "asks each active student in one of its groups, once, and each active family with one, once" and "ask exactly the same people as before, for everyone and for a hand-picked list, with groups beside them"; `seasons-staff.test.ts` "covers everyone, or a list picked from the roster"; `season-progress.test.ts` "covers everyone, or only the chosen list" |
 | 10.2.1 | Form met when its document is completed by the required guardians | | Built | `src/lib/forms/kind.ts`; `season-kinds.test.ts` "meets a form only by its signed document"; `forms-pages.test.ts` "shows on Home and on Season the same words as the Forms page, and done only when the document is complete" |
 | 10.2.2 | Payment met when invoices carrying its item exist and none is open | An invoice dated before the payment's Count invoices from doesn't count (billing spec, section 4, slice B1) | Built | `src/plugins/quickbooks/money/payment-rule.ts`; `tests/unit/money-payment-rule.test.ts`; `tests/integration/payment-requirements.test.ts`. Owner check: the item on real invoice lines |
@@ -250,6 +252,7 @@ For a linked family, making someone inactive (and a parent's changes) go to Quic
 | 11.2.4 | Cancel until the club's cut-off; after it, contact the coordinator | | Built | `volunteer-parent.test.ts` "cancels the family's own sign-up until the cut-off, to the second", "after the cut-off, the page says whom to contact" |
 | 11.2.5 | A full shift is full, and has a waitlist: until the turnover (24 hours before the cancelling cut-off) a place that opens goes to the next in line, after it everyone waiting is emailed and the first to sign up gets it | "No waitlist in v1", by `2026-12-21-volunteer-waitlist-design.md` | Built | `src/lib/volunteer/my-waitlist.ts`, `waitlist-line.ts`, `waitlist.ts`; `volunteer-parent.test.ts` "refuses a full shift", "leaves exactly as many people signed up as there are places when they all take them at the same moment"; `volunteer-waitlist.test.ts`; `tests/e2e/waitlist.spec.ts` |
 | 11.2.6 | (new) Signing up is rate-limited per guardian | Known gap of step 4, fixed in this step | Built | `volunteer-parent.test.ts` "refuses a guardian's 31st sign-up press in 15 minutes"; `tests/integration/rate-limit.test.ts` |
+| 11.2.7 | (new) A place on a shift that hasn't started is freed when its student or family is made inactive, its guardian emailed; credit stays, and nothing comes back when they are made active again | The owner's decision of 2026-12-22 (issue #332) | Built | `src/lib/volunteer/inactive.ts`; `volunteer-inactive.test.ts`; `volunteer-inactive-quickbooks.test.ts`; `active-again-keeps.test.ts` |
 | 11.3.1 | A confirmation with a calendar file on sign-up | | Built | `volunteer-parent.test.ts` "emails them a confirmation with a calendar file"; `tests/unit/mail-messages.test.ts` |
 | 11.3.2 | A reminder the day before | From 9:00 club time | Built | `volunteer-reminders.test.ts` "the day-before reminder" |
 | 11.3.3 | A notice when staff change or cancel the shift | Cancelling asks first (fixed in this step) | Built | `volunteer-staff.test.ts` "emails everyone signed up when the date or place changes", "emails the shift's sign-ups when its time changes", "cancels one shift: its sign-ups are emailed"; `tests/e2e/volunteer.spec.ts` (Cancel this event, then Keep it) |
@@ -533,6 +536,18 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.30 | The store's permissions, `Settings.Store.ReadWrite` for an Admin only, and its audit words (5) | Built | `src/lib/permissions/registry.ts`; `tests/unit/permissions/rules.test.ts`, `tests/unit/audit-actions.test.ts`; `store-portal.test.ts` "refuses staff who may only see orders…" |
 | S.31 | The store can't move while an order waits for payment (3) | Built | `store.test.ts` "can't move the store while an order waits for payment"; an order left waiting is still read: "reads back an order still waiting after the store was turned off…" |
 
+### The public shop
+
+`docs/superpowers/specs/2026-12-22-public-shop-design.md` (issue #351), by its slices.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| S.76 | A shop for anyone with no sign-in, showing only the items staff chose, with their photos; closed until it is opened (S1) | Built; a Square or Stripe item has no photo to show yet (S.13) | `src/app/shop`, `src/lib/store/public-shop.ts`; `public-shop.test.ts` "show only the items staff chose…", "are closed until the setting says open…" |
+| S.77 | No shop page shows anything of a family, or reads a session (7) | Built | `public-shop.test.ts` "show nothing of two families…", "imports nothing itself that reads a session or a family"; `tests/e2e/parent-session.spec.ts` "the public shop sends a signed-in parent nothing of theirs"; `doors.test.ts` "the public shop shows a visitor…" |
+| S.78 | Staff choose which items are sold there, many at once, audited; only for a store in Square or Stripe (3) | Built | `setItemPublic()`; `public-shop.test.ts` "is staff's choice…", "is drawn on Store items only while…" |
+| S.79 | The bag, checkout and a buyer's order (S2) | Missing | Waits for sandbox payments on Square and Stripe (#181) |
+| S.80 | Open the shop, buyers' orders for staff, the receipt, and the removal of a buyer's details (S3) | Missing | After S.63 |
+
 ### In Square
 
 | # | Requirement | State | Proof |
@@ -541,6 +556,7 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.33 | Items, sizes, prices and stock from Square, at the location connected (1, 4) | Built | `square.test.ts` "copies the items sold at the location…", "keeps the items it has when Square can't be read" |
 | S.34 | One payment link for the whole bag, refused when Square would charge another price (4) | Built | `square.test.ts` "makes one payment link for the whole bag…", "refuses, closing the link and giving the bag back…" |
 | S.35 | Paid by Square's notice or the 15-minute read-back, for the right family only (1, 4, 5) | Built | `square.test.ts` "marks paid only the family whose order Square says is paid…", "answers 404 and changes nothing for a forged…", "never attaches an order the portal didn't make…", "takes a notice passed on by the relay only…", "never closes an old order that has a payment on it" |
+| S.61 | Square is asked for each item's own sales tax; what it took and the tax in it are read back, kept and shown to the family and staff, never worked out (the sales tax spec, T1) | Built | `src/plugins/square/checkout.ts`, `orders.ts`; `takenOf()` (`src/lib/store/apply.ts`); `square.test.ts` "sales tax…". A taxed sandbox payment is S.37's |
 | S.36 | Disconnect, refused while an order waits; nothing of Square's while the store is elsewhere (4) | Built | `square.test.ts` "is refused while an order waits on Square…", "while the store isn't in Square…" |
 | S.37 | Against Square's sandbox: an order paid there reads paid for the right family only (6, P1) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 1 to 3 |
 
@@ -553,7 +569,7 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.40 | Active Products and their Prices, a Price's nickname its size; the stock count is the portal's (1, 3, 4) | Built | `src/plugins/stripe/catalog.ts`, `stock.ts`; `store-stripe.test.ts` "keeps the stock staff set when products are read again…" |
 | S.41 | One Checkout Session for the whole order, closed when its subtotal isn't the order's (4) | Built | `store-stripe.test.ts` "makes one Session for the whole order…", "closes a Session whose subtotal isn't the order's at once…" |
 | S.42 | Paid, expired and refunded as Stripe says when asked again; Disconnect waits for open orders (4, 5) | Built | `store-stripe.test.ts` "marks an order paid only when Stripe, asked again…", "the worker reads a waiting order back…", "a bank debit still clearing stays waiting…", "never attaches a Session the portal didn't make…", "Disconnect waits for orders waiting on Stripe" |
-| S.43 | Stripe Tax, for a club that has turned it on (1) | Missing | `src/plugins/stripe/checkout.ts` never asks for it, so a Stripe order carries no sales tax |
+| S.43 | Stripe Tax, for a club that has turned it on (1) | Missing | `src/plugins/stripe/checkout.ts` never asks for it, so a Stripe order carries no sales tax. The sales tax spec's slice T2 |
 | S.44 | Against Stripe's test mode: the same as S.37 (6, P2) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 4 to 6 |
 
 ### In QuickBooks
@@ -606,6 +622,18 @@ unless a row says otherwise.
 | H.8 | Deleted on the club's date, when a student is made inactive or moves, and when a guardian asks; the screens say so for every student (6) | Built | "deleting"; `tests/unit/health-forgotten.test.ts`, which finds a write that forgets |
 | H.9 | In no mail, audit row, log, export, plugin or other page (7) | Built | "is in no email, audit row, log or table but the one sealed value…"; `parent-isolation.test.ts`; `health-forgotten.test.ts`, the closed list of importers |
 
+### Discount codes
+
+`docs/superpowers/specs/2026-12-22-store-discount-codes-design.md`, its slice C1. Slices C2 to C4 have no rows yet.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| S.62 | Staff make, change and end codes, with their own permission; a used code changes only its end and its limit (3) | Built | `src/lib/store/staff-codes.ts`; `store-codes.test.ts` "are checked field by field", "change in every way until an order has one…", "need their own permission" |
+| S.63 | A family's code comes off its bag, its order and what staff take at the table; one left with nothing to pay is ready at once (2, 4, 6) | Built | `discountOf()`; `tests/unit/store-rules.test.ts`; `store-codes.test.ts` "takes its money off the bag…", "makes an order with nothing left to pay…" |
+| S.64 | Uses are counted from the orders: two families can't both take the last, and an order closed unpaid gives its use back (4) | Built | `discountFor()`; `store-codes.test.ts` "two families can't both take the last one…", "an order closed unpaid gives its use back…" |
+| S.65 | Nobody pays a total they weren't shown; one answer for every code that doesn't work, with tries limited; no family sees another's code (7) | Built | `store-codes.test.ts` "is refused at checkout when it ended…", "gives every code that doesn't work the one answer…", "limits a person's tries…", "is never seen by a family…"; `parent-isolation.test.ts` |
+| S.66 | A store paid another way shows no field and no Discount codes page (9) | Built | `codesOffered()`; `store-codes.test.ts` "has no Discount codes page or menu entry…" |
+
 ## Outside calendars
 
 `docs/superpowers/specs/2026-12-21-outside-calendars-design.md`, its slice 1, the reading (issue #310). The staff screens
@@ -655,6 +683,25 @@ rows here yet. Tests are in `tests/`, named by file.
 | C.4 | A replace or rename from a page that is out of date is refused; a replace keeps the address and deletes the old copy (3, 4) | Built | `club-files.test.ts` "replaces a file in place…" |
 | C.5 | One 404 for anyone who may not open a file, fixed names, never cached; staff presses audited, a parent opening one not (6) | Built | `club-files.test.ts` "answers nobody, staff, a parent of an inactive family and an unknown id with one 404 and no bytes" |
 
+## Who can't make it, and who came
+
+`docs/superpowers/specs/2026-12-22-cant-make-it-design.md` (issue #344), all three slices. Tests are in
+`tests/integration/calendar-absence.test.ts` unless another file is named.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| A.1 | Asked only where staff turned it on; said, taken back and given a reason until the event starts, by the club's clock (2, 7) | Built | "a parent says a student can't make it"; `calendar-absence-rules.test.ts` |
+| A.2 | The event and the student looked up again within the session's family, one refusal for everything else (6) | Built | "refuses another family's event and student…"; `parent-isolation.test.ts` |
+| A.3 | The page says who hears of it, and names no one who isn't emailed (2, 7) | Built | "the person who is told" |
+| A.4 | A moved day clears what was said, after asking staff, and emails who said it; a new time does neither (3) | Built | "a moved day" |
+| A.5 | The staff card, its count alone without the permission, audited when a reason shows (4, 6) | Built | "staff see who is out" |
+| A.6 | The staff home's line on the day (4) | Built | "has a line on the staff home on the day…" |
+| A.7 | The named person emailed each time, checked again before the send, never with the reason (4) | Built | "who loses the permission before the send…" |
+| A.8 | Mark who came, from the start until 14 days after, each person's own changes kept (4) | Built | "who came" |
+| A.9 | The download, audited, with no reasons (4, 6) | Built | "downloads names with who came and never a reason…" |
+| A.10 | A parent reads their own students' marks, once the event has ended (2, 7) | Built | "a parent reads only their own students' marks…" |
+| A.11 | A reason gone 14 days after the event, on a move of day or family; the rest after a year, the queue after 90 days (5) | Built | `cleanup.test.ts` "who can't make an event…"; "a reason goes when the student moves family…" |
+
 ## Notifications on Home
 
 Issue #244, with the owner's decisions of 2026-12-21, beside section 6 of
@@ -671,7 +718,7 @@ Issue #341, the owner's decision of 2026-12-22. No spec.
 | # | Requirement | State | Proof |
 |---|---|---|---|
 | D.1 | The roster and a group's page as a file: each active student, their family, and each guardian's name and sign-in email; phones only for `Parents.ReadWrite`; no one whose sign-in for the family has ended | Built | `src/lib/families/download.ts`, `src/app/staff/(app)/roster/download/route.ts`, `groups/[id]/download/route.ts`; `list-downloads.test.ts` "has a line for each active student…", "leaves out a guardian…", "gives phones only…", "has its active students alone…" |
-| D.2 | A requirement's progress as a file: who is done, who isn't and who is waived, with no amount; guardians only for `Roster.Read` | Built | `seasons/progress/[requirementId]/download/route.ts`; `list-downloads.test.ts` "says who is done…", "holds no amount for a payment…" |
+| D.2 | A requirement's progress as a file: who is done, who isn't and who is waived, with no amount; a question's answer in its own column, for the choice the page is showing; guardians only for `Roster.Read` | Built | `seasons/progress/[requirementId]/download/route.ts`; `list-downloads.test.ts` "says who is done…", "holds no amount for a payment…" |
 | D.3 | Each download checks its page's permission first, is audited with counts and no name, and never holds a staff note, a waiver's reason or a mailing address | Built | `src/app/staff/(app)/list-download.ts`; `list-downloads.test.ts` "checks the session and the page's own permission first…", "answers Not found…", "holds no staff note…" |
 
 ## What is partly built or missing, and what it would take
@@ -682,7 +729,8 @@ Issue #341, the owner's decision of 2026-12-22. No spec.
 | 14.6 | Both databases of a full installation restored once (one backup has been restored into a scratch database) | An hour of the owner's | The owner's runbook, part 4 item 18, and its Results table |
 | S.13 | A photo from Stripe, copied into the portal as Square's is | An hour or two, once a test-mode answer shows the host Stripe serves an uploaded product image from | `src/plugins/stripe/catalog.ts`, `plugin.ts` |
 | S.15, S.18 | A test for Move up and Move down, and for the staff home's line | An hour or two | `tests/integration/store.test.ts`, `staff-home.test.ts` |
-| S.43 | Stripe Tax on the payment page, for a club that has turned it on | A day, and an owner decision first: the portal asks for the price alone | `src/plugins/stripe/checkout.ts` |
+| S.43 | Stripe Tax on the payment page, for a club that has turned it on | A day: the owner decided on Stripe Tax (2026-12-22), the sales tax spec's slice T2 | `src/plugins/stripe/checkout.ts` |
+| S.79, S.80 | The public shop's bag, checkout, orders and Open the shop | Two slices; the first merges only with sandbox payments recorded (#181) | `src/app/shop/`, `src/lib/store/`, `src/plugins/square/`, `src/plugins/stripe/` |
 
 ## Fixed in this step
 

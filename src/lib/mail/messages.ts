@@ -75,8 +75,8 @@ export const signedFormWordsMessage = (b: Brand, to: string, o: { familyName?: s
 /** A reminder that a form still needs this guardian's signature. */
 export const formReminderMessage = (b: Brand, to: string, o: { familyName?: string | null; formTitle: string; forNames: string[]; due: string | null; pastDue?: boolean; link: string }): MailMessage =>
   renderEmail(T.formReminder, b, to, o);
-/** When the club gives up one place: staff removed the sign-up, or its student is no longer listed with the family. */
-export const volunteerRemovedMessage = (b: Brand, to: string, o: { who: VolunteerWho; shift: VolunteerShiftWords; why: "staff" | "moved"; contact: string; link: string; calendar: string }): MailMessage =>
+/** When the club gives up one place: staff removed the sign-up, its student is no longer listed with the family, or either is inactive. No `link` for someone who can't sign in to the family. */
+export const volunteerRemovedMessage = (b: Brand, to: string, o: { who: VolunteerWho; shift: VolunteerShiftWords; why: "staff" | "moved" | "inactive"; contact: string; link: string | null; calendar: string }): MailMessage =>
   renderEmail(T.volunteerRemoved, b, to, o);
 /** When the next person waiting gets a place that opened: a sign-up's own details, and its calendar file. */
 export const waitlistPlaceMessage = (b: Brand, to: string, o: Parameters<typeof volunteerSignupMessage>[2]): MailMessage => renderEmail(T.waitlistPlace, b, to, o);
@@ -103,6 +103,13 @@ export const clubEventCancelledMail = (b: Brand, to: string, o: { event: string;
 /** A club event whose day, time or place staff changed: as it is now, what it was, and a calendar file with the new copy. */
 export const clubEventChangedMail = (b: Brand, to: string, o: { event: string; now: ClubEventWords; was: ClubEventWords | null; link: string; calendar: string }): MailMessage =>
   renderEmail(T.calendarEventChanged, b, to, o);
+
+/** To the staff member an event names: a student can't make it, or can after all. Never the reason. */
+export const absenceNoticeMail = (b: Brand, to: string, o: { student: string; out: boolean; event: string; when: string; link: string }): MailMessage =>
+  renderEmail(T.absenceNotice, b, to, o);
+/** To the guardian who said a student can't make an event whose day staff moved: please tell us again. */
+export const absenceDayMovedMail = (b: Brand, to: string, o: { student: string; event: string; day: string; link: string }): MailMessage =>
+  renderEmail(T.absenceDayMoved, b, to, o);
 
 /** Outgoing mail's test: not a template, since it proves the connection. */
 export function testMessage(b: Brand, to: string): MailMessage {

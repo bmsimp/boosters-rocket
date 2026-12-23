@@ -14,14 +14,15 @@ export function BagIcon({ size = 20 }: { size?: number }) {
 
 /**
  * An item's picture: its photo, served by the portal's own route (src/app/(parent)/store/photos/[id]/route.ts), or the
- * store's own mark for an item with none. Drawn beside the item's name, so it says nothing the name doesn't. `big`: the
+ * store's own mark for an item with none. `from`: the route that sends it, the public shop's its own
+ * (src/app/shop/photos/[id]/route.ts). Drawn beside the item's name, so it says nothing the name doesn't. `big`: the
  * item's own page, capped so its sizes stay in the first screenful.
  */
-export function ItemPhoto({ photoId, big = false }: { photoId: string | null; big?: boolean }) {
+export function ItemPhoto({ photoId, big = false, from = "/store/photos" }: { photoId: string | null; big?: boolean; from?: "/store/photos" | "/shop/photos" }) {
   return (
     <span className={big ? "store-photo is-big" : "store-photo"} aria-hidden="true">
-      {/* eslint-disable-next-line @next/next/no-img-element -- the portal's own route, which checks the session and is never cached */}
-      {photoId ? <img src={`/store/photos/${photoId}`} alt="" loading={big ? undefined : "lazy"} /> : <BagIcon size={48} />}
+      {/* eslint-disable-next-line @next/next/no-img-element -- the portal's own route, which checks what may be seen and is never cached */}
+      {photoId ? <img src={`${from}/${photoId}`} alt="" loading={big ? undefined : "lazy"} /> : <BagIcon size={48} />}
     </span>
   );
 }
@@ -46,6 +47,12 @@ export function orderSummary(lines: readonly { itemName: string }[]): ReactNode 
   const items = [...new Set(lines.map((l) => l.itemName))];
   return items.length <= 1 ? (items[0] ?? "") : `${items[0]} and ${items.length - 1} more`;
 }
+
+/** A discount code's line, in the bag and on its order: "HOODIE5, on Band hoodie", its word alone when it is for everything. */
+export const codeWords = (d: { words: string; on: readonly string[] }) => (d.on.length ? `${d.words}, on ${d.on.join(", ")}` : d.words);
+
+/** What a code took off, as an amount: "−$5.00". */
+export const offWords = (cents: number) => `−${formatMoney(cents)}`;
 
 /** An amount, in the club's one way. */
 export const money = (cents: number) => formatMoney(cents);

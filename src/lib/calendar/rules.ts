@@ -41,7 +41,12 @@ export type EventInput = {
   repeatsUntil: string;
   /** Who it's for: "everyone", or "groups" with the groups ticked (their ids, checked again in the write). */
   audience: string; groupIds: string[];
+  /** Whether it asks families to say if a student can't make it, and the staff member emailed each time ("" for nobody). Left out: it doesn't ask. */
+  asksAbsence?: boolean; absenceToldTo?: string;
 };
+
+/** Whether an event asks who can't make it, and whom each answer is emailed to: a staff member's id, or null for nobody. */
+export type Asks = { asksAbsence: boolean; absenceToldTo: string | null };
 
 /** An event's facts as they are stored. */
 export type EventFacts = {
@@ -49,7 +54,7 @@ export type EventFacts = {
   startsAt: string | null; endsAt: string | null; place: string; details: string; staffNote: string;
 };
 
-export type Checked = { ok: true; value: EventFacts; repeats: string[]; audience: Audience } | { ok: false; errors: string[] };
+export type Checked = { ok: true; value: EventFacts; repeats: string[]; audience: Audience; asks: Asks } | { ok: false; errors: string[] };
 
 const line = (raw: string) => raw.trim().replace(/\s+/g, " ");
 const lines = (raw: string) => raw.replace(/\r\n?/g, "\n").split("\n").map((l) => l.replace(/[ \t]+/g, " ").trimEnd()).join("\n").trim();
@@ -112,8 +117,11 @@ export function checkEvent(input: EventInput, today: string, o: { repeats: boole
     else audience = { audience: "groups", groupIds };
   } else if (input.audience !== "everyone") errors.push("Choose who it's for.");
 
+  // The person is read again in the write (./absence-told.ts); an event that doesn't ask emails nobody.
+  const asks: Asks = { asksAbsence: input.asksAbsence === true, absenceToldTo: (input.asksAbsence === true && input.absenceToldTo) || null };
+
   if (errors.length) return { ok: false, errors };
-  return { ok: true, value: { title, kind: input.kind as ClubEventKind, startsOn, endsOn, allDay: input.allDay, startsAt, endsAt, place, details, staffNote }, repeats, audience };
+  return { ok: true, value: { title, kind: input.kind as ClubEventKind, startsOn, endsOn, allDay: input.allDay, startsAt, endsAt, place, details, staffNote }, repeats, audience, asks };
 }
 
 /** The same event, moved by a number of days: a repeat of a week. */

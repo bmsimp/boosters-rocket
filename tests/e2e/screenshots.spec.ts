@@ -12,10 +12,12 @@ import { BULK, seedBulk } from "./bulk-seed";
 import { LINKS, seedLinks } from "./links-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
 import { shirtPng } from "./store-photo";
+import { openShop } from "./shop-seed";
 import { E2E_STORE } from "./store-seed";
 import { clearRequests, E2E_REQUEST } from "./guardian-request-seed";
 import { E2E_FILES } from "./club-files-seed";
 import { MOVER, makeMover, mintMoverLink, removeMover } from "./email-link-seed";
+import { QUESTIONS, removeQuestions, seedQuestions } from "./questions-seed";
 import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
 import { e2ePort } from "./run-config";
 import { NO_SUCH_LINK } from "./signin-links";
@@ -73,10 +75,15 @@ import { holderOfAPasskey, newcomerWithLink, portalSigninOn, removeStaffSignin }
  * And a parent's request for another guardian (issue #275): the Family card, its Drawer, and staff's Requests pages, at
  * 2560 too.
  *
+ * And questions for families (issue #333): Home's To do, the Questions page open, saved, and closed, staff writing and
+ * changing a question, the answers and the Drawer that answers for a family, at both widths, light and dark.
+ *
  * And checking in at a shift another guardian of the family is on too, with the shift's printed sheet (issue #267).
  *
  * And club files (issue #342): the staff page with its Drawers and Remove asking, the parent's page and Home's card.
  * And the Parents list and a person's page with QuickBooks on and with no books (issue #355), light and dark.
+ *
+ * And what making a family or a student inactive says before the press (issue #332), with no books and with QuickBooks on.
  *
  * And an iPhone's Home Screen steps on the sign-in page and on Display, with the Notifications card's iPhone notice
  * (issue #331).
@@ -305,6 +312,38 @@ test("Make active again on a family and a student, for the owner to look at", as
     await sql`DELETE FROM parent WHERE id = ${ana!.id}`;
     await sql`DELETE FROM student WHERE family_id IN (${gone!.id}, ${here!.id})`;
     await sql`DELETE FROM family WHERE id IN (${gone!.id}, ${here!.id})`;
+  }
+});
+
+/**
+ * What making a family or a student inactive says before the press that does it (issue #332): with no books and, for a
+ * family QuickBooks doesn't have, with it on; then a linked family's and a linked student's. Nothing is made inactive.
+ */
+test("what making a family or a student inactive says, for the owner to look at", async ({ page }, info) => {
+  const [oak] = await sql`INSERT INTO family (name, active) VALUES ('Oakhurst Family', true) RETURNING id`;
+  const [amy] = await sql`INSERT INTO student (name, active, family_id) VALUES ('Amy Oakhurst', true, ${oak!.id}) RETURNING id`;
+  const [linked] = await sql`SELECT family_id FROM accounting_link WHERE customer_id = 'E2E-FAMILY' AND family_id IS NOT NULL`;
+  const ask = async (path: string, name: string, says: string, file: string) => {
+    await page.goto(path);
+    const drawer = page.getByRole("dialog");
+    await drawer.getByRole("button", { name: `Make ${name} inactive`, exact: true }).click();
+    await expect(drawer).toContainText(says);
+    await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    await page.screenshot({ path: `test-results/screenshots/make-inactive-${file}-${info.project.name}.png` });
+  };
+  const ITS = "Its places on shifts that haven't started are freed.", THEIRS = "Their places on volunteer shifts that haven't started are freed.";
+  try {
+    for (const books of ["no-books", "quickbooks"] as const) {
+      await sql`UPDATE setting SET value = ${sql.json(books === "no-books" ? [] : ["quickbooks"])} WHERE key = 'plugins.on'`;
+      await ask(`/staff/roster/${oak!.id as string}?change-here=1`, "Oakhurst Family", `Its season, forms and volunteer credit are kept. ${ITS}`, `family-${books}`);
+      await ask(`/staff/roster/${oak!.id as string}?change-student-here=${amy!.id as string}`, "Amy Oakhurst", THEIRS, `student-${books}`);
+    }
+    await ask(`/staff/roster/${linked!.family_id as string}?change=E2E-FAMILY`, "Quetzalcoatl Family", ITS, "family-linked");
+    await ask(`/staff/roster/${linked!.family_id as string}?change=E2E-S1`, "Xochitl Quetzalcoatl", THEIRS, "student-linked");
+  } finally {
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+    await sql`DELETE FROM student WHERE id = ${amy!.id}`;
+    await sql`DELETE FROM family WHERE id = ${oak!.id}`;
   }
 });
 
@@ -882,6 +921,82 @@ test("the calendar, for the owner to look at", async ({ page, context }, info) =
   await page.screenshot(shot("calendar-parent-cancelled", info.project.name));
 });
 
+// Issue #344, a student can't make it: the parent's event page before a press, once said with a reason, after the day moved
+// (light and dark) and with who came; the reason Drawer; the staff event page with who is out, the event form's new part, the
+// question before a day moves, Mark who came, the staff home's line and the two emails, at each project's width. Its own event,
+// made and taken away here; the day is never moved.
+test("a student can't make it, and who came, for the owner to look at", async ({ page, context }, info) => {
+  test.setTimeout(90_000);
+  const title = `Winter concert rehearsal (${info.project.name})`;
+  const [made] = await sql<{ id: string; staff: string }[]>`INSERT INTO club_event (series_id, title, kind, starts_on, ends_on, all_day, starts_at, ends_at, place, audience, asks_absence, absence_told_to, created_by)
+    SELECT gen_random_uuid(), ${title}, 'practice', current_date + 5, current_date + 5, false, '18:00', '20:00', 'Band room', 'everyone', true, created_by, created_by FROM club_event WHERE id = ${E2E_CALENDAR.game} RETURNING id, created_by AS staff`;
+  const id = made!.id;
+  const slid = (d: ReturnType<typeof page.getByRole>) => d.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  const inBothSchemes = async (name: string) => {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot(shot(`${name}-${scheme}`, info.project.name));
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+  };
+  const kid = (name: string) => sql`(SELECT id FROM student WHERE name = ${name} LIMIT 1)`;
+  try {
+    await context.addCookies([parentSessionCookie()]);
+    await page.goto(`/calendar/${id}`);
+    await expect(page.getByRole("button", { name: "Xochitl Quetzalcoatl can't make it" })).toBeVisible();
+    await inBothSchemes("absence-parent-expected");
+    await sql`INSERT INTO event_absence (event_id, student_id, said_by, reason) VALUES (${id}, ${kid("Xochitl Quetzalcoatl")}, (SELECT id FROM parent WHERE email = 'zelda@example.com'), 'Away that week'),
+      (${id}, ${kid("Wolfgang Secondborn")}, (SELECT id FROM parent WHERE email = 'zelda@example.com'), null)`;
+    await page.goto(`/calendar/${id}`);
+    await inBothSchemes("absence-parent-out");
+    await page.goto(`/calendar/${id}?reason=${(await sql<{ id: string }[]>`SELECT id FROM student WHERE name = 'Xochitl Quetzalcoatl'`)[0]!.id}`);
+    await slid(page.getByRole("dialog"));
+    await page.screenshot({ path: `test-results/screenshots/absence-parent-reason-${info.project.name}.png` });
+    await context.addCookies([staffSessionCookie()]);
+    await page.goto(`/staff/calendar/${id}`);
+    await inBothSchemes("absence-staff-event");
+    await page.goto(`/staff/calendar/${id}?edit=${id}`);
+    const change = page.getByRole("dialog", { name: "Change this event" });
+    await slid(change);
+    await change.getByLabel("Email this person each time (optional)").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `test-results/screenshots/absence-staff-form-${info.project.name}.png` });
+    await change.getByLabel("Day", { exact: true }).fill(new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10));
+    await change.getByRole("button", { name: "Save the event" }).click();
+    const move = page.getByRole("dialog", { name: /^Move Winter concert rehearsal/ });
+    await expect(move).toBeVisible();
+    await slid(move);
+    await page.screenshot({ path: `test-results/screenshots/absence-staff-move-${info.project.name}.png` });
+    await sql`UPDATE event_absence SET day_moved_at = now(), reason = null WHERE event_id = ${id}`;
+    await page.goto(`/calendar/${id}`);
+    await page.screenshot(shot("absence-parent-moved", info.project.name));
+    await sql`UPDATE event_absence SET day_moved_at = null WHERE event_id = ${id}`;
+    await sql`UPDATE club_event SET starts_on = current_date, ends_on = current_date, starts_at = '00:00', ends_at = '23:59' WHERE id = ${id}`;
+    await page.goto(`/staff/calendar/${id}/who-came`);
+    await expect(page.getByRole("button", { name: "Save who came" })).toBeVisible();
+    await inBothSchemes("absence-who-came");
+    await page.goto(`/staff/calendar/${id}`);
+    await page.screenshot(shot("absence-staff-event-on-now", info.project.name));
+    await page.goto("/staff");
+    await page.getByText(`${title} today: 2 can't make it`).scrollIntoViewIfNeeded();
+    await settle(page);
+    await page.screenshot({ ...shot("absence-staff-home", info.project.name), fullPage: false });
+    await page.goto(`/calendar/${E2E_CALENDAR.rehearsal}`);
+    await expect(page.getByRole("main")).toContainText("was marked as not there");
+    await inBothSchemes("absence-parent-who-came");
+    for (const key of ["absence_notice", "absence_day_moved"]) {
+      await page.goto(`/staff/settings/emails/${key}`);
+      await expect(page.locator(".rte .rte-fixed").first()).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`email-${key.replace(/_/g, "-")}`, info.project.name));
+    }
+  } finally {
+    await sql`DELETE FROM absence_mail WHERE event_id = ${id}`;
+    await sql`DELETE FROM event_absence WHERE event_id = ${id}`;
+    await sql`DELETE FROM club_event WHERE id = ${id}`;
+  }
+});
+
 // The calendar's slice C6: the parent's Agenda with QuickBooks' due date of the family's own invoice QZ-1041 (seeded due
 // in 8 days, scripts/seed-e2e.ts), in words only, by its title and number, at each project's width, scrolled to it.
 test("the Agenda with an invoice's due date, for the owner to look at", async ({ page, context }, info) => {
@@ -1295,6 +1410,108 @@ test("the store, for the owner to look at", async ({ page, context }, info) => {
 });
 
 /**
+ * Discount codes (docs/superpowers/specs/2026-12-22-store-discount-codes-design.md, slice C1), for the owner to look at:
+ * QuickBooks is off for the pictures, so the store is paid at the booster table and takes codes, and on again after. A
+ * parent types a code that doesn't work and one that does, and takes it out; the bag with a free order; an order with a
+ * code; staff's Discount codes, its Drawers and its confirm, and Store orders. The staff page is checked here for
+ * scrolling sideways, as it is Not found in the seed (OFF_IN_SEED, tests/e2e/staff-pages.spec.ts).
+ */
+test("discount codes, for the owner to look at", async ({ page, context }, info) => {
+  // Fifteen pictures: past the default 30 seconds. A stuck press fails by itself, so what the test set is always put back.
+  test.setTimeout(120_000);
+  page.setDefaultTimeout(10_000);
+  const [own] = await sql`SELECT family_id, placed_by FROM store_order WHERE id = ${E2E_STORE.ownPaid}`;
+  const [staff] = await sql`SELECT id FROM staff_user ORDER BY created_at LIMIT 1`;
+  const id = (n: number) => `57a0e000-0000-4000-8000-0000000000e${n}`;
+  const [shirt5, tenth, spring, free, old, order] = [1, 2, 3, 4, 5, 6].map(id) as [string, string, string, string, string, string];
+  const codes = [shirt5, tenth, spring, free, old];
+  const picture = async (name: string) => { await settle(page); await page.screenshot(shot(name, info.project.name)); };
+  await sql`UPDATE setting SET value = ${sql.json([])} WHERE key = 'plugins.on'`;
+  try {
+    await sql`INSERT INTO store_code (id, words, capitals, kind, amount_cents, percent, chosen_items, ends_on, uses_max, once_each, made_by, ended_at, created_at) VALUES
+      (${shirt5}, 'SHIRT5', 'SHIRT5', 'amount', 500, null, true, null, 50, true, ${staff!.id}, null, now()),
+      (${tenth}, 'WELCOME-10', 'WELCOME-10', 'percent', null, 10, false, (now() + interval '30 days')::date, null, false, ${staff!.id}, null, now() - interval '1 hour'),
+      (${spring}, 'SCARF2', 'SCARF2', 'amount', 200, null, true, null, null, true, ${staff!.id}, null, now() - interval '2 hours'),
+      (${free}, 'VOLUNTEER', 'VOLUNTEER', 'percent', null, 100, false, null, 5, true, ${staff!.id}, null, now() - interval '3 hours'),
+      (${old}, 'FALL5', 'FALL5', 'amount', 500, null, false, null, null, true, ${staff!.id}, now() - interval '20 days', now() - interval '60 days')`;
+    await sql`INSERT INTO store_code_item (code_id, item_id) VALUES (${shirt5}, ${E2E_STORE.shirt}), (${spring}, ${E2E_STORE.hidden})`;
+    await sql`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, code_id, code_words, discount_cents, created_at)
+      VALUES (${order}, ${own!.family_id}, ${own!.placed_by}, 'portal', 'table', 1300, ${shirt5}, 'SHIRT5', 500, now() - interval '1 hour')`;
+    await sql`INSERT INTO store_order_line (order_id, option_id, item_name, option_name, for_name, quantity, price_cents)
+      VALUES (${order}, ${E2E_STORE.shirtYouthL}, 'Marching band T-shirt', 'Youth L', 'The family', 1, 1800)`;
+
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/staff/store/codes");
+      await expect(page.getByRole("heading", { level: 1, name: "Discount codes" })).toBeVisible();
+      await expect(page.getByText("None of its items are in the store")).toBeVisible();
+      await picture(`store-codes-staff-${scheme}`);
+      // The row's button keeps its words on one line, inside its edges.
+      if (info.project.name === "phone") expect(await page.getByRole("button", { name: /^End this code/ }).first().evaluate((b) => { const r = document.createRange(); r.selectNodeContents(b); return r.getBoundingClientRect().height; })).toBeLessThan(30);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/staff/store/codes?make=code");
+    const make = page.getByRole("dialog");
+    await make.getByLabel("Code", { exact: true }).fill("HOODIE5");
+    await make.getByLabel("Amount", { exact: true }).fill("5");
+    await make.getByRole("radio", { name: /^Chosen items/ }).check();
+    await make.getByLabel("Band hoodie").check();
+    await expect(make).toContainText("Takes $5.00 off an order with a Band hoodie. Each family can use it once.");
+    await picture("store-codes-make");
+    await make.getByRole("button", { name: "Make this code" }).scrollIntoViewIfNeeded();
+    await picture("store-codes-make-end");
+    await page.goto(`/staff/store/codes?change-code=${shirt5}`);
+    await expect(page.getByRole("dialog")).toContainText("only its end and its limit can change");
+    await picture("store-codes-change-used");
+    await page.goto("/staff/store/codes");
+    await page.getByRole("button", { name: /^End this code/ }).first().click();
+    await expect(page.getByRole("dialog")).toContainText("Orders already placed keep their discount.");
+    await picture("store-codes-end");
+    await page.goto("/staff/store/orders?show=all");
+    await expect(page.getByText("SHIRT5, −$5.00")).toBeVisible();
+    await picture("store-codes-staff-orders");
+
+    await context.addCookies([parentSessionCookie()]);
+    await page.goto(`/store/orders/${order}`);
+    await expect(page.getByText("−$5.00")).toBeVisible();
+    await picture("store-codes-parent-order");
+    await sql`UPDATE store_order SET state = 'expired', closed_at = now() WHERE id = ${order}`;
+    await page.goto("/store/bag");
+    const field = page.getByLabel("Discount code");
+    await expect(field).toBeVisible();
+    await picture("store-codes-bag-field");
+    await field.fill("SHIRT50");
+    await page.getByRole("button", { name: "Use this code" }).click();
+    await expect(page.getByText("That code doesn't work for what's in your bag. Check it, or ask the club.").first()).toBeVisible();
+    await expect(page.locator("form.bag-code")).toContainText("That code doesn't work"); // by its field, not by the main button
+    await picture("store-codes-bag-wrong");
+    await field.fill("shirt5");
+    await page.getByRole("button", { name: "Use this code" }).click();
+    await expect(page.getByText("SHIRT5, on Marching band T-shirt")).toBeVisible();
+    for (const scheme of SCHEMES) { await page.emulateMedia({ colorScheme: scheme }); await picture(`store-codes-bag-on-${scheme}`); }
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.getByRole("button", { name: "Remove the code" }).click();
+    await expect(field).toBeVisible();
+    await sql`INSERT INTO store_bag_code (family_id, code_id, added_by) VALUES (${own!.family_id}, ${old}, ${own!.placed_by})`;
+    await page.goto("/store/bag");
+    await expect(field).toHaveValue("FALL5");
+    await picture("store-codes-bag-stopped");
+    await sql`UPDATE store_bag_code SET code_id = ${free} WHERE family_id = ${own!.family_id}`;
+    await page.goto("/store/bag");
+    await expect(page.getByRole("button", { name: "Place your order" })).toBeVisible();
+    await picture("store-codes-bag-free");
+  } finally {
+    await sql`DELETE FROM store_bag_code WHERE family_id = ${own!.family_id}`;
+    await sql`DELETE FROM store_order_line WHERE order_id = ${order}`;
+    await sql`DELETE FROM store_order WHERE id = ${order}`;
+    await sql`DELETE FROM store_code_item WHERE code_id IN ${sql(codes)}`;
+    await sql`DELETE FROM store_code WHERE id IN ${sql(codes)}`;
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+  }
+});
+
+/**
  * The Square store (the store spec's slice P1), for the owner to look at: Store settings' Connect Square step and Square
  * settings before connecting, Store settings once connected with Disconnect asking first, Store items as Square's item
  * picker, and the parent's hand-off: the bag's Pay on Square and an order waiting on Square. The seed's portal store is
@@ -1357,7 +1574,7 @@ test("the Square store, for the owner to look at", async ({ page, context }, inf
     for (const scheme of SCHEMES) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto("/store/bag");
-      await expect(page.getByRole("button", { name: /^Pay \$[\d.,]+ on Square$/ })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Pay on Square", exact: true })).toBeVisible();
       await settle(page);
       await page.screenshot(shot(`square-parent-bag-${scheme}`, info.project.name));
       await page.goto(`/store/orders/${waiting}`);
@@ -1365,6 +1582,25 @@ test("the Square store, for the owner to look at", async ({ page, context }, inf
       await settle(page);
       await page.screenshot(shot(`square-parent-order-waiting-${scheme}`, info.project.name));
     }
+
+    // Paid there, with sales tax added and then already in the prices, as the family and Store orders show it.
+    await sql`UPDATE store_order SET state = 'paid', paid_at = now(), taken_cents = 4085, tax_cents = 285 WHERE id = ${waiting}`;
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/store/orders/${waiting}`);
+      await expect(page.getByText("$40.85")).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`square-parent-order-tax-${scheme}`, info.project.name));
+      await page.goto("/staff/store/orders");
+      await expect(page.getByText("$2.85 sales tax")).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`square-store-orders-tax-${scheme}`, info.project.name));
+    }
+    await sql`UPDATE store_order SET taken_cents = 3800, tax_cents = 265 WHERE id = ${waiting}`;
+    await page.goto(`/store/orders/${waiting}`);
+    await expect(page.getByText("Includes $2.65 sales tax.")).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("square-parent-order-tax-included", info.project.name));
   } finally {
     await sql`DELETE FROM store_order_line WHERE order_id = ${waiting}`;
     await sql`DELETE FROM store_order WHERE id = ${waiting}`;
@@ -1375,6 +1611,64 @@ test("the Square store, for the owner to look at", async ({ page, context }, inf
     await sql`UPDATE setting SET value = ${sql.json(where!.value as object)} WHERE key = 'store.where'`;
     await sql`UPDATE setting SET value = ${sql.json(on!.value as string[])} WHERE key = 'plugins.on'`;
   }
+});
+
+/**
+ * The public shop, slice S1 (docs/superpowers/specs/2026-12-22-public-shop-design.md), for the owner to look at: the shop
+ * and an item with no sign-in, light and dark, the not-found and the closed shop, and Store items with its Public shop
+ * column, two rows ticked and the press's Drawer open. The shop is open for this test alone; nothing is saved.
+ */
+test("the public shop, for the owner to look at", async ({ page, browser }, info) => {
+  const shut = await openShop(sql);
+  const stranger = await browser.newContext({ viewport: page.viewportSize() });
+  try {
+    const shop = await stranger.newPage();
+    for (const scheme of SCHEMES) {
+      await shop.emulateMedia({ colorScheme: scheme });
+      await shop.goto("/shop");
+      await expect(shop.locator(".store-item")).toHaveCount(2);
+      await expect(shop.locator(".store-item img").first()).toHaveJSProperty("complete", true);
+      expect(await shop.locator(".store-item img").first().evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      await settle(shop);
+      await shop.screenshot(shot(`shop-${scheme}`, info.project.name));
+      await shop.locator(".store-item", { hasText: "Marching band T-shirt" }).click();
+      await expect(shop.getByRole("heading", { level: 1, name: "Marching band T-shirt" })).toBeVisible();
+      await settle(shop);
+      await shop.screenshot(shot(`shop-item-${scheme}`, info.project.name));
+    }
+    await shop.emulateMedia({ colorScheme: "light" });
+    expect((await shop.goto(`/shop/${E2E_STORE.ticket}`))?.status()).toBe(404);
+    await expect(shop.getByRole("link", { name: "Go to the shop" })).toBeVisible();
+    await settle(shop);
+    await shop.screenshot(shot("shop-not-found", info.project.name));
+    // A family's own way in: the line's link asks a stranger to sign in, and comes back to the Store.
+    await shop.goto("/shop");
+    await shop.getByRole("link", { name: "Sign in" }).click();
+    await expect(shop).toHaveURL(/\/sign-in\?next=%2Fstore$/);
+
+    await page.goto("/staff/store/items");
+    await expect(page.getByRole("columnheader", { name: "Public shop" })).toBeAttached();
+    await settle(page);
+    await page.screenshot(shot("shop-staff-items", info.project.name));
+    await page.getByRole("checkbox", { name: "Winter concert ticket" }).check();
+    await page.getByRole("checkbox", { name: "Last year's scarf" }).check();
+    await settle(page);
+    await page.screenshot({ path: `test-results/screenshots/shop-staff-ticked-${info.project.name}.png` });
+    // On a phone the presses are in the bar's sheet.
+    if (info.project.name === "phone") {
+      await page.getByRole("button", { name: "2 selected · Actions" }).click();
+      await settle(page);
+      await page.screenshot({ path: "test-results/screenshots/shop-staff-actions-phone.png" });
+    }
+    await page.getByRole("button", { name: "Sell in the public shop" }).filter({ visible: true }).click();
+    await expect(page.getByRole("dialog", { name: "Sell in the public shop" })).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: `test-results/screenshots/shop-staff-sell-${info.project.name}.png` });
+  } finally { await stranger.close(); await shut(); }
+  await page.goto("/shop");
+  await expect(page.getByText("The shop isn't open right now.")).toBeVisible();
+  await settle(page);
+  await page.screenshot(shot("shop-closed", info.project.name));
 });
 
 // The portal's own store, slice C2 (docs/superpowers/specs/2026-11-29-store-plugin-design.md): Change this item's Drawer
@@ -2383,6 +2677,54 @@ test("a request for another guardian, for the owner to look at", async ({ browse
     }
   } finally {
     await clearRequests(sql);
+  }
+});
+
+test("questions for families, for the owner to look at", async ({ page, context }, info) => {
+  const p = info.project.name;
+  const both = async (name: string) => {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot(shot(`${name}-${scheme}`, p));
+    }
+  };
+  const q = await seedQuestions(sql);
+  try {
+    await context.addCookies([parentSessionCookie()]);
+    await page.goto("/");
+    await expect(page.getByRole("link", { name: new RegExp(`^Answer ?: ${QUESTIONS.size}`) }).first()).toBeVisible();
+    await both("questions-home");
+    await page.goto("/season/questions");
+    const card = page.getByRole("region", { name: /^Yaretzi/ });
+    await card.getByLabel(QUESTIONS.size).selectOption({ label: "Adult M" });
+    await card.getByLabel("Veggie wrap").check();
+    await both("questions-open");
+    await page.getByRole("button", { name: "Save answers" }).click();
+    await expect(page.locator("form.questions > .notice")).toContainText("Saved.");
+    await both("questions-saved");
+    // Every due date gone by: what was answered, and what wasn't.
+    await sql`UPDATE requirement SET due_on = '2026-08-06' WHERE id IN ${sql([q.size.id, q.lunch.id, q.ride.id])}`;
+    await page.reload();
+    await expect(page.locator("main")).toContainText("Ask the club if this needs to change.");
+    await both("questions-closed");
+    await page.goto("/season");
+    await both("questions-season");
+
+    await page.goto(`/staff/seasons/progress/${q.size.id}`);
+    await expect(page.getByRole("region", { name: "Answers", exact: true })).toBeVisible();
+    await both("questions-answers");
+    await page.locator(".progress-rows tbody tr").filter({ hasText: "Yaretzi" }).getByRole("link", { name: /^Change this answer/ }).click();
+    await expect(page.getByRole("dialog").getByLabel("Answer")).toBeVisible();
+    await both("questions-answer-drawer");
+    await page.goto(`/staff/seasons/${q.seasonId}/requirements/${q.size.id}`);
+    await both("questions-change");
+    await page.goto(`/staff/seasons/${q.seasonId}`);
+    await page.getByRole("region", { name: "4. Wrap-up" }).getByRole("link", { name: "Add a requirement to Wrap-up" }).click();
+    await page.getByRole("dialog").getByLabel("Kind").selectOption("question");
+    await both("questions-add");
+  } finally {
+    await removeQuestions(sql, q);
   }
 });
 

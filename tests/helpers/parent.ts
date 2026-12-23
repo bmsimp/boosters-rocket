@@ -235,7 +235,7 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   // Each family's invoices and total, stored as fresh figures: the money box and the Payments page show them as they are.
   await seedFamilyMoney(FAMILY_A);
   await seedFamilyMoney(FAMILY_B);
-  const seasons = await seedTwoFamilySeason(FAMILY_A, FAMILY_B);
+  const seasons = await seedTwoFamilySeason(FAMILY_A, FAMILY_B, { a: a.identity.parentId, b: b.identity.parentId });
   a.season = seasons.a; a.markers.push(...seasons.a.markers);
   b.season = seasons.b; b.markers.push(...seasons.b.markers);
   // One volunteer shift with a place taken by each family: each parent sees the count and their own sign-up alone.
@@ -280,7 +280,7 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   a.clubFile = b.clubFile = { id: await seedClubFile({ name, addedBy: messages.staffId }), name };
   // The club calendar: an Everyone event for both, and an event for a group only each family's first student is in,
   // each with a note for staff that no parent page shows. Each group's name and its event's title are its family's.
-  const calendar = await seedTwoFamilyCalendar({ studentQboId: FAMILY_A.students[0]!.qboId }, { studentQboId: FAMILY_B.students[0]!.qboId });
+  const calendar = await seedTwoFamilyCalendar({ studentQboId: FAMILY_A.students[0]!.qboId, parentId: a.identity.parentId }, { studentQboId: FAMILY_B.students[0]!.qboId, parentId: b.identity.parentId });
   a.calendar = { everyoneId: calendar.everyoneId, ...calendar.a }; a.markers.push(...calendar.a.markers); a.season.staffOnly.push(...calendar.a.staffOnly);
   b.calendar = { everyoneId: calendar.everyoneId, ...calendar.b }; b.markers.push(...calendar.b.markers); b.season.staffOnly.push(...calendar.b.staffOnly);
   // A requirement asked of each family's own group (requirements for groups, issue #309): its title and id are its

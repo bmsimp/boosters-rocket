@@ -25,7 +25,7 @@ export const PERMISSIONS = [
   "Season.Steps.Read",             // see the seasons, their steps and the requirements in them
   "Season.Steps.ReadWrite",        // create and change seasons, steps and requirements, and choose the current season
   "Season.Progress.Read",          // see which families and students have met each requirement
-  "Season.Progress.ReadWrite",     // tick checklist items off, and waive a requirement for a family or student
+  "Season.Progress.ReadWrite",     // tick checklist items off, answer a question for a family, and waive a requirement for a family or student
   "Finance.Balance.Read",          // see what every family owes and each family's invoices, and ask for every family to be read from QuickBooks again
   "Volunteer.Event.Read",          // see volunteer events and shifts, and who has signed up for each shift
   "Volunteer.Event.ReadWrite",     // create, change, copy and cancel events and shifts, and set the cancelling cut-off
@@ -33,6 +33,8 @@ export const PERMISSIONS = [
   "Forms.Signature.ReadWrite",     // remind guardians to sign, set a form's reminder schedule, and start a form that isn't finished again
   "Calendar.Event.Read",           // see the club's calendar events, their notes for staff and how many families each reaches
   "Calendar.Event.ReadWrite",      // add, change and cancel the club's calendar events (a band director's role may hold it; not Admin-only)
+  "Calendar.Attendance.Read",      // see who can't make a calendar event that asks, by name with their family and any reason; seen with Calendar.Event.Read
+  "Calendar.Attendance.ReadWrite", // mark who came to such an event, and see and download the list
   "Settings.Calendar.ReadWrite",   // admin-only: turn families' private calendar links off, or on again (Settings, Calendar links)
   "Settings.StudentHealth.ReadWrite", // admin-only: turn students' health details on or off, pick the day they are deleted and name who can read them; it lets nobody read them (health_reader)
   "Settings.Parts.ReadWrite",      // admin-only: choose whether forms and volunteering are each in use or coming soon (Settings, Forms and volunteering)
@@ -47,6 +49,7 @@ export const PERMISSIONS = [
   "Store.Items.ReadWrite",         // add and change the portal's own store items, and choose which items families see and their order (the store spec, section 3)
   "Store.Orders.Read",             // see every family's store orders: what each bought, for whom and where it stands
   "Store.Orders.ReadWrite",        // mark store orders picked up (and undo it), and mark orders paid at the booster table or cancel them
+  "Store.Codes.ReadWrite",         // make, change and end the store's discount codes, and see how many orders used each (the discount codes spec, section 3)
   "Settings.OutsideCalendars.ReadWrite", // admin-only: add a public calendar from outside and show it to families; it sends the server to an address and puts words in front of every family
   "Settings.Store.ReadWrite",      // admin-only: say where the club's store is (no store, or a store service such as Square or Stripe) and connect it
   "Admin.Backups.ReadWrite",       // admin-only: see the backups on the server, make one, download one, restore one, and set up off-site copies; a backup holds every family's records, staff-only notes, the audit log and sealed secrets

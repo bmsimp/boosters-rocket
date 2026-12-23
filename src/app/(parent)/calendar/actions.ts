@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { parentAction } from "@/lib/guards";
+import { parentAction, type ParentCtx } from "@/lib/guards";
+import { sayAbsence, saveAbsenceReason, undoAbsence, type AbsencePress } from "@/lib/calendar/my-absences";
 import { makeFeed, removeFeed, type FeedPress } from "@/lib/calendar/feed";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
@@ -30,3 +31,15 @@ export const removeCalendarLinkAction = parentAction(async (ctx): Promise<Done> 
   revalidatePath("/calendar");
   return { ok: true, message: "Your link is off. Calendars using it stop updating." };
 });
+
+/**
+ * Who can't make it, on an event's page (docs/superpowers/specs/2026-12-22-cant-make-it-design.md). The event's id and the
+ * student's come from the page, so the write looks both up again within the session's family; who presses comes from the
+ * session. Staff read the answer on the event's page.
+ */
+const presser = (ctx: ParentCtx): AbsencePress => ({ familyId: ctx.familyId, parentId: ctx.parentId, actor: { door: "parent", id: ctx.parentId, label: ctx.email }, ip: ctx.ip });
+const told = (r: Done): Done => { if (r.ok) { revalidatePath("/calendar", "layout"); revalidatePath("/staff/calendar", "layout"); } return r; };
+
+export const sayAbsenceAction = parentAction(async (ctx, eventId: unknown, studentId: unknown): Promise<Done> => told(await sayAbsence(presser(ctx), eventId, studentId)));
+export const undoAbsenceAction = parentAction(async (ctx, eventId: unknown, studentId: unknown): Promise<Done> => told(await undoAbsence(presser(ctx), eventId, studentId)));
+export const saveAbsenceReasonAction = parentAction(async (ctx, eventId: unknown, studentId: unknown, reason: unknown): Promise<Done> => told(await saveAbsenceReason(presser(ctx), eventId, studentId, reason)));

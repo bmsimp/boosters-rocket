@@ -3,9 +3,11 @@ import { requireParentPage } from "@/lib/guards";
 import { loadMyFamily } from "@/lib/parents/my-family";
 import { loadMySeason } from "@/lib/seasons/my-season";
 import { linesLeft } from "@/lib/seasons/progress";
+import { isClosed } from "@/lib/seasons/question";
 import { getClubSettings } from "@/lib/settings/club";
 import { CalendarDate } from "../../components/calendar-date";
 import { StateWords } from "../../components/state-words";
+import { LinkButton } from "@/app/components/ui";
 import { NotSetUpBox } from "../family-boxes";
 import { RequirementLines } from "../season-parts";
 
@@ -28,6 +30,9 @@ export default async function SeasonPage() {
   // The family comes from the session and nothing else: no address, query string or form chooses whose season this is.
   const [family, club] = await Promise.all([loadMyFamily(ctx), getClubSettings()]);
   const season = family ? await loadMySeason(ctx) : null;
+  // Home's To do is the current step's alone, so this is also the way to answer a question of another step.
+  const questions = (season?.steps ?? []).flatMap((step) => [step.family, ...step.students.map((s) => s.lines)].flat()).filter((line) => line.kind === "question");
+  const canAnswer = questions.some((line) => line.state === "todo" && !isClosed(line.dueOn, season!.today));
   return (
     <main className="wrap single season-page">
       <h1 className="page-title">{season ? season.name : "Season"}</h1>
@@ -36,6 +41,8 @@ export default async function SeasonPage() {
         : (
           <>
             <p className="lede">Every step of the season for {family.name}, and what&apos;s done so far. <Link href="/">Back to Home</Link></p>
+            {canAnswer ? <p><LinkButton href="/season/questions">Answer the club&apos;s questions</LinkButton></p>
+              : questions.length > 0 && <p><Link className="link-line" href="/season/questions">See your answers to the club&apos;s questions</Link></p>}
             {season.steps.length === 0 && <p className="lede">The club hasn&apos;t added any steps yet.</p>}
             {season.steps.map((step, i) => {
               const students = step.students.filter((s) => s.lines.length > 0);

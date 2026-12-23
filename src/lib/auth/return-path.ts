@@ -14,7 +14,7 @@ export const MAX_RETURN_PATH = 512;
  * (since the sign-in release's slice SI-10a) Strict's enrolment, and what Next.js and the installable app serve. tests/unit/return-path.test.ts reads src/app from disk and fails when a folder there
  * that holds a page or a route handler outside src/app/(parent)/ is missing from this list.
  */
-export const NOT_PARENT_SECTIONS: readonly string[] = ["api", "staff", "setup", "sign-in", "choose-family", "one-more-step", "refused", "icons", "_next"];
+export const NOT_PARENT_SECTIONS: readonly string[] = ["api", "staff", "setup", "sign-in", "choose-family", "one-more-step", "refused", "shop", "icons", "_next"];
 
 /**
  * The whole value, written out: a path of plain segments and, optionally, a plain query string. Everything else is

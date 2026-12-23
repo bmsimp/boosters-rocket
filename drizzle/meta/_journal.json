@@ -645,6 +645,41 @@
       "when": 1797974310833,
       "tag": "0091_club_files",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1797983055329,
+      "tag": "0092_season_questions",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1797983191678,
+      "tag": "0093_store_order_tax",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1797983269204,
+      "tag": "0094_store_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1797983393232,
+      "tag": "0095_cant_make_it",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1797983472240,
+      "tag": "0096_public_shop",
+      "breakpoints": true
     }
   ]
 }

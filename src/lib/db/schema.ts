@@ -6,7 +6,7 @@ import { FILE_TYPES } from "../files/types";
 import { CLUB_EVENT_KINDS } from "../calendar/kinds";
 import { PICTURE_TYPES } from "../pictures/picture";
 import { LOGO_BEHIND } from "../pictures/club-logo-rules";
-import { STORE_ORDER_STATES, STORE_PHOTO_TYPES } from "../store/rules";
+import { STORE_CODE_KINDS, STORE_ORDER_STATES, STORE_PHOTO_TYPES } from "../store/rules";
 
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updated = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -958,7 +958,9 @@ export const qboCheckRecord = pgTable("qbo_check_record", {
 
 /* ---- Seasons, steps and requirements (v1 spec §10). Calendar dates are `date` columns read as YYYY-MM-DD, in the club's own time zone. ---- */
 
-export type RequirementKind = "form" | "payment" | "volunteer" | "checklist";
+export type RequirementKind = "form" | "payment" | "volunteer" | "checklist" | "question";
+/** A question's setting (`requirement.question`): an optional line of help, and its choices in the order they are read. An answer names a choice by its id, so its words can be fixed without touching an answer. */
+export type QuestionSetting = { help: string | null; choices: { id: string; label: string }[] };
 
 /**
  * A form signed in the portal (docs/superpowers/specs/2026-12-21-signing-design.md, section 2), kept in
@@ -1015,7 +1017,7 @@ export const seasonStep = pgTable("season_step", {
 export const requirement = pgTable("requirement", {
   id: uuid("id").primaryKey().defaultRandom(),
   stepId: uuid("step_id").notNull().references(() => seasonStep.id, { onDelete: "cascade" }),
-  kind: text("kind", { enum: ["form", "payment", "volunteer", "checklist"] }).notNull(), // how each is met: src/lib/seasons/kinds.ts
+  kind: text("kind", { enum: ["form", "payment", "volunteer", "checklist", "question"] }).notNull(), // how each is met: src/lib/seasons/kinds.ts
   title: text("title").notNull(),                       // in the club's own words
   required: boolean("required").notNull().default(true), // an optional one shows progress and never holds a step open
   appliesTo: text("applies_to", { enum: ["family", "student"] }).notNull(),
@@ -1030,12 +1032,14 @@ export const requirement = pgTable("requirement", {
   position: integer("position").notNull(),
   form: jsonb("form").$type<FormSetting>(),              // the form kind only: how it is signed and who must sign; null until staff write it or attach a template
   formReminders: jsonb("form_reminders").$type<FormReminders>(), // the form kind only: when reminders go (staff Forms page); null for none
+  question: jsonb("question").$type<QuestionSetting>(), // a question, always: its line of help and its choices (src/lib/seasons/question.ts)
   createdAt: created(),
   updatedAt: updated(),
 }, (t) => [
   index("requirement_step_ix").on(t.stepId, t.position),
   check("requirement_owed_cents", sql`${t.owedCents} is null or (${t.kind} = 'payment' and ${t.owedCents} > 0)`),
   check("requirement_count_invoices_from", sql`${t.countInvoicesFrom} is null or ${t.kind} = 'payment'`),
+  check("requirement_question", sql`(${t.kind} = 'question') = (${t.question} is not null)`),
 ]);
 
 /**
@@ -1102,7 +1106,32 @@ export const requirementProgress = pgTable("requirement_progress", {
 ]);
 
 /**
- * The reminders before a required payment's or checklist item's due date (src/lib/seasons/due-reminders.ts), one row
+ * What a family answered to a question (a requirement of kind `question`): one row for each question and family, or
+ * student for a per-student one (exactly one of the two), naming the choice by its id in `requirement.question`, never
+ * its words. `answered_by_parent` or `answered_by_staff` is who chose it last, exactly one: a parent reads "You chose"
+ * or "The club chose". The row keeps the question from being deleted. A student's answer goes with the student.
+ */
+export const requirementAnswer = pgTable("requirement_answer", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  requirementId: uuid("requirement_id").notNull().references(() => requirement.id, { onDelete: "restrict" }),
+  familyId: uuid("family_id").references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  studentId: uuid("student_id").references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(),
+  choiceId: uuid("choice_id").notNull(),                 // one of requirement.question's choices, held by the writes (a choice someone picked can't be removed)
+  answeredByParent: uuid("answered_by_parent").references(() => parent.id, { onDelete: "restrict" }),
+  answeredByStaff: uuid("answered_by_staff").references(() => staffUser.id, { onDelete: "restrict" }),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  uniqueIndex("requirement_answer_family_uq").on(t.requirementId, t.familyId),
+  uniqueIndex("requirement_answer_student_uq").on(t.requirementId, t.studentId),
+  index("requirement_answer_family_ix").on(t.familyId),
+  index("requirement_answer_student_ix").on(t.studentId),
+  check("requirement_answer_one_subject", sql`num_nonnulls(${t.familyId}, ${t.studentId}) = 1`),
+  check("requirement_answer_one_answerer", sql`num_nonnulls(${t.answeredByParent}, ${t.answeredByStaff}) = 1`),
+]);
+
+/**
+ * The reminders before a required payment's, checklist item's or question's due date (src/lib/seasons/due-reminders.ts), one row
  * per email: to one guardian of one family, about that family's requirements due on `due_on`, sent 14 or 3 days before
  * it (`kind`). Claimed before it is sent, so two wakes never send it twice; `outcome` is null while the send is under
  * way, and a failed one may be claimed again after a while. The family is the app's own record. Deleted after a year by
@@ -2048,6 +2077,8 @@ export const emailTemplateVersion = pgTable("email_template_version", {
  * for staff only: no parent query and no calendar link reads it. A weekly repeat is an event of its own in one series
  * (`series_id`, the first one's), so one can move or be cancelled alone. `revision` goes up with a new date, time or
  * place (a calendar file's SEQUENCE). A cancelled event stays, with the words staff wrote for families; nothing is deleted.
+ * `asks_absence` asks families to say if a student can't make it (docs/superpowers/specs/2026-12-22-cant-make-it-design.md),
+ * off unless staff turn it on, and `absence_told_to` is the staff member emailed each time one does, or nobody.
  */
 export const clubEvent = pgTable("club_event", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -2063,6 +2094,8 @@ export const clubEvent = pgTable("club_event", {
   details: text("details").notNull().default(""),
   audience: text("audience", { enum: ["everyone", "groups"] }).notNull().default("everyone"),
   staffNote: text("staff_note").notNull().default(""),
+  asksAbsence: boolean("asks_absence").notNull().default(false),
+  absenceToldTo: uuid("absence_told_to").references(() => staffUser.id, { onDelete: "restrict" }),
   revision: integer("revision").notNull().default(0),
   cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
   cancelledBy: uuid("cancelled_by").references(() => staffUser.id, { onDelete: "restrict" }),
@@ -2079,6 +2112,7 @@ export const clubEvent = pgTable("club_event", {
   check("club_event_title_length", sql`char_length(${t.title}) between 1 and 120`),
   check("club_event_cancelled_together", sql`(${t.cancelledAt} is null) = (${t.cancelledBy} is null) and (${t.cancelWords} is null or ${t.cancelledAt} is not null)`),
   check("club_event_revision", sql`${t.revision} >= 0`),
+  check("club_event_told_to_asks", sql`${t.absenceToldTo} is null or ${t.asksAbsence}`),
 ]);
 
 /**
@@ -2233,6 +2267,70 @@ export const calendarMail = pgTable("calendar_mail", {
   check("calendar_mail_was", sql`${t.kind} = 'changed' or (${t.wasWhen} is null and ${t.wasPlace} is null)`),
 ]);
 
+/**
+ * A family said a student can't make a club event that asks (docs/superpowers/specs/2026-12-22-cant-make-it-design.md):
+ * one row per event and student; taking it back deletes it. `reason` is a parent's own few words, for staff who may see
+ * who is out and the student's own family: never in an email, a download or an audit row, deleted when the event's day
+ * moves, when the student moves family and 14 days after the event. `day_moved_at` is set when the event's day moved
+ * after it was said: the student then no longer counts as out, and the family is asked again. A student who moves family
+ * takes the row along. Deleted a year after the event. Not keyed by a QuickBooks id.
+ */
+export const eventAbsence = pgTable("event_absence", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id").notNull().references(() => clubEvent.id, { onDelete: "restrict" }),
+  studentId: uuid("student_id").notNull().references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(),
+  saidBy: uuid("said_by").notNull().references(() => parent.id, { onDelete: "restrict" }),
+  saidAt: timestamp("said_at", { withTimezone: true }).notNull().defaultNow(),
+  reason: text("reason"),
+  dayMovedAt: timestamp("day_moved_at", { withTimezone: true }),
+}, (t) => [
+  uniqueIndex("event_absence_uq").on(t.eventId, t.studentId),
+  index("event_absence_student_ix").on(t.studentId),
+  check("event_absence_reason_length", sql`${t.reason} is null or char_length(${t.reason}) between 1 and 200`),
+  check("event_absence_moved_no_reason", sql`${t.dayMovedAt} is null or ${t.reason} is null`),
+]);
+
+/**
+ * Who came to a club event that asks, as staff marked it (the same spec, section 4): one row per event and student. The
+ * club's own list, never the school's attendance. A family reads its own students' marks once the event has ended.
+ * Deleted a year after the event.
+ */
+export const eventAttendance = pgTable("event_attendance", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id").notNull().references(() => clubEvent.id, { onDelete: "restrict" }),
+  studentId: uuid("student_id").notNull().references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(),
+  came: boolean("came").notNull(),
+  markedBy: uuid("marked_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
+  markedAt: timestamp("marked_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("event_attendance_uq").on(t.eventId, t.studentId), index("event_attendance_student_ix").on(t.studentId)]);
+
+/**
+ * The mail about who can't make an event (the same spec, sections 3 and 4), staff only, one row per press, queued in the
+ * press's own transaction: `said` and `undone` to the staff member the event names, `moved` to the guardian who said it
+ * when the day moves. It holds ids alone, never the reason; who it goes to, and whether they may still be told, is read
+ * at the send (src/lib/calendar/absence-mail.ts), which keeps `status`, `tries`, `reason` (why a send failed) and
+ * `next_try_at` as `calendar_mail` does. Rows over 90 days old are removed by the daily clean-up.
+ */
+export const absenceMail = pgTable("absence_mail", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id").notNull().references(() => clubEvent.id, { onDelete: "restrict" }),
+  studentId: uuid("student_id").notNull().references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(),
+  kind: text("kind", { enum: ["said", "undone", "moved"] }).notNull(),
+  toStaffId: uuid("to_staff_id").references(() => staffUser.id, { onDelete: "restrict" }),
+  toParentId: uuid("to_parent_id").references(() => parent.id, { onDelete: "restrict" }),
+  status: text("status", { enum: ["queued", "sent", "failed"] }).notNull().default("queued"),
+  tries: integer("tries").notNull().default(0),
+  reason: text("reason"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  nextTryAt: timestamp("next_try_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [
+  index("absence_mail_queued_ix").on(t.status).where(sql`status = 'queued'`),
+  index("absence_mail_event_ix").on(t.eventId, t.studentId),
+  check("absence_mail_to_one", sql`(${t.kind} = 'moved' and ${t.toParentId} is not null and ${t.toStaffId} is null) or (${t.kind} <> 'moved' and ${t.toStaffId} is not null and ${t.toParentId} is null)`),
+  check("absence_mail_reason_length", sql`${t.reason} is null or char_length(${t.reason}) <= 200`),
+]);
+
 // ---- The club store (docs/superpowers/specs/2026-11-29-store-plugin-design.md, docs/agents/store.md) ----
 // The core's own tables, whichever store the club chose (`store.where`, src/lib/store/where.ts). None is keyed by a
 // QuickBooks id: a change of company clears nothing here.
@@ -2275,6 +2373,8 @@ export const storeItem = pgTable("store_item", {
   // unchanged address is never fetched again. Null for a photo staff added, and for none. Never sent to a page.
   photoUrl: text("photo_url"),
   shown: boolean("shown").notNull().default(false),
+  // Staff sell it in the public shop too (docs/superpowers/specs/2026-12-22-public-shop-design.md). It counts only while `shown`.
+  publicShop: boolean("public_shop").notNull().default(false),
   place: integer("place").notNull().default(0),
   // Sizes kept in the portal on one item of the source (the store spec's section 9.3, "Sizes here"): its sizes have no
   // source id of their own, and the catalog's read leaves them as they are, but for a price that follows (`price_follows`).
@@ -2352,12 +2452,69 @@ export const storeBagLine = pgTable("store_bag_line", {
 ]);
 
 /**
+ * A discount code of the club's own (docs/superpowers/specs/2026-12-22-store-discount-codes-design.md): the word as staff
+ * typed it and in capitals, by which a family's typing is matched; an amount off an order or a percentage of it; from
+ * the whole bag or only from its chosen items (`chosen_items`, store_code_item); the last day it works, by the club's
+ * clock; how many orders may use it, and whether each family may once. Its uses are counted from the orders, never kept
+ * here. One that ended stays, for the orders that name it; two that haven't can't share a word. `in_public_shop` is for
+ * the shop with no sign-in (the spec's slice C4): nothing sets it yet.
+ */
+export const storeCode = pgTable("store_code", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  words: text("words").notNull(),
+  capitals: text("capitals").notNull(),
+  kind: text("kind", { enum: STORE_CODE_KINDS }).notNull(),
+  amountCents: integer("amount_cents"),
+  percent: integer("percent"),
+  chosenItems: boolean("chosen_items").notNull(),
+  endsOn: date("ends_on", { mode: "string" }),
+  usesMax: integer("uses_max"),
+  onceEach: boolean("once_each").notNull(),
+  inPublicShop: boolean("in_public_shop").notNull().default(false),
+  madeBy: uuid("made_by").notNull().references(() => staffUser.id, { onDelete: "restrict" }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  uniqueIndex("store_code_running_uq").on(t.capitals).where(sql`ended_at is null`),
+  check("store_code_words", sql`${t.words} ~ '^[A-Za-z0-9-]{3,20}$'`),
+  check("store_code_capitals", sql`${t.capitals} = upper(${t.words})`),
+  check("store_code_one_kind", sql`num_nonnulls(${t.amountCents}, ${t.percent}) = 1`),
+  check("store_code_kind", sql`(${t.kind} = 'amount') = (${t.amountCents} is not null)`),
+  check("store_code_amount", sql`${t.amountCents} between 1 and 100000`),
+  check("store_code_percent", sql`${t.percent} between 1 and 100`),
+  check("store_code_uses_max", sql`${t.usesMax} between 1 and 100000`),
+  check("store_code_public_not_once", sql`not (${t.inPublicShop} and ${t.onceEach})`),
+]);
+
+/** An item a code for chosen items takes money off: the portal's own item, so every size of it counts. */
+export const storeCodeItem = pgTable("store_code_item", {
+  codeId: uuid("code_id").notNull().references(() => storeCode.id, { onDelete: "cascade" }),
+  itemId: uuid("item_id").notNull().references(() => storeItem.id, { onDelete: "restrict" }),
+}, (t) => [
+  primaryKey({ columns: [t.codeId, t.itemId] }),
+  index("store_code_item_item_ix").on(t.itemId),
+]);
+
+/** The code in a family's bag, one at most: for both guardians, worked out again at every read, and gone with the bag. */
+export const storeBagCode = pgTable("store_bag_code", {
+  familyId: uuid("family_id").primaryKey().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  codeId: uuid("code_id").notNull().references(() => storeCode.id, { onDelete: "restrict" }),
+  addedBy: uuid("added_by").notNull().references(() => parent.id, { onDelete: "restrict" }),
+  createdAt: created(),
+}, (t) => [index("store_bag_code_code_ix").on(t.codeId)]);
+
+/**
  * One checkout of a family's bag (spec section 2): every line it held, paid for once. `family_id` is the session's,
  * never a value from a page. `source` is the store it was placed with; `pay_plugin` the plugin whose payment page it is
  * paid on (the store plugin, or the books for the portal's store; null at the booster table), `provider_ref` that
  * plugin's own id for it once the page is made, and `pay_url` the page (a waiting order's way back to it). Its state moves only forward:
  * waiting or table, then paid, or closed unpaid (expired, cancelled); a paid one may become refunded. Picking up is
- * marked by staff beside it.
+ * marked by staff beside it. `total_cents` is what the family has to pay: its lines, which keep their full price, less
+ * the discount code's (`code_id`, its word as it was, and the cents it took off; all three or none). One a code left
+ * nothing to pay on is made paid, with no plugin and nobody's mark.
+ * marked by staff beside it. `taken_cents` and `tax_cents` are what the plugin says it took and the sales tax in it, as
+ * read back from it, never worked out here: null until then, when it didn't say, and for an order paid before they were kept.
  */
 export const storeOrder = pgTable("store_order", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -2369,6 +2526,8 @@ export const storeOrder = pgTable("store_order", {
   payPlugin: text("pay_plugin"),
   providerRef: text("provider_ref"),
   payUrl: text("pay_url"),
+  takenCents: integer("taken_cents"),
+  taxCents: integer("tax_cents"),
   paidAt: timestamp("paid_at", { withTimezone: true }),
   closedAt: timestamp("closed_at", { withTimezone: true }),
   pickedUpAt: timestamp("picked_up_at", { withTimezone: true }),
@@ -2380,6 +2539,9 @@ export const storeOrder = pgTable("store_order", {
   // Cancelled by staff at the booster table (slice C2): who.
   cancelledBy: uuid("cancelled_by").references(() => staffUser.id, { onDelete: "restrict" }),
   staffNote: text("staff_note"),                       // staff only: never on a parent's page (src/lib/store/my-store.ts)
+  codeId: uuid("code_id").references(() => storeCode.id, { onDelete: "restrict" }),
+  codeWords: text("code_words"),
+  discountCents: integer("discount_cents"),
   createdAt: created(),
   updatedAt: updated(),
 }, (t) => [
@@ -2389,8 +2551,13 @@ export const storeOrder = pgTable("store_order", {
   index("store_order_family_ix").on(t.familyId, t.createdAt),
   index("store_order_state_ix").on(t.state, t.createdAt),
   check("store_order_total", sql`${t.totalCents} >= 0`),
+  index("store_order_code_ix").on(t.codeId).where(sql`code_id is not null`),
+  check("store_order_code_together", sql`num_nonnulls(${t.codeId}, ${t.codeWords}, ${t.discountCents}) in (0, 3)`),
+  check("store_order_discount", sql`${t.discountCents} > 0`),
   check("store_order_paid_at", sql`(${t.paidAt} is null) = (${t.state} in ('waiting', 'table', 'expired', 'cancelled'))`),
   check("store_order_paid_by_hand", sql`(${t.paidBy} is null) = (${t.paidCents} is null) and (${t.paidBy} is null) = (${t.paidOn} is null) and (${t.paidBy} is null or (${t.state} in ('paid', 'refunded') and ${t.payPlugin} is null and ${t.paidCents} >= 0))`),
+  check("store_order_taken", sql`${t.takenCents} is null or (${t.state} in ('paid', 'refunded') and ${t.payPlugin} is not null and ${t.takenCents} >= 0)`),
+  check("store_order_tax", sql`${t.taxCents} is null or (${t.takenCents} is not null and ${t.taxCents} between 0 and ${t.takenCents})`),
   check("store_order_cancelled_by", sql`${t.cancelledBy} is null or ${t.state} = 'cancelled'`),
   check("store_order_staff_note", sql`${t.staffNote} is null or char_length(${t.staffNote}) between 1 and 500`),
   check("store_order_picked_up_together", sql`(${t.pickedUpAt} is null) = (${t.pickedUpBy} is null) and (${t.pickedUpAt} is null or ${t.state} in ('paid', 'refunded'))`),

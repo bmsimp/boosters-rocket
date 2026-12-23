@@ -1323,13 +1323,13 @@ function takeOffersOf(b: LinkBasics, f: { id: AppFamilyId; name: string | null }
         const customer = b.customerOfStudent.get(String(d.studentId));
         if (customer === undefined) return;
         offer({ at, field: "inactive", kind: "student", recordId: String(d.studentId), about: `${d.who}'s active status`,
-          words: [`Makes ${d.who} inactive in the portal, as the books have them. ${sent}`], stamp: takeStamp("inactive", String(d.studentId), customer, []) },
+          words: [`Makes ${d.who} inactive in the portal, as the books have them. Their places on volunteer shifts that haven't started are freed. ${sent}`], stamp: takeStamp("inactive", String(d.studentId), customer, []) },
         waitingFor(customer) || studentCreating(d.studentId) || studentMoving(d.studentId) || familyCreating(f.id));
         return;
       }
       if (d.of === "member") {
         offer({ at, field: "inactive", kind: "family", recordId: key, about: `${familyWords}'s active status`,
-          words: [`Makes ${familyWords} inactive in the portal, as the books have it. Its guardians can't sign in to the member then. ${sent}`], stamp: takeStamp("inactive", key, familyCustomer, []) },
+          words: [`Makes ${familyWords} inactive in the portal, as the books have it. Its guardians can't sign in to the member then. Their places on volunteer shifts that haven't started are freed. ${sent}`], stamp: takeStamp("inactive", key, familyCustomer, []) },
         waitingFor(familyCustomer) || familyCreating(f.id) || familyMoving(f.id, familyCustomer));
         return;
       }
@@ -1353,7 +1353,7 @@ function takeOffersOf(b: LinkBasics, f: { id: AppFamilyId; name: string | null }
       }
       const withThem = under.length === 0 ? "" : `, with ${under.length === 1 ? "its student" : `its ${under.length} students`} ${under.map((s) => recordNameWords(s.name, "student")).join(", ")}`;
       offer({ at, field: "inactive", kind: "family", recordId: key, about: `${familyWords}'s active status`,
-        words: [`Makes ${familyWords} inactive in the portal${withThem}, as the books have it. Its guardians can't sign in to the family then. ${sent}`],
+        words: [`Makes ${familyWords} inactive in the portal${withThem}, as the books have it. Its guardians can't sign in to the family then. Its places on shifts that haven't started are freed. ${sent}`],
         stamp: takeStamp("inactive", key, familyCustomer, under.map((s) => String(s.id)).sort()) },
       waitingFor(familyCustomer) || familyCreating(f.id) || familyMoving(f.id, familyCustomer)
         || under.some((s) => { const c = b.customerOfStudent.get(String(s.id)); return c === undefined ? studentCreating(s.id) : waitingFor(c); }));
