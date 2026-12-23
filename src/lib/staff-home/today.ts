@@ -4,9 +4,11 @@ import { db } from "@/lib/db/client";
 import { volunteerEvent, volunteerShift, volunteerSignup } from "@/lib/db/schema";
 import { clubToday, getClubSettings } from "@/lib/settings/club";
 import { formsWaiting } from "@/lib/forms/job";
+import { serviceName } from "@/lib/forms/service";
 import { evidenceHealth } from "@/lib/signed-forms/evidence-job";
 import { loadMatrix } from "@/lib/signed-forms/matrix";
 import { shiftInstants } from "@/lib/volunteer/clock";
+import { signingProvider } from "@/plugins";
 
 /**
  * The counts on the staff home (what needs doing today). Each reads every family, so this module is for staff pages
@@ -25,18 +27,18 @@ export function addDays(day: string, days: number): string {
 }
 
 /**
- * Forms waiting too long: signed by everyone an hour ago and Documenso still hasn't sealed them (the Health page's
+ * Forms waiting too long: signed by everyone an hour ago and the signing service still hasn't sealed them (the Health page's
  * forms line counts the same), sealed an hour ago and the signed copy still not kept (evidence waiting), and this
  * season's forms due within a week, or already past due, that someone asked still hasn't signed.
  */
-export async function formsToChase(now: Date = new Date()): Promise<{ sealingLate: number; evidenceLate: number; dueSoon: { forms: number; unsigned: number } }> {
+export async function formsToChase(now: Date = new Date()): Promise<{ service: string; sealingLate: number; evidenceLate: number; dueSoon: { forms: number; unsigned: number } }> {
   const [waiting, evidence, matrix, today] = await Promise.all([
     formsWaiting(now), evidenceHealth(now), loadMatrix({ formId: null, state: null, search: "" }), clubToday(now),
   ]);
   const horizon = addDays(today, SOON_DAYS);
   const due = matrix ? matrix.allForms.filter((f) => f.dueOn !== null && f.dueOn <= horizon && f.counts.needed > f.counts.signed) : [];
   return {
-    sealingLate: waiting.sealingLate, evidenceLate: evidence.late,
+    service: (await signingProvider())?.name ?? serviceName(null), sealingLate: waiting.sealingLate, evidenceLate: evidence.late,
     dueSoon: { forms: due.length, unsigned: due.reduce((sum, f) => sum + f.counts.needed - f.counts.signed, 0) },
   };
 }

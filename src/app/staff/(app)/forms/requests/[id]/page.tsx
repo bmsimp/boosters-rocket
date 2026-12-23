@@ -4,7 +4,7 @@ import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { writeAudit } from "@/lib/audit/log";
 import { loadRequest } from "@/lib/signed-forms/evidence";
-import { CELL_WORDS, RESTART_DOCUMENSO, RESTART_HERE, RESTART_REASONS, cellState, cellTone } from "@/lib/signed-forms/rules";
+import { CELL_WORDS, RESTART_HERE, RESTART_THERE, cellState, cellTone, restartWords } from "@/lib/signed-forms/rules";
 import { LocalTime } from "../../../../../components/local-time";
 import { StateWords } from "../../../../../components/state-words";
 import { DataTable } from "../../../../../components/data-table";
@@ -12,6 +12,7 @@ import { Notice } from "../../../../../components/notice";
 import { remindRequestAction, startAgainAction } from "../../actions";
 import { RemindButton, StartAgainForm } from "../../forms";
 import { requestRecords } from "@/lib/forms/requests";
+import { serviceName } from "@/lib/forms/service";
 import { recordNameWords } from "@/lib/families/words";
 
 export const metadata = { title: "Form" };
@@ -31,9 +32,10 @@ export default async function FormRequestPage({ params }: { params: Promise<{ id
     targetType: "signature_request", targetId: view.row.id, ip: ctx.ip, after: requestRecords(view.row) });
   const { row } = view;
   const state = cellState({ covered: true, waived: false, here: view.here, request: row });
+  const there = serviceName(row.signedIn);
   const writes = can(ctx.effective, "Forms.Signature.ReadWrite");
   const open = row.state !== "complete";
-  const restartable = open && (row.envelopeId !== null || row.signedIn === "portal");
+  const restartable = open && (row.documentId !== null || row.signedIn === "portal");
   return (
     <main className="wrap single">
       <h1 className="page-title">{view.title}</h1>
@@ -44,9 +46,9 @@ export default async function FormRequestPage({ params }: { params: Promise<{ id
         <StateWords state={cellTone(state)} words={CELL_WORDS[state]} />
         <p className="help">{view.signersMode === "every" ? view.here ? "Every guardian with a sign-in signs it." : "Every guardian with a sign-in signs it, up to the template's signers." : "Any one guardian signs it."}</p>
         {view.evidenceId && <p><Link className="link-line" href={`/staff/forms/evidence/${view.evidenceId}`}>Open the signed form and its evidence</Link></p>}
-        {row.state === "complete" && !view.evidenceId && <Notice tone="info" live="none">Signed and sealed. The signed copy is being fetched from Documenso and filed; its evidence will be here soon.</Notice>}
+        {row.state === "complete" && !view.evidenceId && <Notice tone="info" live="none">Signed and sealed. The signed copy is being fetched from {there} and filed; its evidence will be here soon.</Notice>}
         {row.signers.length > 0 && (
-          <DataTable caption="Each guardian who signs it, and whether they have" captionHidden rows={row.signers} rowKey={(s) => s.parentId || String(s.recipientId)} columns={[
+          <DataTable caption="Each guardian who signs it, and whether they have" captionHidden rows={row.signers} rowKey={(s) => s.parentId || (s.recipientId ?? s.email)} columns={[
             { key: "name", header: "Guardian", rowHeader: true, cell: (s) => s.name },
             { key: "email", header: "Email", cell: (s) => s.email },
             { key: "signed", header: "Signed", cell: (s) => (s.signedAt ? <LocalTime iso={s.signedAt} /> : "Hasn't signed yet") },
@@ -78,10 +80,10 @@ export default async function FormRequestPage({ params }: { params: Promise<{ id
         <section className="box" aria-labelledby="restart-h">
           <h2 id="restart-h">Start again</h2>
           {/* For a form signed here the reasons to choose from say as much. */}
-          {!view.here && <p>Use it when the form was declined, isn&apos;t sealed six hours after everyone signed, is gone from Documenso, or a guardian who must sign can&apos;t reach it.</p>}
-          <StartAgainForm reasons={(view.here ? RESTART_HERE : RESTART_DOCUMENSO).map((value) => ({ value, label: RESTART_REASONS[value] }))}
+          {!view.here && <p>Use it when the form was declined, isn&apos;t sealed six hours after everyone signed, is gone from {there}, or a guardian who must sign can&apos;t reach it.</p>}
+          <StartAgainForm reasons={(view.here ? RESTART_HERE : RESTART_THERE).map((value) => ({ value, label: restartWords(there)[value] }))}
             consequence={view.here ? "Every guardian signs again, on the form's words as they are now. The signatures so far are kept, but no longer count."
-              : "The document in Documenso is withdrawn, and the family reads only that the form is ready to sign again."} run={startAgainAction.bind(null, row.id)} />
+              : `The document in ${there} is withdrawn, and the family reads only that the form is ready to sign again.`} run={startAgainAction.bind(null, row.id)} />
         </section>
       )}
     </main>

@@ -11,6 +11,7 @@ import type { StoredMailConfig } from "@/lib/mail/types";
 import { QUICKBOOKS, type AppFamilyId } from "@/lib/families/ids";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { recordOfCustomer } from "./app-records";
+import { pluginsOn } from "@/plugins";
 import { PLUGINS_ON_KEY } from "@/plugins/types";
 import { PARTS_SETTING, partsInUse, type Part } from "@/lib/settings/parts";
 
@@ -134,7 +135,9 @@ export async function emptyDb() {
 
 /** The club keeps no books: no accounting plugin on (docs/superpowers/specs/2026-11-28-accounting-plugin-design.md, section 2). */
 export async function accountingOff(): Promise<void> {
-  await db.insert(setting).values({ key: PLUGINS_ON_KEY, value: [] }).onConflictDoUpdate({ target: setting.key, set: { value: [] } });
+  // A plugin of another kind stays on, as turning the books off leaves it (src/lib/settings/turn-off.ts).
+  const value = (await pluginsOn()).filter((p) => p.kind !== "accounting").map((p) => p.key);
+  await db.insert(setting).values({ key: PLUGINS_ON_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value } });
 }
 
 /**

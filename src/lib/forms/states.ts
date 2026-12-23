@@ -1,11 +1,10 @@
 /**
  * The states of a form to be signed, and the words for each (v1 spec §9.2, as the Documenso verification changed it).
  * A form signed in the portal is only ever not opened, waiting for another guardian, or complete (./sign-here.ts).
- * Pure: what Documenso's API says about a document goes in, the portal's state comes out. A webhook's own words are
- * never read here; neither is the signing frame's "completed" message, which only means one guardian finished.
+ * Pure. What a document's own record says is read by its signing service (`read()`, src/plugins/types.ts), never from a
+ * webhook's words or the signing frame's "completed" message, which only means one guardian finished.
  */
 import type { RequestSigner, SignatureRequestState } from "@/lib/db/schema";
-import type { Envelope } from "@/lib/documenso/client";
 
 export type { SignatureRequestState };
 
@@ -33,42 +32,10 @@ export function wordsFor(state: SignatureRequestState, signers: readonly Pick<Re
   return STATE_WORDS.notSigned;
 }
 
-/** Only a document Documenso has sealed (verification, section 5 point 6), or a form every guardian it needed has signed in the portal, meets the requirement. */
+/** Only a document its service has sealed (verification, section 5 point 6), or a form every guardian it needed has signed in the portal, meets the requirement. */
 export const isMet = (state: SignatureRequestState): boolean => state === "complete";
-/** States the worker keeps asking Documenso about: a document is out and not finished. */
+/** States the worker keeps asking the service about: a document is out and not finished. */
 export const UNFINISHED: readonly SignatureRequestState[] = ["waiting", "signed"];
-
-export type DocumentReading = {
-  /**
-   * "gone" is a document that can't be signed any more and holds no signature worth keeping: a draft a crash left
-   * behind, one that was cancelled, or one deleted in Documenso. The request goes back to not opened.
-   */
-  state: Exclude<SignatureRequestState, "not_opened"> | "gone";
-  /** Documenso's own word for the document, kept as read. */
-  status: string;
-  /** When each recipient signed, by Documenso's recipient id; null for one who hasn't. */
-  signedAt: Map<number, string | null>;
-  anySigned: boolean;
-  completedAt: string | null;
-};
-
-/**
- * What a document's own record says. Completion is Documenso's status COMPLETED and nothing else: not `completedAt`
- * (a rejected document has one too) and not every recipient having signed (the sealed copy is made afterwards, by a
- * job that can fail and be run again).
- */
-export function readDocument(envelope: Pick<Envelope, "status" | "recipients" | "completedAt" | "deletedAt" | "type">): DocumentReading {
-  const signedAt = new Map(envelope.recipients.map((r) => [r.id, r.signingStatus === "SIGNED" ? (r.signedAt ?? null) : null] as const));
-  const signed = envelope.recipients.filter((r) => r.signingStatus === "SIGNED");
-  const base = { status: envelope.status, signedAt, anySigned: signed.length > 0, completedAt: envelope.completedAt };
-  if (envelope.type !== "DOCUMENT" || envelope.deletedAt !== null) return { ...base, state: "gone" };
-  if (envelope.status === "COMPLETED") return { ...base, state: "complete" };
-  if (envelope.status === "REJECTED" || envelope.recipients.some((r) => r.signingStatus === "REJECTED")) return { ...base, state: "declined" };
-  if (envelope.status !== "PENDING") return { ...base, state: "gone" }; // DRAFT, CANCELLED, or a word a later Documenso adds
-  const signers = envelope.recipients.filter((r) => r.role === "SIGNER");
-  if (signers.length > 0 && signers.every((r) => r.signingStatus === "SIGNED")) return { ...base, state: "signed" };
-  return { ...base, state: "waiting" };
-}
 
 /** A guardian as a document names them. Compared without regard to case in the address. */
 export type SignerIdentity = { parentId: string; name: string; email: string };

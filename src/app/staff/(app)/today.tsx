@@ -26,10 +26,10 @@ export async function TodayBox({ plugin, requests, forms, shifts }: { plugin: Ho
     detail: "A parent asked the club to add another guardian.", href: "/staff/roster/requests", link: "Open Requests" });
   if (chase && chase.dueSoon.forms > 0) items.push({ key: "due", words: `${count(chase.dueSoon.unsigned, "form", "forms")} still to sign, due within ${SOON_DAYS} days or already due`,
     detail: `${chase.dueSoon.forms === 1 ? "One of this season's forms" : `${chase.dueSoon.forms} of this season's forms`}. "Remind now" emails the guardians who haven't signed.`, href: "/staff/forms", link: "Open Signed forms" });
-  if (chase && chase.sealingLate > 0) items.push({ key: "sealing", words: `${count(chase.sealingLate, "form", "forms")} signed but not yet finished by Documenso`,
-    detail: "Everyone signed over an hour ago, but Documenso hasn't sealed it yet. The Health page says what to check.", href: "/staff/forms", link: "Open Signed forms" });
+  if (chase && chase.sealingLate > 0) items.push({ key: "sealing", words: `${count(chase.sealingLate, "form", "forms")} signed but not yet finished by ${chase.service}`,
+    detail: `Everyone signed over an hour ago, but ${chase.service} hasn't sealed it yet. The Health page says what to check.`, href: "/staff/forms", link: "Open Signed forms" });
   if (chase && chase.evidenceLate > 0) items.push({ key: "evidence", words: `${count(chase.evidenceLate, "signed form", "signed forms")} waiting for the signed copy to be kept`,
-    detail: "Sealed over an hour ago. The worker fetches signed copies from Documenso a few at a time.", href: "/staff/forms", link: "Open Signed forms" });
+    detail: `Sealed over an hour ago. The worker fetches signed copies from ${chase.service} a few at a time.`, href: "/staff/forms", link: "Open Signed forms" });
   if (fill && fill.shifts > 0) items.push({ key: "shifts", words: `${count(fill.places, "place", "places")} to fill on ${count(fill.shifts, "shift", "shifts")} in the next ${SOON_DAYS} days`,
     detail: "Families see how many places are left; nobody is told who signed up.", href: "/staff/volunteer", link: "Open Volunteering" });
 

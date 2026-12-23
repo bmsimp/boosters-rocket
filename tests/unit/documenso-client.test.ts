@@ -133,7 +133,7 @@ describe("the Documenso client", () => {
 describe("the Documenso client's source", () => {
   const files = readdirSync("src/lib/documenso").map((f) => `src/lib/documenso/${f}`);
   it("is server-only and writes nothing to the log", () => {
-    expect(files).toEqual(["src/lib/documenso/client.ts"]);
+    expect(files).toEqual(["client.ts", "reading.ts", "service.ts", "template-help.tsx"].map((f) => `src/lib/documenso/${f}`));
     for (const file of files) {
       const text = readFileSync(file, "utf8");
       expect(text, file).toMatch(/^import "server-only";$/m);

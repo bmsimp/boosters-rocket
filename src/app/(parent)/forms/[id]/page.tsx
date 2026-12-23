@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const form = ctx ? await findMyForm(ctx, id) : null;
   return { title: form?.line.title ?? "Form" };
 }
-// Every open reads the form's state, and a guardian's own signing token, from Documenso: never from a cache.
+// Every open reads the form's state, and a guardian's own signing token, from the signing service: never from a cache.
 export const dynamic = "force-dynamic";
 
 const listed = (names: string[]) => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
@@ -46,9 +46,9 @@ function Signers({ signers }: { signers: FormView["signers"] }) {
  * family's season asks for, and anything else answers 404, the same as an id that doesn't exist.
  *
  * Before the guardian has agreed to sign electronically, the page shows the consent text and nothing has been made
- * or read in Documenso. After it, a form signed in the portal is on the page itself, its words in full and a name to
- * type (docs/superpowers/specs/2026-12-21-signing-design.md); for any other the page shows Documenso's signing frame: its address holds this guardian's own
- * signing token, read from Documenso as the page is drawn, never stored, and sent to nobody else.
+ * or read in a signing service. After it, a form signed in the portal is on the page itself, its words in full and a name to
+ * type (docs/superpowers/specs/2026-12-21-signing-design.md); for any other the page shows the signing service's frame: its address holds this guardian's own
+ * signing token, read from the service as the page is drawn, never stored, and sent to nobody else.
  */
 export default async function FormPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -97,7 +97,7 @@ export default async function FormPage({ params }: { params: Promise<{ id: strin
           </>
         )}
 
-        {step.kind === "sign" && <SigningFrame requestId={form.row.id} frameUrl={step.frameUrl} origin={step.origin} title={form.line.title} />}
+        {step.kind === "sign" && <SigningFrame requestId={form.row.id} place={step.place} title={form.line.title} />}
 
         {step.kind === "waiting" && (
           <SignedAnswer>{step.signedByYou ? "Thank you, you've signed. " : ""}{others.length > 0

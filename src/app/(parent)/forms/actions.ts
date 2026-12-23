@@ -44,7 +44,7 @@ export const signFormAction = parentAction(async (ctx, requestId: string, versio
 });
 
 /**
- * Asks Documenso how the form stands and stores what it says. The page calls it when the signing frame says this
+ * Asks the signing service how the form stands and stores what it says. The page calls it when the signing frame says this
  * guardian has finished: that message alone records nothing. `settled` is false while the signed copy is still being
  * finished, so the page knows to ask again.
  */

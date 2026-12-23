@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 /**
  * A form the family signed in the portal, made for printing (screen 6 of design/mocks/signing/index.html): the words
  * as they were signed, and who signed. The id in the address is untrusted: findMyRecord() looks it up within the
- * session's family, and anything else answers 404, a form not signed yet and one signed in Documenso included.
+ * session's family, and anything else answers 404, a form not signed yet and one signed in a signing service included.
  */
 export default async function SignedFormPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

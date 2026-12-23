@@ -3,7 +3,7 @@ import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { PAYMENTS_SETTING } from "@/lib/settings/payments";
-import { accountingPlugins } from "@/plugins";
+import { accountingPlugins, pluginsOn } from "@/plugins";
 import { PLUGINS_ON_KEY } from "@/plugins/types";
 import { setupAsksForClub } from "./club-step";
 import { getSetupState, updateSetupState, SETUP_STATE_KEY, type SetupBooks } from "./state";
@@ -65,17 +65,18 @@ export async function booksShown(): Promise<SetupBooks> {
 }
 
 /**
- * Records the answer, in one transaction with its audit row (`setup.books.save`): `plugins.on` is the system chosen alone, or
- * empty; with none, the payments choice is stored too (with one, the stored choice is left as it is: its books
+ * Records the answer, in one transaction with its audit row (`setup.books.save`): of the accounting systems, `plugins.on` holds
+ * the one chosen alone, or none (a plugin of another kind that is on stays on); with none, the payments choice is stored too (with one, the stored choice is left as it is: its books
  * meet payments). The step moves on to the first Admin. Saving again replaces the answer. Taken under the lock the
  * finish takes, and refused (false) unless setup is still open and asks for the books.
  */
 export async function saveSetupBooks(answer: BooksAnswer, ip: string | null): Promise<boolean> {
-  const on = answer.books === "none" ? [] : [answer.books];
   return db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('booster.setup'))`);
     const before = await getSetupState(tx);
     if (before.status !== "open" || !(await setupAsksForBooks(tx))) return false;
+    const kept = (await pluginsOn(tx, { hold: true })).filter((p) => p.kind !== "accounting").map((p) => p.key);
+    const on = [...(answer.books === "none" ? [] : [answer.books]), ...kept];
     await tx.insert(setting).values({ key: PLUGINS_ON_KEY, value: on })
       .onConflictDoUpdate({ target: setting.key, set: { value: on, updatedAt: new Date() } });
     if (answer.byHand !== undefined) {

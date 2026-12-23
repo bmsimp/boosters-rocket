@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { focusNext, useFocusWhenNext } from "./focus-next";
+import type { SigningPlace } from "@/plugins/types";
 import { agreeToSignAction, checkFormAction, startFormAgainAction } from "../actions";
 
 // The parts of a form's page that act (v1 spec §9.2). Each is given only what it shows or sends: the id of the
@@ -59,7 +60,7 @@ export function StartAgainButton({ requestId }: { requestId: string }) {
 const WAITS_MS = [3_000, 6_000, 12_000, 24_000];
 
 /**
- * Everyone has signed and Documenso is finishing the signed copy, which takes a few seconds: the page asks the server
+ * Everyone has signed and the signing service is finishing the signed copy, which takes a few seconds: the page asks the server
  * a few times, further apart each time, and draws itself again as soon as the answer is that it is done.
  */
 export function FinishingNote({ requestId }: { requestId: string }) {
@@ -83,7 +84,7 @@ export function FinishingNote({ requestId }: { requestId: string }) {
   );
 }
 
-/** What Documenso's frame tells the page that holds it (verification, section 4.d). An object, or the same as JSON text. */
+/** What the signing service's frame tells the page that holds it. An object, or the same as JSON text. */
 function actionOf(data: unknown): string | null {
   let message = data;
   if (typeof message === "string") { try { message = JSON.parse(message); } catch { return null; } }
@@ -92,13 +93,13 @@ function actionOf(data: unknown): string | null {
 }
 
 /**
- * Documenso's signing frame for this guardian, embedded directly. `frameUrl` holds this guardian's own signing token
- * and nobody else's; `origin` is Documenso's address, the only place a message is believed from.
+ * The signing service's frame for this guardian, embedded directly. `place.url` holds this guardian's own signing token
+ * and nobody else's; `place.origin` is the service's address, the only place a message is believed from.
  *
- * The frame's "completed" message means only that this guardian finished. Nothing is recorded from it: the page asks
- * the server to read the document from Documenso, and shows what that says.
+ * A message that they are done (`place.finished`) means only that this guardian finished. Nothing is recorded from it: the page asks
+ * the server to read the document from the service, and shows what that says.
  */
-export function SigningFrame({ requestId, frameUrl, origin, title }: { requestId: string; frameUrl: string; origin: string; title: string }) {
+export function SigningFrame({ requestId, place, title }: { requestId: string; place: SigningPlace; title: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
@@ -108,20 +109,22 @@ export function SigningFrame({ requestId, frameUrl, origin, title }: { requestId
     setResult(r);
     setChecking(false);
   }, [requestId]);
+  // Joined, so the page drawn again with the same words doesn't listen anew.
+  const { origin } = place, finished = place.finished.join(" ");
   useFocusWhenNext("words", frame);
   useEffect(() => {
     const heard = (event: MessageEvent) => {
-      // Only Documenso's own frame, at Documenso's own address, is listened to.
+      // Only the service's own frame, at its own address, is listened to.
       if (event.origin !== origin || event.source !== frame.current?.contentWindow) return;
       const action = actionOf(event.data);
-      if (action === "document-completed" || action === "document-rejected") void check(false); // Documenso's word, not a press here
+      if (action !== null && finished.split(" ").includes(action)) void check(false); // the service's word, not a press here
     };
     window.addEventListener("message", heard);
     return () => window.removeEventListener("message", heard);
-  }, [origin, check]);
+  }, [origin, finished, check]);
   return (
     <div className="sign-frame">
-      <iframe ref={frame} src={frameUrl} title={`Sign: ${title}`} />
+      <iframe ref={frame} src={place.url} title={`Sign: ${title}`} />
       <p className="help">This page updates by itself once you&apos;ve signed. If it doesn&apos;t, press the button below.</p>
       <div className="one-button">
         <button type="button" className="btn btn-outlined" aria-disabled={checking || undefined} onClick={() => { if (!checking) void check(true); }}>{checking ? "Checking…" : "Check whether it's signed"}</button>

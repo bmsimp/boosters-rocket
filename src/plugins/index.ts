@@ -8,14 +8,15 @@ import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
 import type { Permission } from "@/lib/permissions/registry";
-import { LAST_ACCOUNTING_KEY, PLUGINS_ON_KEY, type AccountingOffer, type BooksNouns, type ConnectHolds, type Plugin, type PluginCalendarItem, type PluginMenuEntry, type RecordLinks, type RecordSends } from "./types";
+import { LAST_ACCOUNTING_KEY, PLUGINS_ON_KEY, type AccountingOffer, type BooksNouns, type ConnectHolds, type Plugin, type PluginCalendarItem, type PluginMenuEntry, type RecordLinks, type RecordSends, type SigningOffer } from "./types";
+import { documenso } from "./documenso/plugin";
 import { outsideCalendars } from "./outside-calendars/plugin";
 import { quickbooks } from "./quickbooks/plugin";
 import { square } from "./square/plugin";
 import { stripe } from "./stripe/plugin";
 
 /** Every plugin in this release, one line each. */
-export const INSTALLED: readonly Plugin[] = [quickbooks, square, stripe, outsideCalendars];
+export const INSTALLED: readonly Plugin[] = [quickbooks, square, stripe, documenso, outsideCalendars];
 
 export { PLUGINS_ON_KEY };
 
@@ -29,12 +30,12 @@ const stored = z.array(z.string().max(64)).max(32);
  */
 type Hold = { hold?: boolean };
 
-/** The kinds of which only one plugin is on at a time: one accounting system, and one place the club's store is. */
-const ONE_AT_A_TIME = new Set<Plugin["kind"]>(["accounting", "store"]);
+/** The kinds of which only one plugin is on at a time: one accounting system, one place the club's store is, and one signing service. */
+const ONE_AT_A_TIME = new Set<Plugin["kind"]>(["accounting", "store", "signing"]);
 
 /**
  * The plugins that are on, as stored in `plugins.on`, in the list's order: keys of plugins not installed are passed
- * over, and of kind "accounting" or "store" only the first counts (one accounting system is on at a time, and one store). Nothing stored, or a
+ * over, and of kind "accounting", "store" or "signing" only the first counts (one of each is on at a time). Nothing stored, or a
  * value that isn't a list, is none on: a new installation starts with none (section 6).
  */
 export async function pluginsOn(tx?: Tx, o: Hold = {}): Promise<Plugin[]> {
@@ -68,6 +69,19 @@ export async function accountingOn(tx?: Tx, o: Hold = {}): Promise<Plugin | null
 export async function storeProvider(tx?: Tx): Promise<Plugin | null> {
   return (await pluginsOn(tx)).find((p) => p.kind === "store") ?? null;
 }
+
+/**
+ * The signing service that is on (the signing spec, section 5: Documenso), connected or not, or null: every form is
+ * then signed in the portal. `hold` keeps it on until the transaction ends (a document being recorded and a turn-off
+ * at the same moment are taken in turn). src/lib/forms/service.ts is how the forms code asks for one that is ready.
+ */
+export async function signingProvider(tx?: Tx, o: Hold = {}): Promise<Plugin | null> {
+  return (await pluginsOn(tx, o)).find((p) => p.kind === "signing") ?? null;
+}
+
+/** The installed signing services, on or not, with how Integrations draws each. */
+export const signingPlugins = (): (Plugin & { signing: SigningOffer })[] =>
+  INSTALLED.filter((p): p is Plugin & { signing: SigningOffer } => p.kind === "signing" && p.signing !== undefined);
 
 /** An installed plugin by its key, on or not (its words and actions read the same either way), or null. */
 export const installedPlugin = (key: string): Plugin | null => INSTALLED.find((p) => p.key === key) ?? null;

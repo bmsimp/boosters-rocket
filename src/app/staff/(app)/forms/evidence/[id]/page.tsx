@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
 import { writeAudit } from "@/lib/audit/log";
 import { RECORD_KEY, loadEvidence } from "@/lib/signed-forms/evidence";
+import { serviceName } from "@/lib/forms/service";
 import { readPortalRecord } from "@/lib/forms/portal-record";
 import { recordNameWords } from "@/lib/families/words";
 import { SignedFormBoxes } from "../../../../../components/signed-form";
@@ -32,13 +33,14 @@ export default async function EvidencePage({ params }: { params: Promise<{ id: s
   await writeAudit({ actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, action: "forms.evidence.read", permission: "Forms.Signature.Read",
     targetType: "signed_form_evidence", targetId: e.id, ip: ctx.ip, after: { requestId: e.requestId, familyId: e.familyId === null ? null : String(e.familyId), studentId: e.studentId === null ? null : String(e.studentId), earlierCompany: view.earlier } });
   const kept = e.signedIn === "portal" ? await readPortalRecord(e.id) : null;
+  const there = serviceName(e.signedIn);
   const download = (key: string) => `/staff/forms/evidence/${e.id}/${key}`;
   return (
     <main className="wrap single">
       <h1 className="page-title">{e.formTitle}</h1>
       <p className="lede">Signed for {e.subjectName ?? e.subjectQboId ?? recordNameWords(null, e.subjectKind)}{e.familyName && e.subjectKind === "student" ? `, of ${e.familyName}` : ""}{e.seasonName ? ` · ${e.seasonName}` : ""}. <Link href="/staff/forms">Back to signed forms</Link></p>
       {view.earlier && <Notice tone="info">This form was signed under a QuickBooks company that is no longer connected. It is kept as the club&apos;s record, by the names it had then; families don&apos;t see it.</Notice>}
-      {e.mismatchAt && <Notice tone="warning" live="alert">A later fetch from Documenso gave one of these files a different hash, on <LocalTime iso={e.mismatchAt.toISOString()} />. The first copy is the one kept here.</Notice>}
+      {e.mismatchAt && <Notice tone="warning" live="alert">A later fetch from {there} gave one of these files a different hash, on <LocalTime iso={e.mismatchAt.toISOString()} />. The first copy is the one kept here.</Notice>}
 
       <section className="box" aria-labelledby="files-h">
         <h2 id="files-h">Download</h2>
@@ -71,7 +73,7 @@ export default async function EvidencePage({ params }: { params: Promise<{ id: s
           { key: "email", header: "Email", cell: (s) => s.email },
           { key: "signed", header: "Signed", cell: (s) => (s.signedAt ? <LocalTime iso={s.signedAt} /> : "Not signed") },
         ]} />
-        {e.completedAt && <p className="help">Sealed by Documenso <LocalTime iso={e.completedAt.toISOString()} />. Kept here <LocalTime iso={e.storedAt.toISOString()} />.</p>}
+        {e.completedAt && <p className="help">Sealed by {there} <LocalTime iso={e.completedAt.toISOString()} />. Kept here <LocalTime iso={e.storedAt.toISOString()} />.</p>}
       </section>}
 
       <section className="box" aria-labelledby="consents-h">
@@ -87,9 +89,9 @@ export default async function EvidencePage({ params }: { params: Promise<{ id: s
       </section>
 
       {!kept && <section className="box" aria-labelledby="doc-h">
-        <h2 id="doc-h">The document in Documenso</h2>
+        <h2 id="doc-h">The document in {there}</h2>
         <dl className="details">
-          <dt>Document</dt><dd className="hash">{e.envelopeId}</dd>
+          <dt>Document</dt><dd className="hash">{e.documentId}</dd>
           <dt>Template</dt><dd className="hash">{e.templateId ?? "Not recorded"}</dd>
           <dt>Template last changed</dt><dd>{e.templateUpdatedAt ? <LocalTime iso={e.templateUpdatedAt.toISOString()} /> : "Not recorded"}</dd>
           {e.originals.map((o, i) => <Fragment key={o.itemId}><dt>Original PDF{e.originals.length > 1 ? `, part ${i + 1}` : ""}</dt><dd className="hash">SHA-256 {o.sha256}</dd></Fragment>)}

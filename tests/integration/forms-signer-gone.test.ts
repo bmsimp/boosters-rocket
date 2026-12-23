@@ -18,7 +18,7 @@ const staff = { actor: { door: "staff" as const, id: "00000000-0000-4000-8000-00
 const audits = async (action: string) => (await db.select().from(auditLog).orderBy(auditLog.id)).filter((r) => r.action === action);
 // A request names the app's own family: each test reads its roster from one company first, so the families have records.
 const REALM = "9130000000000077";
-const signer = (parentId: string, name: string, signedAt: string | null = null, recipientId = 1): RequestSigner => ({ parentId, recipientId, name, email: `${name.toLowerCase()}@example.com`, signedAt });
+const signer = (parentId: string, name: string, signedAt: string | null = null, recipientId = "1"): RequestSigner => ({ parentId, recipientId, name, email: `${name.toLowerCase()}@example.com`, signedAt });
 
 async function formsIn() {
   const s = await seedSeason({ name: "2026-27", steps: [{ name: "Sign-up" }] });
@@ -38,23 +38,23 @@ describe("a guardian who can no longer sign for the family", () => {
     await seedRosterRead({ realmId: REALM });
     const ana = await seedParent({ name: "Ana" }), mei = await seedParent({ name: "Mei" });
     const r = await formsIn();
-    const waitingOnAna = await seedRequest({ requirementId: r.any, familyQboId: "F1", subjectQboId: "F1", state: "waiting", envelopeId: "envelope_any", signers: [signer(ana.id, "Ana")] });
-    const meiSigned = await seedRequest({ requirementId: r.every, familyQboId: "F1", subjectQboId: "F1", state: "waiting", envelopeId: "envelope_every",
-      signers: [signer(mei.id, "Mei", "2026-11-10T12:00:00.000Z", 1), signer(ana.id, "Ana", null, 2)] });
-    const anaSigned = await seedRequest({ requirementId: r.third, familyQboId: "F1", subjectQboId: "F1", state: "waiting", envelopeId: "envelope_signed",
-      signers: [signer(ana.id, "Ana", "2026-11-10T12:00:00.000Z", 1), signer(mei.id, "Mei", null, 2)] });
-    const complete = await seedRequest({ requirementId: r.fourth, familyQboId: "F1", subjectQboId: "F1", state: "complete", envelopeId: "envelope_done", signers: [signer(ana.id, "Ana", "2026-11-10T12:00:00.000Z")] });
-    const meiOnly = await seedRequest({ requirementId: r.any, familyQboId: "F2", subjectQboId: "F2", state: "waiting", envelopeId: "envelope_mei", signers: [signer(mei.id, "Mei")] });
+    const waitingOnAna = await seedRequest({ requirementId: r.any, familyQboId: "F1", subjectQboId: "F1", state: "waiting", documentId: "envelope_any", signers: [signer(ana.id, "Ana")] });
+    const meiSigned = await seedRequest({ requirementId: r.every, familyQboId: "F1", subjectQboId: "F1", state: "waiting", documentId: "envelope_every",
+      signers: [signer(mei.id, "Mei", "2026-11-10T12:00:00.000Z", "1"), signer(ana.id, "Ana", null, "2")] });
+    const anaSigned = await seedRequest({ requirementId: r.third, familyQboId: "F1", subjectQboId: "F1", state: "waiting", documentId: "envelope_signed",
+      signers: [signer(ana.id, "Ana", "2026-11-10T12:00:00.000Z", "1"), signer(mei.id, "Mei", null, "2")] });
+    const complete = await seedRequest({ requirementId: r.fourth, familyQboId: "F1", subjectQboId: "F1", state: "complete", documentId: "envelope_done", signers: [signer(ana.id, "Ana", "2026-11-10T12:00:00.000Z")] });
+    const meiOnly = await seedRequest({ requirementId: r.any, familyQboId: "F2", subjectQboId: "F2", state: "waiting", documentId: "envelope_mei", signers: [signer(mei.id, "Mei")] });
 
     expect(await blockPerson(ana.id, "Custody order on file.", staff)).toMatchObject({ ok: true });
 
-    expect(await requestNow(waitingOnAna)).toMatchObject({ state: "not_opened", envelopeId: null, signers: [] });
-    expect(await requestNow(meiSigned)).toMatchObject({ state: "not_opened", envelopeId: null, signers: [] });
-    expect(await requestNow(anaSigned)).toMatchObject({ state: "waiting", envelopeId: "envelope_signed" });
-    expect(await requestNow(complete)).toMatchObject({ state: "complete", envelopeId: "envelope_done" });
-    expect(await requestNow(meiOnly)).toMatchObject({ state: "waiting", envelopeId: "envelope_mei" });
-    const withdrawn = (await db.select().from(formWithdrawal)).map((w) => ({ envelopeId: w.envelopeId, anySigned: w.anySigned })).sort((a, b) => a.envelopeId.localeCompare(b.envelopeId));
-    expect(withdrawn).toEqual([{ envelopeId: "envelope_any", anySigned: false }, { envelopeId: "envelope_every", anySigned: true }]);
+    expect(await requestNow(waitingOnAna)).toMatchObject({ state: "not_opened", documentId: null, signers: [] });
+    expect(await requestNow(meiSigned)).toMatchObject({ state: "not_opened", documentId: null, signers: [] });
+    expect(await requestNow(anaSigned)).toMatchObject({ state: "waiting", documentId: "envelope_signed" });
+    expect(await requestNow(complete)).toMatchObject({ state: "complete", documentId: "envelope_done" });
+    expect(await requestNow(meiOnly)).toMatchObject({ state: "waiting", documentId: "envelope_mei" });
+    const withdrawn = (await db.select().from(formWithdrawal)).map((w) => ({ documentId: w.documentId, anySigned: w.anySigned })).sort((a, b) => a.documentId.localeCompare(b.documentId));
+    expect(withdrawn).toEqual([{ documentId: "envelope_any", anySigned: false }, { documentId: "envelope_every", anySigned: true }]);
     const gone = await audits("forms.request.signer_gone");
     expect(gone.map((a) => a.targetId).sort()).toEqual([waitingOnAna, meiSigned].sort());
     expect(gone[0]!.after).toMatchObject({ parentId: ana.id, reason: "blocked" });
@@ -72,8 +72,8 @@ describe("a guardian who can no longer sign for the family", () => {
     await seedGuardian({ parentId: ana.id, familyQboId: "20", status: "active", sourceQboId: "21" });
     await seedCache(both);
     const r = await formsIn();
-    const inTen = await seedRequest({ requirementId: r.any, familyQboId: "10", subjectQboId: "10", state: "waiting", envelopeId: "envelope_ten", signers: [signer(ana.id, "Ana")] });
-    const inTwenty = await seedRequest({ requirementId: r.any, familyQboId: "20", subjectQboId: "20", state: "waiting", envelopeId: "envelope_twenty", signers: [signer(ana.id, "Ana")] });
+    const inTen = await seedRequest({ requirementId: r.any, familyQboId: "10", subjectQboId: "10", state: "waiting", documentId: "envelope_ten", signers: [signer(ana.id, "Ana")] });
+    const inTwenty = await seedRequest({ requirementId: r.any, familyQboId: "20", subjectQboId: "20", state: "waiting", documentId: "envelope_twenty", signers: [signer(ana.id, "Ana")] });
 
     const ten = await recordOfCustomer("10", "family");
     await db.transaction(async (tx) => {
@@ -81,9 +81,9 @@ describe("a guardian who can no longer sign for the family", () => {
       expect(await closeMembership(tx, row!, { reason: "removed", actor: staff.actor })).toMatchObject({ wasOpen: true });
     });
 
-    expect(await requestNow(inTen)).toMatchObject({ state: "not_opened", envelopeId: null });
-    expect(await requestNow(inTwenty)).toMatchObject({ state: "waiting", envelopeId: "envelope_twenty" });
-    expect((await db.select().from(formWithdrawal)).map((w) => w.envelopeId)).toEqual(["envelope_ten"]);
+    expect(await requestNow(inTen)).toMatchObject({ state: "not_opened", documentId: null });
+    expect(await requestNow(inTwenty)).toMatchObject({ state: "waiting", documentId: "envelope_twenty" });
+    expect((await db.select().from(formWithdrawal)).map((w) => w.documentId)).toEqual(["envelope_ten"]);
     expect((await audits("forms.request.signer_gone"))[0]!.after).toMatchObject({ parentId: ana.id, familyId: String(await recordOfCustomer("10", "family")), reason: "access_ended", withdraw: "delete" });
     expect((await audits("parent.access.ended"))[0]!.after).toMatchObject({ familyQboId: "10", formsReset: 1 });
   });

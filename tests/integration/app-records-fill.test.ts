@@ -61,7 +61,7 @@ const member = (qboId: string, displayName: string, o: Partial<CacheCustomer> = 
 async function seedRecordsNamingOthers() {
   const evidence = (o: { family: string; familyName: string; realmId: string; earlier: boolean }) => ({
     requestId: null, realmId: o.realmId, earlierCompanyAt: o.earlier ? new Date() : null, familyQboId: o.family, subjectQboId: o.family, subjectKind: "family" as const,
-    formTitle: "Fill form", familyName: o.familyName, subjectName: o.familyName, envelopeId: `envelope_fill${o.family.replace(/\W/g, "")}`, signers: [], consents: [], originals: [],
+    formTitle: "Fill form", familyName: o.familyName, subjectName: o.familyName, signedIn: "documenso", documentId: `envelope_fill${o.family.replace(/\W/g, "")}`, signers: [], consents: [], originals: [],
   });
   await db.insert(signedFormEvidence).values([
     evidence({ family: "F-ARCHIVED", familyName: "Archived Family", realmId: "EARLIER-REALM", earlier: true }),

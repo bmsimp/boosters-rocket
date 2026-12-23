@@ -99,11 +99,11 @@ async function seedLeo() {
   const stepId = season.stepIds["Join"]!;
   const openReq = await seedFormRequirement({ stepId, title: "Medical release", appliesTo: "student", form: formSetting({ id: "envelope_tmplmedical" }) });
   const signedReq = await seedFormRequirement({ stepId, title: "Photo consent", appliesTo: "student", form: formSetting({ id: "envelope_tmplphoto" }), position: 60 });
-  const open = await seedRequest({ requirementId: openReq, familyQboId: RIVERA, subjectQboId: LEO, state: "waiting", envelopeId: "envelope_qbmovedopen",
-    signers: [{ parentId: ana, recipientId: 1, name: "Ana Rivera", email: "ana@example.com", signedAt: null }] });
+  const open = await seedRequest({ requirementId: openReq, familyQboId: RIVERA, subjectQboId: LEO, state: "waiting", documentId: "envelope_qbmovedopen",
+    signers: [{ parentId: ana, recipientId: "1", name: "Ana Rivera", email: "ana@example.com", signedAt: null }] });
   await seedConsent(open, { parentId: ana, name: "Ana Rivera", email: "ana@example.com" });
-  const signed = await seedRequest({ requirementId: signedReq, familyQboId: RIVERA, subjectQboId: LEO, state: "complete", envelopeId: "envelope_qbmovedsigned",
-    signers: [{ parentId: ana, recipientId: 1, name: "Ana Rivera", email: "ana@example.com", signedAt: "2026-11-10T14:00:00.000Z" }] });
+  const signed = await seedRequest({ requirementId: signedReq, familyQboId: RIVERA, subjectQboId: LEO, state: "complete", documentId: "envelope_qbmovedsigned",
+    signers: [{ parentId: ana, recipientId: "1", name: "Ana Rivera", email: "ana@example.com", signedAt: "2026-11-10T14:00:00.000Z" }] });
   const evidence = await seedEvidence(signed, { tag: "qbmoved" });
   const { shifts: [soon] } = await seedEvent({ name: "Fall fair", inDays: 20 });
   const { shifts: [past] } = await seedEvent({ name: "Summer fair", inDays: -20 });
@@ -159,7 +159,7 @@ describe("a student moved, renamed or made inactive in QuickBooks, read by a ref
     const leoId = String(await recordOfCustomer(LEO, "student"));
     expect(await followed()).toEqual([expect.objectContaining({ targetId: leoId, after: expect.objectContaining({ cause: `roster.record.moved#${leoId}`, formsMoved: 1, formsReset: 1, placesGivenUp: 1 }) })]);
     // The open form starts again under the new family, its document queued for withdrawal; the signed one moves with its evidence.
-    expect(await requestByCustomer(leo.open)).toMatchObject({ familyQboId: CHEN, state: "not_opened", envelopeId: null, signers: [] });
+    expect(await requestByCustomer(leo.open)).toMatchObject({ familyQboId: CHEN, state: "not_opened", documentId: null, signers: [] });
     expect(await requestByCustomer(leo.signed)).toMatchObject({ familyQboId: CHEN, state: "complete" });
     expect((await db.select().from(signedFormEvidence).where(eq(signedFormEvidence.id, leo.evidence.id)))[0]).toMatchObject({ familyId: await recordOfCustomer(CHEN, "family"), familyQboId: RIVERA, subjectQboId: LEO });
     // The place still to come is given up; the one done keeps its credit with the family it was earned for.

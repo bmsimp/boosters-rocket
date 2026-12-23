@@ -12,8 +12,8 @@ type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 const NOT_FROM_PAGE: Done = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
 
 /**
- * Attaches a Documenso template to a form requirement and says who must sign. Every argument comes from the browser:
- * each is checked here, and the library reads the template from Documenso and checks it before anything is saved.
+ * Attaches a signing service's template to a form requirement and says who must sign. Every argument comes from the browser:
+ * each is checked here, and the library has the service read the template and check it before anything is saved.
  */
 export const attachFormTemplateAction = staffAction(SETUP, async (ctx, requirementId: string, template: string, signers: "any" | "every"): Promise<Done> => {
   if (!isUuid(requirementId) || typeof template !== "string" || template.length > 500 || (signers !== "any" && signers !== "every")) return NOT_FROM_PAGE;

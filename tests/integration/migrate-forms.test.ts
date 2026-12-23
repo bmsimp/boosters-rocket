@@ -184,7 +184,7 @@ describe("migrations 0028 and 0029: forms name the app's own families and studen
   });
 
   describe("once every row has its record", () => {
-    beforeAll(async () => { await migrateWith(path.resolve("drizzle")); });
+    beforeAll(async () => { await migrateWith(migrationsUpTo(91)); }); // before 0092 gives the document new names (migrate-signing-service.test.ts)
 
     it("gives each request the family that holds it and, for a per-student form, its student's own record: a moved or departed student's included", async () => {
       const rows = await q((pg) => pg.unsafe(`SELECT s.id, s.state, ${customerOf("s.family_id", "family")} AS family, ${customerOf("s.student_id", "student")} AS student,

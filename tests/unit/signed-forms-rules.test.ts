@@ -129,47 +129,47 @@ describe("the days a form's reminders fall on, by the club's date", () => {
 
 describe("what starting a form again does, in each state", () => {
   const row = (state: "not_opened" | "waiting" | "signed" | "complete" | "declined", o: { signed?: boolean; allSignedAgo?: number; envelope?: boolean } = {}) => ({
-    state, envelopeId: o.envelope === false || state === "not_opened" ? null : "envelope_abcdefgh",
+    state, documentId: o.envelope === false || state === "not_opened" ? null : "envelope_abcdefgh",
     allSignedAt: o.allSignedAgo === undefined ? null : new Date(at.getTime() - o.allSignedAgo), signers: [{ signedAt: o.signed ? "2026-11-10T10:00:00Z" : null }],
   });
   it("never touches a complete form, and has nothing to start again without a document", () => {
     for (const reason of ["declined", "not_sealed", "gone", "lost_access"] as const) {
-      expect(restartPlan(row("complete", { signed: true }), reason, at).ok).toBe(false);
-      expect(restartPlan(row("not_opened"), reason, at).ok).toBe(false);
+      expect(restartPlan(row("complete", { signed: true }), reason, at, "Documenso").ok).toBe(false);
+      expect(restartPlan(row("not_opened"), reason, at, "Documenso").ok).toBe(false);
     }
   });
   it("starts a declined form again: deleted when nobody signed, cancelled when someone did", () => {
-    expect(restartPlan(row("declined"), "declined", at)).toEqual({ ok: true, withdraw: "delete" });
-    expect(restartPlan(row("declined", { signed: true }), "declined", at)).toEqual({ ok: true, withdraw: "cancel" });
-    expect(restartPlan(row("waiting"), "declined", at).ok).toBe(false);
+    expect(restartPlan(row("declined"), "declined", at, "Documenso")).toEqual({ ok: true, withdraw: "delete" });
+    expect(restartPlan(row("declined", { signed: true }), "declined", at, "Documenso")).toEqual({ ok: true, withdraw: "cancel" });
+    expect(restartPlan(row("waiting"), "declined", at, "Documenso").ok).toBe(false);
   });
   it("starts one that everyone signed more than six hours ago and isn't sealed: cancelled", () => {
-    expect(restartPlan(row("signed", { signed: true, allSignedAgo: UNSEALED_RESTART_MS + 1000 }), "not_sealed", at)).toEqual({ ok: true, withdraw: "cancel" });
-    expect(restartPlan(row("signed", { signed: true, allSignedAgo: UNSEALED_RESTART_MS }), "not_sealed", at).ok).toBe(false);
-    expect(restartPlan(row("waiting", { allSignedAgo: UNSEALED_RESTART_MS * 2 }), "not_sealed", at).ok).toBe(false);
+    expect(restartPlan(row("signed", { signed: true, allSignedAgo: UNSEALED_RESTART_MS + 1000 }), "not_sealed", at, "Documenso")).toEqual({ ok: true, withdraw: "cancel" });
+    expect(restartPlan(row("signed", { signed: true, allSignedAgo: UNSEALED_RESTART_MS }), "not_sealed", at, "Documenso").ok).toBe(false);
+    expect(restartPlan(row("waiting", { allSignedAgo: UNSEALED_RESTART_MS * 2 }), "not_sealed", at, "Documenso").ok).toBe(false);
   });
   it("starts any form that is out and not finished when its document is gone or a guardian lost access", () => {
-    expect(restartPlan(row("waiting"), "gone", at)).toEqual({ ok: true, withdraw: "delete" });
-    expect(restartPlan(row("waiting", { signed: true }), "lost_access", at)).toEqual({ ok: true, withdraw: "cancel" });
-    expect(restartPlan(row("signed", { signed: true, allSignedAgo: 1000 }), "gone", at)).toEqual({ ok: true, withdraw: "cancel" });
+    expect(restartPlan(row("waiting"), "gone", at, "Documenso")).toEqual({ ok: true, withdraw: "delete" });
+    expect(restartPlan(row("waiting", { signed: true }), "lost_access", at, "Documenso")).toEqual({ ok: true, withdraw: "cancel" });
+    expect(restartPlan(row("signed", { signed: true, allSignedAgo: 1000 }), "gone", at, "Documenso")).toEqual({ ok: true, withdraw: "cancel" });
   });
 });
 
 describe("the moved-student rule", () => {
   it("moves a complete form with the student, and resets the rest, withdrawing any document", () => {
     expect(movedStudentPlan([
-      { id: "a", state: "complete", envelopeId: "envelope_done", signers: [{ signedAt: "x" }] },
-      { id: "b", state: "waiting", envelopeId: "envelope_unsigned", signers: [{ signedAt: null }] },
-      { id: "c", state: "waiting", envelopeId: "envelope_half", signers: [{ signedAt: "x" }, { signedAt: null }] },
-      { id: "d", state: "signed", envelopeId: "envelope_sealing", signers: [{ signedAt: "x" }] },
-      { id: "e", state: "declined", envelopeId: "envelope_declined", signers: [{ signedAt: null }] },
-      { id: "f", state: "not_opened", envelopeId: null, signers: [] },
+      { id: "a", state: "complete", signedIn: "documenso", documentId: "envelope_done", signers: [{ signedAt: "x" }] },
+      { id: "b", state: "waiting", signedIn: "documenso", documentId: "envelope_unsigned", signers: [{ signedAt: null }] },
+      { id: "c", state: "waiting", signedIn: "documenso", documentId: "envelope_half", signers: [{ signedAt: "x" }, { signedAt: null }] },
+      { id: "d", state: "signed", signedIn: "documenso", documentId: "envelope_sealing", signers: [{ signedAt: "x" }] },
+      { id: "e", state: "declined", signedIn: "documenso", documentId: "envelope_declined", signers: [{ signedAt: null }] },
+      { id: "f", state: "not_opened", signedIn: null, documentId: null, signers: [] },
     ])).toEqual([
       { requestId: "a", do: "move", withdraw: null },
-      { requestId: "b", do: "reset", withdraw: { envelopeId: "envelope_unsigned", anySigned: false } },
-      { requestId: "c", do: "reset", withdraw: { envelopeId: "envelope_half", anySigned: true } },
-      { requestId: "d", do: "reset", withdraw: { envelopeId: "envelope_sealing", anySigned: true } },
-      { requestId: "e", do: "reset", withdraw: { envelopeId: "envelope_declined", anySigned: false } },
+      { requestId: "b", do: "reset", withdraw: { signedIn: "documenso", documentId: "envelope_unsigned", anySigned: false } },
+      { requestId: "c", do: "reset", withdraw: { signedIn: "documenso", documentId: "envelope_half", anySigned: true } },
+      { requestId: "d", do: "reset", withdraw: { signedIn: "documenso", documentId: "envelope_sealing", anySigned: true } },
+      { requestId: "e", do: "reset", withdraw: { signedIn: "documenso", documentId: "envelope_declined", anySigned: false } },
       { requestId: "f", do: "reset", withdraw: null },
     ]);
   });

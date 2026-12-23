@@ -206,7 +206,7 @@ test("Settings › Boosters Rocket Connect, for the owner to look at", async ({ 
  */
 test("the Families pages with no books, for the owner to look at", async ({ page }, info) => {
   const [family] = await sql`SELECT family_id FROM accounting_link WHERE customer_id = 'E2E-FAMILY' AND family_id IS NOT NULL`;
-  await sql`UPDATE setting SET value = ${sql.json([])} WHERE key = 'plugins.on'`;
+  await sql`UPDATE setting SET value = ${sql.json(["documenso"])} WHERE key = 'plugins.on'`;
   try {
     await page.goto("/staff/roster");
     await expect(page.getByRole("heading", { name: "Add a family" })).toBeVisible();
@@ -222,7 +222,7 @@ test("the Families pages with no books, for the owner to look at", async ({ page
     await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     await page.screenshot({ path: `test-results/screenshots/no-books-add-student-${info.project.name}.png` });
   } finally {
-    await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks", "documenso"])} WHERE key = 'plugins.on'`;
   }
 });
 
@@ -241,7 +241,7 @@ test("Make active again on a family and a student, for the owner to look at", as
   const [settings] = await sql`SELECT value FROM setting WHERE key = 'parents.settings'`;
   try {
     for (const books of ["no-books", "quickbooks"] as const) {
-      await sql`UPDATE setting SET value = ${sql.json(books === "no-books" ? [] : ["quickbooks"])} WHERE key = 'plugins.on'`;
+      await sql`UPDATE setting SET value = ${sql.json(books === "no-books" ? ["documenso"] : ["quickbooks", "documenso"])} WHERE key = 'plugins.on'`;
       await page.goto(`/staff/roster/${gone!.id as string}`);
       await expect(page.getByRole("heading", { name: "This family is inactive" })).toBeVisible();
       await settle(page);
@@ -295,7 +295,7 @@ test("Make active again on a family and a student, for the owner to look at", as
     await expect(taken).toHaveCount(0);
     await page.screenshot({ path: `test-results/screenshots/active-again-answer-${info.project.name}.png` });
   } finally {
-    await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks", "documenso"])} WHERE key = 'plugins.on'`;
     if (settings) await sql`UPDATE setting SET value = ${sql.json(settings.value as never)} WHERE key = 'parents.settings'`;
     await sql`DELETE FROM guardian WHERE parent_id = ${ana!.id}`;
     await sql`DELETE FROM parent WHERE id = ${ana!.id}`;
@@ -310,7 +310,7 @@ test("Make active again on a family and a student, for the owner to look at", as
  */
 test("the parent's Home, Family and tabs with no books, for the owner to look at", async ({ page, context }, info) => {
   await context.addCookies([parentSessionCookie()]);
-  await sql`UPDATE setting SET value = ${sql.json([])} WHERE key = 'plugins.on'`;
+  await sql`UPDATE setting SET value = ${sql.json(["documenso"])} WHERE key = 'plugins.on'`;
   const [shape] = await sql`DELETE FROM setting WHERE key = 'membership.shape' RETURNING value`;
   try {
     for (const [path, name] of [["/", "no-books-parent-home"], ["/family", "no-books-parent-family"]] as const) {
@@ -320,7 +320,7 @@ test("the parent's Home, Family and tabs with no books, for the owner to look at
       await page.screenshot(shot(name, info.project.name));
     }
   } finally {
-    await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks", "documenso"])} WHERE key = 'plugins.on'`;
     if (shape) await sql`INSERT INTO setting (key, value) VALUES ('membership.shape', ${sql.json(shape.value as Record<string, string>)}) ON CONFLICT (key) DO NOTHING`;
   }
 });
@@ -347,7 +347,7 @@ test("Parents and a person's page, with books and without, for the owner to look
       }
     }
   } finally {
-    await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks", "documenso"])} WHERE key = 'plugins.on'`;
     await removeMover(sql);
   }
 });
@@ -359,7 +359,7 @@ test("Parents and a person's page, with books and without, for the owner to look
  */
 test("the staff menu and Integrations with no books, for the owner to look at", async ({ page }, info) => {
   // No books and no store: the Money group is all QuickBooks' and the store's (tests/e2e/store-seed.ts opens one).
-  await sql`UPDATE setting SET value = ${sql.json([])} WHERE key = 'plugins.on'`;
+  await sql`UPDATE setting SET value = ${sql.json(["documenso"])} WHERE key = 'plugins.on'`;
   await sql`UPDATE setting SET value = ${sql.json({ where: "none" })} WHERE key = 'store.where'`;
   try {
     await page.goto("/staff");
@@ -384,7 +384,7 @@ test("the staff menu and Integrations with no books, for the owner to look at", 
     await settle(page);
     await page.screenshot(shot("no-books-integrations", info.project.name));
   } finally {
-    await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks", "documenso"])} WHERE key = 'plugins.on'`;
     await sql`UPDATE setting SET value = ${sql.json({ where: "portal" })} WHERE key = 'store.where'`;
   }
 });
@@ -684,7 +684,7 @@ test("payments by hand, for the owner to look at", async ({ page, context }, inf
   const [fee] = await sql`SELECT id FROM requirement WHERE title = 'Band fee'`;
   const [family] = await sql`SELECT family_id FROM accounting_link WHERE customer_id = 'E2E-FAMILY' AND family_id IS NOT NULL`;
   const feeId = fee!.id as string, familyId = family!.family_id as string;
-  await sql`UPDATE setting SET value = ${sql.json([])} WHERE key = 'plugins.on'`;
+  await sql`UPDATE setting SET value = ${sql.json(["documenso"])} WHERE key = 'plugins.on'`;
   await sql`UPDATE requirement SET owed_cents = 15000 WHERE id = ${feeId}`;
   try {
     await page.goto("/staff/settings/integrations");
@@ -735,7 +735,7 @@ test("payments by hand, for the owner to look at", async ({ page, context }, inf
     await sql`DELETE FROM requirement_progress WHERE requirement_id = ${feeId}`;
     await sql`UPDATE requirement SET owed_cents = NULL WHERE id = ${feeId}`;
     await sql`DELETE FROM setting WHERE key = 'payments.byHand'`;
-    await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks", "documenso"])} WHERE key = 'plugins.on'`;
   }
 });
 

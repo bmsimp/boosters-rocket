@@ -81,8 +81,8 @@ async function signOnce(ctx: ParentCtx, requestId: unknown, versionId: unknown, 
     const mine = row.signers.find((s) => s.parentId === ctx.parentId);
     if (row.state === "complete" || (row.signedIn === "portal" && mine && mine.signedAt !== null)) return { ok: true, message: "This form is already signed." };
     const begun = row.signedIn === "portal";
-    // Its document in Documenso is out, or being made, or staff chose Documenso for it since the page was drawn.
-    if (!begun && (row.envelopeId !== null || row.state !== "not_opened" || isHeld(row) || !signedHere(r.form))) return { ok: false, errors: [CHANGED_WHILE_READING], changed: true };
+    // Its document in the signing service is out, or being made, or staff chose the service for it since the page was drawn.
+    if (!begun && (row.documentId !== null || row.state !== "not_opened" || isHeld(row) || !signedHere(r.form))) return { ok: false, errors: [CHANGED_WHILE_READING], changed: true };
     if (begun && !mine) return { ok: false, errors: [NOT_WAITING] };
     if (!(await hasConsent(row.id, ctx.parentId, tx))) return { ok: false, errors: [AGREE_FIRST] };
     const version = await versionToSign(row, tx);

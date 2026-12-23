@@ -65,7 +65,7 @@ export function evidenceRecord(view: EvidenceView) {
     evidenceId: e.id, requestId: e.requestId, quickBooksCompany: e.realmId, archivedAsEarlierCompany: view.earlier, earlierCompanySince: e.earlierCompanyAt?.toISOString() ?? null,
     form: e.formTitle, season: e.seasonName, family: { qboId: e.familyQboId, name: e.familyName }, signedFor: { kind: e.subjectKind, qboId: e.subjectQboId, name: e.subjectName },
     signedIn: e.signedIn,
-    documenso: e.signedIn === "portal" ? null : { envelopeId: e.envelopeId, templateId: e.templateId, templateUpdatedAt: e.templateUpdatedAt?.toISOString() ?? null, completedAt: e.completedAt?.toISOString() ?? null },
+    document: e.signedIn === "portal" ? null : { documentId: e.documentId, templateId: e.templateId, templateUpdatedAt: e.templateUpdatedAt?.toISOString() ?? null, completedAt: e.completedAt?.toISOString() ?? null },
     signers: e.signers, consents: e.consents,
     files: view.files.map((f) => ({ kind: f.kind, position: f.position, size: f.size, sha256: f.sha256 })),
     originals: e.originals, storedAt: e.storedAt.toISOString(), hashMismatchSeenAt: e.mismatchAt?.toISOString() ?? null,

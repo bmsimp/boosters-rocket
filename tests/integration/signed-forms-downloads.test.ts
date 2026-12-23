@@ -55,7 +55,7 @@ describe("a parent downloads their own family's signed form", () => {
   it("answers another family's id, an unknown id, a non-uuid, an unsigned form and one with no kept evidence with the same 404 and no bytes", async () => {
     asParent(a.identity);
     const [extra] = await db.insert(signatureRequest).values({ requirementId: (await db.select().from(signatureRequest).where(eq(signatureRequest.id, a.forms!.ids.complete)))[0]!.requirementId,
-      familyId: await familyRecord(a.spec.family.qboId), studentId: await studentRecord("QBO-ALDERQUIST-EXTRA"), state: "complete", envelopeId: "envelope_alderquistextra", evidenceOwed: true }).returning();
+      familyId: await familyRecord(a.spec.family.qboId), studentId: await studentRecord("QBO-ALDERQUIST-EXTRA"), state: "complete", signedIn: "documenso", documentId: "envelope_alderquistextra", evidenceOwed: true }).returning();
     const answers = [];
     // B's app family and student ids are uuids too: never a request of A's.
     const bRecords = [String(await familyRecord(b.spec.family.qboId)), ...(await Promise.all(b.spec.students.map(async (s) => String(await studentRecord(s.qboId)))))];
@@ -117,7 +117,7 @@ describe("a parent downloads their own family's signed form", () => {
     asParent(a.identity);
     const id = a.forms!.ids.complete;
     // Signed by a guardian of another family, as a form that came with a moved student is: filed, never offered here.
-    await db.update(signatureRequest).set({ signers: [{ parentId: NOBODY, recipientId: 1, name: "Someone else", email: "else@example.com", signedAt: "2026-11-10T12:00:00.000Z" }] })
+    await db.update(signatureRequest).set({ signers: [{ parentId: NOBODY, recipientId: "1", name: "Someone else", email: "else@example.com", signedAt: "2026-11-10T12:00:00.000Z" }] })
       .where(eq(signatureRequest.id, id));
     const moved = await renderPage(FormPage, { params: { id } });
     expect(moved).not.toContain("Download the signed form");

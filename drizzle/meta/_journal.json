@@ -645,6 +645,20 @@
       "when": 1797974310833,
       "tag": "0091_club_files",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1797985098970,
+      "tag": "0092_signing_service_additive",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1797985101017,
+      "tag": "0093_signing_service_finish",
+      "breakpoints": true
     }
   ]
 }

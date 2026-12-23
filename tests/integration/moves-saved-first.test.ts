@@ -102,7 +102,7 @@ describe("a move by the app's own records", () => {
     const ana = await seedParent({ name: "Ana Rivera", email: "ana@example.com" });
     const season = await seedSeason({ name: "Fall", steps: [{ name: "Join" }] });
     const req = await seedFormRequirement({ stepId: season.stepIds.Join!, title: "Medical release", appliesTo: "student", form: formSetting({ id: "envelope_tmplunlinked" }) });
-    const open = await seedRequest({ requirementId: req, familyQboId: RIVERA, subjectQboId: LEO, state: "waiting", envelopeId: "envelope_unlinkedopen" });
+    const open = await seedRequest({ requirementId: req, familyQboId: RIVERA, subjectQboId: LEO, state: "waiting", documentId: "envelope_unlinkedopen" });
     const { shifts: [soon] } = await seedEvent({ inDays: 20 });
     const place = await seedSignup({ shiftId: soon!.id, familyQboId: RIVERA, signedUpBy: ana.id, student: { qboId: LEO, name: "Leo Rivera" } });
     const perStudent = await seedBuyoutRequirement({ appliesTo: "student" });
@@ -115,7 +115,7 @@ describe("a move by the app's own records", () => {
     expect(stub.apiCalls()).toEqual([]);
     expect(await items()).toEqual([]);
     expect(await studentRow(leo)).toMatchObject({ familyId: chen });
-    expect(await requestNow(open)).toMatchObject({ state: "not_opened", envelopeId: null, familyId: chen });
+    expect(await requestNow(open)).toMatchObject({ state: "not_opened", documentId: null, familyId: chen });
     expect((await db.select().from(volunteerSignup).where(eq(volunteerSignup.id, place.id)))[0]!.cancelledAt).not.toBeNull();
     expect(await followed()).toEqual([expect.objectContaining({ targetType: "student", targetId: String(leo),
       after: expect.objectContaining({ studentId: String(leo), fromFamilyId: String(rivera), toFamilyId: String(chen), formsReset: 1, placesGivenUp: 1, buyoutsToVoid: 1 }) })]);
@@ -462,11 +462,11 @@ describe("what each family sees while a move hasn't reached QuickBooks, and afte
     const season = await seedSeason({ name: "Moving season", steps: [{ name: "Join", requirements: [{ title: UNIFORM_FEE, appliesTo: "student", kind: "payment", item: UNIFORM_ITEM }] }] });
     const openReq = await seedFormRequirement({ stepId: season.stepIds.Join!, title: "Medical release", appliesTo: "student", form: formSetting({ id: "envelope_tmplmedical" }) });
     const signedReq = await seedFormRequirement({ stepId: season.stepIds.Join!, title: "Photo consent", appliesTo: "student", form: formSetting({ id: "envelope_tmplphoto" }), position: 60 });
-    const open = await seedRequest({ requirementId: openReq, familyQboId: RIVERA, subjectQboId: LEO, state: "waiting", envelopeId: "envelope_seenopen",
-      signers: [{ parentId: ana.parentId, recipientId: 1, name: "Ana Rivera", email: "ana@example.com", signedAt: null }] });
+    const open = await seedRequest({ requirementId: openReq, familyQboId: RIVERA, subjectQboId: LEO, state: "waiting", documentId: "envelope_seenopen",
+      signers: [{ parentId: ana.parentId, recipientId: "1", name: "Ana Rivera", email: "ana@example.com", signedAt: null }] });
     await seedConsent(open, { parentId: ana.parentId, name: "Ana Rivera", email: "ana@example.com" });
-    const signed = await seedRequest({ requirementId: signedReq, familyQboId: RIVERA, subjectQboId: LEO, state: "complete", envelopeId: "envelope_seensigned",
-      signers: [{ parentId: ana.parentId, recipientId: 1, name: "Ana Rivera", email: "ana@example.com", signedAt: "2026-11-10T14:00:00.000Z" }] });
+    const signed = await seedRequest({ requirementId: signedReq, familyQboId: RIVERA, subjectQboId: LEO, state: "complete", documentId: "envelope_seensigned",
+      signers: [{ parentId: ana.parentId, recipientId: "1", name: "Ana Rivera", email: "ana@example.com", signedAt: "2026-11-10T14:00:00.000Z" }] });
     await seedEvidence(signed, { tag: "seen" });
     forms = { open, signed };
     const { shifts: [soon] } = await seedEvent({ name: "Fall fair", inDays: 20 });

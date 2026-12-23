@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireStaffPage } from "@/lib/guards";
+import { requirePluginPage } from "@/lib/guards";
 import { apiFailing, formsSummary } from "@/lib/forms/settings";
 import { checkFormsConnectionAction, newWebhookSecretAction, saveFormsSettingsAction } from "../actions";
 import { CheckConnection, ConnectionForm, WebhookSetup } from "../forms-settings";
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 /** The four steps that connect the club's Documenso (v1 spec §9). The saved token and webhook secret are never sent here. */
 export default async function FormsSetupPage() {
-  await requireStaffPage("Settings.Forms.ReadWrite");
+  await requirePluginPage("documenso", "Settings.Forms.ReadWrite");
   const summary = await formsSummary();
   const failing = apiFailing(summary.status);
   const saved = summary.origin !== null && summary.tokenReadable;

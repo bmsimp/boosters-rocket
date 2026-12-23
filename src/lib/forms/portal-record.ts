@@ -51,7 +51,7 @@ export async function storePortalRecord(tx: Tx, row: RequestRow, version: FormVe
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const [evidence] = await tx.insert(signedFormEvidence).values({
     requestId: row.id, ...copies, requirementId: row.requirementId, subjectKind: names.subjectKind, familyId: row.familyId, studentId: row.studentId,
-    formTitle: names.formTitle, familyName: names.familyName, subjectName: row.subjectName, seasonName: names.seasonName, signedIn: "portal", envelopeId: null,
+    formTitle: names.formTitle, familyName: names.familyName, subjectName: row.subjectName, seasonName: names.seasonName, signedIn: "portal", documentId: null,
     signers: evidenceSigners(row), consents: consents.map(evidenceConsent), originals: [], completedAt: at, storedAt: at,
   }).returning({ id: signedFormEvidence.id });
   await tx.insert(signedFormFile).values({ evidenceId: evidence!.id, kind: "portal_record", position: 1, itemId: null, bytes, size: bytes.byteLength, sha256 });

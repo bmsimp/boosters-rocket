@@ -426,11 +426,11 @@ describe("starting a form again", () => {
     await seedConsent(unsigned.id, guardian(a));
     expect(await startAgainAction(unsigned.id, "lost_access", "Moved away; QZ77")).toMatchObject({ ok: true });
     expect(stub.apiCalls("/envelope/delete")).toHaveLength(1);
-    expect(stub.envelopes.has(unsigned.envelopeId)).toBe(false);
-    expect(await requestNow(unsigned.id)).toMatchObject({ state: "not_opened", envelopeId: null, signers: [], evidenceOwed: false, preparingAt: null });
+    expect(stub.envelopes.has(unsigned.documentId)).toBe(false);
+    expect(await requestNow(unsigned.id)).toMatchObject({ state: "not_opened", documentId: null, signers: [], evidenceOwed: false, preparingAt: null });
     const [row] = await audits("forms.request.restart");
     expect(row).toMatchObject({ actorId: writer.id, permission: "Forms.Signature.ReadWrite", targetId: unsigned.id });
-    expect(row!.before).toMatchObject({ state: "waiting", envelopeId: unsigned.envelopeId });
+    expect(row!.before).toMatchObject({ state: "waiting", documentId: unsigned.documentId });
     expect(row!.after).toEqual({ state: "not_opened", reason: "lost_access", note: "Moved away; QZ77", withdrawn: "delete" });
 
     // Half signed: one guardian of two has signed. It is cancelled, not deleted.
@@ -438,11 +438,11 @@ describe("starting a form again", () => {
       title: "Trip form", appliesTo: "student", form: formSetting({ id: twoTemplateId }, { signers: "every" }) });
     const half = await signedInStub(stub, { requirementId: twoReq, templateId: twoTemplateId, familyQboId: FAMILY_B.family.qboId, subjectQboId: FAMILY_B.students[0]!.qboId,
       guardians: [guardian(b), { parentId: crypto.randomUUID(), name: "Other Guardian", email: "other.b@example.com" }], sign: false });
-    stub.sign(half.envelopeId, FAMILY_B.parent.email);
+    stub.sign(half.documentId, FAMILY_B.parent.email);
     await db.update(signatureRequest).set({ signers: (await requestNow(half.id)).signers.map((s, i) => (i === 0 ? { ...s, signedAt: new Date().toISOString() } : s)) }).where(eq(signatureRequest.id, half.id));
     expect(await startAgainAction(half.id, "gone", "")).toMatchObject({ ok: true });
     expect(stub.apiCalls("/envelope/cancel")).toHaveLength(1);
-    expect(stub.envelopes.get(half.envelopeId)!.status).toBe("CANCELLED");
+    expect(stub.envelopes.get(half.documentId)!.status).toBe("CANCELLED");
     expect((await requestNow(half.id)).state).toBe("not_opened");
     // The parent reads only that the form is ready to sign again: no reason, no note.
     asParent(a.identity);
@@ -470,23 +470,23 @@ describe("starting a form again", () => {
 
   it("reads Documenso first: a form sealed since the portal last read it is kept, never deleted, and one signed since is cancelled, not deleted", async () => {
     const sealed = await signedInStub(stub, { requirementId, templateId, familyQboId: FAMILY_A.family.qboId, subjectQboId: FAMILY_A.students[0]!.qboId, guardians: [guardian(a)], sign: false });
-    stub.sign(sealed.envelopeId, FAMILY_A.parent.email);
-    expect(stub.envelopes.get(sealed.envelopeId)!.status).toBe("COMPLETED");
+    stub.sign(sealed.documentId, FAMILY_A.parent.email);
+    expect(stub.envelopes.get(sealed.documentId)!.status).toBe("COMPLETED");
     expect((await requestNow(sealed.id)).state).toBe("waiting");
     expect(await startAgainAction(sealed.id, "lost_access", "")).toEqual({ ok: false, errors: [expect.stringContaining("never started again")] });
     expect(stub.apiCalls("/envelope/delete")).toEqual([]);
-    expect(stub.envelopes.get(sealed.envelopeId)!.deletedAt).toBeNull();
-    expect(await requestNow(sealed.id)).toMatchObject({ state: "complete", evidenceOwed: true, envelopeId: sealed.envelopeId });
+    expect(stub.envelopes.get(sealed.documentId)!.deletedAt).toBeNull();
+    expect(await requestNow(sealed.id)).toMatchObject({ state: "complete", evidenceOwed: true, documentId: sealed.documentId });
     expect(await audits("forms.request.restart")).toEqual([]);
 
     const twoReq = await seedFormRequirement({ stepId: (await db.select({ stepId: requirement.stepId }).from(requirement).where(eq(requirement.id, requirementId)))[0]!.stepId,
       title: "Trip form", appliesTo: "student", form: formSetting({ id: twoTemplateId }, { signers: "every" }) });
     const half = await signedInStub(stub, { requirementId: twoReq, templateId: twoTemplateId, familyQboId: FAMILY_A.family.qboId, subjectQboId: FAMILY_A.students[1]!.qboId,
       guardians: [guardian(a), { parentId: crypto.randomUUID(), name: "Other Guardian", email: "other.a@example.com" }], sign: false });
-    stub.sign(half.envelopeId, FAMILY_A.parent.email);
+    stub.sign(half.documentId, FAMILY_A.parent.email);
     expect(await startAgainAction(half.id, "lost_access", "")).toMatchObject({ ok: true });
     expect(stub.apiCalls("/envelope/delete")).toEqual([]);
-    expect(stub.envelopes.get(half.envelopeId)!.status).toBe("CANCELLED");
+    expect(stub.envelopes.get(half.documentId)!.status).toBe("CANCELLED");
     expect((await audits("forms.request.restart"))[0]!.after).toMatchObject({ withdrawn: "cancel" });
   });
 });
@@ -506,20 +506,20 @@ describe("a student moved to another family", () => {
     expect(result.first).toMatchObject({ moved: 0, reset: 2 });
     expect(result.first.toWithdraw.sort()).toEqual(["envelope_alderquistdeclined", "envelope_alderquistsigned"]);
     expect(result.second).toMatchObject({ moved: 1, reset: 1, toWithdraw: ["envelope_alderquistother"] });
-    expect(await requestByCustomer(a.forms!.ids.signed)).toMatchObject({ familyQboId: FAMILY_B.family.qboId, state: "not_opened", envelopeId: null });
+    expect(await requestByCustomer(a.forms!.ids.signed)).toMatchObject({ familyQboId: FAMILY_B.family.qboId, state: "not_opened", documentId: null });
     expect(await db.select().from(signatureConsent).where(eq(signatureConsent.requestId, a.forms!.ids.signed))).toEqual([]);
     expect(await requestByCustomer(a.forms!.ids.complete)).toMatchObject({ familyQboId: FAMILY_B.family.qboId, state: "complete" });
     // Its evidence names the new family's record now; its own copies of the QuickBooks ids stay as they were stored.
     expect((await db.select().from(signedFormEvidence).where(eq(signedFormEvidence.id, a.forms!.evidence.id)))[0]).toMatchObject({ familyId: await familyRecord(FAMILY_B.family.qboId),
       studentId: await studentRecord(s2.qboId), familyQboId: FAMILY_A.family.qboId, subjectQboId: s2.qboId });
-    expect((await db.select().from(formWithdrawal)).map((w) => [w.envelopeId, w.anySigned]).sort()).toEqual([["envelope_alderquistdeclined", false], ["envelope_alderquistother", true], ["envelope_alderquistsigned", true]]);
+    expect((await db.select().from(formWithdrawal)).map((w) => [w.documentId, w.anySigned]).sort()).toEqual([["envelope_alderquistdeclined", false], ["envelope_alderquistother", true], ["envelope_alderquistsigned", true]]);
     expect(await audits("forms.request.moved")).toHaveLength(4);
     // A's parent no longer reaches the moved form; the worker withdraws the documents (gone already here) and clears the queue.
     expect(await findMySignedPdf({ ...a.identity, ip: null }, a.forms!.ids.complete)).toBeNull();
     await connectForms(stub);
     await runEvidenceJob();
     expect(await db.select().from(formWithdrawal)).toEqual([]);
-    expect((await audits("form.document.withdraw")).map((r) => r.after)).toEqual(Array(3).fill({ reason: "student_moved", how: "already_gone" }));
+    expect((await audits("form.document.withdraw")).map((r) => r.after)).toEqual(Array(3).fill({ signedIn: "documenso", reason: "student_moved", how: "already_gone" }));
   });
 
   it("gives the new family nothing of who signed a form it brought along: no names, no download, no PDF", async () => {
@@ -552,25 +552,25 @@ describe("a student moved to another family", () => {
       title: "Medical release", appliesTo: "student", form: formSetting({ id: template.id }) });
     const who = { parentId: a.identity.parentId, name: FAMILY_A.parent.name, email: FAMILY_A.parent.email };
     const sealed = await signedInStub(stub, { requirementId, templateId: template.id, familyQboId: FAMILY_A.family.qboId, subjectQboId: FAMILY_A.students[0]!.qboId, guardians: [who], sign: false });
-    stub.sign(sealed.envelopeId, FAMILY_A.parent.email);
+    stub.sign(sealed.documentId, FAMILY_A.parent.email);
     const m0 = await moveOf(FAMILY_A.students[0]!.qboId);
     await db.transaction((tx) => formsForMovedStudent(tx, m0));
-    expect(await db.select().from(formWithdrawal).where(eq(formWithdrawal.envelopeId, sealed.envelopeId))).toMatchObject([{ anySigned: false }]);
+    expect(await db.select().from(formWithdrawal).where(eq(formWithdrawal.documentId, sealed.documentId))).toMatchObject([{ anySigned: false }]);
     await runEvidenceJob(); await runEvidenceJob();
     expect(stub.apiCalls("/envelope/delete")).toEqual([]);
-    expect(stub.envelopes.get(sealed.envelopeId)).toMatchObject({ status: "COMPLETED", deletedAt: null });
-    expect((await audits("form.document.withdraw.kept")).map((r) => r.targetId)).toEqual([sealed.envelopeId]);
+    expect(stub.envelopes.get(sealed.documentId)).toMatchObject({ status: "COMPLETED", deletedAt: null });
+    expect((await audits("form.document.withdraw.kept")).map((r) => r.targetId)).toEqual([sealed.documentId]);
 
     // A document Documenso won't answer about: tried ten times, then audited as failed, never as withdrawn.
     const open = await signedInStub(stub, { requirementId, templateId: template.id, familyQboId: FAMILY_B.family.qboId, subjectQboId: FAMILY_B.students[0]!.qboId, guardians: [who], sign: false });
-    await db.insert(formWithdrawal).values({ envelopeId: open.envelopeId, anySigned: false, tries: 10 });
+    await db.insert(formWithdrawal).values({ signedIn: "documenso", documentId: open.documentId, anySigned: false, tries: 10 });
     stub.failNext = 50;
     await runEvidenceJob();
     stub.failNext = 0;
     expect(await db.select().from(formWithdrawal)).toEqual([]);
-    expect((await audits("form.document.withdraw.failed")).map((r) => [r.targetId, (r.after as { error: string }).error])).toEqual([[open.envelopeId, expect.any(String)]]);
-    expect((await audits("form.document.withdraw")).map((r) => r.targetId)).not.toContain(open.envelopeId);
-    expect(stub.envelopes.get(open.envelopeId)!.deletedAt).toBeNull();
+    expect((await audits("form.document.withdraw.failed")).map((r) => [r.targetId, (r.after as { error: string }).error])).toEqual([[open.documentId, expect.any(String)]]);
+    expect((await audits("form.document.withdraw")).map((r) => r.targetId)).not.toContain(open.documentId);
+    expect(stub.envelopes.get(open.documentId)!.deletedAt).toBeNull();
   });
 });
 
@@ -586,7 +586,7 @@ describe("a different QuickBooks company connected", () => {
     const [row] = await db.insert(signedFormEvidence).values({ requestId: null, realmId: "EARLIER-COMPANY-REALM", earlierCompanyAt: new Date("2026-11-01T00:00:00Z"),
       requirementId: own!.requirementId, familyQboId: "QBO-WRENHALLOW-EARLIER-6612", subjectQboId: "QBO-WRENHALLOW-EARLIER-6612", subjectKind: "family", familyId: null, studentId: null,
       formTitle: "Wrenhallow Archive Waiver 6613", familyName: "Wrenhallow Earlier Family 6614", subjectName: "Wrenhallow Earlier Family 6614", seasonName: "Earlier season",
-      envelopeId: "envelope_wrenhallowearlier6615", signers: [], consents: [], originals: [], completedAt: new Date("2026-10-01T12:00:00Z") }).returning({ id: signedFormEvidence.id });
+      signedIn: "documenso", documentId: "envelope_wrenhallowearlier6615", signers: [], consents: [], originals: [], completedAt: new Date("2026-10-01T12:00:00Z") }).returning({ id: signedFormEvidence.id });
     await db.insert(signedFormFile).values({ evidenceId: row!.id, kind: "sealed_pdf", position: 1, itemId: "envelope_item_wrenhallow", bytes: archivedPdf, size: archivedPdf.byteLength,
       sha256: createHash("sha256").update(archivedPdf).digest("hex") });
     return row!.id;

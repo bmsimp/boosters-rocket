@@ -31,6 +31,9 @@ const PLUGIN_ROUTES = [
   // Square's (the store spec's slice P1): its settings page and its connect's callback.
   "src/app/staff/(app)/settings/square/",
   "src/app/api/square/",
+  // Documenso's (the signing spec, section 5): its settings pages and its webhook.
+  "src/app/staff/(app)/settings/forms/",
+  "src/app/api/documenso/",
   // The Stripe store's (the store spec's slice P2): its stock page and presses.
   "src/app/staff/(app)/store/stripe/",
 ];

@@ -18,8 +18,8 @@ import { loadMySeason, type MySeason } from "@/lib/seasons/my-season";
 import { isUuid } from "@/lib/seasons/ids";
 import type { Line, SubjectId } from "@/lib/seasons/progress";
 import { requestOfFamily, subjectOfRequest, type RequestRow } from "./requests";
-import { signedHere } from "./how";
-import { getFormsConfig } from "./settings";
+import { canBeSigned } from "./how";
+import { signingReady } from "./service";
 
 /** One form as it stands for the family or one student. `requestId` is null only for a form another family opened for this student before they moved. */
 export type MyFormLine = { requestId: string | null; line: Line; stepName: string };
@@ -54,10 +54,11 @@ export async function loadMyForms(ctx: ParentCtx, family: MyFamily): Promise<MyF
   if (familyId === null) return null;
   const asked = formsAsked(season, family, familyId);
   if (asked.length === 0) return { seasonName: season.name, today: season.today, ready: true, groups: [] };
-  // Every form still to do can be signed: Documenso is connected, or each of them is signed in the portal.
+  // Every form still to do can be signed: each is signed in the portal, not written yet, or in the service that is on and connected.
   const todo = [...new Set(asked.filter((a) => a.line.state === "todo").map((a) => a.line.requirementId))];
-  const ready = (await getFormsConfig()) !== null || todo.length === 0
-    || (await db.select({ form: requirement.form }).from(requirement).where(inArray(requirement.id, todo))).every((r) => signedHere(r.form));
+  const signing = await signingReady();
+  const ready = todo.length === 0
+    || (await db.select({ form: requirement.form }).from(requirement).where(inArray(requirement.id, todo))).every((r) => canBeSigned(r.form, signing) || (r.form === null && signing !== null));
 
   const forFamily = asked.filter((a) => a.studentId === null).map((a) => ({ requirementId: a.line.requirementId, familyId }));
   const forStudents = asked.flatMap((a) => (a.studentId === null ? [] : [{ requirementId: a.line.requirementId, familyId, studentId: a.studentId }]));
@@ -65,7 +66,7 @@ export async function loadMyForms(ctx: ParentCtx, family: MyFamily): Promise<MyF
   if (forStudents.length) await db.insert(signatureRequest).values(forStudents).onConflictDoUpdate({
     target: [signatureRequest.requirementId, signatureRequest.studentId], targetWhere: isNotNull(signatureRequest.studentId),
     set: { familyId: sql`excluded.family_id`, updatedAt: new Date() },
-    setWhere: sql`${signatureRequest.familyId} <> excluded.family_id AND ${signatureRequest.state} = 'not_opened' AND ${signatureRequest.envelopeId} IS NULL AND ${signatureRequest.preparingAt} IS NULL`,
+    setWhere: sql`${signatureRequest.familyId} <> excluded.family_id AND ${signatureRequest.state} = 'not_opened' AND ${signatureRequest.documentId} IS NULL AND ${signatureRequest.preparingAt} IS NULL`,
   });
   const rows = await db.select({ id: signatureRequest.id, requirementId: signatureRequest.requirementId, familyId: signatureRequest.familyId, studentId: signatureRequest.studentId }).from(signatureRequest)
     .where(and(eq(signatureRequest.familyId, familyId), inArray(signatureRequest.requirementId, [...new Set(asked.map((a) => a.line.requirementId))])));

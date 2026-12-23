@@ -137,6 +137,14 @@ describe.each(INSTALLED.map((p) => [p.key, p] as const))("the %s plugin's manife
     for (const href of [o.href, o.connectHref]) expect(plugin.pages.some((p) => p.path === href && p.door === "staff"), href).toBe(true);
   });
 
+  it("is offered on Integrations with its own words, and fills the signing slot, when it is a signing service", () => {
+    if (plugin.kind !== "signing") { expect(plugin.signing).toBeUndefined(); expect(plugin.slots["signing.service"]).toBeUndefined(); return; }
+    const o = plugin.signing!;
+    for (const words of [o.turnOnHint, o.does]) expect(words).toBeTruthy();
+    for (const href of [o.href, o.connectHref]) expect(plugin.pages.some((p) => p.path === href && p.door === "staff"), href).toBe(true);
+    expect(plugin.slots["signing.service"]).toBeDefined();
+  });
+
   it("says how a family is added and how one is changed, or neither", () => {
     // familiesByHand() (src/plugins/index.ts) reads the first for both.
     expect(Boolean(plugin.slots["families.howToAdd"])).toBe(Boolean(plugin.slots["families.howToChange"]));

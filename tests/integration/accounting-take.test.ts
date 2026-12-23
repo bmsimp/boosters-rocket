@@ -310,7 +310,7 @@ describe("the family a student is under, taken from the books", () => {
   async function leosThings() {
     const season = await seedSeason({ name: "Fall", steps: [{ name: "Join" }] });
     const req = await seedFormRequirement({ stepId: season.stepIds.Join!, title: "Medical release", appliesTo: "student", form: formSetting({ id: "envelope_tmpltake" }) });
-    const open = await seedRequest({ requirementId: req, familyQboId: "10", subjectQboId: "12", state: "waiting", envelopeId: "envelope_takeopen" });
+    const open = await seedRequest({ requirementId: req, familyQboId: "10", subjectQboId: "12", state: "waiting", documentId: "envelope_takeopen" });
     const { shifts: [soon] } = await seedEvent({ name: "Fall fair", inDays: 20 });
     const place = await seedSignup({ shiftId: soon!.id, familyQboId: "10", signedUpBy: ana.id, student: { qboId: "12", name: "Leo Rivera" } });
     const perStudent = await seedBuyoutRequirement({ appliesTo: "student" });
@@ -340,7 +340,7 @@ describe("the family a student is under, taken from the books", () => {
       expect(sentSince()).toEqual([]);
       expect(await studentRow(leo)).toMatchObject({ familyId: chen, active: true });
       // The follow-ups, once, as a move made on the family's page.
-      expect(await requestNow(open)).toMatchObject({ state: "not_opened", envelopeId: null, familyId: chen });
+      expect(await requestNow(open)).toMatchObject({ state: "not_opened", documentId: null, familyId: chen });
       expect((await db.select().from(volunteerSignup).where(eq(volunteerSignup.id, place.id)))[0]!.cancelledAt).not.toBeNull();
       expect(mail.outbox.map((m) => [m.to, m.subject])).toEqual([["ana@example.com", "Your place has been freed: Fall fair"]]);
       expect(await auditsOf("roster.student.move.followed")).toEqual([expect.objectContaining({ targetType: "student", targetId: String(leo),

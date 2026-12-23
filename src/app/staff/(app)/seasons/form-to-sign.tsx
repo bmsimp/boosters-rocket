@@ -15,18 +15,18 @@ const failed: Done = { ok: false, errors: [ACTION_FAILED] };
 /**
  * The form to sign, for staff who may change it (screens 1a to 1c of design/mocks/signing/index.html): how it is
  * signed, and for a form signed in the portal its words and who must sign. Once saved the card rests, showing the
- * words, until Change the form. `template` is Documenso's part, drawn by the server. "Signed in Documenso" is offered
- * only while Documenso is connected, or while the form is signed there already.
+ * words, until Change the form. `template` is the signing service's part, drawn by the server. "Signed in" the service is
+ * offered only while one is connected (`service.ready`), or while the form is signed there already.
  */
-export function FormToSign({ how: savedHow, signers: savedSigners, words, version, documenso, save, template }: {
-  how: "portal" | "documenso" | null; signers: Signers; words: MessageBody | null; version: string | null; documenso: boolean;
+export function FormToSign({ how: savedHow, signers: savedSigners, words, version, service, save, template }: {
+  how: "portal" | "service" | null; signers: Signers; words: MessageBody | null; version: string | null; service: { name: string; ready: boolean } | null;
   save: (body: MessageBody, signers: Signers, basedOn: string | null) => Promise<Done>;
   template: ReactNode;
 }) {
-  // The address the template's drawer has when it is open (or the page is loaded again with it): Documenso's part is what it shows.
-  const attaching = useSearchParams().has("template") && documenso;
+  // The address the template's drawer has when it is open (or the page is loaded again with it): the service's part is what it shows.
+  const attaching = useSearchParams().has("template") && Boolean(service?.ready);
   const [editing, setEditing] = useState(savedHow !== "portal" || attaching);
-  const [how, setHow] = useState<"portal" | "documenso">(attaching ? "documenso" : savedHow ?? "portal");
+  const [how, setHow] = useState<"portal" | "service">(attaching ? "service" : savedHow ?? "portal");
   const [signers, setSigners] = useState<Signers>(savedSigners);
   const [answer, setAnswer] = useState<Done | null>(null);
   const [pending, start] = useTransition();
@@ -60,15 +60,15 @@ export function FormToSign({ how: savedHow, signers: savedSigners, words, versio
       start(() => { setAnswer(r); if (r.ok) setEditing(false); });
     });
   };
-  const choice = documenso || savedHow === "documenso";
+  const choice = service !== null && (service.ready || savedHow === "service");
   return (
     <form ref={form} tabIndex={-1} aria-labelledby="form-template-h" className="stack" onSubmit={(e) => { e.preventDefault(); press(); }}>
       {choice && (
-        <ChoiceGroup name="how-signed" legend="How it's signed" value={how} onChange={(v) => { setAnswer(null); setHow(v === "documenso" ? "documenso" : "portal"); }} cols={2}
+        <ChoiceGroup name="how-signed" legend="How it's signed" value={how} onChange={(v) => { setAnswer(null); setHow(v === "service" ? "service" : "portal"); }} cols={2}
           options={[{ value: "portal", label: "Signed in the portal", hint: "Families read it and type their name." },
-            { value: "documenso", label: "Signed in Documenso", hint: "Families sign a PDF you set up in Documenso." }]} />
+            { value: "service", label: `Signed in ${service.name}`, hint: `Families sign a PDF you set up in ${service.name}.` }]} />
       )}
-      <div hidden={how !== "documenso"}>{template}</div>
+      <div hidden={how !== "service"}>{template}</div>
       {/* Kept while the other way is looked at, so words already written aren't lost. */}
       <div hidden={how !== "portal"}><div className="stack">
         <RichTextEditor ref={editor} id="form-words" label="The form's words" initial={words}

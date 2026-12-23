@@ -37,12 +37,12 @@ async function outForSigning(): Promise<{ id: string; document: StubEnvelope }> 
   const season = await seedSeason({ name: "Fall", steps: [{ name: "Forms" }] });
   const template = stub.addTemplate({ signers: 1 });
   const requirementId = await seedFormRequirement({ stepId: season.stepIds.Forms!, title: "Medical release", appliesTo: "student", form: formSetting({ id: template.id }) });
-  const id = await seedRequest({ requirementId, familyQboId: "FAM-1", subjectQboId: "STU-1", state: "waiting", envelopeId: "envelope_placeholder0", signers: [{ parentId: crypto.randomUUID(), recipientId: 0, name: "Ana", email: "ana@example.com", signedAt: null }] });
+  const id = await seedRequest({ requirementId, familyQboId: "FAM-1", subjectQboId: "STU-1", state: "waiting", documentId: "envelope_placeholder0", signers: [{ parentId: crypto.randomUUID(), recipientId: "0", name: "Ana", email: "ana@example.com", signedAt: null }] });
   const made = await (await fetch(`${stub.origin}/api/v2/envelope/use`, { method: "POST", headers: { authorization: stub.token, "content-type": "application/json" },
     body: JSON.stringify({ envelopeId: template.id, externalId: id, distributeDocument: true, recipients: [{ id: template.recipients[0]!.id, email: "ana@example.com", name: "Ana" }] }) })).json() as { id: string };
   const document = stub.envelopes.get(made.id)!;
   const row = await requestNow(id);
-  await db.update(signatureRequest).set({ envelopeId: document.id, signers: [{ ...row.signers[0]!, recipientId: document.recipients[0]!.id }] }).where(eq(signatureRequest.id, id));
+  await db.update(signatureRequest).set({ documentId: document.id, signers: [{ ...row.signers[0]!, recipientId: String(document.recipients[0]!.id) }] }).where(eq(signatureRequest.id, id));
   stub.calls.length = 0;
   return { id, document };
 }
@@ -60,6 +60,18 @@ describe("the Documenso webhook", () => {
 
   it("gives its address on the portal's own address, under /api/", () => {
     expect(webhookAddress()).toBe("http://localhost:3000/api/documenso/webhook");
+  });
+
+  it("answers a bare 404 while Documenso is off, even with the right secret, and notes nothing", async () => {
+    const { id, document } = await outForSigning();
+    stub.sign(document.id, "ana@example.com");
+    stub.calls.length = 0;
+    await db.update(setting).set({ value: ["quickbooks"] }).where(eq(setting.key, "plugins.on"));
+    const res = await post(message("DOCUMENT_COMPLETED", { ...document, externalId: id }), SECRET);
+    expect([res.status, await res.text()]).toEqual([404, '{"ok":false}']);
+    expect(stub.calls).toEqual([]);
+    expect((await getFormsStatus()).lastWebhookAt).toBeNull();
+    expect((await requestNow(id)).state).toBe("waiting");
   });
 
   it("answers a bare 404 with no secret, a wrong one, or one that differs only at the end, and does nothing", async () => {
@@ -93,7 +105,7 @@ describe("the Documenso webhook", () => {
     expect(await res.text()).toBe('{"ok":true}');
     expect(stub.apiCalls().map((c) => `${c.method} ${c.path}`)).toEqual([`GET /api/v2/envelope/${document.id}`]);
     const row = await requestNow(id);
-    expect(row).toMatchObject({ state: "complete", envelopeStatus: "COMPLETED", evidenceOwed: true });
+    expect(row).toMatchObject({ state: "complete", documentStatus: "COMPLETED", evidenceOwed: true });
     expect(row.signers[0]!.signedAt).toBe(document.recipients[0]!.signedAt);
     const [audit] = await db.select().from(auditLog).where(eq(auditLog.action, "form.state.change"));
     expect(audit).toMatchObject({ door: "system", actorLabel: "documenso", targetId: id });
@@ -110,7 +122,7 @@ describe("the Documenso webhook", () => {
     const lie = message("DOCUMENT_COMPLETED", { ...document, id: "envelope_someoneelses", externalId: id }, "COMPLETED");
     expect((await post(lie)).status).toBe(200);
     expect(stub.apiCalls().map((c) => c.path)).toEqual([`/api/v2/envelope/${document.id}`]); // the portal's own record of the document, not the body's
-    expect(await requestNow(id)).toMatchObject({ state: "waiting", evidenceOwed: false, envelopeId: document.id });
+    expect(await requestNow(id)).toMatchObject({ state: "waiting", evidenceOwed: false, documentId: document.id });
     expect((await requestNow(id)).signers[0]!.signedAt).toBeNull();
     expect(await db.select().from(auditLog).where(eq(auditLog.action, "form.state.change"))).toEqual([]);
     // And one that says a signed document was rejected, or cancelled, or not signed after all.
@@ -174,6 +186,6 @@ describe("the Documenso webhook", () => {
     const { id, document } = await outForSigning();
     stub.envelopes.delete(document.id); // deleted in Documenso's own pages
     expect((await post(message("DOCUMENT_CANCELLED", { ...document, externalId: id }, "PENDING"))).status).toBe(200);
-    expect(await requestNow(id)).toMatchObject({ state: "not_opened", envelopeId: null, signers: [] });
+    expect(await requestNow(id)).toMatchObject({ state: "not_opened", documentId: null, signers: [] });
   });
 });

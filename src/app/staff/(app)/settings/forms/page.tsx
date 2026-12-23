@@ -1,9 +1,9 @@
-import { requireStaffPage } from "@/lib/guards";
+import { requirePluginPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { apiFailing, formsSummary } from "@/lib/forms/settings";
 import { Card, KeyValue, LinkButton, LocalTime } from "@/app/components/ui";
 import { IntegrationHead, IntegrationHealth } from "../integration-head";
-import { documensoRow, healthLines } from "../statuses";
+import { healthLines, signingRow } from "../statuses";
 
 export const metadata = { title: "Forms settings" };
 export const dynamic = "force-dynamic";
@@ -16,13 +16,13 @@ export const dynamic = "force-dynamic";
  * (setup/page.tsx). Documenso has no disconnect, and this page adds none.
  */
 export default async function FormsSettingsPage() {
-  const ctx = await requireStaffPage("Settings.Forms.ReadWrite");
-  const [summary, row, lines] = await Promise.all([formsSummary(), documensoRow(), can(ctx.effective, "Admin.Health.Read") ? healthLines() : []]);
+  const ctx = await requirePluginPage("documenso", "Settings.Forms.ReadWrite");
+  const [summary, row, lines] = await Promise.all([formsSummary(), signingRow(), can(ctx.effective, "Admin.Health.Read") ? healthLines() : []]);
   const when = (iso: string | null) => (iso ? <LocalTime iso={iso} /> : "Not yet");
   const failing = apiFailing(summary.status);
   return (
     <main className="wrap single">
-      <IntegrationHead of="documenso" title="Documenso" status={row.status}
+      <IntegrationHead of="documenso" title="Documenso" status={row!.status}
         lede={<>Parents sign the club&apos;s forms inside the portal, in a Documenso the club runs itself. This page connects the two. Only Admins can change it, because the API token can read every signed form.</>} />
 
       <IntegrationHealth here="/staff/settings/forms" line={lines.find((l) => l.key === "forms")} />
@@ -44,7 +44,7 @@ export default async function FormsSettingsPage() {
 
       <Card title="Configure" titleId="forms-change-h">
         <p>{summary.origin === null ? "Not connected. Configure Documenso only if a form needs its own PDF."
-          : row.status.tone === "done" ? "Connected and working. Configure to change the address or the API token, check the connection again, or make a new webhook secret."
+          : row!.status.tone === "done" ? "Connected and working. Configure to change the address or the API token, check the connection again, or make a new webhook secret."
           : !summary.tokenReadable ? "The API token can't be read. Configure to enter it again."
           : failing ? "The last call to Documenso failed. Configure to check the connection again."
           : "Not checked yet. Configure to check the connection."}</p>

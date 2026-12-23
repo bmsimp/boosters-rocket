@@ -46,7 +46,7 @@ describe("an earlier company's signed forms", () => {
     const archived = (familyQboId: string, subjectQboId: string, tag: string) => ({
       requestId: null, realmId: "EARLIER-COMPANY-REALM", earlierCompanyAt: new Date("2026-11-01T00:00:00Z"), requirementId: complete!.requirementId,
       familyQboId, subjectQboId, subjectKind: "family" as const, formTitle: ARCHIVED.formTitle, familyName: ARCHIVED.familyName, subjectName: ARCHIVED.subjectName,
-      seasonName: "Earlier season", envelopeId: `${ARCHIVED.envelope}${tag}`, signers: [{ parentId: null, name: ARCHIVED.signer, email: ARCHIVED.email, signedAt: "2026-10-01T12:00:00.000Z" }],
+      seasonName: "Earlier season", signedIn: "documenso", documentId: `${ARCHIVED.envelope}${tag}`, signers: [{ parentId: null, name: ARCHIVED.signer, email: ARCHIVED.email, signedAt: "2026-10-01T12:00:00.000Z" }],
       consents: [], originals: [], completedAt: new Date("2026-10-01T12:00:00Z"),
     });
     const rows = await db.insert(signedFormEvidence).values([archived(FAMILY_A.family.qboId, FAMILY_A.family.qboId, "a"), archived(ONLY_THERE, ONLY_THERE, "b")])

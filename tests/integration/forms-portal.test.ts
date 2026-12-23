@@ -36,7 +36,7 @@ import { RECORDS_LOCK } from "@/lib/families/records-lock";
 import { isUuid } from "@/lib/seasons/ids";
 import { loadMyFamily } from "@/lib/parents/my-family";
 import { resetDb, seedStaff, seedWorkingMail } from "../helpers/db";
-import { groupOf, requestNow, saveWords, seedFormRequirement, seedPortalForm, wordsBody } from "../helpers/forms";
+import { documensoOn, groupOf, requestNow, saveWords, seedFormRequirement, seedPortalForm, wordsBody } from "../helpers/forms";
 import { familyRecord, studentRecord } from "../helpers/volunteer";
 import { FAMILY_A, FAMILY_B, seedParentIn, seedSignedInParent, seedTwoFamilies, type SeededParent } from "../helpers/parent";
 import { seedParentSettings } from "../helpers/roster-cache";
@@ -191,7 +191,7 @@ describe("a guardian signs", () => {
     expect((await signFormAction(id, v.id, "  A.   Alderquist ")).ok).toBe(true);
     const [s] = await signatures(id);
     expect(s).toMatchObject({ parentId: ctx.parentId, versionId: v.id, typedName: "A. Alderquist", name: FAMILY_A.parent.name, email: FAMILY_A.parent.email, ip: "203.0.113.50", endedAt: null });
-    expect(await requestNow(id)).toMatchObject({ state: "complete", signedIn: "portal", envelopeId: null, evidenceOwed: false });
+    expect(await requestNow(id)).toMatchObject({ state: "complete", signedIn: "portal", documentId: null, evidenceOwed: false });
     expect(await page()).toContain("This form Signed Thank you! There's nothing more to do. We'll email you a copy. Open the signed form");
     // A second press changes nothing.
     expect((await signFormAction(id, v.id, "Someone else")).ok).toBe(true);
@@ -199,7 +199,7 @@ describe("a guardian signs", () => {
 
     const [e] = await db.select().from(signedFormEvidence).where(eq(signedFormEvidence.requestId, id));
     const [file] = await db.select().from(signedFormFile).where(eq(signedFormFile.evidenceId, e!.id));
-    expect(e).toMatchObject({ signedIn: "portal", envelopeId: null, formTitle: "Travel consent" });
+    expect(e).toMatchObject({ signedIn: "portal", documentId: null, formTitle: "Travel consent" });
     expect(file!.kind).toBe("portal_record");
     expect(file!.sha256).toBe(createHash("sha256").update(file!.bytes).digest("hex"));
     const kept = JSON.parse(file!.bytes.toString("utf8"));
@@ -413,6 +413,8 @@ describe("staff's screens", () => {
     expect(mail.outbox[0]).toMatchObject({ to: FAMILY_A.parent.email, subject: "Please sign: Travel consent" });
     await sign(ctx, id, (await newest(requirementId)).id);
     expect(await remindNow({ kind: "request", requestId: id }, op)).not.toMatchObject({ counts: { emailed: 1 } });
+    expect((await healthReport()).some((l) => l.key === "forms")).toBe(false); // no signing service is on
+    await documensoOn();
     expect((await healthReport()).find((l) => l.key === "forms")).toMatchObject({ state: "off", says: "Not set up. Forms signed in the portal don't need it." });
   });
 });

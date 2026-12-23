@@ -90,8 +90,8 @@ async function main() {
           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
   await sql`INSERT INTO setting (key, value) VALUES ('setup.state', ${sql.json({ status: "finished", step: "admin", adminEmail: null, finishedAt: "2026-11-08T00:00:00Z" })})
           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
-  // A QuickBooks club: QuickBooks is on (stage 5's plugins.on). The specs that turn it off put it back.
-  await sql`INSERT INTO setting (key, value) VALUES ('plugins.on', ${sql.json(["quickbooks"])}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+  // A QuickBooks club whose Documenso is on (stage 5's plugins.on). The specs that turn QuickBooks off put it back.
+  await sql`INSERT INTO setting (key, value) VALUES ('plugins.on', ${sql.json(["quickbooks", "documenso"])}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
   // A club that uses forms and volunteering (issue 214: a new installation starts with both coming soon).
   await sql`INSERT INTO setting (key, value) VALUES ('parts.in_use', ${sql.json({ forms: true, volunteering: true })}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
 
@@ -321,13 +321,13 @@ async function main() {
   }
   // The two requests and the kept evidence are stored once the app's records exist (after the fill below): they name the
   // app's own families, as migrations 0028 and 0029 store them.
-  const zeldaSigned = [{ parentId: p!.id, recipientId: 1, name: "Zelda Quetzalcoatl", email: "zelda@example.com", signedAt: "2026-11-10T15:00:00.000Z" }];
-  const secondWaiting = [{ parentId: crypto.randomUUID(), recipientId: 2, name: "Wilhelmina Secondborn", email: "wilhelmina@second.example", signedAt: null }];
+  const zeldaSigned = [{ parentId: p!.id, recipientId: "1", name: "Zelda Quetzalcoatl", email: "zelda@example.com", signedAt: "2026-11-10T15:00:00.000Z" }];
+  const secondWaiting = [{ parentId: crypto.randomUUID(), recipientId: "2", name: "Wilhelmina Secondborn", email: "wilhelmina@second.example", signedAt: null }];
   const storeForms = async (tx: postgres.TransactionSql, familyOf: (customer: string) => Promise<string>) => {
     const quetzalcoatl = await familyOf("E2E-FAMILY"), second = await familyOf("E2E-FAMILY-2");
-    await tx`INSERT INTO signature_request (id, requirement_id, family_id, state, envelope_id, envelope_status, template_id, template_updated_at, signers_mode, subject_name, signers,
+    await tx`INSERT INTO signature_request (id, requirement_id, family_id, state, signed_in, document_id, document_status, template_id, template_updated_at, signers_mode, subject_name, signers,
                 document_created_at, checked_at, all_signed_at, completed_at, evidence_owed)
-              VALUES ('e2e00000-0000-4000-8000-000000000001', ${formIds["Travel consent"]!}, ${quetzalcoatl}, 'complete', 'envelope_e2equetzalcoatl', 'COMPLETED', ${template.templateId}, ${template.templateUpdatedAt},
+              VALUES ('e2e00000-0000-4000-8000-000000000001', ${formIds["Travel consent"]!}, ${quetzalcoatl}, 'complete', 'documenso', 'envelope_e2equetzalcoatl', 'COMPLETED', ${template.templateId}, ${template.templateUpdatedAt},
                 'any', 'Quetzalcoatl Family', ${tx.json(zeldaSigned)}, now(), now(), now(), now(), false)`;
     // Its evidence, as the worker would have kept it (src/lib/signed-forms/evidence-job.ts), with made-up PDF bytes: the
     // staff matrix leads to it, and both the staff and the parent downloads send its sealed PDF
@@ -341,17 +341,17 @@ async function main() {
       { kind: "audit_log_json", itemId: null, bytes: Buffer.from(JSON.stringify({ envelopeId: "envelope_e2equetzalcoatl", count: 1, entries: [{ type: "DOCUMENT_COMPLETED" }] })) },
     ];
     const [evidence] = await tx`INSERT INTO signed_form_evidence (request_id, realm_id, requirement_id, family_qbo_id, subject_qbo_id, subject_kind, family_id, form_title, family_name, subject_name, season_name,
-                envelope_id, template_id, template_updated_at, signers, consents, originals, completed_at, copies_done_at)
+                signed_in, document_id, template_id, template_updated_at, signers, consents, originals, completed_at, copies_done_at)
               VALUES ('e2e00000-0000-4000-8000-000000000001', '9130000000000001', ${formIds["Travel consent"]!}, 'E2E-FAMILY', 'E2E-FAMILY', 'family', ${quetzalcoatl}, 'Travel consent', 'Quetzalcoatl Family',
-                'Quetzalcoatl Family', 'Fall 2026', 'envelope_e2equetzalcoatl', ${template.templateId}, ${template.templateUpdatedAt}, ${tx.json(zeldaSigned.map((s) => ({ parentId: s.parentId, name: s.name, email: s.email, signedAt: s.signedAt })))},
+                'Quetzalcoatl Family', 'Fall 2026', 'documenso', 'envelope_e2equetzalcoatl', ${template.templateId}, ${template.templateUpdatedAt}, ${tx.json(zeldaSigned.map((s) => ({ parentId: s.parentId, name: s.name, email: s.email, signedAt: s.signedAt })))},
                 ${tx.json([{ parentId: p!.id, name: "Zelda Quetzalcoatl", email: "zelda@example.com", textVersion: "2026-11-16", agreedAt: "2026-11-10T14:58:00.000Z", ip: "203.0.113.50", userAgent: null }])},
                 ${tx.json([{ itemId: "envelope_item_e2equetzalcoatl1", sha256: sha(Buffer.from("%PDF-1.4 original", "latin1")), size: 17 }])}, now(), now()) RETURNING id`;
     for (const f of files) {
       await tx`INSERT INTO signed_form_file (evidence_id, kind, position, item_id, bytes, size, sha256) VALUES (${evidence!.id}, ${f.kind}, 1, ${f.itemId}, ${f.bytes}, ${f.bytes.length}, ${sha(f.bytes)})`;
     }
-    await tx`INSERT INTO signature_request (id, requirement_id, family_id, state, envelope_id, envelope_status, template_id, template_updated_at, signers_mode, subject_name, signers,
+    await tx`INSERT INTO signature_request (id, requirement_id, family_id, state, signed_in, document_id, document_status, template_id, template_updated_at, signers_mode, subject_name, signers,
                 document_created_at, checked_at)
-              VALUES ('e2e00000-0000-4000-8000-000000000002', ${formIds["Travel consent"]!}, ${second}, 'waiting', 'envelope_e2esecondfamily', 'PENDING', ${template.templateId}, ${template.templateUpdatedAt},
+              VALUES ('e2e00000-0000-4000-8000-000000000002', ${formIds["Travel consent"]!}, ${second}, 'waiting', 'documenso', 'envelope_e2esecondfamily', 'PENDING', ${template.templateId}, ${template.templateUpdatedAt},
                 'any', 'Second Family', ${tx.json(secondWaiting)}, now(), now())`;
     const portal = { requirementId: formIds[E2E_PORTAL_FORM.title]!, title: E2E_PORTAL_FORM.title, body: wordsJson(E2E_PORTAL_FORM.words) };
     const versionId = await storeWords(tx, portal.requirementId, portal.body);

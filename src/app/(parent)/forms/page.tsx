@@ -36,7 +36,7 @@ function FormRow({ group, form, today, download }: { group: MyFormGroup; form: M
   const { line } = form;
   // A form that can't be opened yet has no link: there is nothing behind it. An address of a form never holds a
   // QuickBooks id: it is the portal's own id for the family's request. A plain link, not next/link: opening a form
-  // makes its document and reads Documenso, which must happen when a guardian asks for it and never ahead of time.
+  // makes its document and reads the signing service, which must happen when a guardian asks for it and never ahead of time.
   const canOpen = form.requestId !== null && line.words !== STATE_WORDS.notReady;
   return (
     <ListRow status={{ tone: toneOf(line, today), words: line.words }} title={<RequirementTitle line={line} />}

@@ -39,6 +39,7 @@ import QuickBooksCheckPage from "@/app/staff/(app)/settings/quickbooks/check/pag
 import QuickBooksSwitchPage from "@/app/staff/(app)/settings/quickbooks/switch/page";
 import { accountingOff, resetDb, seedStaff } from "../helpers/db";
 import { FAMILY_A, seedTwoFamilies } from "../helpers/parent";
+import { documensoOn } from "../helpers/forms";
 import { seedQueued } from "../helpers/roster-writes";
 import { recordOfCustomer } from "../helpers/app-records";
 import { startQboStub, seedConnected, fznCompany, type QboStub } from "../helpers/qbo-stub";
@@ -111,6 +112,7 @@ describe("the staff home", () => {
 
 describe("Settings", () => {
   it("has no QuickBooks row on Integrations, in the rail's Find a setting or on the Overview while it is off", async () => {
+    await documensoOn();
     const on = await renderPage(IntegrationsPage);
     expect(on).toContain('data-integration="quickbooks"');
     expect(on).toContain('data-kind="accounting"');

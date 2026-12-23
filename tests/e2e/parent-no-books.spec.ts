@@ -10,9 +10,9 @@ const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
 test.beforeEach(async ({ context }) => {
   await context.addCookies([parentSessionCookie()]);
-  await sql`UPDATE setting SET value = ${sql.json([])} WHERE key = 'plugins.on'`;
+  await sql`UPDATE setting SET value = ${sql.json(["documenso"])} WHERE key = 'plugins.on'`;
 });
-test.afterEach(async () => { await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`; });
+test.afterEach(async () => { await sql`UPDATE setting SET value = ${sql.json(["quickbooks", "documenso"])} WHERE key = 'plugins.on'`; });
 
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 840;
 const mainNav = (page: Page) => page.locator(isPhone(page) ? "nav.tabs" : "nav.top-nav");

@@ -155,7 +155,7 @@ test("with QuickBooks turned off just after a move that worked, its answer stays
     try {
       await confirm(page);
       await answers.asked; // the store has moved
-      await sql`UPDATE setting SET value = '[]'::jsonb WHERE key = 'plugins.on'`;
+      await sql`UPDATE setting SET value = '["documenso"]'::jsonb WHERE key = 'plugins.on'`;
       const before = drawn.n;
       answers.letGo();
       await expect(m.answer).toContainText(MOVED);

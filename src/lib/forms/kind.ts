@@ -1,5 +1,5 @@
-// How a form requirement is met (v1 spec §10.2): every guardian it needs has signed it in the portal, or its Documenso
-// document is complete, which is the request's state "complete" and nothing short of it. The entry src/lib/seasons/kinds.ts gives the form kind. Requests name the app's
+// How a form requirement is met (v1 spec §10.2): every guardian it needs has signed it in the portal, or its
+// document in the signing service is complete, which is the request's state "complete" and nothing short of it. The entry src/lib/seasons/kinds.ts gives the form kind. Requests name the app's
 // own family and student (stage 2 of the app-owned families spec), so the rule is asked by the app's ids, as the season
 // keeps them, and answers by pairKey(). It reads the requests of the requirements and the families and students it is
 // asked about, and no others: a parent's season passes its own family and students. Imports no staff-only module
@@ -11,8 +11,8 @@ import { requirement, signatureRequest } from "@/lib/db/schema";
 import type { AppKindRule } from "@/lib/seasons/kinds";
 import type { Standing } from "@/lib/seasons/progress";
 import { canBeSigned } from "./how";
-import { getFormsConfig } from "./settings";
 import { subjectOfRequest } from "./requests";
+import { signingReady } from "./service";
 import { STATE_WORDS, isMet, wordsFor } from "./states";
 
 // pairKey() of src/lib/seasons/kinds.ts, written here too: that module imports this one, so it can't be imported back
@@ -33,9 +33,9 @@ export const formRule: AppKindRule = {
     // Asked about particular families or students (a parent's own season, or staff looking at one family): a form
     // that can't be signed yet says so, in place of asking for a signature nobody can give.
     if (asked) {
-      const [config, settings] = await Promise.all([getFormsConfig(), db.select({ id: requirement.id, form: requirement.form }).from(requirement).where(inArray(requirement.id, ids))]);
+      const [signing, settings] = await Promise.all([signingReady(), db.select({ id: requirement.id, form: requirement.form }).from(requirement).where(inArray(requirement.id, ids))]);
       for (const r of requirements) {
-        if (canBeSigned(settings.find((s) => s.id === r.id)?.form, config !== null)) continue;
+        if (canBeSigned(settings.find((s) => s.id === r.id)?.form, signing)) continue;
         for (const subject of r.appliesTo === "family" ? asked.families : asked.students) standings.set(key(r.id, subject), { met: false, words: STATE_WORDS.notReady });
       }
     }

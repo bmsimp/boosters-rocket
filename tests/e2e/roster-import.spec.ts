@@ -32,11 +32,11 @@ test.beforeEach(async ({ context }) => {
   await sql`INSERT INTO family (name, active) VALUES (${`Nguyen ${MARK} Family`}, true)`;
   const [dana] = await sql`INSERT INTO parent (name, email) VALUES ('Dana Ortiz', 'dana@sheetful.example.com') RETURNING id`;
   await sql`INSERT INTO guardian (family_id, parent_id, status) VALUES (${park!.id as string}, ${dana!.id as string}, 'invited')`;
-  await sql`UPDATE setting SET value = ${sql.json([])} WHERE key = 'plugins.on'`;
+  await sql`UPDATE setting SET value = ${sql.json(["documenso"])} WHERE key = 'plugins.on'`;
   await context.addCookies([staffSessionCookie()]);
 });
 test.afterEach(async () => {
-  await sql`UPDATE setting SET value = ${sql.json(["quickbooks"])} WHERE key = 'plugins.on'`;
+  await sql`UPDATE setting SET value = ${sql.json(["quickbooks", "documenso"])} WHERE key = 'plugins.on'`;
   await tidy();
 });
 test.afterAll(async () => { await sql.end(); });

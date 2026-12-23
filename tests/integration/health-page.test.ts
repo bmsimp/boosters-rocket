@@ -75,8 +75,7 @@ describe("the health page", () => {
   it("on a portal that was just installed, says in plain words what isn't set up yet", async () => {
     await admin();
     const lines = await healthReport(NOW);
-    expect(lines.map((l) => l.key)).toEqual(["database", "worker", "cleanup", "quickbooks", "money", "buyout_check", "quickbooks_calls", "mail", "volunteer_reminders", "volunteer_waitlist", "forms", "parents", "breach_check", "due_reminders", "push", "backup", "backup_agent", "version"]);
-    expect(line(lines, "forms")).toMatchObject({ state: "off", word: "Not set up" });
+    expect(lines.map((l) => l.key)).toEqual(["database", "worker", "cleanup", "quickbooks", "money", "buyout_check", "quickbooks_calls", "mail", "volunteer_reminders", "volunteer_waitlist", "parents", "breach_check", "due_reminders", "push", "backup", "backup_agent", "version"]);
     expect(line(lines, "database")).toMatchObject({ state: "ok", word: "Working" });
     expect(line(lines, "worker")).toMatchObject({ state: "attention", times: [{ label: "Last woke", at: null }] });
     expect(line(lines, "worker").says).toMatch(/has never checked in/);

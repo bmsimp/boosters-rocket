@@ -20,7 +20,7 @@ import { templateOf } from "@/lib/forms/how";
 import { healthReport } from "@/lib/health/report";
 import { resetDb, seedStaff } from "../helpers/db";
 import { startDocumensoStub, type DocumensoStub } from "../helpers/documenso-stub";
-import { connectForms, formSetting, seedConsent, seedFormRequirement, seedRequest } from "../helpers/forms";
+import { connectForms, documensoOn, formSetting, seedConsent, seedFormRequirement, seedRequest } from "../helpers/forms";
 import { seedSeason, type SeededSeason } from "../helpers/season";
 
 /**
@@ -55,6 +55,8 @@ beforeEach(async () => {
 });
 
 describe("forms settings", () => {
+  beforeEach(documensoOn);
+
   it("is for Admins only: no custom role can hold its permission by any pattern", async () => {
     expect(ADMIN_ONLY).toContain("Settings.Forms.ReadWrite");
     expect(GRANTABLE).not.toContain("Settings.Forms.ReadWrite");
@@ -229,7 +231,7 @@ describe("attaching a template to a form requirement", () => {
     const text = textOf(await page());
     expect(text).toContain("Save the form");
     expect(text).not.toContain("Signed in Documenso");
-    expect(await attachFormTemplateAction(formId, "envelope_abcdef123456", "any")).toEqual({ ok: false, errors: [expect.stringContaining("Forms aren't set up yet")] });
+    expect(await attachFormTemplateAction(formId, "envelope_abcdef123456", "any")).toEqual({ ok: false, errors: ["No signing service is connected. An Admin turns one on and connects it under Settings, Integrations; then a template can be attached."] });
   });
 
   it("reads the template, checks it, and keeps its id and last-changed time with the requirement", async () => {
@@ -319,7 +321,9 @@ describe("attaching a template to a form requirement", () => {
 describe("the Health page's line for forms", () => {
   const formsLine = async (now?: Date) => (await healthReport(now)).find((l) => l.key === "forms")!;
 
-  it("says forms aren't set up, as something that may be by choice", async () => {
+  it("isn't there while Documenso is off, and says forms aren't set up, as something that may be by choice, once it is on", async () => {
+    expect(await formsLine()).toBeUndefined();
+    await documensoOn();
     expect(await formsLine()).toMatchObject({ state: "off", word: "Not set up", fix: { href: "/staff/settings/forms", label: "Open Forms settings" }, times: [] });
     asStaff(admin);
     expect(await renderPage(HealthPage)).toContain('data-health="forms"');
