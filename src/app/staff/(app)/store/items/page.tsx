@@ -142,14 +142,14 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
         </Notice>
       )}
       {create && await create.open({ e: ctx.effective })}
-      {before.length > 0 && (
+      {before.length > 0 && !onRetired && (
         <Notice tone="info" live="none" title={`${before.length === 1 ? "1 item" : `${before.length} items`} from the portal's old store ${before.length === 1 ? "isn't" : "aren't"} linked to ${books}`} titleId="before-h">
           {before.length === 1 ? "Create it only if you still sell it. It stays hidden until you show it." : "Create only the ones you still sell. They stay hidden until you show them."}
           <div className="box-foot"><LinkButton variant="tonal" href="#old-items-h">{before.length === 1 ? "See the item" : `See the ${before.length} items`}</LinkButton></div>
         </Notice>
       )}
       {w.kind !== "none" && (
-        <Card title={onRetired ? "Retired items" : adds ? `Items from ${books}` : "Items"} titleId="items-h" description={onRetired ? "Items come back hidden." : `${shown.length} of ${items.length} shown to families.${adds ? ` To add an item with no price, give it one in ${books}.` : ""}`}>
+        <Card title={onRetired ? "Retired items" : adds ? `Items from ${books}` : "Items"} titleId="items-h" description={onRetired ? "Tick items to bring them back. They come back hidden." : `${shown.length} of ${items.length} shown to families.${adds ? ` To add an item with no price, give it one in ${books}.` : ""}`}>
           {adds && (items.length > 0 || retire) && (
             <form method="get" action="/staff/store/items" role="search">
               <Toolbar label="Filter the items">
@@ -184,7 +184,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
           )}
         </Card>
       )}
-      {before.length > 0 && (
+      {before.length > 0 && !onRetired && (
         <Card title="Items from the portal's old store" titleId="old-items-h" description={`After you create each one in ${books}, tick it in the items above to show it to families.`}>
           <List label="Items from the portal's old store" className="store-before">
             {before.map((b) => <ListRow key={b.id} title={b.name} action={createFrom.get(b.id)} />)}

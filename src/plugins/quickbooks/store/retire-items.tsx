@@ -5,6 +5,7 @@ import { formatMoney } from "@/lib/cents";
 import { db } from "@/lib/db/client";
 import { storeItem } from "@/lib/db/schema";
 import { inArray } from "drizzle-orm";
+import { GROUP_PREFIX } from "@/lib/store/sync";
 import { itemUses, openItemChanges } from "./item-change";
 import { bringBackStoreItemsAction, retireStoreItemsAction } from "./item-actions";
 import { retiredItems } from "./item-retire";
@@ -23,6 +24,7 @@ export async function RetirePress({ items }: { items: readonly { id: string; nam
   const uses = await itemUses([...sources.values()].filter((id) => id !== null));
   return <RetireBulk act={retireStoreItemsAction} rows={items.map((i) => {
     const used = uses.get(sources.get(i.id) ?? "") ?? [], more = used.length - USES_SHOWN;
+    if (sources.get(i.id)?.startsWith(GROUP_PREFIX)) return { id: i.id, name: i.name, line: `${i.name} is a group of sizes. Ungroup the sizes first.` };
     return { id: i.id, name: i.name, line: used.length === 0 ? i.name
       : `${i.name} is used for ${used.slice(0, USES_SHOWN).join("; ")}${more > 0 ? `; and ${more} more` : ""}. No new invoice for it can be made from the portal.` };
   })} />;

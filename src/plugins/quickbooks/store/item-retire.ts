@@ -45,6 +45,8 @@ export const RETIRE_COPY = {
   counted: (n: number) => `QuickBooks still counts ${n} of these. Set the count to 0 there first.`,
   noPrice: "It has no price in QuickBooks. Make it active and give it a price there, then read the items again.",
   notRetired: "It isn't a retired item any more. Reload the page.",
+  waiting: (active: boolean) => (active ? "On its way to QuickBooks. It comes back hidden once QuickBooks has it." : "On its way to QuickBooks. It stays in the store until QuickBooks has it."),
+  notFound: "QuickBooks doesn't have this item any more.",
   elsewhere: "Items are retired here only while the club's store is in QuickBooks.",
 } as const;
 
@@ -109,7 +111,7 @@ export async function askItemActive(storeItemId: string, active: boolean, o: Ite
     return made!;
   });
   if ("ok" in queued) return queued;
-  const waiting: RetireDone = { ok: true, waiting: true, message: CHANGE_COPY.waiting };
+  const waiting: RetireDone = { ok: true, waiting: true, message: RETIRE_COPY.waiting(active) };
   if (o.tryNow === false) return waiting;
   let r: Tried;
   try { r = await sendItemActive(queued, new Date(), { mayWait: false, actor: o.actor }); } catch { r = { step: "waiting" }; }
@@ -232,7 +234,7 @@ export async function sendItemActive(item: Item, now: Date, o: { mayWait: boolea
     if (!(e instanceof QboError)) throw e;
     return tryFailed(item, `check_${e.code}`, item.sent, now, actor, e.tid); // nothing sent by this try
   }
-  if (!raw) return no({ code: "item_not_found", words: CHANGE_COPY.refused("item_not_found") });
+  if (!raw) return no({ code: "item_not_found", words: RETIRE_COPY.notFound });
   const live = fieldsOf(raw, w.itemQboId), stands = activeOf(raw);
   const syncToken = typeof raw.SyncToken === "string" && /^\d{1,20}$/.test(raw.SyncToken) ? raw.SyncToken : null;
   if (!live || stands === null || syncToken === null) return tryFailed(item, "check_bad_answer", item.sent, now, actor);

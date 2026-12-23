@@ -147,7 +147,7 @@ describe("Retire", () => {
 
   it("a lost answer never leaves the two apart, nor is it sent twice, and no second change is taken meanwhile", async () => {
     stub.loseItemAnswer = true;
-    expect(await retire("11")).toEqual({ ok: true, waiting: true, message: "Saved, and on its way to QuickBooks. The store shows it once QuickBooks has it." });
+    expect(await retire("11")).toEqual({ ok: true, waiting: true, message: "On its way to QuickBooks. It stays in the store until QuickBooks has it." });
     expect((await storeRow("11")).goneAt).toBeNull();
     asStaff(keeper);
     expect(await renderPage(StoreItemsPage)).toContain("Change on its way");
@@ -316,7 +316,7 @@ describe("Store items", () => {
     await syncCatalog(quickbooks);
     asStaff(keeper);
     const html = await retiredPage();
-    expect(html).toContain("Items come back hidden.");
+    expect(html).toContain("Tick items to bring them back. They come back hidden.");
     for (const n of ["T-shirt", "Sweatpants L"]) expect(html).toContain(`Select ${n}`);
     for (const n of ["Band camp", "Sweatpants M"]) expect(html).not.toContain(`Select ${n}`);
     expect(await retiredPage("shirt")).not.toContain("Select Sweatpants L");
@@ -341,7 +341,7 @@ describe("Store items", () => {
     stub.failNext = 1;
     const from = stub.apiCalls().length, ids = [(await storeRow("11")).id, (await storeRow("12")).id];
     const r = await retireStoreItemsAction(ids);
-    expect(r).toMatchObject({ ok: true, message: "2 items are on the way to QuickBooks.", rows: ids.map((id) => ({ id, outcome: "done", said: expect.stringContaining("on its way to QuickBooks") })) });
+    expect(r).toMatchObject({ ok: true, message: "2 items are on the way to QuickBooks.", rows: ids.map((id) => ({ id, outcome: "done", said: expect.stringContaining("On its way to QuickBooks") })) });
     expect(stub.apiCalls()).toHaveLength(from + 1);
     await worker();
     for (const id of ["11", "12"]) expect((await storeRow(id)).retiredAt, id).not.toBeNull();
@@ -370,6 +370,22 @@ describe("Store items", () => {
     await accountingOff();
     for (const act of [retireStoreItemsAction, bringBackStoreItemsAction]) await expect(act([id])).rejects.toBeInstanceOf(AccessDenied);
     expect(posts()).toEqual([]);
+  });
+
+  it("the dialog says a group must be ungrouped first, and an item QuickBooks no longer has is refused in words", async () => {
+    const { RetirePress } = await import("@/plugins/quickbooks/store/retire-items");
+    const g = await groupItems([(await storeRow("13")).id, (await storeRow("14")).id], "Sweatpants", ["M", "L"], op());
+    const press = await RetirePress({ items: [{ id: g.itemId!, name: "Sweatpants" }] });
+    expect((press!.props as { rows: { line: string }[] }).rows.map((r) => r.line)).toEqual(["Sweatpants is a group of sizes. Ungroup the sizes first."]);
+    stub.items = stub.items.filter((i) => i.Id !== "11");
+    expect(await retire("11")).toEqual({ ok: false, errors: ["QuickBooks doesn't have this item any more."] });
+  });
+
+  it("Retired items leaves out the items from the portal's old store, whose card speaks of the items for sale", async () => {
+    await db.insert(storeItem).values({ source: "portal", name: "Old scarf", shown: false });
+    asStaff(keeper);
+    expect(await renderPage(StoreItemsPage)).toContain("Old scarf");
+    expect(await retiredPage()).not.toContain("Old scarf");
   });
 
   it("a change of company ends an open one unsent, and empties Retired items", async () => {
