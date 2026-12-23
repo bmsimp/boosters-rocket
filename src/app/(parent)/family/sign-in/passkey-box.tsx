@@ -8,7 +8,7 @@ import { SIGNIN_SETTINGS_COPY as COPY, passkeysAddedOnlyAt } from "@/lib/parents
 import { newBackupCodesAction, removePasskeyAction, renamePasskeyAction } from "./actions";
 import { BackupCodesShown, CodesSaved, addPasskeyHere } from "./passkey-add";
 import { passkeysAddIn } from "./passkey-adding";
-import { AskAgain, Said } from "./signin-forms";
+import { AskAgain, Said, WhenDrawn } from "./signin-forms";
 
 type Result = { ok: true; message: string } | { ok: false; errors: string[] };
 const FAILED = { ok: false as const, errors: [COPY.failed] };
@@ -16,12 +16,6 @@ const FAILED = { ok: false as const, errors: [COPY.failed] };
 /** A passkey as the page lists it (MyPasskey, src/lib/parents/signin-settings.ts): its row's id, its name, and its two times. */
 export type ShownPasskey = { id: string; name: string | null; createdAt: string; lastUsedAt: string | null };
 type CodesResult = { ok: true; message: string; codes: string[] } | { ok: false; errors: string[] };
-
-/** Calls `then` once, when it is drawn: AskAgain draws it once the parent has shown it's them. */
-function WhenDrawn({ then }: { then: () => void }) {
-  useEffect(() => { then(); }, [then]);
-  return null;
-}
 
 /**
  * The passkeys on the sign-in settings page (the sign-in release, slice SI-7b; src/lib/parents/passkey-settings.ts):

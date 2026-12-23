@@ -376,6 +376,27 @@ export const parentDevice = pgTable("parent_device", {
 ]);
 
 /**
+ * A parent's own Google or Microsoft account, connected to their sign-in (the spec of 2026-12-21, section 6). `account_id`
+ * is the provider's fixed id for the account: Google's `sub`, Microsoft's `tid` and `oid` together. The account is found by
+ * it alone, never by `shown_email`, which is what the account said when it was connected and only labels it. `how` is the
+ * way it was connected (`settings`; slice 4 adds its own). No token is kept. An account belongs to one person at most, and
+ * a person has at most one of each provider.
+ */
+export const parentConnectedAccount = pgTable("parent_connected_account", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  parentId: uuid("parent_id").notNull().references(() => parent.id, { onDelete: "cascade" }),
+  provider: text("provider").$type<"google" | "microsoft">().notNull(),
+  accountId: text("account_id").notNull(),
+  shownEmail: text("shown_email"),
+  how: text("how").$type<"settings">().notNull(),
+  createdAt: created(),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+}, (t) => [
+  uniqueIndex("parent_connected_account_provider_account_uq").on(t.provider, t.accountId),
+  uniqueIndex("parent_connected_account_parent_provider_uq").on(t.parentId, t.provider),
+]);
+
+/**
  * A person's authenticator app (the sign-in release, slice SI-6a; open questions 24, 25 and 35 of the app-owned
  * families spec): at most one per person, being set up or in force. The secret it makes its codes from, sealed with the
  * portal's own box (secretBox(), src/lib/crypto/secret-box.ts, under SETTINGS_ENCRYPTION_KEY, its key id beside it),

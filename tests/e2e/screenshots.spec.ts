@@ -4,6 +4,8 @@ import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { generateCertificate } from "../../src/lib/auth/certificate-crypto";
 import { createSecretBox } from "../../src/lib/crypto/secret-box";
+import { E2E_ACCOUNT, connectZelda, googleOnForParents } from "./accounts-seed";
+import { keepZeldaProof, setZeldaProof } from "./authenticator-steps";
 import { E2E_HEALTH } from "./health-seed";
 import { staffSessionCookie } from "./staff-session";
 import { E2E_PUSH, IPHONE_SAFARI, canNotify, cantNotify } from "./notification-browser";
@@ -3366,5 +3368,62 @@ test("a message for a group, for the owner to look at", async ({ page, browser }
     await sql`DELETE FROM message WHERE id = ${m!.id}`;
     if (was) await sql`UPDATE setting SET value = ${sql.json(was.value as never)} WHERE key = 'messages.email_allowed'`;
     else await sql`DELETE FROM setting WHERE key = 'messages.email_allowed'`;
+  }
+});
+
+/**
+ * Connected Google and Microsoft accounts (issue #406), at both widths, light and dark: the card asking again, with its
+ * button, connected and refused; the words before a change of sign-in email; and what staff see. Google is on for these alone.
+ */
+test("connected accounts, for the owner to look at", async ({ page, browser }, info) => {
+  const both = async (p: import("@playwright/test").Page, name: string) => {
+    for (const scheme of SCHEMES) {
+      await p.emulateMedia({ colorScheme: scheme });
+      await settle(p);
+      await p.screenshot(shot(`${name}-${scheme}`, info.project.name));
+    }
+  };
+  const putProofBack = await keepZeldaProof(sql), google = await googleOnForParents(sql);
+  const context = await browser.newContext({ viewport: page.viewportSize()! }), visitor = await browser.newContext({ viewport: page.viewportSize()! });
+  try {
+    await context.addCookies([parentSessionCookie()]);
+    const parent = await context.newPage();
+    const card = parent.getByRole("region", { name: "Google", exact: true });
+    await setZeldaProof(sql, false);
+    await parent.goto("/family/sign-in");
+    await expect(card.getByText("Not connected")).toBeVisible();
+    await both(parent, "accounts-asking");
+    await setZeldaProof(sql, true);
+    await parent.goto("/family/sign-in");
+    await expect(card.getByRole("button", { name: "Connect Google" })).toBeVisible();
+    await both(parent, "accounts-connect");
+    await parent.goto("/family/sign-in?google=refused");
+    await expect(card.getByText("We couldn't connect that Google account.")).toBeVisible();
+    await both(parent, "accounts-refused");
+    await connectZelda(sql);
+    await parent.goto("/family/sign-in?google=connected");
+    await expect(card.getByRole("button", { name: "Disconnect Google" })).toBeVisible();
+    await both(parent, "accounts-connected");
+    // With Microsoft connected too, both are listed.
+    await sql`INSERT INTO parent_connected_account (parent_id, provider, account_id, shown_email, how)
+      SELECT parent_id, 'microsoft', 'e2e-microsoft-zelda', ${E2E_ACCOUNT.shown}, 'settings' FROM parent_connected_account WHERE account_id = ${E2E_ACCOUNT.id}`;
+    await parent.goto("/family/sign-in");
+    await expect(parent.getByRole("button", { name: "Disconnect Microsoft" })).toBeVisible();
+    await both(parent, "accounts-both");
+    const [zelda] = await sql<{ parent_id: string }[]>`SELECT parent_id FROM parent_connected_account WHERE account_id = ${E2E_ACCOUNT.id}`;
+    await page.goto(`/staff/parents/${zelda!.parent_id}`);
+    await expect(page.getByText("Connected account", { exact: true })).toBeVisible();
+    await both(page, "accounts-staff");
+    const token = await mintMoverLink(sql, await makeMover(sql, { setUp: true }));
+    const link = await visitor.newPage();
+    await link.goto(`/sign-in/email/${token}`);
+    await expect(link.getByText("Google or Microsoft account will be disconnected")).toBeVisible();
+    await both(link, "accounts-email-link");
+  } finally {
+    await context.close();
+    await visitor.close();
+    await removeMover(sql);
+    await google.restore();
+    await putProofBack();
   }
 });

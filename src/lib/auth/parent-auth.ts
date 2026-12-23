@@ -17,7 +17,9 @@ import { passkeyOrigin, portal } from "./passkey-origin";
  * Every Better Auth route a parent doesn't need. Several write (/update-user, the revoke routes, /unlink-account) and
  * none of them is audited, so they answer 404 (Better Auth matches these exactly, before routing). Left reachable:
  * /get-session, /sign-out, the portal's own door (/portal-password/check, /portal-code/resend, /portal-code/check,
- * /portal-app/check and, since the sign-in release's slice SI-7a, /portal-passkey/check), the passkey library's
+ * /portal-app/check and, since the sign-in release's slice SI-7a, /portal-passkey/check), its round trip to Google or
+ * Microsoft (/portal-account/google/start and /portal-account/google, and Microsoft's two, issue #406: each needs a live
+ * session and connects an account to it, making none), the passkey library's
  * challenge (/passkey/generate-authenticate-options: it takes no query and no body, and lists in `allowCredentials` only
  * the passkeys of the session the request carries, if any; it writes a row of parent_auth_verification, so it has a cap
  * of its own below, answers as a disabled path while sign-ins are off (parent-code-plugin.ts) and its expired rows are
@@ -128,6 +130,11 @@ function buildParentAuth() {
       [PASSKEY_REGISTER_PATH]: { window: 60, max: RATE_LIMITS.code_send_ip.max },
       "/portal-passkey/add": { window: 60, max: RATE_LIMITS.code_send_ip.max },
       "/portal-passkey/again": { window: 60, max: RATE_LIMITS.code_check_ip.max },
+      // Connecting a Google or Microsoft account: the press and the return, each at the passkey check's cap.
+      "/portal-account/google/start": { window: 60, max: RATE_LIMITS.code_check_ip.max },
+      "/portal-account/google": { window: 60, max: RATE_LIMITS.code_check_ip.max },
+      "/portal-account/microsoft/start": { window: 60, max: RATE_LIMITS.code_check_ip.max },
+      "/portal-account/microsoft": { window: 60, max: RATE_LIMITS.code_check_ip.max },
     } },
     account: { accountLinking: { enabled: false } },
     // The visitor's address comes from the portal's one reading of it (client-address.ts), not from a header named here.

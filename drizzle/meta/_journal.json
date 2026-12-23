@@ -743,6 +743,13 @@
       "when": 1798044564981,
       "tag": "0105_dues_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1798046641643,
+      "tag": "0106_parent_connected_account",
+      "breakpoints": true
     }
   ]
 }

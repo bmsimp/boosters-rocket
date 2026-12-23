@@ -15,6 +15,8 @@ import { endPersonFeeds } from "@/lib/calendar/feed";
 import { currentBrand, sendMail } from "@/lib/mail/send";
 import { signinResetMessage } from "@/lib/mail/messages";
 import { getClubSettings } from "@/lib/settings/club";
+import { ACCOUNT_NAMES, type AccountProvider } from "./account-providers";
+import { connectedProviders, dropConnectedAccounts } from "./connected-accounts";
 import { hasAuthenticator, removeAuthenticator, removeBackupCodes, unspentBackupCodes } from "./authenticator";
 import { lifeWords, passwordLink } from "./link-delivery";
 import { madeElsewhere, passkeyCount, removeAllPasskeys, removeOldAddressPasskeysOf } from "./passkeys";
@@ -50,7 +52,7 @@ const holdParentSettings = (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lo
 /** Why a mail couldn't be handed over when the message itself couldn't be written (the club's name not read, say): a fixed sentence, as a send failure's is. */
 const NOT_WRITTEN = "The email couldn't be written.";
 
-type Done = { to: string; token: string; strict: boolean };
+type Done = { to: string; token: string; strict: boolean; accounts: AccountProvider[] };
 
 /**
  * An Admin's reset of one person's sign-in (open question 22). In this order:
@@ -70,7 +72,8 @@ type Done = { to: string; token: string; strict: boolean };
  *     (mintSigninLink(), which audits `parent.password.link_made` itself; its token is kept in memory for the mail
  *     alone); their password (the `credential` row of their sign-in account); their authenticator app, an unfinished
  *     set-up included, and every backup code (removeAuthenticator(), which takes the codes whatever stood beside them,
- *     a passkey alone included); their passkeys (removeAllPasskeys()); their remembered devices; their sessions; and one
+ *     a passkey alone included); their passkeys (removeAllPasskeys()); their connected Google and Microsoft accounts
+ *     (dropConnectedAccounts(), a row each); their remembered devices; their sessions; and one
  *     `parent.signin.reset` row with what they had and what went, counts only, and the reason;
  * (d) after the commit, never inside it, the mail with the link (signinResetMessage()) to the address read under the
  *     lock, in the words of the level read under it (at Strict, that the password leads first to adding a passkey or
@@ -119,7 +122,7 @@ export async function resetSignin(sentId: string, raw: { reason: string; calledB
     const [sessions] = await tx.select({ n: count() }).from(parentAuthSession).where(and(eq(parentAuthSession.userId, user.id), gt(parentAuthSession.expiresAt, now)));
 
     // What hangs on the person, in the order above lockedPerson() (sessions.ts): requests, codes, links, the password,
-    // the app and backup codes and passkeys, devices, sessions.
+    // the app and backup codes, passkeys and connected accounts, devices, sessions.
     const requestsDeleted = (await tx.delete(parentEmailChange).where(and(eq(parentEmailChange.parentId, p.id), isNull(parentEmailChange.usedAt)))
       .returning({ id: parentEmailChange.id })).length;
     const codesDeleted = await deleteUnusedSigninCodes(p.id, tx, { spentSince: new Date(now.getTime() - CODE_TTL_MS) });
@@ -129,6 +132,7 @@ export async function resetSignin(sentId: string, raw: { reason: string; calledB
       .returning({ id: parentAuthAccount.id })).length > 0;
     const removed = await removeAuthenticator(tx, p.id);
     const passkeysRemoved = await removeAllPasskeys(tx, p.id);
+    const accountsDisconnected = await dropConnectedAccounts(tx, p.id, { actor: o.actor, ip: o.ip, permission }, "reset");
     const devicesForgotten = await forgetDevices(p.id, tx);
     const sessionsEnded = await endParentSessions(p.id, tx);
     // Their private calendar links too (the calendar spec, section 5): a reset ends everything that answers for them.
@@ -136,16 +140,17 @@ export async function resetSignin(sentId: string, raw: { reason: string; calledB
 
     await writeAudit({ actor: o.actor, action: "parent.signin.reset", permission, targetType: "parent", targetId: p.id,
       before: { password: passwordRemoved, passkeys, app, backupCodes, devices: Number(devices?.n ?? 0), sessions: Number(sessions?.n ?? 0) },
-      after: { reason, calledBack: true, passwordRemoved, passkeysRemoved, appsRemoved: removed.apps, backupCodesRemoved: removed.backupCodes,
+      after: { reason, calledBack: true, passwordRemoved, passkeysRemoved, appsRemoved: removed.apps, backupCodesRemoved: removed.backupCodes, ...(accountsDisconnected.length > 0 ? { accountsDisconnected } : {}),
         devicesForgotten, sessionsEnded, codesDeleted, linksDeleted, requestsDeleted, calendarLinksEnded }, ip: o.ip }, tx);
-    return { to: p.email, token, strict: settings.level === "strict" };
+    return { to: p.email, token, strict: settings.level === "strict", accounts: accountsDisconnected };
   });
   if (typeof done === "string") return { ok: false, reason: done };
 
   // The mail, after the commit: at once, never queued (Appendix A: "without waiting").
   const sent = await (async () => {
     const [brand, club] = await Promise.all([currentBrand(), getClubSettings()]);
-    const message = signinResetMessage(brand, done.to, { link: passwordLink("setup", done.token), life: lifeWords(LINK_LIFE_MS.setup), contact: club.treasurerEmail, strict: done.strict });
+    const message = signinResetMessage(brand, done.to, { link: passwordLink("setup", done.token), life: lifeWords(LINK_LIFE_MS.setup), contact: club.treasurerEmail, strict: done.strict,
+      accounts: done.accounts.map((a) => ACCOUNT_NAMES[a]) });
     return sendMail(message, { purpose: "signin_reset", actor: o.actor, ip: o.ip });
   })().catch(() => ({ ok: false as const, error: NOT_WRITTEN }));
   if (!sent.ok) {
@@ -158,20 +163,21 @@ export async function resetSignin(sentId: string, raw: { reason: string; calledB
 /**
  * What a person signs in with now, counts only, for the reset section of their page: whether they have chosen a
  * password, how many passkeys, whether an authenticator app is in force, how many unspent backup codes, how many
- * remembered devices and live sessions. Never a passkey's name (the parent's own words), a device or an address.
+ * remembered devices and live sessions; and which of Google and Microsoft is connected, never the account's address. Never a passkey's name (the parent's own words), a device or an address.
  */
-export type SigninHeld = { password: boolean; passkeys: number; app: boolean; backupCodes: number; devices: number; sessions: number };
+export type SigninHeld = { password: boolean; passkeys: number; app: boolean; backupCodes: number; devices: number; sessions: number; accounts: AccountProvider[] };
 export async function signinHeld(parentId: string, now = new Date()): Promise<SigninHeld> {
   const users = db.select({ id: parentAuthUser.id }).from(parentAuthUser).where(eq(parentAuthUser.parentId, parentId));
-  const [password, passkeys, app, backupCodes, devices, sessions] = await Promise.all([
+  const [password, passkeys, app, backupCodes, devices, sessions, accounts] = await Promise.all([
     db.select({ id: parentAuthAccount.id }).from(parentAuthAccount).where(and(inArray(parentAuthAccount.userId, users), eq(parentAuthAccount.providerId, "credential"))).limit(1),
     passkeyCount(parentId),
     hasAuthenticator(parentId),
     unspentBackupCodes(parentId),
     db.select({ n: count() }).from(parentDevice).where(and(eq(parentDevice.parentId, parentId), gt(parentDevice.expiresAt, now))),
     db.select({ n: count() }).from(parentAuthSession).where(and(inArray(parentAuthSession.userId, users), gt(parentAuthSession.expiresAt, now))),
+    connectedProviders(parentId),
   ]);
-  return { password: password.length > 0, passkeys, app, backupCodes, devices: Number(devices[0]?.n ?? 0), sessions: Number(sessions[0]?.n ?? 0) };
+  return { password: password.length > 0, passkeys, app, backupCodes, devices: Number(devices[0]?.n ?? 0), sessions: Number(sessions[0]?.n ?? 0), accounts };
 }
 
 /** How long the staff home shows a reset to every other Admin (open question 22: "for 7 days"). */

@@ -63,10 +63,12 @@ describe("database rate limits", () => {
     // registration night (spec §1 Rate limits). All in 15 minutes.
     const window = { windowMs: 15 * 60 * 1000 };
     const { contact_save_parent, form_open_parent, volunteer_checkin_parent, volunteer_signup_parent, email_request_parent, email_confirm_parent, staff_email_person, email_link_ip, email_link_token, buyout_parent,
-      password_reask_parent, password_change_parent, signin_settings_parent, signin_reset_person, calendar_feed_token, calendar_feed_miss_ip, calendar_link_parent, absence_parent, store_check_parent, store_checkout_parent, store_code_parent, staff_passkey_ip, staff_link_ip, staff_link_token, staff_link_person, guardian_ask_parent, dues_start_parent, dues_check_parent,
+      password_reask_parent, password_change_parent, signin_settings_parent, signin_reset_person, calendar_feed_token, calendar_feed_miss_ip, calendar_link_parent, absence_parent, store_check_parent, store_checkout_parent, store_code_parent, staff_passkey_ip, staff_link_ip, staff_link_token, staff_link_person, guardian_ask_parent, dues_start_parent, dues_check_parent, account_trip_state,
       register_ask_ip, register_ask_email, register_ask_day, register_send_ip, register_send_token, outside_calendar_read, outside_calendar_reads_club, ...signIn } = RATE_LIMITS;
     // A parent asking for another guardian: five a day per person, never per family.
     expect(guardian_ask_parent).toEqual({ max: 5, windowMs: 24 * 60 * 60 * 1000 });
+    // The return from Google or Microsoft: one per state, for longer than the state's own ten minutes.
+    expect(account_trip_state).toEqual({ max: 1, ...window });
     // A new family registering itself: its emailed link as a sign-in code is, and 300 a day for the club's link.
     expect({ register_ask_ip, register_ask_email, register_ask_day, register_send_ip, register_send_token }).toEqual({ register_ask_ip: { max: 60, ...window }, register_ask_email: { max: 3, ...window },
       register_ask_day: { max: 300, windowMs: 24 * 60 * 60 * 1000 }, register_send_ip: { max: 60, ...window }, register_send_token: { max: 30, ...window } });

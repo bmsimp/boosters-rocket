@@ -9,10 +9,11 @@ type Result = { ok: true; message: string } | { ok: false; errors: string[] };
 
 /**
  * What the page shows under its bar: the question and its one button, or one message that the link can't be used
- * (`usable`, the same for every reason). Given the token, which is in the page's address already, and nothing else.
+ * (`usable`, the same for every reason). Given the token, which is in the page's address already, and whether the club uses Google or
+ * Microsoft for parents (`accounts`), which is the same for every link.
  * One component draws both and the answer, so the answer survives the page being drawn again, its link now spent.
  */
-export function EmailLinkBody({ token, usable }: { token: string; usable: boolean }) {
+export function EmailLinkBody({ token, usable, accounts }: { token: string; usable: boolean; accounts: boolean }) {
   const [result, action, pending] = useActionState(async (): Promise<Result> =>
     safely(() => confirmEmailLinkAction(token), { ok: false as const, errors: [EMAIL_LINK_COPY.failed] }), null);
   const title = <h1 className="page-title">{EMAIL_LINK_COPY.title}</h1>;
@@ -23,7 +24,7 @@ export function EmailLinkBody({ token, usable }: { token: string; usable: boolea
       {title}
       <form action={action} className="stack" onSubmit={(e) => { if (pending) e.preventDefault(); }}>
         <p>{EMAIL_LINK_COPY.question}</p>
-        <p>{EMAIL_LINK_COPY.consequence}</p>
+        <p>{accounts ? EMAIL_LINK_COPY.consequenceWithAccounts : EMAIL_LINK_COPY.consequence}</p>
         <ActionOutcome state={result} />
         <Button type="submit" size="lg" busy={pending}>{pending ? "Changing…" : EMAIL_LINK_COPY.button}</Button>
       </form>

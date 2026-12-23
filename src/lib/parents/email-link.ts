@@ -10,7 +10,8 @@ import { db, type Tx } from "@/lib/db/client";
 import { parent, parentAuthUser, parentEmailChange } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { env } from "@/env";
-import { heldByAnother, moveSigninEmail, worthAnotherTry } from "./email-address";
+import { tellAccountsDisconnected } from "./connected-accounts";
+import { heldByAnother, moveSigninEmail, worthAnotherTry, type EmailMoved } from "./email-address";
 import { EMAIL_LINK_COPY } from "./email-link-copy";
 import { takeRateLimit, type RateLimitTake } from "./rate-limit";
 import { enterableGuardianRows, lockEmail, parentActor } from "./sessions";
@@ -88,6 +89,7 @@ export async function confirmEmailFromLink(token: unknown, o: { ip: string | nul
   }
   if (!first.ok) { await refuse(first.reason, first.who); return REFUSED; }
 
+  let disconnected: EmailMoved["accountsDisconnected"];
   const finish = () => db.transaction(async (tx): Promise<Extract<Verdict, { ok: false }> | null> => {
     await holdParentSettings(tx);
     for (const address of [...new Set([first.who.email, first.newEmail])].sort()) await lockEmail(tx, address);
@@ -97,12 +99,14 @@ export async function confirmEmailFromLink(token: unknown, o: { ip: string | nul
     await tx.update(parentEmailChange).set({ usedAt: new Date() }).where(eq(parentEmailChange.id, now.requestId));
     const actor = parentActor(now.who);
     const moved = await moveSigninEmail(tx, { parentId: now.who.id, from: now.who.email, to: now.newEmail }, { actor, ip: o.ip });
+    disconnected = moved.accountsDisconnected;
     await writeAudit({ actor, action: "parent.email.save", targetType: "parent", targetId: now.who.id, before: { email: now.who.email },
       after: { email: now.newEmail, askedByStaff: now.askedByStaff, sessionsEnded: moved.sessionsEnded, linksDeleted: moved.linksDeleted,
-        devicesForgotten: moved.devicesForgotten, queueIds: moved.queueIds }, ip: o.ip }, tx);
+        devicesForgotten: moved.devicesForgotten, queueIds: moved.queueIds, ...(moved.accountsDisconnected ? { accountsDisconnected: moved.accountsDisconnected } : {}) }, ip: o.ip }, tx);
     return null;
   });
   const refused = await finish().catch((e: unknown) => { if (worthAnotherTry(e)) return finish(); throw e; });
   if (refused) { await refuse(refused.reason, refused.who); return REFUSED; }
+  tellAccountsDisconnected(first.who.id, first.newEmail, disconnected, o.ip);
   return { ok: true, message: EMAIL_LINK_COPY.done };
 }

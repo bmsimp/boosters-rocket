@@ -525,6 +525,16 @@ it to Strict and check 43 back; where a check says what happens at Strict too, i
     after the add and can sign in; and the paper now opens "This link isn't working now".
     **If not:** note the phone, the step and a screenshot. Make the made-up family inactive when you are done.
 
+50. **Connecting a Google and a Microsoft account from the installed app.** Skip it until the portal has a switch that lets
+    parents use them: no release does yet. With the club's two apps saved and on, on a real iPhone and a real Android
+    phone, open the portal from the Home Screen as a test parent: Family, **Sign-in settings**, show it's you, then
+    **Connect Google**, and choose an account. Do the same with **Connect Microsoft**. On Android do it again with the
+    portal also open in Chrome. Then open the portal's address from inside another app's own browser (a link in a
+    social app) and press **Connect Google** there.
+    **Pass:** each comes back to the app it began in, still signed in, and says the account is connected; the email about
+    it arrives. Inside another app's browser Google is expected to refuse: write down what the parent sees.
+    **If not:** note the phone, its version, where it came back to, what the screen said and a screenshot.
+
 Checks 23 to 34, 42 and 45 are what Playwright's own authenticator can't show (`tests/e2e/passkey-signin.spec.ts`,
 `tests/e2e/passkeys.spec.ts` and `tests/e2e/strict-enrolment.spec.ts` say so in their heads): a real authenticator, a
 password manager, a synced passkey, a phone by its QR code, a security key, a real phone's passkey at **One more

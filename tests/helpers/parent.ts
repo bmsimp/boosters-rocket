@@ -1,3 +1,4 @@
+import { seedConnectedAccount } from "./connected-accounts";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { familyMoney, parent, parentAuthAccount, parentAuthSession, parentAuthUser, requirement, setting, type StoredInvoice } from "@/lib/db/schema";
@@ -260,6 +261,12 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
     const device = await seedDevice(p.identity.parentId);
     await db.update(parentAuthSession).set({ deviceId: device.id }).where(eq(parentAuthSession.id, p.identity.sessionId));
     p.markers.push(device.id, device.token);
+  }
+  // Each parent has a Google account connected: the address it showed, which their sign-in settings list, and its fixed id,
+  // which no page ever holds, are their markers.
+  for (const [p, word] of [[a, "quillfeather"], [b, "wrenhallow"]] as const) {
+    const account = await seedConnectedAccount(p.identity.parentId, { accountId: `google-sub-${word}`, shownEmail: `${word}.outside@example.net` });
+    p.markers.push(account.accountId, account.shownEmail);
   }
   // Each parent has asked to change their sign-in address: the new address and the link's token are their markers.
   const emails = await seedTwoFamilyEmailChanges(a, b);

@@ -1,4 +1,4 @@
-// The two cookies of a parent's password sign-in (the sign-in release, slice SI-3b), set, read and cleared here and
+// The three cookies of a parent's password sign-in (the sign-in release, slice SI-3b), set, read and cleared here and
 // nowhere else but through the one finish (parent-signin-finish.ts), which calls this module for them. Server only.
 //
 // - The pending step: the state between a right password and the emailed code. A signed, HttpOnly cookie of the
@@ -13,8 +13,11 @@
 //   sign-in on the device renews it; for the longest life browsers allow (setDeviceCookie()), since the row, renewed by
 //   use, is the authority. One per browser: a second person signing in on a shared
 //   browser replaces it with their own, and the first person's row stays until it expires (or is forgotten).
+// - The round trip to Google or Microsoft (the spec of 2026-12-21, section 6): what a press of "Connect Google" went out
+//   with, so that only its own return is believed: the state, the nonce, the PKCE verifier, why, the session it is for,
+//   and where it goes back to. Signed, ten minutes, cleared by the return whatever the return says.
 //
-// Both are made by Better Auth's createAuthCookie() (so `br_parent.` plus the name, with the `__Secure-` prefix and
+// All are made by Better Auth's createAuthCookie() (so `br_parent.` plus the name, with the `__Secure-` prefix and
 // Secure when APP_URL is https, HttpOnly, SameSite=Lax), on the path of the door's endpoints alone, so no page request
 // carries them.
 import "server-only";
@@ -22,9 +25,12 @@ import type { GenericEndpointContext } from "better-auth";
 import { CODE_TTL_MS } from "@/lib/parents/signin-codes";
 import { isDeviceToken, type DeviceCookie } from "@/lib/parents/devices";
 import { PARENT_SESSION_COOKIE_SECONDS } from "@/lib/parents/sessions";
+import { ACCOUNT_TRIP_MS, isAccountProvider, type AccountProvider } from "@/lib/parents/account-providers";
+import { landingPath } from "./return-path";
 
 const PENDING = "signin_step";
 const DEVICE = "device";
+const TRIP = "account_trip";
 /** Only the door's endpoints read these cookies (parent-auth.ts's basePath). */
 const DOOR_PATH = "/api/auth/parent";
 const MOST_STORED = 2048;
@@ -93,4 +99,35 @@ export function setDeviceCookie(ctx: GenericEndpointContext, d: DeviceCookie, no
   void now; // the cookie's life no longer follows the row's end (above); the finish still passes it
   const c = cookieOf(ctx, DEVICE, PARENT_SESSION_COOKIE_SECONDS);
   ctx.setCookie(c.name, d.token, c.attributes);
+}
+
+/** A round trip to a provider as the server signed it. */
+export type AccountTrip = { provider: AccountProvider; state: string; nonce: string; verifier: string; reason: "connect"; sessionId: string; next: string; endsAt: Date };
+
+/**
+ * Sets the round trip's cookie, over any earlier one: an earlier press's return is refused, and since any return clears the
+ * cookie, one that comes back late ends the newer press too. The parent presses again.
+ */
+export async function setAccountTrip(ctx: GenericEndpointContext, t: AccountTrip, now: Date): Promise<void> {
+  const value = Buffer.from(JSON.stringify({ a: t.provider, s: t.state, n: t.nonce, v: t.verifier, r: t.reason, i: t.sessionId, g: t.next, x: t.endsAt.getTime() })).toString("base64url");
+  const c = cookieOf(ctx, TRIP, seconds(t.endsAt.getTime() - now.getTime()));
+  await ctx.setSignedCookie(c.name, value, ctx.context.secret, c.attributes);
+}
+
+/** The round trip the request carries, signed by this server and not yet ended, or null; its cookie is cleared either way. */
+export async function takeAccountTrip(ctx: GenericEndpointContext, now: Date): Promise<AccountTrip | null> {
+  const c = cookieOf(ctx, TRIP, 0);
+  if (ctx.getCookie(c.name) === null) return null;
+  const value = await ctx.getSignedCookie(c.name, ctx.context.secret);
+  ctx.setCookie(c.name, "", c.attributes);
+  if (typeof value !== "string" || value.length === 0 || value.length > MOST_STORED) return null;
+  try {
+    const v = JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as Record<string, unknown> | null;
+    const str = (x: unknown): x is string => typeof x === "string" && x.length > 0 && x.length <= 200;
+    if (!v || !isAccountProvider(v.a) || !str(v.s) || !str(v.n) || !str(v.v) || v.r !== "connect" || !str(v.i)) return null;
+    if (typeof v.x !== "number" || !Number.isFinite(v.x) || v.x <= now.getTime() || v.x > now.getTime() + ACCOUNT_TRIP_MS) return null;
+    return { provider: v.a, state: v.s, nonce: v.n, verifier: v.v, reason: "connect", sessionId: v.i, next: landingPath(v.g), endsAt: new Date(v.x) };
+  } catch {
+    return null;
+  }
 }
