@@ -106,7 +106,7 @@ Section 1 of `booster.css`; the fixed colors are mirrored in `src/lib/theme/pale
 
 ## The account control
 
-The initials at the end of the club bar lead to the person's own page: a parent's Display page, a staff member's account page (`/staff/account`: their name, the same `DisplaySettings`, Sign out). The page is about the signed-in person alone, takes no id and asks for no permission (the staff home and it are `STAFF_OWN_PAGES` in `tests/integration/page-guards.test.ts`). The link's name starts with the initials it shows, and it is `aria-current="page"` on that page.
+The initials at the end of the club bar lead to the person's own page: a parent's Display page, a staff member's account page (`/staff/account`: their name, how they sign in, the same `DisplaySettings`, Sign out). The page is about the signed-in person alone, takes no id and asks for no permission (the staff home and it are `STAFF_OWN_PAGES` in `tests/integration/page-guards.test.ts`). The link's name starts with the initials it shows, and it is `aria-current="page"` on that page.
 
 ## Installed app
 
