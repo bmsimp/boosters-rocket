@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
 /**
  * Give shares (docs/superpowers/specs/2026-12-22-fundraising-credit-design.md, section 2): every active family or every
  * active student counts, whoever took part, and the page does the sum. Once shares are given it leads to the
- * fundraiser's page. Not found while the club has no fundraising credit.
+ * fundraiser's page, which says how many: the press itself lands there this way, since its answer draws this page again
+ * before the form can go anywhere. Not found while the club has no fundraising credit.
  */
 export default async function GiveSharesPage({ params }: { params: Promise<{ id: string }> }) {
   await requireStaffPage("Finance.Credit.ReadWrite");
@@ -25,7 +26,7 @@ export default async function GiveSharesPage({ params }: { params: Promise<{ id:
   const g = await loadGivePage(id);
   if (!g) {
     if (!(await loadFundraiser(id))) notFound();
-    redirect(`/staff/fundraising/${id}`);
+    redirect(`/staff/fundraising/${id}?was=given`);
   }
   const [setting, tracking] = await Promise.all([creditSetting(), paymentTracking()]);
   const byHand = tracking.kind === "byHand";

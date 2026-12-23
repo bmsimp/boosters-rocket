@@ -324,7 +324,8 @@ describe("the pages", () => {
     expect(giving).toContain("Give 4 shares");
     await give(id);
     // Its shares are given: the page to give them is gone, and the fundraiser's lists each with Take back.
-    expect(await pageOutcome(GivePage as Page, { params: { id } })).not.toHaveProperty("html");
+    expect(await pageOutcome(GivePage as Page, { params: { id } })).toEqual({ redirect: `/staff/fundraising/${id}?was=given` });
+    expect(await renderPage(FundraiserPage as Page, { params: { id }, searchParams: { was: "given" } })).toContain("4 shares given, $400.00 in all.");
     const html = await renderPage(FundraisingPage as Page);
     for (const words of ["Car wash", "$400.03", "$400.00", "$0.03", a.spec.family.name, "$200.00"]) expect(html).toContain(words);
     const one = await renderPage(FundraiserPage as Page, { params: { id } });
