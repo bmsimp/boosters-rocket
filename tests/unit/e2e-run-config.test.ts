@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { DEFAULT_TEST_DATABASE_URL } from "../setup/database-url";
@@ -39,6 +39,37 @@ describe("the ports of a browser-test run", () => {
 
   it("refuses one port for both the app and the mail sink", () => {
     expect(() => assertAppUrlIsThisRun({ E2E_PORT: "3190", E2E_MAIL_PORT: "3190", APP_URL: "http://localhost:3190" })).toThrow(/are both 3190/);
+  });
+});
+
+describe("the limits of a browser-test run", () => {
+  afterEach(() => { vi.unstubAllEnvs(); vi.resetModules(); });
+  /** playwright.config.ts as Playwright would read it, with CI set to this. */
+  const configWith = async (ci: string | undefined) => {
+    for (const [name, value] of Object.entries({ E2E_PORT: "", E2E_MAIL_PORT: "", APP_URL: "http://localhost:3100", DATABASE_URL: "postgres://nobody@127.0.0.1:1/booster_limits_test", CI: ci })) vi.stubEnv(name, value);
+    vi.resetModules();
+    return (await import("../../playwright.config")).default;
+  };
+
+  it("on CI are 20 failures and 60 minutes, inside the job's own limit", async () => {
+    expect(await configWith("true")).toMatchObject({ maxFailures: 20, globalTimeout: 3_600_000 });
+    const job = Number(/^  test:\r?\n[\s\S]*?timeout-minutes: (\d+)/m.exec(read(".github/workflows/ci.yml"))![1]);
+    expect(job).toBeGreaterThanOrEqual(90);
+  });
+
+  it.each([undefined, ""])("are neither outside CI (CI is %j)", async (ci) => {
+    const config = await configWith(ci);
+    expect(config.maxFailures).toBeUndefined();
+    expect(config.globalTimeout).toBeUndefined();
+  });
+
+  it("give every picture test at least two minutes", () => {
+    const spec = read("tests/e2e/screenshots.spec.ts");
+    expect(spec).toMatch(/^test\.setTimeout\(120_000\);$/m); // the whole file's
+    const limits = [...spec.matchAll(/setTimeout\(([^,()]*)\)/g)].map((m) => Number(m[1]!.replaceAll("_", "")));
+    expect(limits.length).toBeGreaterThan(1);
+    for (const limit of limits) expect(limit).toBeGreaterThanOrEqual(120_000);
+    expect(spec).not.toMatch(/describe\.configure|test\.slow/);
   });
 });
 
