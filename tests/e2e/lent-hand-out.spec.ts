@@ -135,7 +135,7 @@ test("a set is handed to one student after another, exchanged and undone", async
 
   // Undo gives the first jacket back; a reload stays on step 2 with the list as it is.
   await page.getByRole("button", { name: `Undo what ${two.student} was lent` }).first().click();
-  await expect(page.getByText(`${name} has concert jacket ${two.jacket} again.`, { exact: false })).toBeFocused();
+  await expect(page.getByRole("status").filter({ hasText: `${name} has concert jacket ${two.jacket} again.` })).toBeFocused();
 
   // Two swaps in one press: nothing can be changed while it is on its way, and the second question isn't answered by an
   // Enter meant for the first.
