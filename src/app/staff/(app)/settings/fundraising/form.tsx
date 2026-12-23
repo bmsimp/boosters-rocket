@@ -12,7 +12,7 @@ export function FundraisingForm({ initial, byHand }: { initial: "off" | "equal";
   const [state, run, pending] = useActionState(async (): Promise<Done> => safely(() => saveFundraisingAction(way), { ok: false, errors: [ACTION_FAILED] }), null);
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!pending) startTransition(() => run()); }}>
-      <ChoiceGroup name="way" legend="Who does the money raised count for?" cols={1} value={way} onChange={setWay} options={[
+      <ChoiceGroup name="way" legend="Who does the money raised count for?" legendHidden cols={1} value={way} onChange={setWay} options={[
         { value: "off", label: "Off", hint: "No fundraising credit." },
         { value: "equal", label: "Equal shares", hint: "What was raised is split evenly over every family or student.", disabled: !byHand && initial === "off" },
       ]} />

@@ -342,7 +342,7 @@ describe("the phone's tab bar and the group hubs", () => {
     expect(await tabBar()).toContain("Money /staff/fundraising");
     const hub = await renderPage(MoneyHub);
     expect([...hub.matchAll(/<a class="list-link" href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/staff/fundraising"]);
-    expect(hub).toContain("What families owe, and what comes off it.");
+    expect(hub).toContain("What families owe and buy, and what the club raises.");
     expect(hub).toContain("What fundraisers raised, and each family&#x27;s credit.");
     // More pages in the group with no books: the tab opens the hub, which is there.
     await seedStoreWhere("portal");

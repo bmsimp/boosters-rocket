@@ -10,7 +10,7 @@ import { isClosed } from "@/lib/seasons/question";
 import { getClubSettings } from "@/lib/settings/club";
 import { CalendarDate } from "../../components/calendar-date";
 import { StateWords } from "../../components/state-words";
-import { LinkButton } from "@/app/components/ui";
+import { LinkButton, Notice } from "@/app/components/ui";
 import { DuesButton } from "../dues-button";
 import { NotSetUpBox } from "../family-boxes";
 import { RequirementLines } from "../season-parts";
@@ -35,7 +35,7 @@ export default async function SeasonPage() {
   const [family, club] = await Promise.all([loadMyFamily(ctx), getClubSettings()]);
   const season = family ? await loadMySeason(ctx) : null;
   const creditCents = family ? await myFundraisingCredit(ctx.familyId) : 0;
-  const credit = creditCents > 0 && <p>Your family has {formatMoney(creditCents)} of fundraising credit. The club puts it toward your dues.</p>;
+  const credit = creditCents > 0 && <Notice tone="info" live="none">Your family has {formatMoney(creditCents)} of fundraising credit. The club puts it toward your dues.</Notice>;
   // Home's To do is the current step's alone, so this is also the way to answer a question of another step.
   const questions = (season?.steps ?? []).flatMap((step) => [step.family, ...step.students.map((s) => s.lines)].flat()).filter((line) => line.kind === "question");
   const canAnswer = questions.some((line) => line.state === "todo" && !isClosed(line.dueOn, season!.today));

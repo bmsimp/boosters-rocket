@@ -19,7 +19,7 @@ export default async function FundraisingSettingsPage() {
   return (
     <main className="wrap single">
       <SettingsHeader effective={ctx.effective} title="Fundraising credit" lede="Put what the club raises toward families' dues." />
-      <Card><FundraisingForm initial={way === "equal" ? "equal" : "off"} byHand={tracking.kind === "byHand"} /></Card>
+      <Card title="Who does the money raised count for?" titleId="way-h"><FundraisingForm initial={way === "equal" ? "equal" : "off"} byHand={tracking.kind === "byHand"} /></Card>
     </main>
   );
 }
