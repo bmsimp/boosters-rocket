@@ -20,6 +20,7 @@ import { sendOffsiteCopies } from "@/lib/backups/offsite";
 import { PUSH_JOB, sendPushes } from "@/lib/push/queue";
 import { preparePushKeys } from "@/lib/push/keys";
 import { STORE_JOB, runStoreJob } from "@/lib/store/job";
+import { DUES_JOB, runDuesJob } from "@/lib/dues/job";
 import { HEALTH_JOB, HEALTH_MARK, runHealthJob } from "@/lib/student-health/job";
 
 export const OFFSITE_JOB = "backups.offsite_copy";
@@ -173,6 +174,14 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
     if (store) ran.push({ job: STORE_JOB, ok: store.ok });
   } catch {
     ran.push({ job: STORE_JOB, ok: false });
+  }
+  // Dues paid online (src/lib/dues/job.ts): every 15 minutes while a payment is open, on its way or lately paid, each read
+  // back from its service, with or without a store. Guarded the same way; in this wake's answer only when it ran.
+  try {
+    const dues = await runDuesJob(now);
+    if (dues) ran.push({ job: DUES_JOB, ok: dues.ok });
+  } catch {
+    ran.push({ job: DUES_JOB, ok: false });
   }
   // Students' health details (src/lib/student-health/job.ts): deleted on the club's date, and sealed again after a change
   // of the server's key. Guarded the same way; in this wake's answer only when it did something or something failed.

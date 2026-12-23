@@ -152,6 +152,8 @@ export const KEPT_TABLES: Record<string, string> = {
   push_send: "pushes waiting to go: the worker removes each once it is sent, has failed for good or is a day old, and they go with their subscription",
   store_item: "the club store's items, the portal's own or copied from its store plugin: one the source stops selling is kept, marked gone, so orders still name it",
   store_option: "each store item's sizes, prices and stock: kept, marked gone, as items are",
+  dues_payment: "a family's dues payments made online, its record of what it paid: kept",
+  dues_payment_line: "what each dues payment was for: kept with the payment, and counted toward its requirement",
   store_order: "a family's store orders, its record of what it bought and paid: kept",
   store_order_line: "each store order's lines, as they were when it was placed: kept with the order",
   stripe_connection: "the Stripe store's connection to the club's account: kept, cleared by Disconnect",

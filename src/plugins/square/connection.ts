@@ -14,6 +14,7 @@ import { db, type Tx } from "@/lib/db/client";
 import { squareConnection, storeOrder } from "@/lib/db/schema";
 import { secretBox } from "@/lib/crypto/secret-box";
 import { writeAudit, type Actor } from "@/lib/audit/log";
+import { duesUnderWay, holdNewDues, underWayWords } from "@/lib/dues/under-way";
 import { sourceText } from "@/lib/store/rules";
 import { field, list, squareCall, SquareError, squareHosts, squareId, squareOauth, SQUARE_SCOPES, type SquareEnvironment } from "./api";
 import { relayRedeem, relayRefresh, relayRegistered, relayRevoke, relayStart } from "./relay";
@@ -187,7 +188,7 @@ export async function beginSquareConnect(op: SquareOp): Promise<{ ok: true; url:
   }
 }
 
-export type FinishRefusal = "state" | "denied" | "square" | "no_location" | "currency" | "orders_waiting";
+export type FinishRefusal = "state" | "denied" | "square" | "no_location" | "currency" | "orders_waiting" | "dues_waiting";
 
 /**
  * The return from Square (the club's own app) or from the relay: spends the state first, whatever follows (it must be
@@ -236,9 +237,11 @@ export async function completeSquareConnect(q: { code: string | null; state: str
     // Through the relay, the registration the code was redeemed under must still be the portal's (a key replaced or an
     // id changed since would leave tokens the relay knows under another): locked first, before the connection's row.
     if (spent.mode === "relay" && !(got.signedAs && (await registrationStands(tx, got.signedAs)))) return "state";
+    await holdNewDues(tx);
     const r = await lockedRow(tx);
     // Waiting orders are read back at the seller and location they were made at: neither changes under them.
     if (r.merchantId && (r.merchantId !== got.merchantId || r.locationId !== s.locationId) && (await waitingSquareOrders(tx)) > 0) return "orders_waiting";
+    if (r.merchantId && (r.merchantId !== got.merchantId || r.locationId !== s.locationId) && (await duesUnderWay(SQUARE_KEY, tx)) > 0) return "dues_waiting";
     const now = new Date();
     await tx.update(squareConnection).set({
       tokenMode: spent.mode, tokenEnvironment: spent.environment, merchantId: got.merchantId, merchantName: s.name, locationId: s.locationId, locationName: s.locationName,
@@ -280,17 +283,20 @@ async function readSeller(environment: SquareEnvironment, token: string, merchan
 }
 
 /**
- * Disconnects: refused while a Square order waits for payment (its payment page is still open at Square, and only the
+ * Disconnects: refused while a Square order waits for payment, or a dues payment on Square isn't finished (its payment page is still open at Square, and only the
  * tokens can read it back). The tokens are cleared, with `store.disconnected`, and then the access is revoked at
  * Square, best effort, outside the transaction. Store settings still says the store is in Square; families can't
  * check out until it is connected again.
  */
 export async function disconnectSquare(op: SquareOp): Promise<{ ok: true; revoked: boolean } | { ok: false; error: string }> {
   const cleared = await db.transaction(async (tx) => {
+    await holdNewDues(tx);
     const r = await lockedRow(tx);
     if (!r.tokenMode || !r.merchantId) return { ok: false as const, error: "Square isn't connected." };
     const waiting = await waitingSquareOrders(tx);
     if (waiting > 0) return { ok: false as const, error: `${waiting} ${waiting === 1 ? "order is" : "orders are"} waiting for payment on Square. You can disconnect once ${waiting === 1 ? "it is" : "they are"} paid or closed.` };
+    const dues = underWayWords(await duesUnderWay(SQUARE_KEY, tx), "Square", "You can disconnect");
+    if (dues) return { ok: false as const, error: dues };
     await tx.update(squareConnection).set({
       tokenMode: null, tokenEnvironment: null, merchantId: null, merchantName: null, locationId: null, locationName: null, accessTokenCiphertext: null, accessTokenKeyId: null,
       accessExpiresAt: null, refreshTokenCiphertext: null, refreshTokenKeyId: null, relayForwardKey: null, connectedAt: null, connectedBy: null, updatedAt: new Date(),

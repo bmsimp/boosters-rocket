@@ -10,6 +10,7 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { recordNameWords } from "@/lib/families/words";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { INSTALLED, PLUGINS_ON_KEY } from "@/plugins/index";
+import { storedDuesService } from "@/lib/dues/stored";
 import { leftOf, shipOf, STORE_WHERE_KEY, taxOf, type OrderShip, type OrderState } from "./rules";
 import { canSellPublicly } from "./public-shop";
 import { shippingSetting } from "./shipping";
@@ -31,7 +32,7 @@ async function openOrders(): Promise<number> {
 
 /**
  * Where the club's store is: "none", "portal" (the portal's own), an installed store plugin's key, which is turned on
- * beside it (any other store plugin off), or the key of the accounting plugin that is on when its own items can be the
+ * beside it (any other store plugin off, but for the one families pay their dues on), or the key of the accounting plugin that is on when its own items can be the
  * store (QuickBooks, the store spec's section 9), which stays on as it is; in one transaction with its audit row.
  * Refused, changing nothing, while an order waits for payment. The portal's own store isn't offered while books with a
  * catalog are on (no item is sold that the books don't know), though a club that already has it keeps it.
@@ -56,9 +57,11 @@ export async function setStoreWhere(where: string, op: StaffOp): Promise<Done> {
     if (now) return { ok: false as const, errors: [`With ${now.name} on, the club's store is in ${now.name}. Choose ${now.name}.`] };
     const [stillOpen] = await tx.select({ n: sql<number>`count(*)::int` }).from(storeOrder).where(inArray(storeOrder.state, ["waiting", "table"]));
     if ((stillOpen?.n ?? 0) > 0) return { ok: false as const, errors: ["An order is waiting for payment now. Try again once it is paid or closed."] };
-    const stores = new Set(storePlugins().map((p) => p.key));
+    // Every other store plugin goes off, but for the one families pay their dues on (src/lib/dues/set-service.ts).
+    const dues = await storedDuesService(tx);
+    const stores = new Set(storePlugins().map((p) => p.key).filter((k) => k !== dues));
     const on = (Array.isArray(row?.value) ? (row.value as unknown[]) : []).filter((k): k is string => typeof k === "string" && !stores.has(k));
-    if (plugin) on.push(plugin.key);
+    if (plugin && !on.includes(plugin.key)) on.push(plugin.key);
     await tx.insert(setting).values({ key: PLUGINS_ON_KEY, value: on }).onConflictDoUpdate({ target: setting.key, set: { value: on, updatedAt: new Date() } });
     const value = { where };
     await tx.insert(setting).values({ key: STORE_WHERE_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });

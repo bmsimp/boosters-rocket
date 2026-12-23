@@ -1,0 +1,37 @@
+// Dues paid online: the plain rules and words (docs/superpowers/specs/2026-12-21-online-dues-payment-design.md,
+// docs/agents/dues.md). Pure: no database, no family, nothing of the server's, so the client form checks an amount by
+// the rule the server checks it by again. Parent code may import it (PARENT_CODE_ELSEWHERE in
+// tests/integration/page-guards.test.ts).
+import { formatMoney } from "@/lib/cents";
+
+/** Where a dues payment stands: its page open, a bank payment on its way, in, given back, or closed with nothing paid. */
+export const DUES_PAYMENT_STATES = ["open", "clearing", "paid", "refunded", "closed"] as const;
+export type DuesPaymentState = (typeof DUES_PAYMENT_STATES)[number];
+
+/** Which payment service takes dues: `{ service: "none" }` or an installed plugin's key (./service.ts). */
+export const DUES_SERVICE_KEY = "dues.service";
+/** How long a payment's page stays open before the worker closes it at the service. */
+export const DUES_OPEN_MS = 24 * 3_600_000;
+/** The least a part payment may be, since each card payment has a fixed cost (the owner, 2026-12-21). */
+export const LEAST_PART_CENTS = 1000;
+/** The most lines one payment may hold: far more than a season asks one family. */
+export const MAX_DUES_LINES = 100;
+
+/** The least that may be paid on a line now: $10.00, or all that is left when that is less. */
+export const leastOf = (leftCents: number): number => Math.min(LEAST_PART_CENTS, leftCents);
+
+/** Why an amount can't be paid on a line with this much left, in words; null when it can. */
+export function amountWrong(leftCents: number, cents: number | null): string | null {
+  if (cents === null) return "Enter an amount in dollars and cents, such as 50.00.";
+  if (cents > leftCents) return `${formatMoney(leftCents)} is left. Enter that or less.`;
+  return cents < leastOf(leftCents) ? `The least you can pay is ${formatMoney(leastOf(leftCents))}.` : null;
+}
+
+/** An amount as a parent types it ("$150.00", "1,200", "50"), in cents; null for anything else. */
+export function typedCents(text: string): number | null {
+  const m = /^\$?\s*(\d{1,3}(?:,\d{3})+|\d{1,7})(?:\.(\d{1,2}))?$/.exec(text.trim());
+  return m ? Number(m[1]!.replaceAll(",", "")) * 100 + Number((m[2] ?? "").padEnd(2, "0")) : null;
+}
+
+/** What a line is for: "Band camp fee, for Maya", or the title alone for one the family owes. */
+export const lineWords = (title: string, forName: string | null): string => (forName === null ? title : `${title}, for ${forName}`);

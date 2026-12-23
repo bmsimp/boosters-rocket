@@ -13,6 +13,16 @@ export const PAID: Standing = { met: true, words: "Paid" };
 export const owedStanding = (r: Pick<RequirementFields, "owedCents">): Standing =>
   ({ met: false, words: r.owedCents ? `${formatMoney(r.owedCents)} owed` : "Not paid yet" });
 
+/**
+ * How a payment tracked by hand reads with a part of it paid online (docs/superpowers/specs/2026-12-21-online-dues-payment-design.md,
+ * section 4): "Paid" once what was paid reaches the amount owed, "$90.00 left of $150.00" before that, never met. With no
+ * amount on it any more, nobody has said how much is enough.
+ */
+export function onlineStanding(r: Pick<RequirementFields, "owedCents">, paidCents: number): Standing {
+  if (!r.owedCents) return { met: false, words: `${formatMoney(paidCents)} paid so far` };
+  return paidCents >= r.owedCents ? PAID : { met: false, words: `${formatMoney(r.owedCents - paidCents)} left of ${formatMoney(r.owedCents)}` };
+}
+
 /** The payments marked paid among these records, keyed by pairKey(): each is "Paid", whatever amount was received. */
 export function markedStandings(recorded: readonly Recorded[]): Map<string, Standing> {
   return new Map(recorded.filter((r) => r.metAt !== null).map((r) => [pairKey(r.requirementId, r.subjectId), PAID]));

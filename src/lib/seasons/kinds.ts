@@ -13,8 +13,9 @@ import { outsideCredit, withOutside } from "@/lib/volunteer/bought";
 import { formRule } from "@/lib/forms/kind";
 import { NOT_TRACKED_WORDS, paymentTracking } from "@/lib/settings/payments";
 import { clubToday } from "@/lib/settings/club";
+import { paidOnline } from "@/lib/dues/standings";
 import { answeredStandings } from "./answers";
-import { markedStandings, owedStanding } from "./by-hand";
+import { markedStandings, onlineStanding, owedStanding } from "./by-hand";
 import type { Requirement, RequirementFields, Standing, SubjectId, SubjectsAsked } from "./progress";
 import { unanswered } from "./question";
 
@@ -82,17 +83,22 @@ const checklist: AppKindRule = {
  * carrying the requirement's product or service, none still open); with none, by staff marking a family or student
  * paid (./by-hand.ts); while the club doesn't track payments, never, and then it counts neither for nor against a step
  * (trackedOnly() makes it optional) and parents don't see it (loadFamilyStanding()). A mark made by hand counts with the
- * books on too: a payment the club recorded stays recorded.
+ * books on too: a payment the club recorded stays recorded. What families paid online (src/lib/dues/standings.ts) counts
+ * beside the marks: by hand, it is met once that reaches the amount owed, and reads what is left before; with the books
+ * on, one paid in full stays paid, as a mark does, and a part is left to the books' words.
  */
 const payment: AppKindRule = {
   standings: async ({ requirements, asked, recorded, viewing }) => {
     const how = await paymentTracking();
     if (how.kind === "none") return new Map();
-    const marked = markedStandings(recorded);
-    if (how.kind === "byHand") return marked;
-    const books = await how.source.standings({ requirements, asked, viewing });
-    for (const [key, standing] of marked) books.set(key, standing);
-    return books;
+    const standings = how.kind === "books" ? await how.source.standings({ requirements, asked, viewing }) : new Map<string, Standing>();
+    const paid = await paidOnline(requirements.map((r) => r.id), asked);
+    for (const r of requirements) for (const [key, cents] of paid) {
+      const standing = key.startsWith(`${r.id}|`) ? onlineStanding(r, cents) : null;
+      if (standing && (standing.met || how.kind === "byHand")) standings.set(key, standing);
+    }
+    for (const [key, standing] of markedStandings(recorded)) standings.set(key, standing);
+    return standings;
   },
   nothingYet: owedStanding,
   nothingYetNow: async () => {
