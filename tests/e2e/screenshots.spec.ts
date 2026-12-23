@@ -101,6 +101,10 @@ import { holderOfAPasskey, NEWCOMER, NEWCOMER_PASSWORD, newcomerSignsIn, newcome
  * And a message for a group (issue #400): New message with Chosen groups, the staff list's For, the edit page's line, and
  * a parent's message, light and dark.
  */
+// A picture test stopped partway leaves the data it changed for every test after it, so each has at least two minutes,
+// not the usual 30 seconds. A test that needs longer sets its own; none sets less.
+test.setTimeout(120_000);
+
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
 test.beforeEach(async ({ context }) => { await context.addCookies([staffSessionCookie()]); });
@@ -936,7 +940,6 @@ test("the calendar, for the owner to look at", async ({ page, context }, info) =
 // question before a day moves, Mark who came, the staff home's line and the two emails, at each project's width. Its own event,
 // made and taken away here; the day is never moved.
 test("a student can't make it, and who came, for the owner to look at", async ({ page, context }, info) => {
-  test.setTimeout(90_000);
   const title = `Winter concert rehearsal (${info.project.name})`;
   const [made] = await sql<{ id: string; staff: string }[]>`INSERT INTO club_event (series_id, title, kind, starts_on, ends_on, all_day, starts_at, ends_at, place, audience, asks_absence, absence_told_to, created_by)
     SELECT gen_random_uuid(), ${title}, 'practice', current_date + 5, current_date + 5, false, '18:00', '20:00', 'Band room', 'everyone', true, created_by, created_by FROM club_event WHERE id = ${E2E_CALENDAR.game} RETURNING id, created_by AS staff`;

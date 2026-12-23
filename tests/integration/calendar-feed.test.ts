@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { asParent, renderPage } from "../helpers/signed-in";
+import { asParent, renderPage, withoutIds } from "../helpers/signed-in";
 import { createHash, createHmac } from "node:crypto";
 import { and, asc, eq, inArray, like } from "drizzle-orm";
 import { env } from "@/env";
@@ -11,6 +11,8 @@ import { makeCalendarLinkAction, removeCalendarLinkAction } from "@/app/(parent)
 import { endPersonFeeds, hashFeedToken, myFeedAddress } from "@/lib/calendar/feed";
 import { setCalendarFeedsAllowed } from "@/lib/settings/calendar";
 import { RATE_LIMITS } from "@/lib/parents/rate-limit";
+import { feedFile } from "@/lib/calendar/ics";
+import type { ClubItem } from "@/lib/calendar/my-calendar";
 import { closeMembership } from "@/lib/parents/membership";
 import { clubToday } from "@/lib/settings/club";
 import { daysAfter } from "@/lib/volunteer/clock";
@@ -38,6 +40,14 @@ const fileOf = (p: SeededParent) => `${p.calendar!.feed!.token}.ics`;
 async function whole(r: Response) {
   return { status: r.status, headers: [...r.headers.entries()].sort(), body: await r.text() };
 }
+
+/**
+ * A calendar file's words, for a check that an amount is absent: long lines unfolded, and its times (DTSTAMP is the
+ * moment it was written), uuids and hashed UIDs blanked, any of which can hold "4000" by chance.
+ */
+const feedWords = (body: string): string => withoutIds(body.replace(/\r\n /g, ""))
+  .replace(/\b\d{8}T\d{6}Z?\b/g, "<time>").replace(/\bdue-[0-9a-f]{32}@/g, "due-<hash>@");
+const AMOUNT = /\$\s?\d|\b40\.00\b|4000/;
 
 let a: SeededParent, b: SeededParent;
 let refusal: Awaited<ReturnType<typeof whole>>;
@@ -73,7 +83,24 @@ describe("a link answers its own family's calendar and nothing else", () => {
     expect(body).toContain(`SUMMARY:Payment due: ${TRIP_DEPOSIT}`);
     expect(body).toContain(`SUMMARY:Payment due: ${BAND_CAMP}`);
     expect(body).toMatch(/SUMMARY:[^\r\n]*signed up: /); // its own place on the shared shift, by whoever of the family holds it
-    expect(body).not.toMatch(/\$\s?\d|\b40\.00\b|4000/);
+    expect(feedWords(body)).not.toMatch(AMOUNT);
+  });
+
+  it("the check for an amount passes over times and ids, and finds one in an event's words", () => {
+    const file = (over: Partial<ClubItem>, stamp = "2026-12-23T12:00:00Z") => feedFile([{
+      type: "club", id: "0b6f1c8e-2b8a-4f0e-9a51-1f2d3c4b5a69", title: "Rehearsal", kind: "practice", kindWords: "Practice", place: "Band hall", details: "",
+      forWords: "Everyone", cancelled: false, cancelWords: null, revision: 0, startsOn: "2027-01-05", endsOn: "2027-01-05", allDay: true, startsAt: null, endsAt: null, ...over,
+    }], { clubName: "Test Boosters", timeZone: "America/Chicago", appUrl: "https://portal.example.org", stamp: new Date(stamp) });
+    expect(file({})).not.toMatch(AMOUNT);
+    for (const chance of [file({}, "2026-12-23T14:00:05Z"), file({ id: "0b6f1c8e-2b8a-4000-9a51-1f2d3c4b5a69" })]) {
+      expect(chance).toMatch(AMOUNT);
+      expect(feedWords(chance)).not.toMatch(AMOUNT);
+    }
+    expect(feedWords(`UID:due-${"4000".repeat(8)}@booster-rocket\r\n`)).not.toMatch(AMOUNT);
+    // An amount in the words is found, even on a line long enough to be folded in the middle of it.
+    for (const details of ["Bring $40", "Bring 40.00 in cash", "Owes 4000", ...Array.from({ length: 12 }, (_, n) => `${"x".repeat(40 + n)} 4000`)]) {
+      expect(feedWords(file({ details })), details).toMatch(AMOUNT);
+    }
   });
 
   it("gives family B its own, and nothing of A", async () => {
