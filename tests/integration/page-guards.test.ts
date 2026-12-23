@@ -330,6 +330,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/connect/registration", names: "all", why: "the portal's registration with Boosters Rocket Connect makes and seals its private key, and asks the relay about it (Connect through Boosters Rocket, slice 2; in the core since the Boosters Rocket Connect item)" },
   { module: "@/plugins/quickbooks/turn-off", names: "all", why: "turning QuickBooks off reads the whole queue, every buy-out and every family's figures for the carry-over (stage 5's slice P9)" },
   { module: "@/lib/settings/turn-off", names: "all", why: "the turn-off marks paid every family the books last showed as paid, reading every family's figures (stage 5's slice P9)" },
+  { module: "@/lib/settings/turn-signing", names: "all", why: "turning a signing service on and off counts every family's unfinished forms (the signing spec, section 5)" },
   { module: "@/plugins/quickbooks/switch/switch", names: "all", why: "the switch page counts what a change of company ends and keeps: every family's links, records, requests and buy-outs (stage 4's slice M8)" },
   { module: "@/plugins/quickbooks/books/contact-take-in", names: "all", why: "the take-in of contact details reads every person, guardian row, family and cached customer at once (stage 3's slice 11a)" },
   { module: "@/lib/files/club-staff", names: "all", why: "staff add, replace, rename, move and remove the club files every family can open (issue #342)" },

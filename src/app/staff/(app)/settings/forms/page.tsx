@@ -2,8 +2,11 @@ import { requirePluginPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { apiFailing, formsSummary } from "@/plugins/documenso/settings";
 import { Card, KeyValue, LinkButton, LocalTime } from "@/app/components/ui";
+import { formsUsing, signingBlockers } from "@/lib/settings/turn-signing";
+import { turnOffSigningAction } from "../integrations/actions";
 import { IntegrationHead, IntegrationHealth } from "../integration-head";
 import { healthLines, signingRow } from "../statuses";
+import { TurnOffSigning } from "./turn-off";
 
 export const metadata = { title: "Forms settings" };
 export const dynamic = "force-dynamic";
@@ -13,13 +16,15 @@ export const dynamic = "force-dynamic";
  * Settings spec): its head with the status, what is set, its Health line, and the change. Admin only: the API token
  * can read every signed form. The saved token and webhook secret are never sent to this page; it shows only whether
  * each is saved. It shows no family's data, so opening it is not audited. The steps are on their own page
- * (setup/page.tsx). Documenso has no disconnect, and this page adds none.
+ * (setup/page.tsx). Turning Documenso off is the Integrations page's own permission: Admins hold both.
  */
 export default async function FormsSettingsPage() {
   const ctx = await requirePluginPage("documenso", "Settings.Forms.ReadWrite");
   const [summary, row, lines] = await Promise.all([formsSummary(), signingRow(), can(ctx.effective, "Admin.Health.Read") ? healthLines() : []]);
   const when = (iso: string | null) => (iso ? <LocalTime iso={iso} /> : "Not yet");
   const failing = apiFailing(summary.status);
+  const mayTurnOff = can(ctx.effective, "Settings.Integrations.ReadWrite");
+  const [blockers, forms] = mayTurnOff ? await Promise.all([signingBlockers("documenso"), formsUsing("documenso")]) : [[], 0];
   return (
     <main className="wrap single">
       <IntegrationHead of="documenso" title="Documenso" status={row!.status}
@@ -51,6 +56,12 @@ export default async function FormsSettingsPage() {
         <p className="settings-open"><LinkButton href="/staff/settings/forms/setup" variant="filled">Configure</LinkButton></p>
       </Card>
       </div>
+
+      <Card title="Turn off" titleId="forms-off-h">
+        <p>For a club that no longer needs its own PDFs signed in Documenso.</p>
+        {mayTurnOff ? <TurnOffSigning blockers={blockers} forms={forms} act={turnOffSigningAction.bind(null, "documenso")} />
+          : <p className="hint">Only an Admin can turn Documenso off.</p>}
+      </Card>
     </main>
   );
 }

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { requireStaffPage } from "@/lib/guards";
-import { accountingOn, accountingPlugins, installedPlugin, settingsOff } from "@/plugins";
+import { accountingOn, accountingPlugins, installedPlugin, settingsOff, signingPlugins, signingProvider } from "@/plugins";
 import { Badge, CalendarDate, List, ListRow, Notice, StatusDot } from "@/app/components/ui";
 import { SettingsHeader } from "../back-to-settings";
 import { integrationItems, type IntegrationKey } from "../sections";
@@ -8,7 +8,7 @@ import { integrationRows, type IntegrationRow } from "../statuses";
 import { IntegrationLogo } from "../integration-logo";
 import { paymentsByHand } from "@/lib/settings/payments";
 import { PaymentsChoice } from "./payments-choice";
-import { setPaymentsAction, turnOnAccountingAction } from "./actions";
+import { setPaymentsAction, turnOnAccountingAction, turnOnSigningAction } from "./actions";
 import { TurnOnButton } from "./turn-on";
 
 export const metadata = { title: "Integrations" };
@@ -19,7 +19,7 @@ const KINDS: { items: readonly (IntegrationKey | string)[]; id: string; title: s
   // In words that fit any accounting system (the spec's decision 3; mock, screen 2a): the row under it names the one on.
   { items: accountingPlugins().flatMap((p) => p.settings ?? []), id: "accounting", title: "Accounting", lede: "Where the club's books are. The portal reads each family's invoices from them and sends only the changes staff ask for.",
     rule: "One accounting system is on at a time, with one company in it." },
-  { items: ["forms"], id: "forms", title: "Forms and signing", lede: "Families can sign forms in the portal with nothing to set up. Connect Documenso if a form needs its own PDF.", rule: "The club's own Documenso, at the address you give." },
+  { items: signingPlugins().flatMap((p) => p.settings ?? []), id: "forms", title: "Signing", lede: "Families can sign forms in the portal with nothing to set up.", rule: "One signing service is on at a time." },
   { items: ["mail"], id: "mail", title: "Outgoing mail", lede: "How sign-in codes, password links, welcome emails and reminders reach parents.", rule: "One way of sending is used at a time." },
   { items: ["sign-in"], id: "staff-sign-in", title: "Staff sign-in", lede: "How board members and directors sign in. Parents sign in with the portal's own passwords and codes, under Parent sign-ins.",
     rule: "Staff can sign in with any that are on." },
@@ -44,7 +44,7 @@ function RowStatus({ row }: { row: IntegrationRow }): ReactNode {
  * its mark, its name, what the portal does with it, its status, and the way to its own page. Its guard is its own
  * permission, Admin only like every integration's (stage 5's slice P8), which also turns an accounting system on and
  * holds the payments choice. A plugin that is off has no row of its own (slice P3: its pages answer Not found); with no
- * accounting system on, the Accounting kind offers each installed one to turn on instead. It shows no family's data, so
+ * accounting system on, the Accounting kind offers each installed one to turn on instead, and the Signing kind the same. It shows no family's data, so
  * opening it is not audited.
  */
 /**
@@ -60,10 +60,34 @@ function turnedOffWords(was: unknown, off: unknown): string | null {
     : `${p.name} is off. Payment requirements are hidden from parents.`;
 }
 
+/** The same once a signing service was turned off (the signing spec, section 5). */
+function signingOffWords(was: unknown): string | null {
+  const p = typeof was === "string" ? installedPlugin(was) : null;
+  return p?.kind === "signing" ? `${p.name} is off. Families can still sign forms in the portal.` : null;
+}
+
+/** The Signing kind while no service is on: the portal signs by itself, and each installed service can be turned on. */
+function SigningOffers({ said }: { said: string | null }): ReactNode {
+  return (
+    <section className="integration-kind" aria-labelledby="kind-forms-h" data-kind="forms">
+      <h2 id="kind-forms-h">Signing</h2>
+      <p className="kind-lede">Families can sign forms in the portal with nothing to set up. <span className="kind-rule">If a form needs its own PDF, turn on one signing service.</span></p>
+      {said && <Notice tone="done">{said}</Notice>}
+      <List label="Signing services">
+        {signingPlugins().map((p) => (
+          <ListRow key={p.key} data-turn-on={p.key} logo={<IntegrationLogo of={p.key as "documenso"} />} title={p.name} meta={p.signing.turnOnHint}
+            action={<TurnOnButton name={p.name} act={turnOnSigningAction.bind(null, p.key)} />} />
+        ))}
+      </List>
+    </section>
+  );
+}
+
 export default async function IntegrationsPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> } = {}) {
   const ctx = await requireStaffPage("Settings.Integrations.ReadWrite");
   const asked = await searchParams;
   const turnedOff = turnedOffWords(asked?.was, asked?.off);
+  const signingOn = (await signingProvider()) !== null;
   const rows = await integrationRows(integrationItems(ctx.effective, await settingsOff()));
   // With no accounting system on, the payments choice (stage 5's slice P5b; the spec's section 2a, mock screen 2b).
   const payments = (await accountingOn()) ? null : (await paymentsByHand()) ? "byHand" as const : "none" as const;
@@ -88,6 +112,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams?
         </section>
       )}
       {KINDS.map((k) => {
+        if (k.id === "forms" && !signingOn) return <SigningOffers key={k.id} said={signingOffWords(asked?.was)} />;
         const mine = rows.filter((r) => k.items.includes(r.item));
         if (mine.length === 0) return null;
         return (

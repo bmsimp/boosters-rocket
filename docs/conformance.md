@@ -625,8 +625,8 @@ unless a row says otherwise.
 
 ## Signing in the portal
 
-`docs/superpowers/specs/2026-12-21-signing-design.md`, slices 1 to 4 (issue #304). Slices 5 to 10, signing services as
-plugins and DocuSeal, aren't built and have no rows yet. Tests are in `tests/`, named by file.
+`docs/superpowers/specs/2026-12-21-signing-design.md`, slices 1 to 7 (issues #304 and #305). Slices 8 to 10,
+DocuSeal, aren't built and have no rows yet. Tests are in `tests/`, named by file.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
@@ -640,6 +640,11 @@ plugins and DocuSeal, aren't built and have no rows yet. Tests are in `tests/`, 
 | F.8 | Each guardian who signed is emailed the words, who signed and the record's code; a page to open and print (section 3, answer 2) | Built | `copies.ts`, `src/app/(parent)/forms/[id]/record/page.tsx`; `forms-portal.test.ts` "goes once to each guardian who signed"; `parent-isolation.test.ts` |
 | F.9 | Staff see the evidence, remind and start again with no service, and Health says nothing is wrong (sections 1 and 3) | Built | `forms-portal.test.ts` "shows the evidence with the words", "reminds with no Documenso", "starts a waiting form again for changed words, and never a signed one" |
 | F.10 | Another family's form is refused, whatever is sent (section 7) | Built | `forms-portal.test.ts` "refuses family A every form of family B" |
+| F.11 | A signing service is a plugin of its own kind, one on at a time, behind one slot; the rules on states, consent and signing places are the core's (section 5) | Built | `src/plugins/types.ts`, `src/lib/forms/service.ts`; `plugin-manifest.test.ts`, `plugin-boundary.test.ts`; `forms-signing.test.ts` |
+| F.12 | Documenso is that plugin, and nothing changes for a club using it: its webhook's address, permission, stored settings and page stay, and a migration turns it on where its address is stored (section 5) | Built | `src/plugins/documenso/`; `migrate-signing-service.test.ts`; `forms-webhook.test.ts`; owner check for a real upgrade |
+| F.13 | An Admin turns a signing service on under Signing on Integrations, and off from its page; while it is off its pages, webhook, Health line and settings row are not there (section 5) | Built | `src/lib/settings/turn-signing.ts`; `turn-signing.test.ts`; `plugin-off.test.ts` |
+| F.14 | Off is refused in words while a form waits, is being sealed, has evidence not kept, or a document is still to withdraw; signed forms stay and still count; the dialog says how many forms use it (section 5) | Built | `turn-signing.test.ts` |
+| F.15 | Documenso's own hosted service, tried by hand (section 5, slice 6) | Not done | Owner check: `docs/runbooks/before-the-first-family.md`, part 4 |
 
 ## Club files
 
@@ -749,7 +754,7 @@ more of them; the roadmap's own Known gaps section is the current list.
 | Step 6 | No staff action closes a stuck, refused or flagged buy-out; no Health line for the check; no staff page of one family's buy-outs | No longer true | `cb8ed77`, `aa35a66`: staff close one no unpaid invoice of stands, from Reconciliation and the family's buy-outs page (`src/plugins/quickbooks/buyouts/close.ts`, `/staff/roster/[id]/buyouts`; `tests/integration/buyouts-close.test.ts`); `b259bfe`: the Health page's `buyout_check` line |
 | Step 6 | Copying a season drops the buy-out price; the move's follow-up row doesn't count buy-outs | No longer true | `aee9768`, `fea2769` |
 | Step 6 | The write queue clears the sent flag on a retry that sent nothing | No longer true | `7e3ba2b`; `roster-queue.test.ts` "stays one that may have been made when a resend after it sends nothing" |
-| Step 6 | The portal reaches Documenso at its public address | Still true | `src/lib/documenso/client.ts` |
+| Step 6 | The portal reaches Documenso at its public address | Still true | `src/plugins/documenso/client.ts` |
 | Step 6 | The image's time zone is `America/Chicago` | No longer true | `aae176f`: the `Dockerfile` sets `TZ=UTC`; `deploy/` sets the club's zone |
 | Step 6 | The parent pages' keyboard journeys are not a committed test | Still true | `docs/accessibility-checks.md` |
 | Step 6 | The Parent sign-ins clean-up preview and several staff pages are still lists | The preview went in stage 3's slice 7a; the other pages are still lists | `docs/ui-backlog.md` |

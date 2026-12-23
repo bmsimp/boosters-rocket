@@ -1,6 +1,6 @@
 # Signing in the portal, and signing services as plugins — design
 
-**Status:** approved by the owner on 2026-12-21, with every recommendation in section 11. Nothing in it is built.
+**Status:** approved by the owner on 2026-12-21, with every recommendation in section 11. Slices 1 to 7 are built (issues #304, #305); 8 to 10, DocuSeal, are not.
 **Asked for by:** the owner, on 2026-12-21 (issue #261): forms signed in the portal itself (#266), then Documenso as a
 plugin, then a second service (#268), all in one spec, built in that order.
 **Mock:** `design/mocks/signing/index.html` (open it from a checkout).
@@ -153,6 +153,11 @@ only to the guardian it belongs to; an unsigned document that is no longer right
 
 The pages, words and matrix take the service's `name`. "Documenso" stays only in its own plugin.
 
+As built (slice 5): `signingPlace(signer)` is a method of what `read()` answers, not a call of its own, so an open of a
+form asks the service once. The slot has two more parts, `templateHelp()` (what staff read by the template picker) and
+an optional `asked()` (for the service's own note of the worker's pass). The worker's forms jobs stay the core's and go
+through the slot, as the store's job does, so Documenso's plugin names no job.
+
 ### Documenso moves
 
 `src/lib/documenso/`, its settings, template rules, webhook work and jobs go to `src/plugins/documenso/`. For a club
@@ -175,6 +180,9 @@ settle it: a form waiting for a signature, a signed form still being sealed, evi
 to withdraw. Signed forms stay readable and still count, because the core holds them. A form that used the service reads
 "Not ready yet" until staff choose "Signed in the portal" or attach a template of the next one. The dialog says how many
 forms that is before the press.
+
+As built (slice 7): a document an open began and never finished, which no guardian was given, is handed to the worker to
+withdraw by the press, and turning off waits for that as for any other withdrawal.
 
 ## 6. The second service: DocuSeal
 

@@ -95,9 +95,10 @@ to an account by its email address, so only use a directory where nobody can cho
 
 1. In Documenso, signed in as the forms account, open the team's settings, **API Tokens**, and create a token that
    doesn't expire. Copy it.
-2. In the portal, as an Admin: **Settings**, **Forms (Documenso)**, **Configure**. In step 1, enter Documenso's address
-   exactly as `DOCUMENSO_URL` in `deploy/.env` (same name, `https`, no port unless it has one) and paste the token.
-   **Save**.
+2. In the portal, as an Admin: **Settings**, **Integrations**. Under **Signing**, press **Turn on Documenso**, which
+   opens its steps (once it is on, they are at **Settings**, **Integrations**, **Documenso**, **Configure**). In
+   step 1, enter Documenso's address exactly as `DOCUMENSO_URL` in `deploy/.env` (same name, `https`, no port unless it
+   has one) and paste the token. **Save**.
 3. Step 2, **Check the connection**. It asks Documenso whether it is healthy, then makes one call with the token.
 4. Step 3, **Make the secret**, and copy it (it is shown once), and copy the **Webhook URL** the page shows.
 5. In Documenso, the team's settings, **Webhooks**, add a webhook: paste the address and the secret, and tick every
@@ -120,6 +121,19 @@ to an account by its email address, so only use a directory where nobody can cho
 4. Before forms go live, have the club's lawyer read the words parents agree to before they sign (shown on a form's
    page above **I agree to sign electronically**) and one sealed form with its certificate page and audit log
    ([before the first family, part 4](before-the-first-family.md#4-documenso-and-entra-a-full-installation)).
+
+## Documenso's own hosted service
+
+The portal takes any https address, so Documenso's hosted service may work with no server to run. Nobody has tried it
+with a real account yet: [before the first family, part 4](before-the-first-family.md#4-documenso-and-entra-a-full-installation)
+has the check. Until its answer is written here, run your own.
+
+## Turning Documenso off
+
+**Settings**, **Integrations**, **Documenso**, **Turn off Documenso**. The portal refuses while a form there is waiting
+for a signature, being sealed, or not yet copied into the portal, and says where to look. Signed forms stay in the
+portal. The address and the API token are kept, so it can be turned on again. Stop the `documenso` service only after
+the portal says it is off.
 
 ## Trusted time on signatures (a decision for the club)
 

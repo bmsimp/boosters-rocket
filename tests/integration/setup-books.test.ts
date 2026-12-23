@@ -152,6 +152,13 @@ describe("setup's Your books step", () => {
     expect((await audits()).map((a) => a.before)).toEqual(expect.arrayContaining([{ books: "quickbooks" }]));
   });
 
+  it("leaves a plugin of another kind on when the answer is given again", async () => {
+    await saveSetupBooksAction(form({ books: "quickbooks", payments: "none" })).catch(() => undefined);
+    await db.update(setting).set({ value: ["quickbooks", "documenso"] }).where(eq(setting.key, "plugins.on"));
+    await saveSetupBooksAction(form({ books: "none", payments: "none" })).catch(() => undefined);
+    expect(await storedOn()).toEqual(["documenso"]);
+  });
+
   it("refuses anything but the page's words, and saves nothing", async () => {
     for (const f of [{ books: "xero" }, { books: "none" }, { books: "none", payments: "maybe" }, {}] as Record<string, string>[]) {
       expect(await redirectOf(saveSetupBooksAction(form(f)))).toBe("/setup?step=books&error=books_choice");

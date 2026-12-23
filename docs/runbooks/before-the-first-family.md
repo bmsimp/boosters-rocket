@@ -615,7 +615,13 @@ The proof-of-concept host has no Documenso. Forms need a full installation from 
     [backups, "Checking a backup can be restored"](backups.md#checking-a-backup-can-be-restored) says. If you want it
     proven end to end, start a second Documenso against the restored database.
     **Pass:** each says `Restored ...`. **If not:** its message and exit code.
-19. **Settle the portal's address before parents are offered passkeys.** A passkey belongs to `APP_URL`'s host name:
+19. **Optional: Documenso's own hosted service,** in place of a Documenso the club runs. With an account there, on a
+    test portal: make a team and an API token, then **Settings**, **Integrations**, **Turn on Documenso**, and enter
+    the hosted service's address and the token. Attach a template and sign it as a test parent.
+    **Pass:** **Check the connection** answers, the frame opens inside the portal, the form becomes "Signed", its three
+    files are on the form's evidence page, and Documenso emailed the signer nothing. **If not:** note the step and what
+    the page or Health said. Either way, write the answer in [Documenso](documenso.md#documensos-own-hosted-service).
+20. **Settle the portal's address before parents are offered passkeys.** A passkey belongs to `APP_URL`'s host name:
     once parents have added passkeys, changing the address stops every one, and the sign-in page keeps asking for
     them until an Admin removes them all in one press on **Settings**, **Parent sign-ins** (check 34 of part 3). After
     it a parent with an authenticator app signs in with it; one with neither loses their backup codes with the
