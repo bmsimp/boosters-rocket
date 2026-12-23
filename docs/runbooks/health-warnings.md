@@ -312,6 +312,20 @@ and near the shift emails everyone waiting instead.
 - **"N form requirements of the current season aren't written yet"**: write the form's words, or attach its Documenso
   template, on each requirement's page.
 
+## Staff sign-in
+
+Shown once Microsoft or Google is set up for staff. "Working" says when the Microsoft certificate expires.
+
+- **"Microsoft: the certificate expires ..."** or **"... expired ..."** It has 30 days or less left, or has expired. Once it expires, nobody can
+  sign in with Microsoft, and if the portal sends email through Microsoft 365, its email stops too. **Open sign-in
+  settings**, then **Replace certificate**: download the new one, add it to the app in Entra, and press **Check and
+  switch**. If the line says a replacement is ready, start at the download. Every active Admin is also emailed 30 and 7
+  days before.
+- **"Google: the client secret expires ..."** Make a new client secret in Google's console and save it in the sign-in
+  settings.
+- **"... can't be read with this server's encryption key."** `SETTINGS_ENCRYPTION_KEY` in the env file isn't the one it
+  was saved with, usually after a restore. Put the old key back, or replace the certificate (or enter the secret again).
+
 ## Parent sign-ins
 
 - **"On"**, with "Parents sign in with their email and password, and on a device the portal doesn't know yet, a code
