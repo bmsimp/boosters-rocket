@@ -106,7 +106,7 @@ test("a fundraiser is added, its shares given, and the credit used on a payment 
   await expect(box).toHaveCount(0);
   await pictures(page, "used", project);
 
-  // Lowering nothing: the payment's page has the use, and Put it back.
+  // The payment's page has the use, with the way to put it back.
   await page.goto(`/staff/seasons/progress/${feeId}`);
   await expect(page.getByText("Paid with fundraising credit").first()).toBeVisible();
   await pictures(page, "progress", project);
@@ -130,7 +130,7 @@ test("a fundraiser is added, its shares given, and the credit used on a payment 
   await sql`UPDATE fundraising_use SET cents = 15000 WHERE id <> ${E2E_FUNDRAISING.otherUse}`;
 
   await page.goto(`/staff/seasons/progress/${feeId}`);
-  await page.getByRole("button", { name: /^Put it back.*Quetzalcoatl/ }).click();
+  await page.getByRole("button", { name: /^Put back \$150\.00 of credit.*Quetzalcoatl/ }).click();
   await pictures(page, "put-back-ask", project, false);
   await dialog.getByRole("button", { name: "Put it back" }).click();
   await expect(page.getByText("$150.00 is back in the family's balance.")).toBeVisible();
