@@ -181,7 +181,7 @@ const OTHER_PAGES: Record<string, string> = {
  * src/proxy.ts leaves alone while setup is open; anything else is redirected to /setup.
  */
 const ROUTE_HANDLERS: Record<string, string> = {
-  "src/app/api/auth/parent/[...all]/route.ts": "Better Auth's own handler for the parent door; the routes a parent doesn't need answer 404 (PARENT_DISABLED_PATHS in src/lib/auth/parent-auth.ts, tests/integration/parent-door.test.ts).",
+  "src/app/api/auth/parent/[...all]/route.ts": "Better Auth's own handler for the parent door; the routes a parent doesn't need answer 404, and the return from Google or Microsoft acts only for the session its signed cookie names, tests/integration/connected-accounts.test.ts (PARENT_DISABLED_PATHS in src/lib/auth/parent-auth.ts, tests/integration/parent-door.test.ts).",
   "src/app/api/auth/staff/[...all]/route.ts": "Better Auth's own handler for the staff door (src/lib/auth/staff-auth.ts); the routes staff don't need answer 404 (STAFF_DISABLED_PATHS there), and portal sign-in's three do while it is off (tests/integration/staff-passkey.test.ts).",
   "src/app/api/documenso/webhook/route.ts": "The secret Documenso sends in X-Documenso-Secret, compared in constant time; without it, a bare 404. A message is only a hint: the handler stores what Documenso's API says about the portal's own request, never what the body says, and answers with no data (tests/integration/forms-webhook.test.ts).",
   "src/app/staff/(app)/calendar/[id]/who-came/download/route.ts": "The staff session and Calendar.Attendance.ReadWrite, checked in the handler first; anyone else is redirected with no rows, and an event with no list is Not found (tests/integration/calendar-absence.test.ts)",
@@ -727,6 +727,13 @@ const PARENT_CODE_ELSEWHERE = [
   // Adding, naming and removing passkeys on /family/sign-in (slice SI-7b): the presses and the add's work at
   // /portal-passkey/add, each for the session's own person alone, a passkey's id looked for only among theirs.
   "src/lib/parents/passkey-settings.ts",
+  // Connecting and disconnecting the person's own Google and Microsoft accounts (the spec of 2026-12-21, slice 2): the
+  // round trip, the provider's side of it, and the rows, each for the session's own person alone.
+  "src/lib/parents/connected-accounts.ts",
+  "src/lib/parents/account-providers.ts",
+  "src/lib/auth/parent-account-trip.ts",
+  "src/lib/auth/parent-account-provider.ts",
+  "src/lib/auth/parent-provider-address.ts",
   // The passkey offer on Home (slice SI-8): who is offered and "Not now", for the session's own person and device
   // alone, the pure rule and the offer's words.
   "src/lib/parents/passkey-offer.ts",

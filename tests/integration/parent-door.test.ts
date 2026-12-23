@@ -420,6 +420,8 @@ describe("the parent door", () => {
       // request's cap, asking again at the code check's.
       "/passkey/generate-register-options": { window: 60, max: 60 }, "/portal-passkey/add": { window: 60, max: 60 },
       "/portal-passkey/again": { window: 60, max: 180 },
+      "/portal-account/google/start": { window: 60, max: 180 }, "/portal-account/google": { window: 60, max: 180 },
+      "/portal-account/microsoft/start": { window: 60, max: 180 }, "/portal-account/microsoft": { window: 60, max: 180 },
     });
     expect((o.rateLimit as { enabled?: boolean } | undefined)?.enabled).toBeUndefined(); // Better Auth's default: on only in production
   });
@@ -471,7 +473,8 @@ describe("the parent door", () => {
     // its registration is run in process by the add; listing, naming and removing are the portal's own).
     const reachable = ["/get-session", "/sign-out", "/portal-password/check", "/portal-code/resend", "/portal-code/check", "/portal-app/check",
       "/portal-passkey/check", "/passkey/generate-authenticate-options", "/passkey/generate-register-options", "/portal-passkey/add",
-      "/portal-passkey/again", "/ok", "/error"];
+      "/portal-passkey/again", "/portal-account/google/start", "/portal-account/google", "/portal-account/microsoft/start", "/portal-account/microsoft",
+      "/ok", "/error"];
     // Path-parameter routes can't be listed in disabledPaths (it matches exact paths). Neither can do anything here:
     // there are no social providers to call back to, and /reset-password/:token only redirects with a reset row of
     // Better Auth's own verification table, which the portal never writes: a person's password is set and reset by the

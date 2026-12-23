@@ -48,7 +48,7 @@ export const staffSetupMessage = (b: Brand, to: string, o: { link: string; life:
 export const certificateExpiringMessage = (b: Brand, to: string, o: { day: string; dayShort: string; mailStops: boolean; link: string }): MailMessage =>
   renderEmail(T.certificateExpiring, b, to, o);
 /** The mail of an Admin's reset of a parent's sign-in. It names no family, student, other person or Admin. */
-export const signinResetMessage = (b: Brand, to: string, o: { link: string; life: string; contact: string | null; strict: boolean }): MailMessage =>
+export const signinResetMessage = (b: Brand, to: string, o: { link: string; life: string; contact: string | null; strict: boolean; accounts?: readonly string[] }): MailMessage =>
   renderEmail(T.signinReset, b, to, o);
 /** The club's answer to a parent who asked for another guardian: the name they typed, never why, nor who has the address. */
 export const guardianRequestAnsweredMessage = (b: Brand, to: string, o: { name: string; added: boolean; link: string }): MailMessage =>
@@ -62,6 +62,8 @@ export const registrationDeclinedMessage = (b: Brand, to: string): MailMessage =
 /** The notice after a parent changed their password in sign-in settings. No link that acts. */
 export const passwordChangedMessage = (b: Brand, to: string, o: { passwordPage: string; contact: string | null }): MailMessage =>
   renderEmail(T.passwordChanged, b, to, o);
+/** To the person each time a Google or Microsoft account is connected to their sign-in: never which account. */
+export const accountConnectedMessage = (b: Brand, to: string, o: { provider: string; contact: string | null }): MailMessage => renderEmail(T.accountConnected, b, to, o);
 
 /** On signing up for a shift: the shift, until when it can be cancelled, and a calendar file. */
 export const volunteerSignupMessage = (b: Brand, to: string, o: { who: VolunteerWho; shift: VolunteerShiftWords; contact: string; cancelUntil: string | null; link: string; calendar: string }): MailMessage =>

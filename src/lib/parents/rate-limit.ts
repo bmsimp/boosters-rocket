@@ -8,7 +8,7 @@ export type RateLimitKind = "code_send_email" | "code_send_ip" | "code_check_ip"
   | "password_try_ip" | "password_reask_parent" | "password_change_parent" | "signin_settings_parent" | "second_step_parent"
   | "signin_reset_person" | "calendar_feed_token" | "calendar_feed_miss_ip" | "calendar_link_parent" | "absence_parent" | "store_check_parent" | "store_checkout_parent" | "store_code_parent"
   | "staff_passkey_ip" | "staff_link_ip" | "staff_link_token" | "staff_link_person"
-  | "guardian_ask_parent"
+  | "guardian_ask_parent" | "account_trip_state"
   | "register_ask_ip" | "register_ask_email" | "register_ask_day" | "register_send_ip" | "register_send_token";
 const WINDOW_MS = 15 * 60 * 1000;
 /**
@@ -153,6 +153,9 @@ export const RATE_LIMITS: Record<RateLimitKind, { max: number; windowMs: number 
   // ask that passes the other two, whatever the address, so a full day says nothing about one. Sending the form is held
   // per IP address, a flood stop for a registration night on the school's one address, and per emailed link, since a
   // family may correct a few mistakes before it goes. The two per IP address are not applied with no address.
+  // The return from Google or Microsoft (parent-account-trip.ts): one per state, counted under its hash, so a return loaded twice,
+  // or two at once, is believed once. Kept longer than the state's own ten minutes.
+  account_trip_state: { max: 1, windowMs: WINDOW_MS },
   register_ask_ip: { max: 60, windowMs: WINDOW_MS },
   register_ask_email: { max: 3, windowMs: WINDOW_MS },
   register_ask_day: { max: 300, windowMs: 24 * 60 * 60 * 1000 },

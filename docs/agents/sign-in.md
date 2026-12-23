@@ -212,7 +212,7 @@ Issue #192 (the owner's decisions of 2026-12-17; open questions 8, 22 and 36). T
 
 ## The club's Google and Microsoft apps for parents
 
-`docs/superpowers/specs/2026-12-21-parent-google-microsoft-sign-in-design.md`, slice 1 (issue #311): the settings alone. No parent or sign-in page reads them, no endpoint answers the redirect URI yet, and there is no switch: a saved app reads Off, and the switch comes with the parents' buttons (slice 3).
+`docs/superpowers/specs/2026-12-21-parent-google-microsoft-sign-in-design.md`, slice 1 (issue #311): the settings. Connecting an account reads them ("Connected accounts", below); no sign-in page does, and there is no switch: a saved app reads Off, and the switch comes with the parents' buttons (slice 3).
 
 - **Two more keys of `auth_provider`,** `parent-google` and `parent-microsoft` (`src/lib/auth/provider-fields.ts`), never the staff ones. "Provider" alone means staff's: `PROVIDER_KEYS`, `isProviderKey()`, `providerSummaries()`, `loadProviders()` and `workingStaffProviders()` leave the parents' out, so one never counts as a way for staff to sign in, in setup or in the last-Admin rule, and saving one doesn't rebuild the staff door. The parents' are read by `parentProviderSummaries()`.
 - **The pages** are `/staff/settings/parent-google` and `/staff/settings/parent-microsoft`, each with its `/setup` (`settings/parent-provider.tsx`), items of Settings, Integrations under `Settings.SignIn.ReadWrite`. Their actions (`parent-provider-actions.ts`) take only a parent key, as the staff ones take only a staff key.
@@ -221,6 +221,20 @@ Issue #192 (the owner's decisions of 2026-12-17; open questions 8, 22 and 36). T
 - **The certificate** is `parent-microsoft`'s own (`booster-rocket-parents.cer`), made, replaced and retired as staff's is. Its download needs the permission: an open setup gets 404.
 - **Expiry** shows on the app's page, its Integrations row and the staff home's warning, from 30 days before. Neither app being set up needs attention, since a club may want neither.
 - Tests: `tests/integration/parent-provider-settings.test.ts`, `setup-certificates-route.test.ts`, `tests/unit/provider-checks.test.ts`, `provider-parse.test.ts`, and `tests/e2e/parent-provider-settings.spec.ts` in the browser.
+
+## Connected accounts
+
+The same spec, slice 2 (issue #406): a signed-in parent connects a Google or Microsoft account in Sign-in settings and disconnects it. It signs nobody in yet (slice 3).
+
+- **Nobody is offered it in a release.** `accountsOn()` (`src/lib/parents/connected-accounts.ts`) reads the setting `parents.outside_accounts`, which nothing under `src/` writes: slice 3's switch will, with its audit rows. The card is drawn for a provider that is on and readable, or one the parent has connected. Tests turn one on from outside (`providersOn()`, `tests/helpers/connected-accounts.ts`; `tests/e2e/accounts-seed.ts`).
+- **The table** `parent_connected_account`: one row per person and provider, and one per provider's account (two unique indexes). `account_id` is Google's `sub`, or Microsoft's `tid` and `oid` together; `shown_email` is a label for the parent's own page and is never matched on, logged, audited or shown to staff.
+- **The round trip** (`src/lib/auth/parent-account-trip.ts`) is four endpoints of the parent code plugin: `/portal-account/google/start` and `/portal-account/google`, and Microsoft's two. The library's `/sign-in/social` and `/link-social` stay off. The press needs a live session, the ten-minute proof, a password and a provider that is on; it signs a cookie for ten minutes (`setAccountTrip()`, `parent-signin-step.ts`) with the state, the nonce, the PKCE verifier and the session's id. The return clears the cookie whatever follows, believes only that cookie's state and session, spends the state once (`account_trip_state`), reads everything the press read again before it asks the provider, checks the ID token (`parent-account-provider.ts`: signature, audience, issuer, expiry, nonce), and reads it all once more under the person's row before it writes. Scopes are `openid email profile`, with `select_account`; no photo is fetched and no token kept.
+- **What it answers.** The return goes to `/family/sign-in` with `google=` or `microsoft=` and one of four words (`ACCOUNT_OUTCOMES`); the page says it only while it agrees with what is stored. An account another person has gets the same words as every other refusal; the reason is only in the `signin.refused` row (`after.connecting` names the provider).
+- **It makes no session** and never opens or extends the ten minutes. An enrolling session (Strict) can't connect: an account is no factor.
+- **Disconnecting** needs the same proof, and works while the provider is off. A person with no password and no passkey is refused.
+- **What ends it** goes through `dropConnectedAccounts()`, one `parent.account.disconnected` row each with its reason: the parent's press (`asked`), any change of sign-in email (`email_changed`, in `moveSigninEmail()`, so every caller) and an Admin's reset (`reset`). Signing out everywhere, a password change or reset, a block and a switch to Strict keep it.
+- **The email** `accountConnected` goes to the sign-in address after the commit, for each new connection; the same account again sends none.
+- Tests: `tests/integration/connected-accounts.test.ts` (the round trip against a stand-in for both providers, with every forged, missing, reused, expired and borrowed value), `connected-accounts-pages.test.ts`, and `tests/e2e/connected-accounts.spec.ts` in the browser. What only a real phone shows is check 50 of `docs/runbooks/before-the-first-family.md`.
 
 ## Tests and helpers
 

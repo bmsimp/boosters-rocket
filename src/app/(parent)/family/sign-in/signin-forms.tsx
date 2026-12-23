@@ -300,7 +300,7 @@ export function SetupLinkForm() {
 export type ListedDevice = { id: string; thisOne: boolean; createdAt: string; lastUsedAt: string };
 
 /** Calls `then` once, when it is drawn: AskAgain draws it once the parent has shown it's them. */
-function WhenDrawn({ then }: { then: () => void }) {
+export function WhenDrawn({ then }: { then: () => void }) {
   useEffect(() => { then(); }, [then]);
   return null;
 }

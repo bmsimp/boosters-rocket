@@ -128,6 +128,11 @@ function buildParentAuth() {
       [PASSKEY_REGISTER_PATH]: { window: 60, max: RATE_LIMITS.code_send_ip.max },
       "/portal-passkey/add": { window: 60, max: RATE_LIMITS.code_send_ip.max },
       "/portal-passkey/again": { window: 60, max: RATE_LIMITS.code_check_ip.max },
+      // Connecting a Google or Microsoft account: the press and the return, each at the passkey check's cap.
+      "/portal-account/google/start": { window: 60, max: RATE_LIMITS.code_check_ip.max },
+      "/portal-account/google": { window: 60, max: RATE_LIMITS.code_check_ip.max },
+      "/portal-account/microsoft/start": { window: 60, max: RATE_LIMITS.code_check_ip.max },
+      "/portal-account/microsoft": { window: 60, max: RATE_LIMITS.code_check_ip.max },
     } },
     account: { accountLinking: { enabled: false } },
     // The visitor's address comes from the portal's one reading of it (client-address.ts), not from a header named here.

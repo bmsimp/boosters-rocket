@@ -1,5 +1,6 @@
 import { getClubSettings } from "@/lib/settings/club";
 import { emailLinkVerdict } from "@/lib/parents/email-link";
+import { clubUsesAccounts } from "@/lib/parents/connected-accounts";
 import { EMAIL_LINK_COPY } from "@/lib/parents/email-link-copy";
 import { ClubBar } from "@/app/components/club-bar";
 import { PoweredBy } from "@/app/components/powered-by";
@@ -20,12 +21,12 @@ export const dynamic = "force-dynamic";
  */
 export default async function ConfirmEmailLinkPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const [club, verdict] = await Promise.all([getClubSettings(), emailLinkVerdict(token)]);
+  const [club, verdict, accounts] = await Promise.all([getClubSettings(), emailLinkVerdict(token), clubUsesAccounts()]);
   return (
     <>
       <ClubBar name={club.name} shortName={club.shortName} logo={club.logo} nav={[]} />
       <main className="wrap signin">
-        <EmailLinkBody token={token} usable={verdict.ok} />
+        <EmailLinkBody token={token} usable={verdict.ok} accounts={accounts} />
       </main>
       <footer className="signin-foot"><PoweredBy variant="color" /></footer>
     </>

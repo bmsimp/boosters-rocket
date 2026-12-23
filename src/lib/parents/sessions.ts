@@ -265,7 +265,12 @@ export async function renewParentSession(s: { id: string; expiresAt: Date }, now
  *   SI-8), in a transaction of its own, takes the person's row FOR UPDATE and no other lock, reads the session, its
  *   device and the person's count under it, then updates the device the session names (`passkey_offered_at`), then the
  *   person's row (`passkey_offer_declines`). It touches no session, and every writer that deletes devices finds the
- *   person's row held or waits for it.
+ *   person's row held or waits for it;
+ * - a person's connected Google and Microsoft accounts (`parent_connected_account`, connected-accounts.ts, issue #406)
+ *   come after their passkeys and before their devices: connecting takes the parents' settings lock shared, then the row
+ *   FOR UPDATE, reads the session, the password and the guardian rows under them, then inserts the account (two people
+ *   with one account at once are settled by its unique index); disconnecting takes the row FOR UPDATE, then deletes it;
+ *   and a change of sign-in email (moveSigninEmail()) and the staff reset, which hold the row, delete them all.
  */
 export async function lockedPerson(tx: Tx, parentId: string): Promise<{ email: string; blocked: boolean } | null> {
   const [p] = await tx.select({ email: parent.email, blocked: parent.blocked }).from(parent).where(eq(parent.id, parentId)).for("key share");

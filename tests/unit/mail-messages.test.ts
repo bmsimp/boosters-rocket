@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { changeCodeMessage, signinCodeMessage, welcomeMessage, emailChangeConfirmMessage, emailChangeNoticeMessage, staffEmailConfirmMessage, staffEmailNoticeMessage, testMessage, signedFormCopyMessage, formReminderMessage, volunteerSignupMessage,
-  passwordSetupMessage, passwordResetMessage, choosePasswordMessage, passwordChangedMessage, signinResetMessage, clubMessageMail, guardianRequestAnsweredMessage, continueRegistrationMessage, alreadyRegisteredMessage, registrationDeclinedMessage } from "@/lib/mail/messages";
+  passwordSetupMessage, passwordResetMessage, choosePasswordMessage, passwordChangedMessage, accountConnectedMessage, signinResetMessage, clubMessageMail, guardianRequestAnsweredMessage, continueRegistrationMessage, alreadyRegisteredMessage, registrationDeclinedMessage } from "@/lib/mail/messages";
 
 const b = { clubName: "FZN <Band> Boosters", color: "#5b2a86" };
 /** A mail's own words: its text without the "Powered by" footer every mail ends with (tested on its own below). */
@@ -270,6 +270,22 @@ describe("mail messages", () => {
       expect(m.html).toContain("FZN &lt;Band&gt; Boosters");
       expect(m.html).not.toContain("<Band>");
     });
+  });
+
+  // The notice after a Google or Microsoft account is connected (the spec of 2026-12-21, section 2).
+  it("says which company's account can now sign in, what to do if it wasn't them, and holds no link", () => {
+    const m = accountConnectedMessage(b, "ana@example.com", { provider: "Google", contact: "treasurer@boosters.example.org" });
+    expect(m.subject).toBe("An account was connected to your FZN <Band> Boosters sign-in");
+    expect(m.text).toContain("A Google account can now sign in to FZN <Band> Boosters as you. If you didn't do this, tell the club.");
+    expect(m.text).toContain("You can write to the club at treasurer@boosters.example.org.");
+    expect(m.html).not.toMatch(/<a\s/);
+  });
+
+  it("a reset says the accounts it disconnected, and nothing of them when there were none", () => {
+    const o = { link: "https://portal.example.org/sign-in/set-up/t", life: "7 days", contact: null, strict: false };
+    expect(signinResetMessage(b, "ana@example.com", { ...o, accounts: ["Google"] }).text).toContain("Your Google account was disconnected too.");
+    expect(signinResetMessage(b, "ana@example.com", { ...o, accounts: ["Google", "Microsoft"] }).text).toContain("Your Google and Microsoft accounts were disconnected too.");
+    expect(signinResetMessage(b, "ana@example.com", { ...o, accounts: [] }).text).toBe(signinResetMessage(b, "ana@example.com", o).text);
   });
 
   // The notice after a password changed in sign-in settings (slice SI-5a; src/lib/parents/signin-settings.ts).

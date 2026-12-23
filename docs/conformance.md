@@ -421,8 +421,8 @@ how each rule is built is `docs/agents/sign-in.md`. The pages are `/sign-in`, `/
 
 ## Parents sign in with Google or Microsoft
 
-`docs/superpowers/specs/2026-12-21-parent-google-microsoft-sign-in-design.md`, by its slices (section 7). Slice 1 is
-built; what it doesn't name isn't.
+`docs/superpowers/specs/2026-12-21-parent-google-microsoft-sign-in-design.md`, by its slices (section 7). Slices 1
+and 2 are built; what it doesn't name isn't.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
@@ -431,7 +431,11 @@ built; what it doesn't name isn't.
 | G.3 | Each has its steps, its values and a check; a secret is sealed, and never reaches a page or an audit row (section 4) | Built | `checkParentGoogle()` (`src/lib/auth/provider-checks.ts`); `parent-provider-settings.test.ts` "checks, seals and saves, audited in words that hold no secret", "saves nothing Google refuses" |
 | G.4 | Google's page says a home page and a privacy policy are needed, and that the club gives its own (section 4) | Built | `parent-provider-settings.test.ts` "say what the club needs first" |
 | G.5 | An on and off switch for each (section 4) | Missing | It comes with the parents' buttons, slice 3 (the owner's answer of 2026-12-22); `parent-provider-settings.test.ts` "say Off once an app is saved, with no button that turns it on" |
-| G.6 | Connecting an account, signing in with it and the set-up page's buttons (sections 2, 3, 5 and 6) | Missing | Slices 2 to 4 |
+| G.6 | A signed-in parent connects an account and disconnects it, with the ten-minute proof; another person's account is refused without saying so; the only way in can't be disconnected (sections 2, 3 and 6) | Built. No release offers it until slice 3's switch | `src/lib/auth/parent-account-trip.ts`, `src/lib/parents/connected-accounts.ts`; `connected-accounts.test.ts`, `connected-accounts-pages.test.ts`, `tests/e2e/connected-accounts.spec.ts` |
+| G.7 | Each new connection is emailed to the parent (section 2) | Built | `accountConnected` (`src/lib/email-templates/catalog.ts`); `connected-accounts.test.ts`, `mail-templates.test.ts` |
+| G.8 | A changed sign-in email and an Admin's reset disconnect; signing out everywhere, a password change, a block and Strict don't (section 5) | Built | `moveSigninEmail()` and `resetSignin()`, both through `dropConnectedAccounts()`; `connected-accounts.test.ts` |
+| G.9 | A parent's page tells staff which kind is connected, never its address (section 4) | Built | `src/app/staff/(app)/parents/[id]/page.tsx`; `connected-accounts-pages.test.ts` |
+| G.10 | Signing in with an account, the club's switch and turning it off, and the set-up page's buttons (sections 2, 3 and 5) | Missing | Slices 3 and 4 |
 
 ## Accounting as a plugin
 

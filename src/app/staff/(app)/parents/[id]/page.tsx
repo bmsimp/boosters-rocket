@@ -15,6 +15,9 @@ import { familyPage } from "@/app/staff/(app)/family-pages";
 import { lifeWords } from "@/lib/parents/link-delivery";
 import { LINK_LIFE_MS } from "@/lib/parents/signin-links";
 import { signinHeld } from "@/lib/parents/signin-reset";
+import { ACCOUNT_NAMES } from "@/lib/parents/account-providers";
+import { connectedProviders } from "@/lib/parents/connected-accounts";
+import { accountsNamed } from "@/lib/parents/signin-settings-copy";
 import { signinEmailState } from "@/lib/parents/staff-email-change";
 import { accountingOn, booksWrittenTo, recordSends } from "@/plugins";
 
@@ -66,10 +69,13 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
     : signinEmail.setUp && parentDoorClosed(settings) && !signinEmail.waiting ? "Parent sign-ins are switched off."
     : null;
   const familyPages = !pagesStand ? [] : p.families.flatMap((f) => (!f.previousCompany && f.open && f.familyId !== null && f.pageStands ? [{ key: f.guardianId, id: f.familyId, name: f.familyName }] : []));
+  // Whether a Google or Microsoft account is connected, never its address (the spec of 2026-12-21, section 4).
+  const accounts = (await connectedProviders(p.parentId)).map((a) => ACCOUNT_NAMES[a]);
   // When they last signed in, their password and their welcome: shown to every reader of the page.
   const signinFacts = [
     { key: "signin", label: "Last signed in", value: p.lastSigninAt ? <LocalTime iso={p.lastSigninAt} /> : "Never" },
     { key: "password", label: "Password", value: p.hasPassword ? "Chosen" : "Not chosen yet" },
+    ...(accounts.length > 0 ? [{ key: "accounts", label: "Connected account", value: accounts.join(" and ") }] : []),
     // Owed while welcomed before: the mail an Admin asked for on the parents' settings page, with a link to choose a password.
     { key: "welcome", label: "Welcome email", value: p.welcomedAt ? <>Sent <LocalTime iso={p.welcomedAt} />{p.welcomeOwed ? ". An email with a link to choose a password is waiting to be sent" : null}</>
       : p.welcomeOwed ? "Waiting to be sent" : "Not sent" },
@@ -175,7 +181,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
             : parentDoorClosed(settings) ? <Notice tone="info" live="none">Parent sign-ins are switched off, so there&apos;s nothing to reset.</Notice>
             : (
               <>
-                <p>Resetting signs this person out everywhere and removes their password, passkeys, authenticator app and backup codes, and the phones and computers the portal remembered for them. They&apos;re emailed a new link to choose a password, which works once, for {lifeWords(LINK_LIFE_MS.setup)}. {settings.level === "strict"
+                <p>Resetting signs this person out everywhere and removes their password, passkeys, authenticator app and backup codes, and the phones and computers the portal remembered for them.{accounts.length > 0 && ` It disconnects their ${accountsNamed(accounts)} too.`} They&apos;re emailed a new link to choose a password, which works once, for {lifeWords(LINK_LIFE_MS.setup)}. {settings.level === "strict"
                   ? "The club is at Strict: once they've chosen a password, the portal asks them to add a passkey or an authenticator app before they see anything else."
                   : "Choosing it signs them in on that phone or computer; on another one they sign in with that password and a code emailed to them. They can then add a passkey or an authenticator app again."} Their families and forms stay as they are.</p>
                 <p>Use it when they&apos;ve lost their phone, passkey or authenticator app and their backup codes, or when passkeys stopped working because the portal&apos;s address changed.</p>

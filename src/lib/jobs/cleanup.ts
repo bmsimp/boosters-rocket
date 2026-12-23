@@ -101,6 +101,7 @@ export const KEPT_TABLES: Record<string, string> = {
   staff_auth_passkey: "a staff member's passkeys, gone with their sign-in account when portal sign-in is turned off; the passkey library's challenges live in staff_auth_verification, deleted when expired",
   parent_auth_user: "Better Auth's parent accounts", parent_auth_account: "Better Auth's parent accounts",
   parent_auth_passkey: "a guardian's own passkeys, kept until they remove one (SI-7b), a staff reset removes them (SI-9a) or an Admin removes those made at an earlier address of the portal (SI-9b), and gone with the person; the passkey library's challenges live in parent_auth_verification, deleted when expired",
+  parent_connected_account: "a guardian's own connected Google and Microsoft accounts, kept until they disconnect one, their sign-in email changes or a staff reset removes them, and gone with the person",
   setting: "the portal's settings, replaced in place; only a retired feature's (RETIRED_SETTINGS) is deleted",
   club_logo: "the club's logo, one row, replaced in place or removed by staff",
   auth_provider: "the staff sign-in set-up, and the club's apps for parents' own accounts", provider_certificate: "the same apps' certificates, rotated by an Admin",

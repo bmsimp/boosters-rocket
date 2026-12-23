@@ -260,9 +260,9 @@ export async function confirmMyEmailChange(ctx: ParentCtx, token: unknown): Prom
     }
     // The address, what the old one held and the sessions, and the new address sent on to the books: shared with a staff
     // member's change (./email-address.ts).
-    const { sessionsEnded, linksDeleted, devicesForgotten, queueIds } = await moveSigninEmail(tx, { parentId: ctx.parentId, from: oldEmail, to: newEmail }, { actor, ip: ctx.ip });
+    const { sessionsEnded, linksDeleted, devicesForgotten, queueIds, accountsDisconnected } = await moveSigninEmail(tx, { parentId: ctx.parentId, from: oldEmail, to: newEmail }, { actor, ip: ctx.ip });
     await writeAudit({ actor, action: "parent.email.save", targetType: "parent", targetId: ctx.parentId, before: { email: oldEmail },
-      after: { email: newEmail, familyId: String(ctx.familyId), sessionsEnded, linksDeleted, devicesForgotten, queueIds }, ip: ctx.ip }, tx);
+      after: { email: newEmail, familyId: String(ctx.familyId), sessionsEnded, linksDeleted, devicesForgotten, queueIds, ...(accountsDisconnected ? { accountsDisconnected } : {}) }, ip: ctx.ip }, tx);
     return "changed";
   });
 

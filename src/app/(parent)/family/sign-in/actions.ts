@@ -4,6 +4,7 @@ import { parentAction } from "@/lib/guards";
 import { askAgainCode, askAgainPassword } from "@/lib/parents/asking-again";
 import { askMySetupLink, changeMyPassword, forgetMyDevice, forgetMyOtherDevices, signOutEverywhere } from "@/lib/parents/signin-settings";
 import { confirmMyAuthenticator, remakeMyBackupCodes, startMyAuthenticator, turnOffMyAuthenticator } from "@/lib/parents/authenticator-settings";
+import { disconnectMyAccount } from "@/lib/parents/connected-accounts";
 import { removeMyPasskey, renameMyPasskey } from "@/lib/parents/passkey-settings";
 
 /**
@@ -91,5 +92,16 @@ export const renamePasskeyAction = parentAction(async (ctx, passkeyId: string, n
 export const removePasskeyAction = parentAction(async (ctx, passkeyId: string) => {
   const result = await removeMyPasskey(ctx, passkeyId as unknown);
   if (result.ok) for (const path of ["/family/sign-in", "/family/email", "/family"]) revalidatePath(path);
+  return result;
+});
+
+/*
+ * Connected Google and Microsoft accounts (the spec of 2026-12-21, slice 2; src/lib/parents/connected-accounts.ts).
+ * Connecting is the door's own round trip (/portal-account/google/start, src/lib/auth/parent-account-trip.ts), whose cookie
+ * is the auth instance's. Disconnecting takes which provider, one of two words, and nothing else.
+ */
+export const disconnectAccountAction = parentAction(async (ctx, provider: string) => {
+  const result = await disconnectMyAccount(ctx, provider as unknown);
+  if (result.ok) revalidatePath("/family/sign-in");
   return result;
 });

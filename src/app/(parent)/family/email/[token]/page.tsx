@@ -1,5 +1,8 @@
 import { requireParentPage } from "@/lib/guards";
 import { EMAIL_COPY, findMyEmailChange } from "@/lib/parents/email-change";
+import { ACCOUNT_NAMES } from "@/lib/parents/account-providers";
+import { connectedProviders } from "@/lib/parents/connected-accounts";
+import { ACCOUNT_COPY, accountsNamed } from "@/lib/parents/signin-settings-copy";
 import { ConfirmEmailForm } from "../email-forms";
 import { Card, LinkButton, PageHeader } from "../../../../components/ui";
 
@@ -18,13 +21,14 @@ export const dynamic = "force-dynamic";
 export default async function ConfirmEmailPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const ctx = await requireParentPage(`/family/email/${token}`);
-  const view = await findMyEmailChange(ctx, token);
+  const [view, accounts] = await Promise.all([findMyEmailChange(ctx, token), connectedProviders(ctx.parentId)]);
   return (
     <main className="wrap single family-page">
       <PageHeader title="Your sign-in email" />
       {view.state === "ask" ? (
         <Card title={`Use ${view.newEmail} to sign in from now on?`} titleId="confirm-h">
           <p>You sign in with {ctx.email} now. Once you say yes, sign in again with the new address. The club&apos;s records update too.</p>
+          {accounts.length > 0 && <p>{ACCOUNT_COPY.emailChangeDisconnects(accountsNamed(accounts.map((a) => ACCOUNT_NAMES[a])))}</p>}
           <ConfirmEmailForm token={token} />
         </Card>
       ) : (

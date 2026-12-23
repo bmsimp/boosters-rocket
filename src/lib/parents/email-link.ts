@@ -99,7 +99,7 @@ export async function confirmEmailFromLink(token: unknown, o: { ip: string | nul
     const moved = await moveSigninEmail(tx, { parentId: now.who.id, from: now.who.email, to: now.newEmail }, { actor, ip: o.ip });
     await writeAudit({ actor, action: "parent.email.save", targetType: "parent", targetId: now.who.id, before: { email: now.who.email },
       after: { email: now.newEmail, askedByStaff: now.askedByStaff, sessionsEnded: moved.sessionsEnded, linksDeleted: moved.linksDeleted,
-        devicesForgotten: moved.devicesForgotten, queueIds: moved.queueIds }, ip: o.ip }, tx);
+        devicesForgotten: moved.devicesForgotten, queueIds: moved.queueIds, ...(moved.accountsDisconnected ? { accountsDisconnected: moved.accountsDisconnected } : {}) }, ip: o.ip }, tx);
     return null;
   });
   const refused = await finish().catch((e: unknown) => { if (worthAnotherTry(e)) return finish(); throw e; });

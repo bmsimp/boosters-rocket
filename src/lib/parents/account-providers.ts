@@ -1,0 +1,15 @@
+// The outside accounts a parent may connect to their sign-in (the spec of 2026-12-21): their names, and how long a round
+// trip to one may take. Pure, no secret: the page's client components read it too.
+
+export const ACCOUNT_PROVIDERS = ["google", "microsoft"] as const;
+export type AccountProvider = (typeof ACCOUNT_PROVIDERS)[number];
+export const isAccountProvider = (v: unknown): v is AccountProvider => (ACCOUNT_PROVIDERS as readonly unknown[]).includes(v);
+export const ACCOUNT_NAMES: Record<AccountProvider, string> = { google: "Google", microsoft: "Microsoft" };
+
+/** From the press to the return: ten minutes. */
+export const ACCOUNT_TRIP_MS = 10 * 60 * 1000;
+
+/** How a round trip ended, as the return's address says it (`?google=connected`). Each has fixed words; none says why. */
+export const ACCOUNT_OUTCOMES = ["connected", "cancelled", "refused", "again"] as const;
+export type AccountOutcome = (typeof ACCOUNT_OUTCOMES)[number];
+export const isAccountOutcome = (v: unknown): v is AccountOutcome => (ACCOUNT_OUTCOMES as readonly unknown[]).includes(v);
