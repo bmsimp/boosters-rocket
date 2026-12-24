@@ -31,6 +31,18 @@ async function read(customerId: string): Promise<string> {
   }
 }
 
+/** The Bill families page of a seeded payment, by its title: the seed gives a requirement a new id each time. */
+export async function billsPageOf(title: string): Promise<string> {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    const [row] = await sql`SELECT id::text AS id FROM requirement WHERE kind = 'payment' AND title = ${title}`;
+    if (!row) throw new Error(`the seed has no payment called ${title}: seed again (pnpm tsx scripts/seed-e2e.ts)`);
+    return `/staff/bills/${row.id as string}`;
+  } finally {
+    await sql.end();
+  }
+}
+
 /** The addresses of a seeded family's staff pages, by the customer the seed gave it. */
 export const familyPages = {
   roster: async (customerId: string) => `/staff/roster/${await familyIdOf(customerId)}`,

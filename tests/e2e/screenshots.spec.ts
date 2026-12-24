@@ -118,6 +118,9 @@ import { finishSetup, HOLDER, holderIsAdmin, holderOfAPasskey, NEWCOMER, NEWCOME
  * And a scheduled message (issue #278): New message with a time and with one refused, the Scheduled card with one that
  * didn't post, a message's page for its writer and for an Admin, one that didn't post, its edit, its delete question and
  * the staff home's line.
+ *
+ * And billing families for a payment (issue #468): Paid by's button, the bill, who to bill, the dialog, the page afterward
+ * with one refused, and a waiver's line about an invoice already made, at both widths, light and dark. Nothing is sent.
  */
 // A picture test stopped partway leaves the data it changed for every test after it, so each has at least two minutes,
 // not the usual 30 seconds. A test that needs longer sets its own; none sets less.
@@ -849,6 +852,82 @@ test("a payment's Count invoices from, for the owner to look at", async ({ page 
     await settle(page);
     await page.screenshot(shot("payment-count-from-none", info.project.name));
   } finally {
+    await sql`UPDATE requirement SET count_invoices_from = ${fee!.count_invoices_from as string | null} WHERE id = ${feeId}`;
+    await sql`DELETE FROM qbo_item WHERE qbo_id = '4101'`;
+  }
+});
+
+/**
+ * Bill families (issue #468), with nothing sent to QuickBooks: a check and its bills are put in by hand, as the portal
+ * keeps them, and taken away after. Paid by with its button, the bill, who to bill, the dialog before its press, the page
+ * afterward with one refused and one on its way, and the waiver that leaves an invoice in QuickBooks.
+ */
+test("billing families for a payment, for the owner to look at", async ({ page }, info) => {
+  const [fee] = await sql`SELECT r.id, r.count_invoices_from, s.season_id FROM requirement r JOIN season_step s ON s.id = r.step_id WHERE r.title = 'Band fee'`;
+  const [source] = await sql`SELECT value->>'realmId' AS realm FROM setting WHERE key = 'roster.source'`;
+  const feeId = fee!.id as string, realm = source!.realm as string;
+  const linked = await sql`SELECT customer_id, family_id FROM accounting_link WHERE system = 'quickbooks' AND family_id IS NOT NULL AND realm_id = ${realm}`;
+  const familyOf = (customer: string) => linked.find((l) => l.customer_id === customer)!.family_id as string;
+  const rivera = familyOf("E2E-10"), okafor = familyOf("E2E-40"), lee = familyOf("E2E-50");
+  const found = Object.fromEntries(linked.map((l) => [l.family_id as string, l.customer_id === "E2E-FAMILY" ? { as: "invoiced", invoices: 1, number: "QZ-1017", balanceCents: 0 }
+    : l.customer_id === "E2E-FAMILY-2" ? { as: "invoiced", invoices: 1, number: "WS-2201", balanceCents: 15000 } : { as: "none" }]));
+  const check = (readAt: Date) => sql`INSERT INTO qbo_bill_check (staff_user_id, requirement_id, realm_id, item_qbo_id, amount_cents, due_on, count_from, read_at, found)
+    VALUES (${E2E_MESSAGE.posterId}, ${feeId}, ${realm}, '4101', 15000, '2030-10-15', '2026-08-01', ${readAt}, ${sql.json(found as never)})`;
+  const bill = (family: string, customer: string, state: string, more: { invoice?: string; code?: string } = {}) => sql`INSERT INTO qbo_bill
+    (requirement_id, family_id, customer_qbo_id, item_qbo_id, realm_id, amount_cents, due_on, state, invoice_qbo_id, invoice_number, last_code, asked_by, created_at)
+    VALUES (${feeId}, ${family}, ${customer}, '4101', ${realm}, 15000, '2030-10-15', ${state}, ${more.invoice ?? null}, ${more.invoice ?? null}, ${more.code ?? null}, ${E2E_MESSAGE.posterId}, date_trunc('minute', now()))`;
+  await sql`INSERT INTO qbo_item (qbo_id, name, type, active, unit_price_cents, realm_id) VALUES ('4101', 'Band fee', 'Service', true, 15000, ${realm})`;
+  await sql`UPDATE requirement SET count_invoices_from = '2026-08-01' WHERE id = ${feeId}`;
+  try {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/staff/seasons/${fee!.season_id as string}/requirements/${feeId}`);
+      await expect(page.getByRole("region", { name: "Paid by" }).getByRole("link", { name: "Bill families" })).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`bill-families-paid-by-${scheme}`, info.project.name));
+
+      await page.getByRole("link", { name: "Bill families" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Bill families for Band fee" })).toBeVisible();
+      await page.getByLabel("Amount for each family").fill("150.00");
+      await page.getByLabel("Due date").fill("2030-10-15");
+      await settle(page);
+      await page.screenshot(shot(`bill-families-1-bill-${scheme}`, info.project.name));
+
+      await check(new Date());
+      await page.goto(`/staff/bills/${feeId}?who=1`);
+      const press = page.getByRole("button", { name: /^Bill \d+ famil(y|ies)$/ });
+      await expect(press).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`bill-families-2-who-${scheme}`, info.project.name));
+
+      await press.click();
+      const ask = page.getByRole("dialog");
+      await expect(ask).toContainText("QuickBooks won't email them.");
+      await expect(ask.getByRole("button", { name: /^Make \d+ invoices?$/ })).toBeVisible();
+      await settle(page);
+      await page.screenshot({ path: `test-results/screenshots/bill-families-3-ask-${scheme}-${info.project.name}.png` });
+      await ask.getByRole("button", { name: "Go back" }).click(); // nothing is made
+
+      await bill(okafor, "E2E-40", "made", { invoice: "1187" });
+      await bill(rivera, "E2E-10", "being_made");
+      await bill(lee, "E2E-50", "refused", { code: "fault_2500" });
+      await page.reload();
+      await expect(page.getByText("1 of 3 made. The rest follow in the next few minutes.")).toBeVisible();
+      await expect(page.getByText("Couldn't be made: the customer or the product is inactive in QuickBooks")).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`bill-families-4-after-${scheme}`, info.project.name));
+
+      await page.goto(`/staff/seasons/progress/${feeId}?waive=${okafor}`);
+      const waive = page.getByRole("dialog", { name: /^Waive for / });
+      await expect(waive.getByText("Invoice 1187 stays in QuickBooks until you void it.")).toBeVisible();
+      await settle(page);
+      await page.screenshot({ path: `test-results/screenshots/bill-families-5-waive-${scheme}-${info.project.name}.png` });
+      await sql`DELETE FROM qbo_bill WHERE requirement_id = ${feeId}`;
+      await sql`DELETE FROM qbo_bill_check WHERE requirement_id = ${feeId}`;
+    }
+  } finally {
+    await sql`DELETE FROM qbo_bill WHERE requirement_id = ${feeId}`;
+    await sql`DELETE FROM qbo_bill_check WHERE requirement_id = ${feeId}`;
     await sql`UPDATE requirement SET count_invoices_from = ${fee!.count_invoices_from as string | null} WHERE id = ${feeId}`;
     await sql`DELETE FROM qbo_item WHERE qbo_id = '4101'`;
   }
