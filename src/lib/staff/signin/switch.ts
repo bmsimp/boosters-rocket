@@ -1,11 +1,13 @@
 // Portal sign-in's switch (the staff sign-in spec, section 7), on Settings, Staff sign-in: Settings.SignIn.ReadWrite,
 // which only an Admin holds. Server only.
 import "server-only";
-import { count, inArray, sql } from "drizzle-orm";
-import { db } from "@/lib/db/client";
+import { count, eq, inArray, sql } from "drizzle-orm";
+import { db, type Tx } from "@/lib/db/client";
 import { setting, staffAuthUser, staffSigninToken, staffUser } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
+import { anyoneIsAdmin, lockFirstAdmin } from "@/lib/auth/bootstrap";
 import { workingStaffProviders } from "@/lib/auth/providers";
+import { getSetupState } from "@/lib/setup/state";
 import { dropHealthReader } from "@/lib/student-health/readers";
 import { holdAdmins } from "./last-admin";
 import { PORTAL_SIGNIN_READY } from "./release";
@@ -34,6 +36,35 @@ export async function turnOnPortalSignin(o: Opts): Promise<SwitchOutcome> {
     await writeAudit({ actor: o.actor, action: "staff.portal_signin.on", permission: PERMISSION, targetType: "setting", targetId: PORTAL_SIGNIN_SETTING,
       before: { on: false }, after: { on: true }, ip: o.ip }, tx);
     return { ok: true as const, message: "Portal sign-in is on." };
+  });
+}
+
+/**
+ * Whether this is a new club whose portal sign-in starts on (section 7 of the spec) and isn't written yet: setup is
+ * open, nobody holds the Admin role, whatever their status, and no choice is stored, not even off. Reading it changes nothing.
+ */
+export async function newClubStartsOn(q: Tx | typeof db = db): Promise<boolean> {
+  if (!PORTAL_SIGNIN_READY) return false;
+  const [stored] = await q.select({ key: setting.key }).from(setting).where(eq(setting.key, PORTAL_SIGNIN_SETTING));
+  return !stored && (await getSetupState(q as Tx)).status === "open" && !(await anyoneIsAdmin(q));
+}
+/** What setup's pages go by: portal sign-in is on, or is about to be, in a new club. */
+export const onDuringSetup = async (): Promise<boolean> => (await portalSigninOn()) || newClubStartsOn();
+
+/**
+ * Writes it on for a new club, once: when setup goes on from its staff sign-in step, or saves the first Admin, whichever
+ * is first (src/app/setup/). Every other club, one whose setup was reopened included, is left as it is.
+ */
+export async function startNewClubWithPortalSignin(ip: string | null): Promise<void> {
+  if (!(await newClubStartsOn())) return;
+  await db.transaction(async (tx) => {
+    await holdAdmins(tx);
+    await holdSwitch(tx, "alone");
+    await lockFirstAdmin(tx);
+    if (!(await newClubStartsOn(tx))) return;
+    await tx.insert(setting).values(store(true));
+    await writeAudit({ actor: { door: "system", id: null, label: "setup" }, action: "staff.portal_signin.on", targetType: "setting", targetId: PORTAL_SIGNIN_SETTING,
+      before: { on: false }, after: { on: true, newClub: true }, ip }, tx);
   });
 }
 

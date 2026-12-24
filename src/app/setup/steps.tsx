@@ -13,6 +13,8 @@ import { ClubForm, type ClubValues } from "@/app/components/club-settings/club-f
 import { MicrosoftAppSteps, GoogleStaffSteps } from "./instructions";
 import { SetupStaffSignIn, SetupStaffSignOut } from "./setup-buttons";
 import { FirstAdminForm } from "./admin-email-form";
+import { FirstAdminStep } from "./first-admin-step";
+import { LinkButton, StateWords } from "@/app/components/ui";
 
 type ByKey = Partial<Record<ProviderKey, ProviderSummary>>;
 const view = (s?: ProviderSummary) => (s ? toSummaryView(s) : null);
@@ -34,6 +36,68 @@ export function ClubStep({ initial, timeZones, saved, error }: { initial: ClubVa
   );
 }
 
+const OUTSIDE = [["microsoft", "staff-microsoft", "Microsoft"], ["google", "staff-google", "Google"]] as const;
+export type OutsideStep = (typeof OUTSIDE)[number][0];
+export const isOutsideStep = (v: unknown): v is OutsideStep => OUTSIDE.some(([k]) => k === v);
+
+/** One provider's app and its values: the steps, the form and the checks, wherever step 2 draws them. */
+function ProviderBox({ of, appUrl, byKey }: { of: OutsideStep; appUrl: string; byKey: ByKey }) {
+  return of === "microsoft" ? (
+    <section className="box" aria-labelledby="ms-h"><h2 id="ms-h">{PROVIDER_LABELS["staff-microsoft"]}</h2>
+      <MicrosoftAppSteps appUrl={appUrl} script="New-BoosterRocketStaffApp.ps1" example="./New-BoosterRocketStaffApp.ps1 -TenantId <your tenant ID or domain>" />
+      <ProviderForm providerKey="staff-microsoft" summary={view(byKey["staff-microsoft"])} action={saveSetupProviderAction.bind(null, "staff-microsoft")}
+        certificateActions={certificateActions("staff-microsoft")} />
+    </section>
+  ) : (
+    <section className="box" aria-labelledby="g-h"><h2 id="g-h">{PROVIDER_LABELS["staff-google"]}</h2>
+      <GoogleStaffSteps appUrl={appUrl} />
+      <ProviderForm providerKey="staff-google" summary={view(byKey["staff-google"])} action={saveSetupProviderAction.bind(null, "staff-google")} />
+    </section>
+  );
+}
+
+/**
+ * Step 2 while portal sign-in is on, or starts on in a new club (the staff sign-in spec, section 6; mock, screen 9):
+ * nothing is needed here, and Microsoft and Google are each set up on a page of their own (`only`), with a way back.
+ */
+export function PortalStaffStep({ n, appUrl, byKey, only }: { n: number; appUrl: string; byKey: ByKey; only: OutsideStep | null }) {
+  if (only) {
+    return (
+      <>
+        <h2 className="page-title">Step {n}: Staff sign-in</h2>
+        <ProviderBox of={only} appUrl={appUrl} byKey={byKey} />
+        <p><LinkButton variant="outlined" plain href="/setup?step=staff">Back to staff sign-in</LinkButton></p>
+      </>
+    );
+  }
+  return (
+    <>
+      <h2 className="page-title">Step {n}: Staff sign-in</h2>
+      <p className="lede">How your board and directors will sign in.</p>
+      <section className="box" aria-labelledby="portal-h"><h2 id="portal-h">Portal sign-in</h2>
+        <p>Each person uses a passkey, or a password and an authenticator app. There&apos;s nothing to set up here.</p>
+        <form action={goToStepAction.bind(null, "mail")} className="box-foot"><button className="btn">Next: outgoing mail</button></form>
+      </section>
+      <section className="box" aria-labelledby="outside-h"><h2 id="outside-h">Microsoft or Google</h2>
+        <p>Add these if your board already uses them. You can do it later in Settings.</p>
+        {OUTSIDE.map(([key, provider, name]) => byKey[provider] && (
+          <p key={key}><StateWords state={byKey[provider].readable ? "done" : "todo"} words={byKey[provider].readable ? `${name} is set up.` : `${name} isn't finished yet.`} /></p>
+        ))}
+        <div className="box-foot">
+          {OUTSIDE.map(([key, provider, name]) => (
+            <LinkButton key={key} variant="outlined" plain href={`/setup?step=staff&provider=${key}`}>
+              {/* A small static SVG served as it is: next/image has nothing to optimize in it. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/integrations/${key}.svg`} alt="" width={20} height={20} />{byKey[provider]?.readable ? `Change ${name}` : `Set up ${name}`}
+            </LinkButton>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
+/** Step 2 of a setup reopened while portal sign-in is off: at least one of Microsoft and Google, as before. */
 export function StaffStep({ n, appUrl, byKey, error }: { n: number; appUrl: string; byKey: ByKey; error?: string }) {
   const ready = Boolean(byKey["staff-microsoft"]?.readable || byKey["staff-google"]?.readable);
   return (
@@ -41,15 +105,8 @@ export function StaffStep({ n, appUrl, byKey, error }: { n: number; appUrl: stri
       <h2 className="page-title">Step {n}: Staff sign-in</h2>
       <p className="lede">Board members and directors sign in with Microsoft, Google, or both. Set up at least one.</p>
       {error === "staff_first" && <Notice tone="problem">Save at least one staff sign-in first.</Notice>}
-      <section className="box" aria-labelledby="ms-h"><h2 id="ms-h">{PROVIDER_LABELS["staff-microsoft"]}</h2>
-        <MicrosoftAppSteps appUrl={appUrl} script="New-BoosterRocketStaffApp.ps1" example="./New-BoosterRocketStaffApp.ps1 -TenantId <your tenant ID or domain>" />
-        <ProviderForm providerKey="staff-microsoft" summary={view(byKey["staff-microsoft"])} action={saveSetupProviderAction.bind(null, "staff-microsoft")}
-          certificateActions={certificateActions("staff-microsoft")} />
-      </section>
-      <section className="box" aria-labelledby="g-h"><h2 id="g-h">{PROVIDER_LABELS["staff-google"]}</h2>
-        <GoogleStaffSteps appUrl={appUrl} />
-        <ProviderForm providerKey="staff-google" summary={view(byKey["staff-google"])} action={saveSetupProviderAction.bind(null, "staff-google")} />
-      </section>
+      <ProviderBox of="microsoft" appUrl={appUrl} byKey={byKey} />
+      <ProviderBox of="google" appUrl={appUrl} byKey={byKey} />
       <form action={goToStepAction.bind(null, "mail")}><button className="btn" disabled={!ready}>Next: outgoing mail</button></form>
     </>
   );
@@ -105,12 +162,23 @@ const ADMIN_ERRORS: Record<string, string> = {
   not_admin: "That account is a staff member but not an Admin. Sign in as an Admin.",
 };
 
+/** The same on the step a new club has, whose field is "Email" and not "Admin email". */
+const FIRST_ADMIN_ERRORS: Record<string, string> = { ...ADMIN_ERRORS,
+  not_matched: "That sign-in worked, but it wasn't the email entered above. Sign out, then sign in with that account.",
+  other_email: "You signed in with a different account from the email entered above. Sign out, then sign in with that account.",
+};
+
 const SIGNIN_FAILED = "The sign-in didn't complete. Check the staff sign-in values in the staff sign-in step, then try again.";
 
-export function AdminStep({ n, adminEmail, adminName, byKey, error, signinFailed, back }: {
+export function AdminStep({ n, adminEmail, adminName, byKey, error, signinFailed, back, first }: {
   n: number; adminEmail: string | null; adminName: string | null; byKey: ByKey; error?: string; signinFailed?: boolean; back: "books" | "mail";
+  /** A new club, whose first Admin may set up their sign-in here. */ first: boolean;
 }) {
-  const message = signinFailed ? SIGNIN_FAILED : error ? ADMIN_ERRORS[error] : undefined;
+  const message = signinFailed ? SIGNIN_FAILED : error ? (first ? FIRST_ADMIN_ERRORS : ADMIN_ERRORS)[error] : undefined;
+  if (first) {
+    return <FirstAdminStep n={n} name={adminName ?? ""} email={adminEmail ?? ""} problem={message ?? null} back={back}
+      outside={OUTSIDE.filter(([, provider]) => byKey[provider]?.readable).map(([key, , name]) => ({ key, name }))} />;
+  }
   return (
     <>
       <h2 className="page-title">Step {n}: First Admin</h2>

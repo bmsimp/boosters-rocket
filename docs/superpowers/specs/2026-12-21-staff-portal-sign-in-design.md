@@ -1,8 +1,8 @@
 # Staff sign in with a passkey, or a password and an authenticator app — design
 
 **Status:** approved by the owner on 2026-12-21, with the recommended answer to each question of section 11. Slices 1
-to 4 are built (issues #312, #405, #424 and #442: `docs/agents/sign-in.md`, "Staff portal sign-in"), and an Admin may
-turn it on; slices 5 and 6 are not built. The mock is
+to 5 are built (issues #312, #405, #424, #442 and #452: `docs/agents/sign-in.md`, "Staff portal sign-in"): a new club
+starts with it on, and an Admin of any other may turn it on; slice 6 is not built. The mock is
 `design/mocks/sign-in-options/index.html` (open it from a checkout), screens 5 to 13.
 **Asked for by:** the owner, 2026-12-21 (#272; the research is #260).
 **Overrides, as each slice ships:** the staff door in the v1 spec's section 5.1 and 5.3; steps "Staff sign-in" and

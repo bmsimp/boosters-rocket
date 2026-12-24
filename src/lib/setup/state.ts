@@ -46,21 +46,34 @@ export async function updateSetupState(patch: Partial<SetupState>, tx?: Tx): Pro
   return next;
 }
 
+/** Setup's own lock: whatever finishes setup, or writes its state from what it read, holds it. */
+export const holdSetup = (tx: Tx) => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('booster.setup'))`);
+
+/** Moves setup to a step, unless it has finished meanwhile: a late press never opens it again. */
+export async function goToSetupStep(step: SetupStep): Promise<void> {
+  await db.transaction(async (tx) => {
+    await holdSetup(tx);
+    if ((await getSetupState(tx)).status === "open") await updateSetupState({ step }, tx);
+  });
+}
+
 export { normalizeEmail };
 
 /** The first Admin's name and email, saved together. The name follows the staff name rule (src/lib/staff/names.ts). */
-export async function saveFirstAdmin(rawName: string, rawEmail: string, ip: string | null): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function saveFirstAdmin(rawName: string, rawEmail: string, ip: string | null, noName = "Enter the Admin's name."): Promise<{ ok: true } | { ok: false; error: string }> {
   const name = parseStaffName(rawName);
-  if (!name.ok) return { ok: false, error: name.errors[0]! === "Enter a name." ? "Enter the Admin's name." : name.errors[0]! };
+  if (!name.ok) return { ok: false, error: name.errors[0]! === "Enter a name." ? noName : name.errors[0]! };
   const email = normalizeEmail(rawEmail);
   if (!email) return { ok: false, error: "Enter a valid email address." };
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
+    await holdSetup(tx);
     const before = await getSetupState(tx);
+    if (before.status !== "open") return { ok: false as const, error: "Setup is already finished." };
     await updateSetupState({ adminEmail: email, adminName: name.name, step: "admin" }, tx);
     await writeAudit({ actor: { door: "system", id: null, label: "setup" }, action: "setup.admin_email.save", targetType: "setting",
       targetId: SETUP_STATE_KEY, before: { adminName: before.adminName, adminEmail: before.adminEmail }, after: { adminName: name.name, adminEmail: email }, ip }, tx);
+    return { ok: true as const };
   });
-  return { ok: true };
 }
 
 /** Setup finished and its code void, in the caller's transaction, which holds `booster.setup` and found it open. The caller clears the cached status after it. */
@@ -73,7 +86,7 @@ export async function closeSetup(tx: Tx, o: { actor: Actor; email: string; ip: s
 /** Marks setup finished (once), voids the setup code, and audits. Safe to call twice. */
 export async function finishSetup(o: { staffUserId: string; email: string; ip: string | null }): Promise<void> {
   await db.transaction(async (tx) => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('booster.setup'))`);
+    await holdSetup(tx);
     if ((await getSetupState(tx)).status === "finished") return;
     // The books were chosen at their own step ("Your books", src/lib/setup/books.ts), which stored `plugins.on` then; a
     // setup reopened on an existing installation keeps what it has. Finishing turns nothing on.

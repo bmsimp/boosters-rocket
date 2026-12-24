@@ -49,8 +49,8 @@ export async function setupAsksForBooks(tx: Tx | typeof db = db): Promise<boolea
 }
 
 /** Whether the First Admin step, and the finish, must wait for the books: asked, and not chosen yet. */
-export async function booksStepOwed(): Promise<boolean> {
-  return (await getSetupState()).books === null && (await setupAsksForBooks());
+export async function booksStepOwed(tx: Tx | typeof db = db): Promise<boolean> {
+  return (await getSetupState(tx as Tx)).books === null && (await setupAsksForBooks(tx));
 }
 
 /**

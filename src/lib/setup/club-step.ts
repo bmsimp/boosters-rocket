@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { db } from "@/lib/db/client";
+import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
 import { adminCount } from "@/lib/auth/bootstrap";
 
@@ -10,8 +10,8 @@ export const CLUB_FIRST_URL = "/setup?step=club&error=club_first";
 const CLUB_KEY = "club";
 
 /** True once the club's name, short name, color and time zone have been saved, by setup or on the Club page. */
-export async function clubSaved(): Promise<boolean> {
-  const [row] = await db.select({ key: setting.key }).from(setting).where(eq(setting.key, CLUB_KEY));
+export async function clubSaved(q: Tx | typeof db = db): Promise<boolean> {
+  const [row] = await q.select({ key: setting.key }).from(setting).where(eq(setting.key, CLUB_KEY));
   return row !== undefined;
 }
 
