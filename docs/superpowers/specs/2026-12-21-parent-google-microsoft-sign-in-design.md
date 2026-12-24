@@ -1,8 +1,8 @@
 # Parents sign in with Google or Microsoft — design
 
-**Status:** approved by the owner on 2026-12-21, with the recommended answer to each question of section 11. Slice 1
-is built (2026-12-22, issue #311), slice 2 (2026-12-23, issue #406) and slice 3 (2026-12-23, issue #423), with the
-switch that lets a club turn each provider on. The mocks are
+**Status:** approved by the owner on 2026-12-21, with the recommended answer to each question of section 11. Every
+slice is built: slice 1 (2026-12-22, issue #311), slice 2 (2026-12-23, issue #406), slice 3 (2026-12-23, issue #423),
+with the switch that lets a club turn each provider on, and slice 4 (2026-12-23, issue #443). The mocks are
 `design/mocks/sign-in-options/index.html` (open it from a checkout), screens 1 to 4, and, for slice 1's settings pages,
 `design/mocks/parent-sign-in-settings/index.html`.
 **Asked for by:** the owner, 2026-12-21 (#263; the research is #260). Texted codes were left out the same day. Apple

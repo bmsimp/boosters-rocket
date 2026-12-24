@@ -2,7 +2,7 @@ import { requireParentPage } from "@/lib/guards";
 import { loadMySignin } from "@/lib/parents/signin-settings";
 import { ACCOUNT_NAMES, isAccountOutcome, type AccountOutcome, type AccountProvider } from "@/lib/parents/account-providers";
 import type { MyAccount } from "@/lib/parents/connected-accounts";
-import { ACCOUNT_COPY, SIGNIN_SETTINGS_COPY as COPY, accountOutcomeWords, howYouSignIn } from "@/lib/parents/signin-settings-copy";
+import { ACCOUNT_COPY, SIGNIN_SETTINGS_COPY as COPY, accountOutcomeWords, howYouSignIn, withoutPassword } from "@/lib/parents/signin-settings-copy";
 import { AccountsBox } from "./accounts-box";
 import { AskAgain, ChangePasswordForm, RememberedDevices, SetupLinkForm, SignInSettingsFrame, SignOutEverywhereForm } from "./signin-forms";
 import { AuthenticatorBox } from "./authenticator-box";
@@ -50,9 +50,12 @@ export default async function SignInSettingsPage({ searchParams }: { searchParam
   const words = howYouSignIn(factors);
   const accountSaid = backFrom(me.accounts, (await searchParams) ?? {});
   const portalOrigin = new URL(env.APP_URL).origin;
-  // How a parent signs in again after signing out everywhere: with their password; with none yet, after choosing one
+  // With no password: how they sign in with the account or passkey they have, or null when a password is what they need.
+  const without = me.hasPassword ? null : withoutPassword({ ...factors, passkey: me.passkeyWorks });
+  // How a parent signs in again after signing out everywhere: with what they have now; with nothing yet, after choosing one
   // from "Set up or reset my password"; with none under Strict, where nothing is mailed on request, only with the club.
   const again = me.hasPassword ? { then: words.everywhereThen, next: words.everywhereNext, signIn: { href: "/sign-in", label: COPY.signIn } }
+    : without ? { then: without.everywhereThen, next: without.everywhereNext, signIn: { href: "/sign-in", label: COPY.signIn } }
     : me.strict ? { then: COPY.everywhereThenStrict, next: COPY.everywhereNextStrict, signIn: null }
     : { then: COPY.everywhereThenNoPassword, next: COPY.everywhereNextNoPassword, signIn: { href: "/sign-in/password", label: COPY.choosePassword } };
   return (
@@ -67,7 +70,7 @@ export default async function SignInSettingsPage({ searchParams }: { searchParam
             { key: "email", label: COPY.email, value: me.email },
             { key: "password", label: COPY.password, value: me.hasPassword ? COPY.passwordChosen : COPY.passwordNotChosen },
           ]} />
-          <p className="help">{me.hasPassword ? words.how : COPY.howNoPassword}</p>
+          <p className="help">{me.hasPassword ? words.how : without?.how ?? COPY.howNoPassword}</p>
         </Card>
         <Card title={COPY.passwordTitle} titleId="password-h">
           {!me.hasPassword ? <><p>{COPY.noPassword}</p><SetupLinkForm /></>
@@ -99,7 +102,7 @@ export default async function SignInSettingsPage({ searchParams }: { searchParam
         </Card>
         <Card title={COPY.passkeysTitle} titleId="passkeys-h">
           {/* Each passkey is given only its row's id, its name and its two times: never a credential id, a key or the device's type. */}
-          <PasskeyBox email={me.email} passkeys={me.passkeys} proved={me.provedRecently} hasPassword={me.hasPassword} strict={me.strict}
+          <PasskeyBox email={me.email} passkeys={me.passkeys} proved={me.provedRecently} hasPassword={me.hasPassword} strict={me.strict} onlyWayIn={!me.otherWayIn}
             app={me.app !== null} backupCodesLeft={me.backupCodesLeft} portalOrigin={portalOrigin} />
         </Card>
       </SignInSettingsFrame>

@@ -104,12 +104,15 @@ export type SecondFactorProof = { authenticatorId: string; signedOutSeen: number
  */
 export type PasskeyProof = { passkeyId: string; signedOutSeen: number };
 
-/** The id of the person's newest `parent.sessions.end_all` row ("Sign out everywhere", signin-settings.ts), or 0; with no person, the newest of anyone. */
-export async function newestSignOutEverywhere(q: Pick<typeof db, "select">, parentId: string | null): Promise<number> {
+/** The id of the person's newest row of an action, or 0; with no person, the newest of anyone. */
+async function newestRowOf(action: string, q: Pick<typeof db, "select">, parentId: string | null): Promise<number> {
   const [row] = await q.select({ id: sql<number>`coalesce(max(${auditLog.id}), 0)`.mapWith(Number) }).from(auditLog)
-    .where(and(eq(auditLog.action, "parent.sessions.end_all"), ...(parentId === null ? [] : [eq(auditLog.targetType, "parent"), eq(auditLog.targetId, parentId)])));
+    .where(and(eq(auditLog.action, action), ...(parentId === null ? [] : [eq(auditLog.targetType, "parent"), eq(auditLog.targetId, parentId)])));
   return row?.id ?? 0;
 }
+/** "Sign out everywhere" (signin-settings.ts), and an Admin's reset (signin-reset.ts). */
+export const newestSignOutEverywhere = (q: Pick<typeof db, "select">, parentId: string | null) => newestRowOf("parent.sessions.end_all", q, parentId);
+export const newestSigninReset = (q: Pick<typeof db, "select">, parentId: string | null) => newestRowOf("parent.signin.reset", q, parentId);
 
 /**
  * Who a pending step names (src/lib/auth/parent-signin-step.ts): the person, the address the password was proved with,
@@ -143,7 +146,7 @@ const ANON: Actor = { door: "parent", id: null, label: null };
  * proxy doesn't send the header) every visitor would share one count, and one visitor could use up the whole club's
  * sign-ins. The limits per email address and per code still hold.
  */
-export const takeIpLimit = (kind: "code_send_ip" | "code_check_ip" | "password_try_ip", ip: string | null, now: Date): Promise<RateLimitTake> =>
+export const takeIpLimit = (kind: "code_send_ip" | "code_check_ip" | "password_try_ip" | "password_link_ip", ip: string | null, now: Date): Promise<RateLimitTake> =>
   ip === null ? Promise.resolve("taken") : takeRateLimit(kind, ip, now);
 /**
  * Why the emailed code can't be this person's second step now, or null: sign-ins off; a level whose second step for
@@ -556,7 +559,8 @@ export async function refuseCodeWithoutStep(ip: string | null, now = new Date())
  *   passkey's check read for its person, which must still be theirs.
  * - a remembered device: its row is still there, the person's and unexpired (`device_gone` otherwise: a block, a reset
  *   or anything else that ends all of a person's sign-in forgets every device).
- * - a set-up link: the link's row is still there and spent (`link_gone` otherwise).
+ * - a set-up link: the person has no second factor in force (`second_factor_in_force` otherwise: they are asked for it at
+ *   /sign-in), and the link's row is still there and spent (`link_gone` otherwise).
  * - a connected account, in the password's place: its row is still there and the person's, its provider still on, and no
  *   "Sign out everywhere" since its return (firstProofGone()), and no `credential` row is read for it. Alone or on a
  *   remembered device, the club is still at Standard (`strict_needs_factor` otherwise), and alone the person still has
@@ -606,6 +610,7 @@ export async function signinStands(parentId: string, rawEmail: string, ip: strin
     }
     // An enrolment by a password or an account spent nothing else: what it needs was read above.
     if (!("link" in proof)) return { live, spent: null };
+    if (await hasSecondFactor(parentId, tx)) return { live, spent: "second_factor_in_force" as const };
     const [link] = await tx.select({ usedAt: parentSigninToken.usedAt }).from(parentSigninToken)
       .where(and(eq(parentSigninToken.id, proof.link.linkId), eq(parentSigninToken.parentId, parentId)));
     return { live, spent: !link || link.usedAt === null ? "link_gone" as const : null };

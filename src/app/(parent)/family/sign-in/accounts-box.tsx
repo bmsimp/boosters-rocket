@@ -6,7 +6,7 @@ import { ActionOutcome, Button, List, ListRow } from "@/app/components/ui";
 import { ACCOUNT_NAMES, type AccountProvider } from "@/lib/parents/account-providers";
 import { ACCOUNT_COPY as WORDS, SIGNIN_SETTINGS_COPY as COPY } from "@/lib/parents/signin-settings-copy";
 import { disconnectAccountAction } from "./actions";
-import { AskAgain, Said, SetupLinkForm, WhenDrawn } from "./signin-forms";
+import { AskAgain, Said, WhenDrawn } from "./signin-forms";
 
 type Result = { ok: true; message: string } | { ok: false; errors: string[] };
 /** One line as the page gives it (MyAccount, src/lib/parents/connected-accounts.ts). */
@@ -62,7 +62,7 @@ export function AccountsBox({ email, accounts, said, proved, hasPassword, passke
 
   return (
     <div className="stack">
-      {usable.length > 0 && <p>{WORDS.what(usable)}</p>}
+      {usable.length > 0 && <p>{WORDS.what(usable, hasPassword)}</p>}
       <ActionOutcome ref={line} state={answer} />
       <List>
         {accounts.map(({ provider, on, works, connected }) => {
@@ -80,7 +80,7 @@ export function AccountsBox({ email, accounts, said, proved, hasPassword, passke
         })}
       </List>
       {provedHere && <Said message={COPY.proved} />}
-      {!hasPassword ? <><p>{COPY.noPassword}</p><SetupLinkForm /></> : !canChange && (
+      {!hasPassword ? <p>{WORDS.passwordFirst}</p> : !canChange && (
         <AskAgain email={email} proved={false} section={WORDS.title(names)} passkey={passkey} portalOrigin={portalOrigin}>
           <WhenDrawn then={() => { setAnswer(null); setProvedHere(true); }} />
         </AskAgain>

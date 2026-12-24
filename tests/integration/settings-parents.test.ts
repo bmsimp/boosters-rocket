@@ -301,7 +301,7 @@ describe("the Parent sign-ins settings", () => {
     await db.update(parent).set({ welcomedAt: new Date("2026-01-01T00:00:00Z"), welcomeOwed: false }).where(eq(parent.id, ana.id));
     const html = (await view()).replaceAll("&#x27;", "'");
     expect(html).toContain(section);
-    expect(html).toContain("1 person can sign in and hasn't chosen a password, with no link to choose one that still works");
+    expect(html).toContain("1 person has no way to sign in yet, and no link to choose a password that still works.");
     expect(html).toContain("Email a set-up link to everyone who can sign in and hasn't chosen a password (1)");
     // Beside the button, the mail it sends, as the worker writes it, with the welcome's sample link: no token's shape.
     expect(html).toContain("Choose your password for ");

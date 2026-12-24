@@ -771,6 +771,10 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/parents/account-providers.ts",
   // Signing in with one (issue #423): the session's own person is who the account is, and which providers are on.
   "src/lib/parents/account-signin.ts",
+  // The first use of one with no password (issue #443): from a set-up link, whose person the link names, or by a matching
+  // Google address, for the one person whose sign-in address it is; and what one person can sign in with now.
+  "src/lib/parents/account-first-time.ts",
+  "src/lib/parents/ways-in.ts",
   "src/lib/parents/accounts-on.ts",
   "src/lib/auth/parent-account-trip.ts",
   "src/lib/auth/parent-account-provider.ts",

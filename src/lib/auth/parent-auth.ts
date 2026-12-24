@@ -131,12 +131,14 @@ function buildParentAuth() {
       [PASSKEY_REGISTER_PATH]: { window: 60, max: RATE_LIMITS.code_send_ip.max },
       "/portal-passkey/add": { window: 60, max: RATE_LIMITS.code_send_ip.max },
       "/portal-passkey/again": { window: 60, max: RATE_LIMITS.code_check_ip.max },
-      // Connecting a Google or Microsoft account, or signing in with one: each press and the return, at the passkey check's cap.
+      // Connecting a Google or Microsoft account, signing in with one, or setting up with one from a link: each press and the return, at the passkey check's cap.
       "/portal-account/google/start": { window: 60, max: RATE_LIMITS.code_check_ip.max },
       "/portal-account/google/sign-in": { window: 60, max: RATE_LIMITS.code_check_ip.max },
+      "/portal-account/google/set-up": { window: 60, max: RATE_LIMITS.code_check_ip.max },
       "/portal-account/google": { window: 60, max: RATE_LIMITS.code_check_ip.max },
       "/portal-account/microsoft/start": { window: 60, max: RATE_LIMITS.code_check_ip.max },
       "/portal-account/microsoft/sign-in": { window: 60, max: RATE_LIMITS.code_check_ip.max },
+      "/portal-account/microsoft/set-up": { window: 60, max: RATE_LIMITS.code_check_ip.max },
       "/portal-account/microsoft": { window: 60, max: RATE_LIMITS.code_check_ip.max },
     } },
     account: { accountLinking: { enabled: false } },

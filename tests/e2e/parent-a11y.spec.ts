@@ -74,6 +74,8 @@ const summary = (text: string | undefined) => (text ?? "").replace(/\s+/g, " ").
  */
 type Target = { label: string; address: string; signedIn: boolean; deviceStore?: Record<string, string>; status?: number; link?: LinkPurpose | "email" | "register" | "register-continue"; app?: AppState;
   offer?: true; enrol?: EnrolState; notify?: "turn-on" | "steps"; shop?: true; accounts?: true;
+  /** Added to the address after a link's token. */
+  query?: string;
   /** With outside calendars on and one shown (tests/e2e/outside-calendars-seed.ts), for the opening alone. */
   outside?: true };
 /**
@@ -124,6 +126,10 @@ const BEFORE_SIGN_IN: Target[] = [
   // The pages a set-up or reset link opens: the form, with a live link (never submitted here), and the one message for a
   // link that can't be used.
   { label: "/sign-in/set-up/[token]", address: "/sign-in/set-up/", signedIn: false, link: "setup" },
+  // With Google and Microsoft on (issue #443): their buttons above the password, a refusal and a Cancel back from one.
+  { label: "/sign-in/set-up/[token] (Google and Microsoft on)", address: "/sign-in/set-up/", signedIn: false, link: "setup", accounts: true },
+  { label: "/sign-in/set-up/[token] (an account refused)", address: "/sign-in/set-up/", signedIn: false, link: "setup", accounts: true, query: "?account=refused" },
+  { label: "/sign-in/set-up/[token] (an account cancelled)", address: "/sign-in/set-up/", signedIn: false, link: "setup", accounts: true, query: "?account=cancelled" },
   { label: "/sign-in/reset/[token]", address: "/sign-in/reset/", signedIn: false, link: "reset" },
   { label: "/sign-in/set-up/[token], a link that can't be used", address: `/sign-in/set-up/${NO_SUCH_LINK}`, signedIn: false },
   // The page the link of a staff change of a sign-in email opens (issue #192): the question, and the one message.
@@ -316,7 +322,7 @@ async function open(browser: Browser, target: Target, width: number): Promise<{ 
   if (target.app) { await removeZeldaSecondSteps(sql); await clearZeldaCounts(sql); await setZeldaProof(sql, true); }
   const minted = async (link: NonNullable<Target["link"]>) => (link === "email" ? mintMoverLink(sql, await makeMover(sql, { setUp: true }))
     : link === "register" ? registrationOn(sql) : link === "register-continue" ? mintAskLink(sql) : mintZeldaLink(sql, link));
-  const address = target.link ? `${target.address}${await minted(target.link)}` : target.address;
+  const address = target.link ? `${target.address}${await minted(target.link)}${target.query ?? ""}` : target.address;
   const res = await page.goto(address);
   expect(res?.status(), `${target.label} answered ${res?.status()} at ${address}: it can't be checked with the seeded data. `
     + `A dynamic parent page needs its ids in PARAMS (tests/e2e/parent-params.ts).`).toBe(target.status ?? 200);

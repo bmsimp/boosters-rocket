@@ -294,8 +294,11 @@ export const accountConnected: EmailDef<AccountData> = {
   sample: (b) => ({ provider: "Google", contact: b.contact ?? null }),
 };
 
-/** `providers`: the accounts that went, by name, one or two. */
-type AccountsGoneData = { providers: readonly string[]; contact: string | null };
+/**
+ * `providers`: the accounts that went, by name, one or two. `passwordFirst`, for a parent with no password: the page that
+ * mails them a link to choose one, or, at Strict, that the club sends it. Null for one with a password.
+ */
+type AccountsGoneData = { providers: readonly string[]; passwordFirst: { page: string } | { askClub: true } | null; contact: string | null };
 const accountsWere = (p: readonly string[]) => `${p.join(" and ")} account${p.length === 1 ? " was" : "s were"} disconnected`;
 export const accountsDisconnected: EmailDef<AccountsGoneData> = {
   key: "accounts_disconnected", group: "Sign-in", title: "Google or Microsoft account disconnected", sentWhen: "When a parent's sign-in email changes and they had a Google or Microsoft account connected.",
@@ -304,12 +307,14 @@ export const accountsDisconnected: EmailDef<AccountsGoneData> = {
   fixed: [
     { id: "what", label: "what was disconnected, and how to connect it again", render: (d, b) => lines([
       `Your sign-in email for ${b.clubName} changed, so your ${accountsWere(d.providers)}.`,
+      ...(!d.passwordFirst ? [] : ["page" in d.passwordFirst ? `You haven't chosen a password yet, so do that first, from "Set up or reset my password" at ${d.passwordFirst.page}.`
+        : "You haven't chosen a password yet, so ask the club for a link to choose one first."]),
       `To use ${d.providers.length === 1 ? "it" : "them"} again, sign in and connect ${d.providers.length === 1 ? "it" : "them"} in Sign-in settings.`]) },
   ],
   links: false,
   subject: { fixed: (d, b) => `Your ${accountsWere(d.providers)} from ${b.clubName}` },
   body: doc(fixedPart("what"), para("Didn't expect this? Write to ", f("contact"), ".")),
-  sample: (b) => ({ providers: ["Google"], contact: b.contact ?? null }),
+  sample: (b) => ({ providers: ["Google"], passwordFirst: null, contact: b.contact ?? null }),
 };
 
 type ChangedData = { passwordPage: string; contact: string | null };

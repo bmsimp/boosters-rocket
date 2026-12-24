@@ -2,9 +2,9 @@
 // "Signing in with an account"): an Admin turns each provider on or off on its own settings page. The one writer of
 // ACCOUNTS_ON_KEY (accounts-on.ts). Staff only: its count is of every parent.
 import "server-only";
-import { and, count, eq, exists, inArray, not, sql, type SQL } from "drizzle-orm";
+import { and, count, eq, not, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { authProvider, parent, parentAuthAccount, parentAuthUser, parentConnectedAccount, setting } from "@/lib/db/schema";
+import { authProvider, parent, setting } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { PROVIDER_KEY, providerReadable } from "@/lib/auth/parent-account-provider";
 import { ACCOUNT_NAMES, ACCOUNT_PROVIDERS, type AccountProvider } from "./account-providers";
@@ -12,23 +12,19 @@ import { ACCOUNTS_ON_KEY, accountsOn, storedAccountsOn, type AccountsOn } from "
 import type { StaffOp } from "./people";
 import { studentsRuleInForce } from "./sessions";
 import { PARENTS_KEY } from "./settings";
-import { canSignIn, holdsPasskey } from "./switches";
-
-/** A connected account of one of these providers, on a query of `parent`. */
-const connectedTo = (providers: AccountProvider[]): SQL => exists(db.select({ id: parentConnectedAccount.id }).from(parentConnectedAccount)
-  .where(and(eq(parentConnectedAccount.parentId, parent.id), inArray(parentConnectedAccount.provider, providers))));
-const hasPassword = (): SQL => exists(db.select({ id: parentAuthAccount.id }).from(parentAuthAccount).innerJoin(parentAuthUser, eq(parentAuthUser.id, parentAuthAccount.userId))
-  .where(and(eq(parentAuthUser.parentId, parent.id), eq(parentAuthAccount.providerId, "credential"))));
+import { canSignIn } from "./switches";
+import { holdsAccountOf, holdsWayIn } from "./ways-in";
 
 /**
  * How many people turning this provider off would leave with no way in: they can sign in now (the gate's rule), have it
- * connected, and have no password, no passkey and no account of another provider that is on.
+ * connected, and have no other way in that works now (ways-in.ts): no password, no passkey made at the portal's present
+ * address, and no account of another provider that is on.
  */
 export async function usingOnly(provider: AccountProvider, tx?: Tx): Promise<number> {
   const [on, studentsRule] = [await accountsOn(tx ?? db), await studentsRuleInForce(tx)];
   const others = ACCOUNT_PROVIDERS.filter((p) => p !== provider && on[p]);
   const [row] = await (tx ?? db).select({ n: count() }).from(parent)
-    .where(and(canSignIn(studentsRule), connectedTo([provider]), not(hasPassword()), not(holdsPasskey()), others.length ? not(connectedTo(others)) : undefined));
+    .where(and(canSignIn(studentsRule), holdsAccountOf([provider]), not(holdsWayIn(others))));
   return row?.n ?? 0;
 }
 

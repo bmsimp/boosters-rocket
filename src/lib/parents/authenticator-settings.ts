@@ -23,7 +23,7 @@ import type { ParentCtx } from "@/lib/guards";
 import { env } from "@/env";
 import { currentBrand } from "@/lib/mail/send";
 import { currentPassword, sessionProvedRecently, sessionStrongAt } from "./asking-again";
-import { completeEnrolment, sessionMayAddFactor } from "./enrolment";
+import { completeEnrolment, sessionEnrolling, sessionMayAddFactor } from "./enrolment";
 import { AUTHENTICATOR_SETUP_LIFE_MS, authenticatorRowOf, beginAuthenticatorSetup, confirmAuthenticator, hasAuthenticator, makeBackupCodes, removeAuthenticator } from "./authenticator";
 import { authenticatorKeyUri, qrSquares, type QrSquares } from "./authenticator-qr";
 import { readSecondStepCode } from "./backup-codes";
@@ -150,7 +150,8 @@ const windowStands = async (tx: Tx, ctx: Me, at: Date) => provedRecently(await s
  *     enrolment.ts): refused in the words that say to show it's them again;
  * (b) the limit per person (`signin_settings_parent`, these settings' presses), taken after the window;
  * (c) one transaction: the parents' settings lock shared (holdParentSettings()), the person's row FOR UPDATE, the
- *     window (or the enrolment) again under it (and the person not blocked), a password chosen, and no app in force
+ *     window (or the enrolment) again under it (and the person not blocked), a password chosen (but in Strict's enrolment, which a connected
+ *     account may have begun with none), and no app in force
  *     (refused in words); at either level since slice SI-10a, on Strict's enrolment and on Sign-in settings alike;
  *     then any unfinished set-up of theirs replaced by a new one, its secret sealed
  *     (beginAuthenticatorSetup(), authenticator.ts), with one `parent.authenticator.setup_started` row (how many it
@@ -168,7 +169,7 @@ export async function startMyAuthenticator(ctx: Me, now?: Date): Promise<SetupAn
     await holdParentSettings(tx);
     const me = await heldPerson(tx, ctx, now);
     if (!me || !(await sessionMayAddFactor(tx, ctx, me.at))) return "not_proved" as const;
-    if (!(await currentPassword(tx, ctx.parentId))) return "no_password" as const;
+    if (!(await currentPassword(tx, ctx.parentId)) && !(await sessionEnrolling(tx, ctx, me.at))) return "no_password" as const;
     const made = await beginAuthenticatorSetup(tx, ctx.parentId, me.at);
     if (!made) return "on" as const;
     await writeAudit({ actor: parentActor({ id: ctx.parentId, email: me.email }), action: "parent.authenticator.setup_started", targetType: "parent", targetId: ctx.parentId,

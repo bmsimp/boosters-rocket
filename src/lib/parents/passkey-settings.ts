@@ -16,7 +16,7 @@ import { parent } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import type { ParentCtx } from "@/lib/guards";
 import { currentPassword, sessionProvedRecently, sessionStrongAt } from "./asking-again";
-import { completeEnrolment, sessionMayAddFactor } from "./enrolment";
+import { completeEnrolment, sessionEnrolling, sessionMayAddFactor } from "./enrolment";
 import { hasAuthenticator, makeBackupCodes, removeBackupCodes } from "./authenticator";
 import { passkeyOrigin } from "@/lib/auth/passkey-origin";
 import { namePasskey, passkeyCount, passkeyOfPerson, passkeysAddedBefore, readPasskeyName, recordPasskeyOrigin, removePasskey } from "./passkeys";
@@ -24,7 +24,8 @@ import { giveBackRateLimit, takeRateLimit, takeRateLimitPlace } from "./rate-lim
 import { provedRecently } from "./reask-rule";
 import { enterableGuardianRows, lockedPerson, parentActor } from "./sessions";
 import { PARENTS_KEY, getParentSettings, parentDoorClosed } from "./settings";
-import { SIGNIN_SETTINGS_COPY as COPY } from "./signin-settings-copy";
+import { ACCOUNT_COPY, SIGNIN_SETTINGS_COPY as COPY } from "./signin-settings-copy";
+import { anyWayIn, waysIn } from "./ways-in";
 
 type Me = Pick<ParentCtx, "parentId" | "sessionId" | "email" | "ip">;
 /** The session a request to the add carries, as the library read it: its id and its person. */
@@ -57,7 +58,7 @@ async function heldPerson(tx: Tx, parentId: string): Promise<{ email: string; bl
 /**
  * Whether this session of this person may add a passkey now (decisions 1 and 2 of SI-7b): sign-ins on, the person
  * there and not blocked, a row that counts, a password chosen (a person with none is offered the set-up link first and
- * nothing else), and the session proved within the window (sessionProvedRecently(): the portal's window, never the
+ * nothing else, but in Strict's enrolment, which a connected account may have begun with no password), and the session proved within the window (sessionProvedRecently(): the portal's window, never the
  * session's age) or, since slice SI-10a, enrolling (Strict's enrolment: sessionMayAddFactor(), enrolment.ts). Read by
  * the library's options path before it makes a challenge (parent-code-plugin.ts) and again by the add itself, before
  * the library's verification. Adding is offered at both levels.
@@ -67,7 +68,7 @@ export async function mayAddPasskey(s: { sessionId: string; parentId: string }, 
   const [p] = await db.select({ blocked: parent.blocked }).from(parent).where(eq(parent.id, s.parentId));
   if (!p || p.blocked) return false;
   if ((await enterableGuardianRows(s.parentId)).length === 0) return false;
-  if ((await currentPassword(db, s.parentId)) === null) return false;
+  if ((await currentPassword(db, s.parentId)) === null && !(await sessionEnrolling(db, s, now))) return false;
   return sessionMayAddFactor(db, s, now);
 }
 
@@ -274,7 +275,9 @@ export async function renameMyPasskey(ctx: Me, id: unknown, rawName: unknown, no
  * under it, the passkey found only among the person's own; then, when it is their last passkey and they have no
  * authenticator app in force: under Strict refused, changing nothing, in words that it is their only second step and
  * to add another first (Q33); under Standard removed, with their backup codes, which stand beside nothing once it goes
- * (removeBackupCodes(); counted in the row). `parent.passkey.remove` with the passkey's id, how many are left and how
+ * (removeBackupCodes(); counted in the row). Refused, changing nothing, when it would leave them no way in that works now
+ * (waysIn(), ways-in.ts: no password, no other passkey made at this address, no connected account the club has on).
+ * `parent.passkey.remove` with the passkey's id, how many are left and how
  * many backup codes went. A sign-in that verified it just before and whose session is made after is refused at its
  * last check (signinStands(): `passkey_gone`); the next sign-in on a new device asks for the app, or the emailed code.
  */
@@ -292,16 +295,19 @@ export async function removeMyPasskey(ctx: Me, id: unknown, now?: Date): Promise
     const last = (await passkeyCount(ctx.parentId, tx)) === 1;
     const strict = last && (await getParentSettings(tx)).level === "strict";
     if (last && !app && strict) return "strict" as const;
+    const left = await waysIn(ctx.parentId, tx, { passkeyId: id });
+    if (!anyWayIn(left)) return "only_way_in" as const;
     await removePasskey(tx, ctx.parentId, id);
     const backupCodesDeleted = last && !app ? await removeBackupCodes(tx, ctx.parentId) : 0;
     await writeAudit({ actor: parentActor({ id: ctx.parentId, email: live.email }), action: "parent.passkey.remove", targetType: "parent", targetId: ctx.parentId,
       after: { passkeyId: id, passkeys: await passkeyCount(ctx.parentId, tx), backupCodesDeleted }, ip: ctx.ip }, tx);
-    return last ? (app ? (strict ? "last_beside_app_strict" as const : "last_beside_app" as const) : "last" as const) : "one_of_several" as const;
+    return last ? (app ? (strict ? "last_beside_app_strict" as const : "last_beside_app" as const) : left.password ? "last" as const : "last_no_password" as const) : "one_of_several" as const;
   });
   if (done === "not_proved") return PROVE_AGAIN;
   if (done === "gone") return NOT_FOUND;
   if (done === "strict") return { ok: false, errors: [COPY.passkeyRemoveStrict] };
+  if (done === "only_way_in") return { ok: false, errors: [ACCOUNT_COPY.onlyWayIn] };
   // Beside an app at Strict (slice SI-10b), the app's code is asked at every sign-in: no remembered device spares it.
-  return { ok: true, message: done === "last" ? COPY.passkeyRemovedLast : done === "last_beside_app" ? COPY.passkeyRemovedLastApp
+  return { ok: true, message: done === "last" ? COPY.passkeyRemovedLast : done === "last_no_password" ? COPY.passkeyRemovedLastAccount : done === "last_beside_app" ? COPY.passkeyRemovedLastApp
     : done === "last_beside_app_strict" ? COPY.passkeyRemovedLastAppStrict : COPY.passkeyRemoved };
 }

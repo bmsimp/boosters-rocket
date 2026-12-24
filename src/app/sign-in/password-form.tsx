@@ -3,8 +3,10 @@ import { LinkButton } from "@/app/components/ui";
 import { useActionState, useEffect, useRef } from "react";
 import { safely } from "@/app/components/action-error";
 import { PASSWORD_COPY } from "@/lib/parents/password-copy";
+import type { AccountProvider, SetupReturn } from "@/lib/parents/account-providers";
 import type { LinkPurpose } from "@/lib/parents/signin-links";
 import { choosePasswordAction } from "./password-actions";
+import { SetupAccounts } from "./setup-accounts";
 
 type Result = { ok: true; message: string; next?: string } | { ok: false; errors: string[] };
 
@@ -18,11 +20,15 @@ const Tick = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
  * set, it says so and points to sign in; when the set signed the parent in (a set-up while the club's level is
  * Standard), it goes on to where the portal said (`next`), as the code form does.
  *
+ * A set-up link's page, while the club has Google or Microsoft on (`accounts`), offers those first (SetupAccounts), then the
+ * password under a heading of its own; `back` is how a round trip to one ended.
+ *
  * One component draws all three, so what it holds survives the page being drawn again: a sign-in sets a cookie, and
  * Next.js draws the page again with the action's answer, where the link is now spent. The words that the password is
  * set stay up while the browser moves on.
  */
-export function PasswordLinkBody({ token, purpose, usable }: { token: string; purpose: LinkPurpose; usable: boolean }) {
+export function PasswordLinkBody({ token, purpose, usable, accounts = [], back = null }: { token: string; purpose: LinkPurpose; usable: boolean;
+  accounts?: AccountProvider[]; back?: SetupReturn | null }) {
   const [result, action, pending] = useActionState(async (_prev: Result | null, f: FormData): Promise<Result> => {
     const r = await safely(() => choosePasswordAction(purpose, token, f.get("password"), f.get("again")), { ok: false as const, errors: [PASSWORD_COPY.failed] });
     if (r.ok && r.next) window.location.assign(r.next);
@@ -39,9 +45,12 @@ export function PasswordLinkBody({ token, purpose, usable }: { token: string; pu
       </>
     );
   }
+  const ways = purpose === "setup" && accounts.length > 0;
   return (
     <>
-      <h1 className="page-title">{title}</h1>
+      <h1 className="page-title">{ways ? PASSWORD_COPY.setupWaysTitle : title}</h1>
+      {ways && <SetupAccounts token={token} accounts={accounts} back={back} />}
+      {ways && <h2>{PASSWORD_COPY.orPassword}</h2>}
       <form action={action} className="stack" onSubmit={(e) => { if (pending) e.preventDefault(); }}>
         <p className="help" id="password-rule">{PASSWORD_COPY.rule}</p>
         <label className="field">

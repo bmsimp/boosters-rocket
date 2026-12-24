@@ -29,11 +29,12 @@ describe("the card on Sign-in settings", () => {
   it("shows a connected account's address as a label, and its buttons only once the parent has proved it's them", async () => {
     await providersOn("google", "microsoft");
     let html = await settings();
-    expect(html).toContain("quillfeather.outside@example.net"); expect(html).toContain("Not connected"); expect(html).toContain("Google and Microsoft"); expect(html).toContain("Sign in with one of these instead of your password.");
+    expect(html).toContain("quillfeather.outside@example.net"); expect(html).toContain("Not connected"); expect(html).toContain("Google and Microsoft"); expect(html).toContain("Sign in with one of these."); // no password yet
     expect(html).not.toContain("google-sub-");
     for (const button of ["Disconnect Google", "Connect Microsoft"]) expect(html).not.toContain(button);
     await proveRecently(a.identity);
     html = await settings();
+    expect(html).toContain("Sign in with one of these instead of your password.");
     for (const button of ["Disconnect Google", "Connect Microsoft"]) expect(html).toContain(button);
     // Turned off, a connection can still be ended, and no new one begun.
     await switchProviders();
@@ -42,13 +43,14 @@ describe("the card on Sign-in settings", () => {
     expect(html).toContain("The club has turned Google sign-in off for now."); expect(html).not.toContain("instead of your password.");
   });
 
-  it("offers the link to choose a password in the buttons' place to a parent with none", async () => {
+  it("says to choose a password first, in the buttons' place, to a parent with none", async () => {
     await proveRecently(a.identity);
     await db.delete(parentAuthAccount);
     const html = await settings();
     expect(html).toContain("quillfeather.outside@example.net");
     expect(html).not.toContain("Disconnect Google");
-    expect(html.split("Email me a link to choose a password").length - 1).toBe(2);
+    expect(html.split("Email me a link to choose a password").length - 1).toBe(1);
+    expect(html).toContain("To connect or disconnect an account, choose a password first."); expect(html).not.toContain("instead of your password");
   });
 
   it("says how a round trip ended only while that agrees with what is stored, and nothing for any other value", async () => {

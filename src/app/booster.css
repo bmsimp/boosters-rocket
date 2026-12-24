@@ -998,6 +998,7 @@ ul.backup-codes { list-style: none; padding: var(--s3) var(--s4); display: grid;
 .signin .btn { width: 100%; margin-top: var(--s3); }
 .signin .btn:not(.btn-lg) { width: calc(100% + 8px); } /* its 4px clear border on each side, so what is drawn is the column's width */
 main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-column home grid */
+.signin > h2 { margin-top: var(--s5); } /* the next way to do it, clear of the buttons above */
 .signin [role="status"], .signin > .notice { margin-top: var(--s3); }
 .sign-out { display: grid; gap: var(--s2); justify-items: start; margin-top: var(--s3); }
 /* The Display page's way to Family on a phone, where Family has no tab; from 840px it is in the top links. */
