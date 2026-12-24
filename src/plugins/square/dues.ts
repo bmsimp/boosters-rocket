@@ -111,15 +111,15 @@ async function readOrders(s: SquareSession, links: readonly Link[]): Promise<{ l
   });
 }
 
-/** What the payments behind an order came to. `held`: one that isn't finished either way; `bank`: a bank transfer on its way; `whole`: how many cover the portal's total alone. */
-type Paid = { taken: number; refunded: number; whole: number; completed: boolean; held: boolean; bank: boolean };
+/** What the payments behind an order came to. `held`: one that isn't finished either way; `bank`: a bank transfer on its way; `count`: how many were completed; `whole`: how many cover the portal's total alone. */
+type Paid = { taken: number; refunded: number; count: number; whole: number; completed: boolean; held: boolean; bank: boolean };
 
 /**
  * Reads each payment behind an order's tenders. Null when Square's answer can't be understood (a tender with no payment or one Square doesn't find or refuses to give,
  * another order's payment, an amount not in whole US cents, a status Square hasn't documented): never taken as unpaid.
  */
 async function paymentsOf(s: SquareSession, order: unknown, link: Link): Promise<Paid | null> {
-  const sum: Paid = { taken: 0, refunded: 0, whole: 0, completed: false, held: false, bank: false };
+  const sum: Paid = { taken: 0, refunded: 0, count: 0, whole: 0, completed: false, held: false, bank: false };
   for (const t of list(field(order, "tenders"))) {
     // A tender's own id is its payment's id too, by Square's documentation, for one that leaves `payment_id` out.
     const id = squareId(field(t, "payment_id")) ?? squareId(field(t, "id"));
@@ -145,7 +145,8 @@ async function paymentsOf(s: SquareSession, order: unknown, link: Link): Promise
     const refunded = back === undefined || back === null ? 0 : usdCents(back);
     if (amount === null || refunded === null) return null;
     sum.completed = true; sum.taken += amount; sum.refunded += refunded;
-    if (amount + refunded >= link.totalCents) sum.whole += 1;
+    sum.count += 1;
+    if (Math.max(amount, refunded) >= link.totalCents) sum.whole += 1;
   }
   const taken = takenBefore(sum, link);
   return taken === null ? null : { ...sum, taken };
@@ -162,7 +163,8 @@ async function paymentsOf(s: SquareSession, order: unknown, link: Link): Promise
 function takenBefore(p: Paid, link: Link): number | null {
   if (p.refunded === 0) return p.taken;
   if (p.whole > 1) return null;
-  return [link.takenCents, link.totalCents].find((n) => n !== null && (p.taken === n || p.taken + p.refunded === n)) ?? null;
+  // What was read before stands for one payment alone: another may have been made since.
+  return [p.count === 1 ? link.takenCents : null, link.totalCents].find((n) => n !== null && (p.taken === n || p.taken + p.refunded === n)) ?? null;
 }
 
 function standingOf(order: unknown, p: Paid): DuesPaymentStanding {

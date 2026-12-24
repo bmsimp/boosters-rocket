@@ -397,12 +397,13 @@ export async function markSquareFailure(code: string, now = new Date()): Promise
 export const UNREAD_DUES = "unread_dues:";
 /**
  * Notes a dues payment Square answered for in a way the portal can't read, and takes the note back once it is read. A
- * failed renewal's code is never written over: it says what an Admin must do, and paces the next try.
+ * failed renewal's code, or a refused access, is never written over: it says what an Admin must do, and the first paces
+ * the next try.
  */
 export async function markUnreadDues(unread: string | null, read: readonly string[], now = new Date()): Promise<void> {
   if (unread === null && read.length === 0) return;
   await db.update(squareConnection).set(unread ? { lastError: UNREAD_DUES + unread, lastErrorAt: now } : { lastError: null, lastErrorAt: null })
-    .where(unread ? or(isNull(squareConnection.lastError), notLike(squareConnection.lastError, "refresh_%")) : inArray(squareConnection.lastError, read.map((r) => UNREAD_DUES + r)))
+    .where(unread ? or(isNull(squareConnection.lastError), and(...["refresh_%", "%_unauthorized", "%_forbidden"].map((c) => notLike(squareConnection.lastError, c)))) : inArray(squareConnection.lastError, read.map((r) => UNREAD_DUES + r)))
     .catch(() => {});
 }
 

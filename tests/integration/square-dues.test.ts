@@ -278,7 +278,14 @@ describe("reading back", () => {
     expect((await wordsFor(a, CAMP))[0]).toBe("$150.00 owed");
   });
 
-  it("two payments that each cover it, with one refunded, are left for a person", async () => {
+  it("two halves that make the payment, both refunded, read refunded", async () => {
+    const p = await started(a, [[CAMP, "150"]]);
+    for (const id of [stub.pay(p.providerRef!, 7500), stub.pay(p.providerRef!, 7500)]) stub.refund(id, 7500);
+    expect((await payments.states([p.providerRef!])).get(p.providerRef!)).toEqual({ state: "refunded", takenCents: 15000, refundedCents: 15000 });
+  });
+
+  it.each(["nothing", "payment", "all"] as const)("two payments that each cover it, with one refunded, are left for a person (%s)", async (lowers) => {
+    stub.refundLowers = lowers;
     const p = await started(a, [[CAMP, "150"]]);
     stub.refund(stub.pay(p.providerRef!, 15000), 15000);
     stub.pay(p.providerRef!, 15000);
@@ -311,9 +318,9 @@ describe("reading back", () => {
     expect((await db.select().from(squareConnection))[0]!.lastError).toBe("refresh_unauthorized");
   });
 
-  it("one payment Square doesn't find doesn't keep another family's from being read", async () => {
+  it.each([404, 400])("one payment Square won't give (%i) doesn't keep another family's from being read", async (status) => {
     const lost = await started(a, [[CAMP, "150"]]), fine = await started(b, [[CAMP, "150"]]);
-    stub.payments.delete(stub.pay(lost.providerRef!, 15000));
+    stub.withheld.set(stub.pay(lost.providerRef!, 15000), status);
     stub.pay(fine.providerRef!, 15000);
     await readBackDues();
     expect((await row(lost.id)).state).toBe("open");

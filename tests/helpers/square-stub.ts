@@ -34,6 +34,8 @@ export type SquareStub = {
   refundLowers: "nothing" | "payment" | "all";
   /** A status every Square API request answers instead, once. */
   failNext: number | null;
+  /** Payments Square answers this status for instead, each time it is asked. */
+  withheld: Map<string, number>;
   /** Run once before the seller is read back (/v2/merchants/me): something changing while a connect is under way. */
   beforeSellerRead: (() => Promise<void>) | null;
   codes: Set<string>;
@@ -82,7 +84,7 @@ export function stubCatalog(): Record<string, unknown>[] {
 export async function startSquareStub(): Promise<SquareStub> {
   let n = 0;
   const stub = {
-    calls: [], merchant: {}, locations: [], objects: [], counts: [], orders: new Map(), payments: new Map(), links: new Map(), taxes: new Map(), customTax: null, refundLowers: "nothing", priceDrift: 0, failNext: null, codes: new Set(),
+    calls: [], merchant: {}, locations: [], objects: [], counts: [], orders: new Map(), payments: new Map(), links: new Map(), taxes: new Map(), customTax: null, refundLowers: "nothing", priceDrift: 0, failNext: null, withheld: new Map(), codes: new Set(),
     relay: { publicKey: null, issued: new Map(), started: [] },
   } as unknown as SquareStub;
   const fill = () => {
@@ -95,7 +97,7 @@ export async function startSquareStub(): Promise<SquareStub> {
     ];
     stub.objects = stubCatalog();
     stub.counts = [{ catalog_object_id: "VARYM", quantity: "12", location_id: STUB_LOCATION }, { catalog_object_id: "VARAL", quantity: "4", location_id: STUB_LOCATION }];
-    stub.orders = new Map(); stub.payments = new Map(); stub.links = new Map(); stub.priceDrift = 0; stub.failNext = null; stub.codes = new Set(["code-from-square-0001"]); stub.beforeSellerRead = null;
+    stub.orders = new Map(); stub.payments = new Map(); stub.links = new Map(); stub.priceDrift = 0; stub.failNext = null; stub.withheld = new Map(); stub.codes = new Set(["code-from-square-0001"]); stub.beforeSellerRead = null;
     stub.relay = { publicKey: null, issued: new Map(), started: [] };
   };
   fill();
@@ -210,6 +212,7 @@ export async function startSquareStub(): Promise<SquareStub> {
         return json(200, { orders: ids.flatMap((id) => (stub.orders.has(id) ? [stub.orders.get(id)] : [])) });
       }
       const payPath = /^\/v2\/payments\/([A-Za-z0-9]+)$/.exec(p);
+      if (payPath && stub.withheld.has(payPath[1]!)) return json(stub.withheld.get(payPath[1]!)!, { errors: [{ code: "REFUSED" }] });
       if (payPath) return stub.payments.has(payPath[1]!) ? json(200, { payment: stub.payments.get(payPath[1]!) }) : json(404, { errors: [{ code: "NOT_FOUND" }] });
       json(404, { errors: [{ code: "NOT_FOUND" }] });
     });
