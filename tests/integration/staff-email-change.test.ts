@@ -44,7 +44,11 @@ import { resendWelcome, sendOwedWelcomes } from "@/lib/parents/welcome";
 import { ACTION_NAMES } from "@/lib/audit/actions";
 import { confirmEmailLinkAction } from "@/app/sign-in/password-actions";
 import { askSigninEmailAction, cancelSigninEmailAction, changeSigninEmailAction } from "@/app/staff/(app)/parents/actions";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import ConfirmEmailLinkPage from "@/app/sign-in/email/[token]/page";
+import { EmailChanged } from "@/app/sign-in/email/[token]/email-link-form";
+import { providersOn } from "../helpers/connected-accounts";
 import PersonPage from "@/app/staff/(app)/parents/[id]/page";
 import { accountingOff, resetDb, seedGuardian, seedParent, seedParentSession, seedStaff, seedWorkingMail } from "../helpers/db";
 import { authenticatorRows, backupCodeRows, seedAuthenticator, seedBackupCodes } from "../helpers/authenticator";
@@ -287,6 +291,18 @@ describe("someone who has set up: a link the new address confirms", () => {
     expect(await everything()).toBe(before);
     for (const said of [EMAIL_LINK_COPY.title, EMAIL_LINK_COPY.question, EMAIL_LINK_COPY.consequence, EMAIL_LINK_COPY.button]) expect(html).toContain(said);
     for (const s of ["Ana", "Rivera", OLD, NEW, REASON, registrar.email]) expect(html).not.toContain(s);
+  });
+
+  it("where parents use Google or Microsoft, says to everyone what someone with only an account must do, before the press and after", async () => {
+    await anaSetUp(); await ask();
+    await providersOn("google");
+    expect(plain(await openLink(linkTo(NEW)))).toContain(EMAIL_LINK_COPY.consequenceWithAccounts);
+    const after = (o: { accounts: boolean; strict: boolean }) => plain(renderToStaticMarkup(createElement(EmailChanged, { message: EMAIL_LINK_COPY.done, ...o })));
+    expect(after({ accounts: true, strict: false })).toContain(EMAIL_LINK_COPY.onlyAccount);
+    expect(after({ accounts: true, strict: false })).toContain('href="/sign-in/password"');
+    expect(after({ accounts: true, strict: true })).toContain(EMAIL_LINK_COPY.onlyAccountStrict);
+    for (const o of [{ accounts: true, strict: true }, { accounts: false, strict: false }]) expect(after(o)).not.toContain("/sign-in/password");
+    expect(after({ accounts: false, strict: false })).not.toContain("Google");
   });
 
   it("answers an unknown, used, expired, canceled, blocked and every other unusable link the same, on the page and at the press", async () => {

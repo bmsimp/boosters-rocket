@@ -8,9 +8,13 @@ export const EMAIL_LINK_COPY = {
   question: "Use this address to sign in from now on?",
   consequence: "You'll be signed out everywhere, and your old email will stop working for sign-in. Your password, passkeys and authenticator app stay the same.",
   /** In its place at a club that uses Google or Microsoft for parents: the same for everyone, whoever the link is for. */
-  consequenceWithAccounts: "You'll be signed out everywhere, and your old email will stop working for sign-in. Your password, passkeys and authenticator app stay the same, but a connected Google or Microsoft account will be disconnected.",
+  consequenceWithAccounts: "You'll be signed out everywhere, and your old email will stop working for sign-in. Your password, passkeys and authenticator app stay the same, but a connected Google or Microsoft account will be disconnected. If that's the only way you sign in, you'll choose a password next.",
   button: "Yes, use this address",
   done: "Done. From now on, sign in with your new email.",
+  /** Under the answer at a club that uses Google or Microsoft for parents, for everyone: at Standard with the way to it beside Sign in, at Strict from the club. */
+  onlyAccount: "If you only signed in with Google or Microsoft, choose a password first.",
+  onlyAccountStrict: "If you only signed in with Google or Microsoft, ask the club for a link to choose a password first.",
+  choosePassword: "Set up or reset my password",
   signIn: "Sign in",
   linkNoGood: "This link has expired or has already been used. If you still want to change your sign-in email, please ask the club for a new link.",
   /** The change itself failed, or the action couldn't be reached: nothing about why. */

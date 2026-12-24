@@ -1,5 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import postgres from "postgres";
+import { EMAIL_LINK_COPY } from "@/lib/parents/email-link-copy";
+import { makeMover, mintMoverLink, removeMover } from "./email-link-seed";
 import { PASSWORD_COPY } from "../../src/lib/parents/password-copy";
 import { withoutPassword } from "../../src/lib/parents/signin-settings-copy";
 import { connectZelda, googleOnForParents, microsoftOnToo } from "./accounts-seed";
@@ -55,7 +57,16 @@ test("the buttons, then the password; a Cancel and a refusal come back to the pa
   await expect(page.getByRole("heading", { level: 2, name: PASSWORD_COPY.orPassword })).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue with Microsoft" })).toBeVisible();
   await expect(page).toHaveTitle(new RegExp(PASSWORD_COPY.setupWaysTitle));
+  // The password's heading starts the second way: it stands clear of the button above it.
+  const above = (await page.getByRole("button", { name: "Continue with Microsoft" }).boundingBox())!, heading = (await page.getByRole("heading", { level: 2 }).boundingBox())!;
+  expect(heading.y - (above.y + above.height)).toBeGreaterThanOrEqual(20);
   await look(page, "page", info.project.name);
+  if (info.project.name === "desktop") {
+    const was = page.viewportSize()!;
+    await page.setViewportSize({ width: 2560, height: 1440 });
+    await look(page, "page", "wide");
+    await page.setViewportSize(was);
+  }
 
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await expect(page).toHaveURL(/^https:\/\/accounts\.google\.com\//);
@@ -102,4 +113,18 @@ test("a parent with an account and no password reads what they sign in with, and
   await expect(out.getByText("Not chosen. Signs in with Google.")).toBeVisible();
   await look(out, "staff", info.project.name);
   await staff.close();
+});
+
+test("a staff change of email that disconnects someone's only account says to choose a password first, with the way to it", async ({ page }, info) => {
+  try {
+    const id = await makeMover(sql, { setUp: true });
+    await page.goto(`/sign-in/email/${await mintMoverLink(sql, id)}`);
+    await expect(page.getByText(EMAIL_LINK_COPY.consequenceWithAccounts)).toBeVisible();
+    await look(page, "email-question", info.project.name);
+    await page.getByRole("button", { name: EMAIL_LINK_COPY.button }).click();
+    await expect(page.getByText(EMAIL_LINK_COPY.onlyAccount)).toBeVisible();
+    await look(page, "email-done", info.project.name);
+    await page.getByRole("link", { name: EMAIL_LINK_COPY.choosePassword }).click();
+    await expect(page).toHaveURL(/\/sign-in\/password$/);
+  } finally { await removeMover(sql); }
 });

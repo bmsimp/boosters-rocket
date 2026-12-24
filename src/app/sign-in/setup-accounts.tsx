@@ -53,17 +53,21 @@ export function SetupAccounts({ token, accounts, back }: { token: string; accoun
   };
 
   return (
-    <div className="stack">
-      <p className="lede">{PASSWORD_COPY.setupWaysLede}</p>
-      {said && <Notice ref={line} tabIndex={-1} tone={said.refused ? "problem" : "info"}>{said.words}</Notice>}
-      {accounts.map((p) => (
-        <button key={p} type="button" className="btn btn-outlined" aria-disabled={opening !== null || undefined} onClick={() => void go(p)}>
-          {/* A small static SVG served as it is: next/image has nothing to optimize in it. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`/integrations/${p}.svg`} alt="" width={20} height={20} />
-          {opening === p ? accountOpening(ACCOUNT_NAMES[p]) : continueWith(ACCOUNT_NAMES[p])}
-        </button>
-      ))}
-    </div>
+    <>
+      <div className="stack">
+        <p className="lede">{PASSWORD_COPY.setupWaysLede}</p>
+        {said && <Notice ref={line} tabIndex={-1} tone={said.refused ? "problem" : "info"}>{said.words}</Notice>}
+      </div>
+      <div>{/* no stack: each button brings its own gap here, as on the sign-in page */}
+        {accounts.map((p) => (
+          <button key={p} type="button" className="btn btn-outlined" aria-disabled={opening !== null || undefined} onClick={() => void go(p)}>
+            {/* A small static SVG served as it is: next/image has nothing to optimize in it. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/integrations/${p}.svg`} alt="" width={20} height={20} />
+            {opening === p ? accountOpening(ACCOUNT_NAMES[p]) : continueWith(ACCOUNT_NAMES[p])}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }

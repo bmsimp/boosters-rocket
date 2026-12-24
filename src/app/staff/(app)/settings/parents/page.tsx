@@ -74,7 +74,7 @@ export default async function ParentSettingsPage() {
           (the sign-in release, slice SI-4). Shown only while an email can go and there is anyone to email. */}
       {sample && (
         <section className="box" aria-labelledby="ps-setup-h"><h2 id="ps-setup-h">Passwords not chosen yet</h2>
-          <p>{`${n(noPassword, "person", "people")} can sign in and ${noPassword === 1 ? "hasn't" : "haven't"} chosen a password, with no link to choose one that still works (someone emailed a link is counted again only once it runs out unused). Anyone who can already sign in without a password isn't counted. Each can be emailed a link: anyone never welcomed gets the welcome, and anyone welcomed before gets the email below. ${level === "strict" ? "Once they've chosen a password, the portal asks them to add a passkey or an authenticator app before they see anything else." : "A phone or computer they are signed in on now stays signed in."} They go out a few each minute.`}</p>
+          <p>{`${n(noPassword, "person", "people")} ${noPassword === 1 ? "has" : "have"} no way to sign in yet, and no link to choose a password that still works. Each can be emailed a link: anyone never welcomed gets the welcome, and anyone welcomed before gets the email below. ${level === "strict" ? "Once they've chosen a password, the portal asks them to add a passkey or an authenticator app before they see anything else." : "A phone or computer they are signed in on now stays signed in."} They go out a few each minute.`}</p>
           <h3>The email to someone welcomed before</h3>
           <p>Subject: {sample.subject}</p>
           <pre className="email-sample">{sample.text}</pre>

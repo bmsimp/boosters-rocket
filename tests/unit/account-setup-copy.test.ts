@@ -24,7 +24,7 @@ describe("how a parent with no password signs in", () => {
     expect(words({ accounts: ["Google"], app: true })!.how).toBe("You sign in with your Google account, and we also ask for the code from your authenticator app on a new device. You haven't chosen a password.");
     expect(words({ accounts: ["Google"], app: true, strict: true })!.how).toContain("the code from your authenticator app every time.");
     expect(words({ accounts: ["Google"], passkey: true })).toEqual({
-      how: "You sign in with your Google account, and we also ask for your passkey on a new device. You can also use just your passkey. You haven't chosen a password.",
+      how: "You sign in with your Google account, and we also ask for your passkey on a new device. You can also use just your passkey.",
       everywhereThen: "Then you sign in again with your passkey, or with your Google account and then your passkey.",
       everywhereNext: "Sign in again with your passkey, or with your Google account and then your passkey.",
     });

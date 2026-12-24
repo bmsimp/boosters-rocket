@@ -249,7 +249,9 @@ export const SIGNIN_SETTINGS_COPY = {
 export const ACCOUNT_COPY = {
   /** Named for the rows the card shows: "Google", or "Google and Microsoft". */
   title: (names: readonly string[]) => names.join(" and "),
-  what: (names: readonly string[]) => `Sign in with ${names.length === 1 ? names[0] : "one of these"} instead of your password.`,
+  what: (names: readonly string[], hasPassword: boolean) => `Sign in with ${names.length === 1 ? names[0] : "one of these"}${hasPassword ? " instead of your password" : ""}.`,
+  /** In the buttons' place, for someone with no password: the "Your password" card above has the way to one. */
+  passwordFirst: "To connect or disconnect an account, choose a password first.",
   connectedSince: "Connected since",
   notConnected: "Not connected",
   /** Beside a connected account whose provider the club has turned off: the connection is kept. */
@@ -288,7 +290,7 @@ export function withoutPassword(f: { app: boolean; passkey: boolean; strict: boo
   const second = f.passkey ? (f.app ? "your passkey or the code from your authenticator app" : "your passkey") : f.app ? "the code from your authenticator app" : null;
   const again = `${f.passkey ? "with your passkey, or " : ""}with ${account}${second ? ` and then ${second}` : ""}`;
   return {
-    how: `You sign in with ${account}${second ? `, and we also ask for ${second}${f.strict ? " every time" : " on a new device"}` : ""}. ${f.passkey ? "You can also use just your passkey. " : ""}You haven't chosen a password.`,
+    how: `You sign in with ${account}${second ? `, and we also ask for ${second}${f.strict ? " every time" : " on a new device"}` : ""}. ${f.passkey ? "You can also use just your passkey." : "You haven't chosen a password."}`,
     everywhereThen: `Then you sign in again ${again}.`, everywhereNext: `Sign in again ${again}.`,
   };
 }
