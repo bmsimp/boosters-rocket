@@ -43,15 +43,16 @@ Three things are not in the files, and a backup can't bring the portal back with
 somewhere safe that is not this machine (the board's password manager):
 
 1. `deploy/.env`. Its `SETTINGS_ENCRYPTION_KEY` is what reads the QuickBooks connection, the sign-in certificates,
-   the mail password and parents' authenticator apps stored in the portal's database. Losing it loses every parent's
-   app: they sign in with a backup code or ask the club. After changing it, keep the old one as
+   the mail password and the authenticator apps of parents and staff stored in the portal's database. Losing it loses
+   every app: they sign in with a backup code; without one, a parent asks the club, and a staff member asks an Admin to
+   reset their sign-in ([letting staff back in](staff-sign-in.md)). After changing it, keep the old one as
    `SETTINGS_ENCRYPTION_KEY_PREVIOUS` for good, and in the safe place too: each app is sealed again under the new key
    the next time its holder signs in with it, but an app not used since still needs the old key, and a second change
    (which replaces `SETTINGS_ENCRYPTION_KEY_PREVIOUS`) loses the apps not used since the first. The same key reads
    students' health details, if the club keeps them: without it families must write them again. After a change of the
    key the worker seals them all again within a minute. Its
-   `BETTER_AUTH_SECRET` matters too: with a different one, every parent's backup codes, remembered phones and computers
-   and emailed links stop working ([first install, part 3](first-install.md#3-fill-in-the-settings)).
+   `BETTER_AUTH_SECRET` matters too: with a different one, every backup code and emailed link, parents' and staff's,
+   and every parent's remembered phones and computers stop working ([first install, part 3](first-install.md#3-fill-in-the-settings)).
 2. Documenso's signing certificate (the `.p12` file named by `DOCUMENSO_SIGNING_CERTIFICATE`) and its passphrase.
 3. A copy of the backups themselves: a backup that lives only on the machine it protects is lost with it.
 

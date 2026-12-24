@@ -13,7 +13,8 @@ what is written here, trust the screen and note it.
 
 The other runbooks: [a first installation](first-install.md), [Intuit](intuit.md), [outgoing mail](mail.md),
 [Documenso](documenso.md), [backups](backups.md), [updates](updates.md), [restore](restore.md),
-[reconnecting QuickBooks](quickbooks-reconnect.md), [Health page warnings](health-warnings.md), and the record of the
+[reconnecting QuickBooks](quickbooks-reconnect.md), [Health page warnings](health-warnings.md),
+[letting staff back in](staff-sign-in.md), and the record of the
 proof of concept, [its own runbook](poc-linuxdev.md).
 
 ## 1. Push, and deploy to the proof-of-concept host
@@ -550,11 +551,65 @@ it to Strict and check 43 back; where a check says what happens at Strict too, i
     won't email you club messages anymore."; and the second message is in the portal but not in that parent's email.
     **If not:** note the mail app, how the portal sends mail (SMTP or Microsoft 365) and where the answer went.
 
+Checks 52 to 58 are of portal sign-in for staff: a passkey, or a password and an authenticator app, that the portal keeps.
+A club whose staff use only Microsoft or Google skips them all. The others do 52 to 57 on a host where portal sign-in is
+on (**Settings**, **Staff sign-in**) and outgoing mail works, with test staff whose mailboxes you can open; 58 is only
+for whoever tries a new installation.
+
+52. **A staff passkey on a real iPhone and a real Android phone.** For each phone add a test staff member in **Settings**,
+    **Staff** (**With a passkey or a password**, if it asks). On the phone, open the emailed link and press **Add a
+    passkey**. Then press **Go to staff sign in** and **Sign in with a passkey**. Sign out and sign in with it once more.
+    **Pass:** the phone asks for the face, fingerprint or PIN and nothing else; the staff home opens each time; the link
+    opened again says "This link doesn't work any more."; and the row in **Settings**, **Staff** says "Signs in with a
+    passkey."
+    **If not:** note the phone, its version, the browser, what the screen said and a screenshot.
+53. **A staff passkey on a computer.** The same as check 52, on a Windows PC with Windows Hello or on a Mac. Then, on **Your
+    account**, add a second passkey from another device or a password manager, and remove the first.
+    **Pass:** both sign in; after the first is removed it says "That passkey didn't work here. Try another way to sign
+    in."; and the last one has no **Remove this passkey**.
+    **If not:** note the computer, the browser, where the passkey was kept and what the screen said.
+54. **A staff password with a real authenticator app.** Add another test staff member. Open their link on a computer, press
+    **Use a password instead**, choose a password, and scan the QR code with the app on a real phone. Save the backup
+    codes. Sign in with the password and the app's code, sign out, and sign in with a backup code. Then press **Reset my
+    password** on the staff sign-in page and choose a new one from the email.
+    **Pass:** the app shows the club's name and "Staff sign-in"; no code is ever emailed; the backup code works once and
+    not twice; after the reset the old password is refused, and the new one still asks for the app's code.
+    **If not:** note the app, the phone and the step.
+55. **An Admin resets a staff member's sign-in** ([letting staff back in](staff-sign-in.md#resetting)), and **the three staff
+    emails.** With the test staff member of check 54 signed in on a computer, press **Reset sign-in** on their row as an
+    Admin, give a reason, tick the box and press **Reset sign-in**. Set them up again from the email, this time with a
+    passkey. As a second Admin, open the staff home. Then find the three emails these checks sent in a real mailbox, one of
+    them opened on a phone: "Set up your <club> staff sign-in", "Reset your <club> staff password" and "Your <club> staff
+    sign-in was reset".
+    **Pass:** the computer is signed out at its next page; the old password, app and backup codes no longer work; the
+    second Admin sees "Staff sign-ins reset this week" and the first doesn't; all three emails are in the inbox, not in
+    spam, name the club, and their buttons open the portal.
+    **If not:** note what happened, and for an email the mail app and how the portal sends mail.
+56. **Get an Admin back in,** on a test host only. Run the command in
+    [when no Admin can sign in](first-install.md#when-no-admin-can-sign-in), enter the code, select **Get an Admin back
+    in**, enter the Admin's email and set up a new sign-in.
+    **Pass:** it works with outgoing mail switched off; the new sign-in opens the staff home; the Admin's old one is
+    refused; and the setup page is closed again.
+    **If not:** note the step and a screenshot. The old sign-in works until the new one is complete.
+57. **A board member who is also a parent.** Give one person a parent's sign-in and a staff one, with a passkey for each on
+    the same phone. Sign in at the staff sign-in page and at the parents', choosing the right passkey from the phone's
+    list, then the wrong one at each.
+    **Pass:** the list shows two entries, the staff one ending in "(staff)"; the right one signs in; the wrong one is
+    refused in words at both pages, and nobody lands on the other side.
+    **If not:** note the phone and what its list showed. A screenshot of the list helps most.
+58. **A new club set up with no Microsoft or Google,** on an empty test installation. Follow [a first installation, part
+    6](first-install.md#6-setup): on Step 2 select only **Next: outgoing mail**, set up mail through SMTP, and on Step 5
+    select **Set up my sign-in** on a real phone or laptop.
+    **Pass:** every step opens without an outside account; Step 5 ends with "Setup is finished"; the passkey, or the
+    password and app, then opens the staff home; and **Health** has a **Staff sign-in** line that says "Working".
+    **If not:** note the step, the device and what the screen said.
+
 Checks 23 to 34, 42 and 45 are what Playwright's own authenticator can't show (`tests/e2e/passkey-signin.spec.ts`,
 `tests/e2e/passkeys.spec.ts` and `tests/e2e/strict-enrolment.spec.ts` say so in their heads): a real authenticator, a
 password manager, a synced passkey, a phone by its QR code, a security key, a real phone's passkey at **One more
 step**, the installed app, Safari and Firefox. The browser's own passkey suggestions on
-the email field are not checked: the portal doesn't start them.
+the email field are not checked: the portal doesn't start them. Checks 52, 53 and 57 are the same for staff
+(`tests/e2e/staff-passkey.spec.ts`).
 
 The phone checks that sign a form need Documenso, so they are in part 4.
 
@@ -660,8 +715,10 @@ The proof-of-concept host has no Documenso. Forms need a full installation from 
     passkeys and, at Standard, gets a code by email on a new phone or computer, while at Strict they are signed out and
     must add a passkey or an app after their password, and one who has forgotten their password then needs an Admin's
     reset ([a first installation, part 3](first-install.md#3-fill-in-the-settings); [resetting a parent's sign-in](resetting-a-parents-sign-in.md)).
+    Staff passkeys stop too: **Health** says how many staff have nothing else before the change
+    ([letting staff back in](staff-sign-in.md#after-a-change-of-the-portals-address)).
     **Pass:** the address in `deploy/.env` is the one the club will keep. **If not:** change it now, before any parent
-    has a passkey.
+    or staff member has a passkey.
 
 The Documenso verification's own owner checks (its section 9, in `docs/superpowers/specs/2026-11-15-documenso-verification.md`)
 are here: its 1 and 2 (signing on an iPhone and on Android) and 4 (the phone's address on the certificate page) are

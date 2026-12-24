@@ -38,8 +38,8 @@ is the list of what a person must check first, in order.
 
 What it does:
 
-- Staff sign in with Microsoft or Google; parents sign in with their email and a password, and on a
-  device the portal doesn't know yet a code it emails them, or their own passkey or authenticator app
+- Staff sign in with Microsoft or Google, or with a passkey or a password and an authenticator app the
+  portal keeps, as the club chooses; parents sign in with their email and a password, and on a device the portal doesn't know yet a code it emails them, or their own passkey or authenticator app
   (a passkey also signs in alone), and stay signed in for 90 days on their own phone. A club at Strict
   asks every guardian for a passkey or an authenticator app, and never signs anyone in by email alone.
 - Parent pages for Home, Forms, Payments, Volunteer and Family, installable as an app on iOS and
@@ -102,6 +102,8 @@ The runbooks, written for a club volunteer:
 - [When the Health page warns](docs/runbooks/health-warnings.md): one entry for each of its lines
 - [Resetting a parent's sign-in](docs/runbooks/resetting-a-parents-sign-in.md): the call back, the reset, and what
   the parent does next
+- [Letting staff back in](docs/runbooks/staff-sign-in.md): a lost phone or password, a change of address, and
+  turning off people who leave
 - [If students' health details leak](docs/runbooks/health-details-leak.md): for a club that keeps them,
   which first asks its lawyer [these questions](docs/student-health-lawyer-questions.md)
 - [Before the first family](docs/runbooks/before-the-first-family.md): every check only a person can

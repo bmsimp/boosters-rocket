@@ -93,6 +93,13 @@ After the update:
    Strict (Settings, Parent sign-ins, step 3) nothing is emailed from there to someone with no password: they ask the
    club, which sends the welcome again from their page on Parents.
 
+## The update that brings portal sign-in for staff
+
+From this release staff may sign in with a passkey, or a password and an authenticator app, that the portal keeps. The
+update leaves it off: staff sign in with Microsoft or Google as before, and nothing changes until an Admin opens
+**Settings**, **Staff sign-in** and presses **Turn on portal sign-in**. Before you go back to a release from before it,
+turn it off ([going back](#going-back)).
+
 ## Parents' phones and addresses
 
 The update that makes a guardian's phone and mailing address the portal's own (rather than read from QuickBooks each
@@ -192,6 +199,12 @@ sign-in level either, so the club comes forward at Standard. Coming forward agai
 need a password again, so press **Email a set-up link to everyone who can sign in and hasn't chosen a password** as in
 [the update that brings password sign-in](#the-update-that-brings-password-sign-in), and if the club was at Strict,
 open **Settings**, **Parent sign-ins**, **Configure**, step 3, **Sign-in level**, and switch to Strict again.
+
+**Going back to a version from before portal sign-in for staff.** If it is on, turn it off first, while the newer version
+is still running: **Settings**, **Staff sign-in**, **Turn off portal sign-in**. The older version doesn't know it, and the
+restore removes every sign-in staff made with it, so they need a Microsoft or Google account with the same email. The
+portal refuses to turn it off while no Admin has signed in with Microsoft or Google. Then don't go back: set one of them
+up, and have an Admin sign in with it, first.
 
 ## Documenso and the other images
 

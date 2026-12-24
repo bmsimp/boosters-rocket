@@ -8,7 +8,7 @@ matches what is written here, trust the screen.
 
 The other runbooks: [Intuit](intuit.md), [outgoing mail](mail.md), [Documenso](documenso.md) (forms),
 [backups](backups.md), [updates](updates.md), [restore](restore.md), [reconnecting QuickBooks](quickbooks-reconnect.md),
-[Health page warnings](health-warnings.md), and [before the first family](before-the-first-family.md), the checks only
+[Health page warnings](health-warnings.md), [letting staff back in](staff-sign-in.md), and [before the first family](before-the-first-family.md), the checks only
 a person can make before families use the portal.
 
 ## What you need before you start
@@ -72,21 +72,26 @@ own. Follow
      or computer the portal doesn't know yet, a code we email, and at Strict they are signed out and their password
      leads them to add a passkey or an authenticator app before anything else. A new address also signs every parent
      and staff member out and leaves no phone or computer remembered, since browsers keep those sign-ins for the old
-     address. Don't change the address lightly once parents have passkeys.
+     address. Staff passkeys stop too, and someone with nothing else can't sign in until an Admin resets them, so see
+     that an Admin has another way in before you change it, and change the redirect address at Microsoft or Google if
+     staff use them ([letting staff back in](staff-sign-in.md#after-a-change-of-the-portals-address)). Don't change the
+     address lightly once anyone has a passkey.
    - `CLUB_TIME_ZONE`: for example `America/Chicago`.
    - `CLIENT_IP_HEADER`: `x-forwarded-for` if you will use this installation's own proxy (step 5). With a proxy of your
      own, see [A proxy of your own](#a-proxy-of-your-own) below.
    - Every password and secret: make each one with `openssl rand -hex 32` and paste it in. `SETTINGS_ENCRYPTION_KEY` is
      the one exception: make it with `openssl rand -base64 32`. Never reuse one value for two lines. Keep
-     `SETTINGS_ENCRYPTION_KEY` safe: it also seals parents' authenticator apps, so losing it loses every parent's app
-     (they sign in with a backup code or ask the club), and after changing it the old one must stay as
+     `SETTINGS_ENCRYPTION_KEY` safe: it also seals parents' and staff's authenticator apps, so losing it loses every
+     app (they sign in with a backup code; without one, a parent asks the club and a staff member asks an Admin to reset
+     their sign-in), and after changing it the old one must stay as
      `SETTINGS_ENCRYPTION_KEY_PREVIOUS` for good ([backups](backups.md)).
    - `BETTER_AUTH_SECRET`: choose it once and keep it for good. The portal has no list of old values to fall back on,
      so changing it later, on the same database, at once: signs every parent and every staff member out; stops every
-     set-up and reset link already emailed (each parent asks for a new one, or staff press **Resend welcome email**)
+     set-up and reset link already emailed (each parent asks for a new one, or staff press **Resend welcome email**; for
+     a staff member an Admin presses **Email a new link**, or they use **Reset my password** again)
      and every sign-in code; makes the portal forget every remembered phone and computer, so each asks for the second
-     step again; stops every parent's backup codes, so a parent who has lost their passkey or app can't use one until
-     they make new ones; and starts the counts of wrong passwords and of link requests again. Passwords, passkeys and
+     step again; stops every backup code, parents' and staff's, so someone who has lost their passkey or app can't use
+     one until they make new ones; and starts the counts of wrong passwords and of link requests again. Passwords, passkeys and
      authenticator apps keep working: the apps are sealed with `SETTINGS_ENCRYPTION_KEY`, not with this.
    - `BACKUP_DIR`: `/srv/booster-rocket/backups`.
    - **With forms**: take the `#` off the line `# COMPOSE_PROFILES=documenso` (with this installation's own proxy as
@@ -287,7 +292,10 @@ If the club has portal sign-in on and every Admin has lost their phone, passkey 
 **Get an Admin back in** on that page. Enter the email of someone who is already an Admin, with them beside you: they add
 a new passkey, or choose a password and set up an authenticator app. It works with outgoing mail, Microsoft and Google
 all broken. Their old sign-in then stops working, setup is finished again and the code no longer works, so for a second
-Admin use **Reset sign-in** on Settings, Staff.
+Admin use **Reset sign-in** on Settings, Staff ([letting staff back in](staff-sign-in.md)).
+
+The command and the code let anyone who has them make a new sign-in for an Admin. So run it only for an Admin you are
+with, or have called back on a number the club already has, and never read the code out to someone who called you.
 
 ## Stopping and starting
 
