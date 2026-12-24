@@ -452,7 +452,7 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "square.app.saved": "The club's own Square app's keys saved for the store",
   "square.connect.refused": "A connection to Square for the store didn't finish",
   "square.connect_way.saved": "How the portal connects to Square for the store chosen",
-  "store.buyer.removed": "The name and email of buyers in the public shop removed: a year after they paid, or a week after an order closed unpaid (a count only)",
+  "store.buyer.removed": "A public shop buyer's name and email removed: a year after they paid, or a week after their order closed unpaid",
   "store.catalog.read": "The club store's items read again from the store service (counts only)",
   "store.check.limited": "A parent, or a buyer in the public shop, pressed Check again on a store order too often in a short while (counted once a window)",
   "store.checkout.limited": "A parent, or someone in the public shop, tried to check out too often in a short while (counted once a window)",

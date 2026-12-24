@@ -332,8 +332,14 @@ describe("a buyer's details", () => {
     await db.update(storeOrder).set({ closedAt: new Date(now.getTime() - 8 * 86_400_000) }).where(eq(storeOrder.id, unpaid));
     expect(await clean()).toBe(2);
     expect(await clean()).toBe(0);
+    // One that never settled either way (paid short, or its service gone) doesn't keep them for good.
+    const stuck = await bought({ name: "Bo Later", email: "bo@example.net", pickupName: "" }, false);
+    await db.update(storeOrder).set({ createdAt: months(11, 20) }).where(eq(storeOrder.id, stuck));
+    expect(await clean()).toBe(0);
+    await db.update(storeOrder).set({ createdAt: months(12, 1) }).where(eq(storeOrder.id, stuck));
+    expect(await clean()).toBe(1);
     expect(await holding(values)).toEqual([]);
-    expect((await audits("store.buyer.removed")).map((r) => r.targetId).sort()).toEqual([paid, unpaid].sort());
+    expect((await audits("store.buyer.removed")).map((r) => r.targetId).sort()).toEqual([paid, unpaid, stuck].sort());
     expect(await buyer(paid)).toMatchObject({ name: null, email: null, pickupName: null, receiptReason: null, removedAt: expect.any(Date) });
     expect(await buyer(fresh)).toMatchObject({ name: "Fresh Buyer", removedAt: null });
     expect(await orderNow(paid)).toMatchObject({ state: "paid", totalCents: 3800 });
