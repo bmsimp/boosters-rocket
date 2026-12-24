@@ -30,10 +30,14 @@ export const CLOSE_ORDER_COPY = {
 const no = (error: string): Done => ({ ok: false, errors: [error] });
 
 /** Why this order can't close itself, or null when it still can: nothing of it may be waiting on the queue. */
-function stuckBy(r: Pick<Row, "state" | "flag" | "invoiceQboId">, items: readonly Item[]): "invoice_missing" | "create_given_up" | null {
+function stuckBy(r: Pick<Row, "state" | "flag" | "invoiceQboId">, items: readonly Item[]): "invoice_missing" | "create_given_up" | "create_unknown" | null {
   if (items.some((i) => i.state === "waiting" || i.state === "stuck")) return null;
   if (r.invoiceQboId !== null) return r.flag === "missing" && (r.state === "invoiced" || r.state === "stuck") ? "invoice_missing" : null;
-  return r.state === "stuck" && items.some((i) => i.op === "store_invoice_create" && i.state === "given_up") ? "create_given_up" : null;
+  // With no create on the queue at all, nothing says whether one went: the store job never closes the order
+  // (cancelStoreInvoice(), ./writes.ts), so staff may, once QuickBooks is asked.
+  if (r.state !== "stuck") return null;
+  const creates = items.filter((i) => i.op === "store_invoice_create");
+  return creates.length === 0 ? "create_unknown" : creates.some((i) => i.state === "given_up") ? "create_given_up" : null;
 }
 
 /** The queue items of these orders' invoices. */

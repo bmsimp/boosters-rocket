@@ -16,6 +16,7 @@ import { AccessDenied } from "@/lib/guards";
 import { myBag } from "@/lib/store/my-store";
 import { storeWhere } from "@/lib/store/where";
 import { readBackOrders } from "@/lib/store/read-back";
+import { runCleanup } from "@/lib/jobs/cleanup";
 import { giveUp } from "@/plugins/quickbooks/writes/queue";
 import { CLOSE_ORDER_COPY, stuckOrders } from "@/plugins/quickbooks/store/close";
 import { cancelStuckOrderAction } from "@/plugins/quickbooks/store/order-actions";
@@ -240,6 +241,47 @@ describe("an order whose invoice's create was given up", () => {
     invoiceOf(id).Balance = 0;
     await readBackOrders(new Date());
     expect((await orderOf(id)).state).toBe("paid");
+  });
+
+  it("still waits after the clean-up, 31 days on: the store job never closes it on a guess, and Cancel this order finds its invoice", async () => {
+    const id = await givenUp(31 * 24 * 60);
+    await db.update(storeOrder).set({ createdAt: new Date(Date.now() - 32 * 86_400_000) }).where(eq(storeOrder.id, id));
+    expect((await runCleanup()).ok).toBe(true);
+    const asked = stub.apiCalls().length;
+    await readBackOrders(new Date());
+    // The store job asks QuickBooks nothing for it.
+    expect(stub.apiCalls().length).toBe(asked);
+    expect((await orderOf(id)).state).toBe("waiting");
+    expect((await rowOf(id)).state).toBe("stuck");
+    expect(await stock()).toEqual([10, 2]);
+    expect((await stuckOrders([id])).has(id)).toBe(true);
+    await expectKept(id, CLOSE_ORDER_COPY.stands);
+    expect(await rowOf(id)).toMatchObject({ state: "invoiced", invoiceQboId: invoiceOf(id).Id });
+    invoiceOf(id).Balance = 0;
+    await readBackOrders(new Date());
+    expect((await orderOf(id)).state).toBe("paid");
+  });
+
+  it("is never closed by the store job with no create left on the queue: staff cancel it, or it carries on by the invoice found", async () => {
+    const id = await givenUp();
+    await db.update(storeOrder).set({ createdAt: new Date(Date.now() - 32 * 86_400_000) }).where(eq(storeOrder.id, id));
+    await db.delete(writeQueue);
+    const asked = stub.apiCalls().length;
+    await readBackOrders(new Date());
+    expect(stub.apiCalls().length).toBe(asked);
+    expect((await orderOf(id)).state).toBe("waiting");
+    expect(await stock()).toEqual([10, 2]);
+    const invoice = invoiceOf(id);
+    await expectKept(id, CLOSE_ORDER_COPY.stands);
+    expect(await rowOf(id)).toMatchObject({ state: "invoiced", invoiceQboId: invoice.Id, flag: null });
+    expect((await orderOf(id)).payUrl).toMatch(/^https:\/\//);
+    // The same, with nothing in QuickBooks: the audit row claims no give-up it can't know of.
+    await db.update(qboStoreInvoice).set({ state: "stuck", invoiceQboId: null, payUrl: null }).where(eq(qboStoreInvoice.orderId, id));
+    stub.invoices = [];
+    asStaff(keeper);
+    expect(await cancelStuckOrderAction(id)).toEqual(CANCELLED);
+    expect(await stock()).toEqual([10, 0]);
+    expect((await cancels())[0]!.after).toMatchObject({ stuck: "create_unknown" });
   });
 
   it("is kept for a few minutes after the give-up, while a try may still be on its way", async () => {

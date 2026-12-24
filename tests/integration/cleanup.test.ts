@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { absenceMail, accountingLink, auditLog, backupRequest, calendarMail, clubEvent, clubMessage, eventAbsence, eventAttendance, family, familyMoney, guardianRequest, registration, registrationAsk, registrationStudent, jobRun, messageFile, messageMail, messageScheduled, messageVersion, messageVersionFile, parentAuthenticator, parentAuthSession, parentBackupCode, parentAuthVerification, qboCallCount, parentDevice, parentEmailChange, parentSigninToken, staffSigninToken, rateLimitEvent, setting, signinCode, staffAuthSession, staffAuthUser, staffAuthVerification, storeItem, storePhoto, student, writeQueue } from "@/lib/db/schema";
 import * as schema from "@/lib/db/schema";
+import type { BuyoutState } from "@/lib/db/schema";
 import { getTableName, is } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
 import { CALL_COUNT_DAYS, GUARDIAN_REQUEST_DAYS, REGISTRATION_ASK_DAYS, REGISTRATION_DAYS, STAFF_LINK_DAYS, cleanUp, runCleanup, describeCleanup, sweepExpiredChallenges, CHALLENGE_SWEEP_JOB, CLEANED_TABLES, KEPT_TABLES, CLEANUP_JOB, RETIRED_SETTINGS, FINISHED_WRITES_DAYS, HELD_MESSAGE_FILE_HOURS, HELD_STORE_PHOTO_HOURS, JOB_HISTORY_DAYS, MESSAGE_MAIL_DAYS, ABSENCE_MAIL_DAYS, CALENDAR_MAIL_DAYS, BACKUP_REQUEST_DAYS, REMINDER_CLAIM_DAYS, type CleanupCounts } from "@/lib/jobs/cleanup";
@@ -17,6 +18,7 @@ import { AUTHENTICATOR_SETUP_LIFE_MS } from "@/lib/parents/authenticator";
 import { EMAIL_CHANGE_TTL_MS } from "@/lib/parents/email-change";
 import { ROSTER_JOB } from "@/plugins/quickbooks/books/refresh";
 import { accountingOff, resetDb, seedParent, seedParentSession, seedStaff } from "../helpers/db";
+import { seedBuyoutRequirement } from "../helpers/buyouts";
 import { seedScheduled } from "../helpers/messages";
 import { addToCache, fam } from "../helpers/roster-cache";
 import { recordOfCustomer } from "../helpers/app-records";
@@ -305,6 +307,71 @@ describe("the daily clean-up deletes only what is past use", () => {
     expect(left).toEqual(kept.sort());
     for (const gone of [goneDone, goneGivenUp]) expect(left).not.toContain(gone);
     expect(describeCleanup({ ...NOTHING, writeQueue: 2 })).toBe("Removed 2 finished changes to QuickBooks.");
+  });
+
+  /** A write to QuickBooks finished long ago, given up unless said, that QuickBooks may have acted on. */
+  const oldWrite = async (request: typeof writeQueue.$inferInsert.request, o: Partial<typeof writeQueue.$inferInsert> = {}) => String((await db.insert(writeQueue)
+    .values({ realmId: "1", request, state: "given_up", sent: true, finishedAt: at(-400 * DAY), createdAt: at(-401 * DAY), ...o }).returning({ id: writeQueue.id }))[0]!.id);
+  const writesLeft = () => ids(db.select({ id: writeQueue.id }).from(writeQueue));
+
+  it("a store invoice's create stays while its order waits, however old, and goes once the order is paid, cancelled or expired", async () => {
+    const [f] = await db.insert(family).values({ name: "Store Family", active: true }).returning();
+    const ana = await seedParent({ name: "Ana" });
+    const orders = await Promise.all([1, 2, 3].map(async (n) => (await db.insert(schema.storeOrder).values({ familyId: f!.id, placedBy: ana.id, source: "quickbooks", state: "waiting",
+      totalCents: 1200, payPlugin: "quickbooks", providerRef: `order-${n}` }).returning({ id: schema.storeOrder.id }))[0]!.id));
+    const items = await Promise.all(orders.map((orderId) => oldWrite({ op: "store_invoice_create", orderId, customerQboId: "12", lines: [], billEmail: "ana@example.com" })));
+    // A void isn't the record of a create, and an order nobody has names nothing.
+    await oldWrite({ op: "store_invoice_void", orderId: orders[0]!, customerQboId: "12", invoiceQboId: "77" });
+    await oldWrite({ op: "store_invoice_create", orderId: crypto.randomUUID(), customerQboId: "12", lines: [], billEmail: "ana@example.com" });
+    expect(await clean()).toEqual({ ...NOTHING, writeQueue: 2 });
+    expect(await writesLeft()).toEqual([...items].sort());
+    const now = new Date();
+    for (const [i, state] of (["paid", "cancelled", "expired"] as const).entries()) {
+      await db.update(schema.storeOrder).set({ state, closedAt: now, ...(state === "paid" ? { paidAt: now } : {}) }).where(eq(schema.storeOrder.id, orders[i]!));
+      expect(await clean(), state).toEqual({ ...NOTHING, writeQueue: 1 });
+      expect(await writesLeft(), state).toEqual(items.slice(i + 1).sort());
+    }
+  });
+
+  it("a buy-out's invoice write given up stays while the buy-out is live and unpaid, or was ended by a change of company; one that went through goes", async () => {
+    const [f] = await db.insert(family).values({ name: "Buy-out Family", active: true }).returning();
+    const ana = await seedParent({ name: "Ana" });
+    const withState = async (state: BuyoutState, endReason: "earlier_company" | "switched_back" | null = null) => {
+      const requirementId = await seedBuyoutRequirement({ title: `${state} ${endReason}` });
+      const [b] = await db.insert(schema.buyout).values({ requirementId, familyId: f!.id, customerQboId: "12", itemQboId: "4343", unitCents: 5000, units: 2, amountCents: 10000, state, endReason,
+        realmId: "1", chosenBy: ana.id, chosenByLabel: "a guardian" }).returning();
+      const create = { op: "invoice_create" as const, buyoutId: b!.id, customerQboId: "12", itemQboId: "4343", units: 2, unitCents: 5000 };
+      const given = [await oldWrite(create), await oldWrite({ op: "invoice_void", buyoutId: b!.id, invoiceQboId: "77", customerQboId: "12", why: "switched_back" }, { sent: false })];
+      await oldWrite(create, { state: "done" });
+      return given;
+    };
+    const kept: string[] = [];
+    for (const state of ["being_invoiced", "invoiced", "being_voided", "stuck"] as const) kept.push(...await withState(state));
+    kept.push(...await withState("voided", "earlier_company"));
+    await withState("paid"); await withState("refused"); await withState("voided", "switched_back");
+    // The one done write of each of the 8, and both given up of the three nothing is left to decide for.
+    expect(await clean()).toEqual({ ...NOTHING, writeQueue: 8 + 6 });
+    expect(await writesLeft()).toEqual(kept.sort());
+  });
+
+  it("a family's or student's create given up after a try stays until its record is linked in that company; one never sent goes", async () => {
+    const [f] = await db.insert(family).values({ name: "Quiet Family", active: true }).returning();
+    const [s] = await db.insert(schema.student).values({ name: "Quinn", familyId: f!.id, active: true }).returning();
+    const create = (role: "family" | "student") => ({ op: "create" as const, role, name: "Quiet", typeQboId: "1", familyQboId: null, email: null });
+    const ofFamily = await oldWrite(create("family"), { familyId: f!.id }), ofStudent = await oldWrite(create("student"), { familyId: f!.id, studentId: s!.id });
+    await oldWrite(create("family"), { familyId: f!.id, sent: false });
+    await oldWrite(create("family"));
+    expect(await clean()).toEqual({ ...NOTHING, writeQueue: 2 });
+    // A link in another company says nothing of this one.
+    await db.insert(accountingLink).values({ system: QUICKBOOKS, realmId: "2", customerId: "90", familyId: f!.id, origin: "confirmed" });
+    expect(await clean()).toEqual(NOTHING);
+    await db.delete(accountingLink);
+    await db.insert(accountingLink).values({ system: QUICKBOOKS, realmId: "1", customerId: "90", familyId: f!.id, origin: "confirmed" });
+    expect(await clean()).toEqual({ ...NOTHING, writeQueue: 1 });
+    expect(await writesLeft()).toEqual([ofStudent]);
+    expect(ofFamily).not.toBe(ofStudent);
+    await db.insert(accountingLink).values({ system: QUICKBOOKS, realmId: "1", customerId: "91", studentId: s!.id, origin: "confirmed" });
+    expect(await clean()).toEqual({ ...NOTHING, writeQueue: 1 });
   });
 
   it("Better Auth's verification rows, both doors: one that ran out a second ago goes, one with a second left stays", async () => {
