@@ -538,15 +538,6 @@ it to Strict and check 43 back; where a check says what happens at Strict too, i
     authenticator app if they have one, and never emails a code. Inside another app's browser Google is expected to refuse: write down what the parent sees.
     **If not:** note the phone, its version, where it came back to, what the screen said and a screenshot.
 
-51. **Staff sign in with the portal itself, and get back in.** Skip it unless the club wants it. On **Settings**,
-    **Staff sign-in**, press **Turn on portal sign-in**, then on **Settings**, **Staff** add a test person with an address
-    of your own. Set them up from the emailed link with a real phone's passkey, and sign in. Then press **Reset sign-in**
-    on their row, set them up again from the new email with a password and an authenticator app, sign out, and use
-    **Reset my password** on the staff sign-in page.
-    **Pass:** both emails arrive; the phone is signed out by the reset and its old passkey is refused; the new password
-    works only with a code from the app. **If not:** note the phone, the step and a screenshot. Turn off the test person's
-    sign-in when you are done.
-
 Checks 23 to 34, 42 and 45 are what Playwright's own authenticator can't show (`tests/e2e/passkey-signin.spec.ts`,
 `tests/e2e/passkeys.spec.ts` and `tests/e2e/strict-enrolment.spec.ts` say so in their heads): a real authenticator, a
 password manager, a synced passkey, a phone by its QR code, a security key, a real phone's passkey at **One more
