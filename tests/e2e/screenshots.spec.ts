@@ -2502,6 +2502,8 @@ test("staff passkeys and a new address, on Health and Settings, Staff, for the o
         await line.screenshot({ path: `test-results/screenshots/staff-passkeys-line-${state}-${scheme}-${info.project.name}.png` });
         await page.goto("/staff/settings/staff");
         await expect(row).toContainText(state === "working" ? "Signs in with a passkey." : "Can't sign in now Their passkey was made at another web address, so it doesn't work.");
+        // The label is as wide as its words, not the row.
+        if (state === "stopped") expect((await row.locator(".badge").boundingBox())!.width).toBeLessThan(200);
         await look(`staff-passkeys-people-${state}`, scheme);
       }
     }
