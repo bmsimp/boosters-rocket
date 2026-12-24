@@ -4,9 +4,9 @@ import { asParent, asStaff, fromIp, pageOutcome, renderPage, type PageOutcome } 
 // A new family registers itself, and staff add it or decline (issue #284,
 // docs/superpowers/specs/2026-12-21-family-registration-design.md, section 9). Mail is sent nowhere: into this outbox.
 // Every request to QuickBooks goes to the stub, never Intuit.
-const mail = vi.hoisted(() => ({ outbox: [] as { to: string; subject: string; text: string }[], down: false }));
+const mail = vi.hoisted(() => ({ outbox: [] as { to: string; subject: string; text: string }[], down: false, onSend: null as null | (() => Promise<void>) }));
 vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password",
-  buildSender: async () => async (m: { to: string; subject: string; text: string }) => { if (mail.down) throw new Error("down"); mail.outbox.push(m); } }));
+  buildSender: async () => async (m: { to: string; subject: string; text: string }) => { if (mail.down) throw new Error("down"); await mail.onSend?.(); mail.outbox.push(m); } }));
 const stubBase = vi.hoisted(() => ({ url: "" }));
 vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
   const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
@@ -102,7 +102,7 @@ const add = (id: string, o: { familyName?: string; same?: { own: string | null; 
 const page = async (id: string) => text(await renderPage(RegistrationPage, { params: { id } }));
 
 let a: SeededParent, b: SeededParent;
-beforeEach(async () => { await resetDb(); mail.outbox.length = 0; mail.down = false; guardians.after = null; });
+beforeEach(async () => { await resetDb(); mail.outbox.length = 0; mail.down = false; mail.onSend = null; guardians.after = null; });
 
 describe("before sign-in, with no books", () => {
   let club: string;
@@ -462,6 +462,28 @@ describe("staff answer, with no books", () => {
     for (const s of ["Sami", "Lina", "Omar", "Haddad"]) expect(said).not.toContain(s);
     await sendOwedWelcomes();
     expect(sent()).toEqual([[EMAIL, ADDED], ["omar@haddad.example", WELCOME]].sort());
+  });
+
+  it("sends that email only once the add is stored", async () => {
+    const noor = await returning(), id = await registered(club), states: string[] = [];
+    mail.onSend = async () => { states.push((await row(id)).state); };
+    expect(await add(id, { same: { own: noor.id, other: null } })).toMatchObject({ ok: true });
+    expect(states).toEqual(["added"]);
+  });
+
+  it("emails a guardian whose row in the family this add opens again, though they were welcomed after it was made", async () => {
+    const id = await registered(club, { otherName: "", otherEmail: "" });
+    guardians.after = 0;
+    expect(await add(id)).toMatchObject({ ok: false });
+    guardians.after = null;
+    // Staff add them by hand meanwhile, they are welcomed, and staff remove them.
+    const noor = await seedParent({ name: "Noor Haddad", email: EMAIL });
+    await db.insert(guardian).values({ familyId: (await row(id)).familyId!, parentId: noor.id, status: "disabled", disabledReason: "removed", statusBeforeDisable: "invited", createdAt: new Date(Date.now() - 60_000) });
+    await db.update(parent).set({ welcomedAt: new Date() }).where(eq(parent.id, noor.id));
+    mail.outbox.length = 0;
+    expect(await page(id)).toContain("Noor Haddad will get an email saying the club added their family.");
+    expect(await add(id, { same: { own: noor.id, other: null } })).toMatchObject({ ok: true });
+    expect(sent()).toEqual([[EMAIL, ADDED]]);
   });
 
   it("emails two new guardians the welcome and nothing more", async () => {

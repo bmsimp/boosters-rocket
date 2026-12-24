@@ -133,13 +133,14 @@ type AddedRow = { id: string; name: string; email: string; blocked: boolean; tel
  * The open guardian rows of the family a registration made, for the guardians it names: by the row written on it, else by
  * the address. `tell`: their add owes them the short email, since no welcome is coming (`welcome_owed`) and none has gone
  * since their row was made. Read from what is stored, not from what an add answered, so a press that finishes a stopped
- * add still knows it, and a welcome the worker sent in between isn't followed by a second email.
+ * add still knows it, and a welcome the worker sent in between isn't followed by a second email. `back`: rows this press
+ * opened again, which keep the day they were first made, so a welcome since then says nothing of this add.
  */
-async function addedRows(q: Pick<Tx, "select">, familyId: AppFamilyId, r: Pick<Row, "email" | "otherEmail" | "ownGuardianId" | "otherGuardianId">): Promise<AddedRow[]> {
+async function addedRows(q: Pick<Tx, "select">, familyId: AppFamilyId, r: Pick<Row, "email" | "otherEmail" | "ownGuardianId" | "otherGuardianId">, back: string[] = []): Promise<AddedRow[]> {
   const ids = [r.ownGuardianId, r.otherGuardianId].filter((v) => v !== null);
   const emails = [r.ownGuardianId === null ? r.email : null, r.otherGuardianId === null ? r.otherEmail : null].filter((v) => v !== null);
   const rows = await q.select({ id: guardian.id, name: parent.name, email: parent.email, blocked: parent.blocked,
-    tell: sql<boolean>`${or(lt(parent.welcomedAt, guardian.createdAt), and(isNull(parent.welcomedAt), eq(parent.welcomeOwed, false)))}` })
+    tell: sql<boolean>`${or(lt(parent.welcomedAt, guardian.createdAt), and(eq(parent.welcomeOwed, false), or(isNull(parent.welcomedAt), inArray(guardian.id, back))))}` })
     .from(guardian).innerJoin(parent, eq(parent.id, guardian.parentId))
     .where(and(eq(guardian.familyId, familyId), ne(guardian.status, "disabled"), or(inArray(guardian.id, ids), inArray(parent.email, emails)))).orderBy(asc(guardian.createdAt), asc(guardian.id));
   return rows.map((g) => ({ ...g, tell: g.tell === true }));
@@ -150,7 +151,9 @@ export type ToldAdded = { name: string; mailed: boolean };
 /** Sends it, one to each, after the add has been stored: a mail that failed changes nothing. */
 async function tellAdded(people: readonly AddedRow[]): Promise<ToldAdded[]> {
   if (people.length === 0) return [];
-  const [brand, settings] = await Promise.all([currentBrand(), getParentSettings()]);
+  const ready = await Promise.all([currentBrand(), getParentSettings()]).catch(() => null);
+  if (!ready) return people.map((p) => ({ name: p.name, mailed: false })); // the add stands: staff are told the email didn't go
+  const [brand, settings] = ready;
   const how = { appUrl: env.APP_URL.replace(/\/+$/, ""), signins: !parentDoorClosed(settings), strict: settings.level === "strict" };
   return Promise.all(people.map(async (p) => ({ name: p.name, mailed: (await sendMail(registrationAddedMessage(brand, p.email, how), { purpose: "registration_added" })).ok })));
 }
@@ -246,17 +249,19 @@ export async function addRegistration(id: string, ask: AddAsk, staffUserId: stri
       note(made);
     }
 
+    const back: string[] = [];
     for (const g of people) {
       if (g.added) continue;
       const added = await addGuardian(familyId, { name: g.name, email: g.email, samePerson: g.ticked }, o, w);
       if (added.ok) {
         // On a connection of its own: a later guardian's refusal, or a stop, must not take it back with this transaction.
         await db.update(registration).set({ [g.as]: added.guardianId }).where(eq(registration.id, r.id));
+        if (added.outcome === "reinstated") back.push(added.guardianId);
         notes.push(...added.quickbooks);
       } else if (added.reason !== "already") return { ok: false, reason: "guardian", name: g.name, why: added.reason };
     }
     const [now] = await tx.select().from(registration).where(eq(registration.id, r.id));
-    tell = (await addedRows(tx, familyId, now!)).filter((g) => g.tell && !g.blocked);
+    tell = (await addedRows(tx, familyId, now!, back)).filter((g) => g.tell && !g.blocked);
     await tx.update(registration).set({ state: "added", answeredBy: staffUserId, answeredAt: new Date() }).where(eq(registration.id, r.id));
     await writeAudit({ actor: o.actor, action: "registration.added", permission: o.permission, targetType: "family", targetId: String(familyId),
       after: { registrationId: r.id, students: students.length, guardians: people.length }, ip: o.ip }, tx);
