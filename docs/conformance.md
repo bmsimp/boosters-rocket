@@ -58,16 +58,16 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
 | Club files | 10 | 0 | 0 | 0 | 0 |
-| Lent items | 23 | 0 | 0 | 0 | 1 |
+| Lent items | 34 | 0 | 1 | 0 | 1 |
 | Dues paid online | 18 | 0 | 0 | 0 | 0 |
 | Groups for messages | 8 | 0 | 0 | 0 | 0 |
 | Messages to one family | 10 | 0 | 0 | 0 | 0 |
 | Scheduled messages | 10 | 0 | 0 | 0 | 0 |
 | Finding, pinning and stopping messages | 10 | 0 | 0 | 0 | 0 |
 | Fundraising credit | 19 | 0 | 0 | 0 | 0 |
-| **All** | **487** | **6** | **3** | **23** | **11** |
+| **All** | **498** | **6** | **4** | **23** | **11** |
 
-Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
+Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), two of the public shop's, still to be built (S.79 and S.80), and one of lending's, which waits for Bill this family (LI.36). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; staff portal sign-in's two, only on
 real devices and in a real mailbox; the store's three, only at Square,
 Stripe and Intuit; the one of notifications, only on real phones;
@@ -843,8 +843,8 @@ Issue #341, the owner's decision of 2026-12-22. No spec.
 
 ## Lent items
 
-`docs/superpowers/specs/2026-12-22-lent-items-design.md`, its slices L1, the list (issue #365), L2, Hand out (issue #408), L3, Take back (issue #422), L4, the parent's side (issue #444), and L5, the season's requirement (issue #453), which override the v1 spec's
-section 2 ("uniform and instrument inventory" not in v1). Slices L5 and L6 have no rows here yet. Tests are in `tests/`,
+`docs/superpowers/specs/2026-12-22-lent-items-design.md`, its slices L1, the list (issue #365), L2, Hand out (issue #408), L3, Take back (issue #422), L4, the parent's side (issue #444), L5, the season's requirement (issue #453), and L6, lost pieces (issue #455), which override the v1 spec's
+section 2 ("uniform and instrument inventory" not in v1). L6's QuickBooks button is not built. Tests are in `tests/`,
 named by file; those of `lent-items.test.ts` unless another is named.
 
 | # | Requirement | State | Proof |
@@ -877,6 +877,14 @@ named by file; those of `lent-items.test.ts` unless another is named.
 | LI.26 | A copied season keeps what it asks for and who it is asked of, with no date and no waiver, and leaves it out while lending is off (4) | Built | `createSeason()`; `return-requirement.test.ts` "copy it with its season…" |
 | LI.27 | A required one is reminded 14 and 3 days before, never of a student with nothing out, and the same day is never told twice, in the email or on Calendar (4) | Built | `ownLines()`; `due-reminders.test.ts` "a requirement speaks for the pieces it asks for…" and the tests after it; `return-requirement.test.ts` "the calendar" |
 | LI.28 | While lending is off, families don't see it and it counts toward no step (4, 7) | Built | `uncountedKinds()`; `return-requirement.test.ts` "doesn't see it while lending is off…" |
+| LI.29 | Mark as lost ends the loan and charges, asks and emails nothing; two presses change it once, and one beside a Take back is told what happened (2, 5) | Built | `markLost()`; `lent-lost.test.ts` "marking a piece as lost" |
+| LI.30 | A lost piece's page says who had it last, and Put it back in use makes it ready to lend, its loan still lost, with a warning only where a charge may stand (2, 5) | Built | `putBackInUse()`; `lent-lost.test.ts` "a lost piece" |
+| LI.31 | By hand, staff who may change the season ask the family to pay in a second press: one payment in the current season, asked of that student alone, the amount checked first (5) | Built | `askFamilyToPay()`; `lent-lost.test.ts` "opens filled in and writes nothing…"; `lent-lost.spec.ts` |
+| LI.32 | A lost piece is asked for once, whoever presses, and a copied season leaves the payment out; removed, it can be asked for again (5) | Built | `drizzle/0116_requirement_lent_loan.sql`, `createSeason()`; `lent-lost.test.ts` "asks once…", "isn't asked again by a season copied…" |
+| LI.33 | It is then a payment like any other: marked paid, kept when the piece is found, moved with its student (5) | Built | `lent-lost.test.ts` "is a payment like any other after that…" |
+| LI.34 | A lost piece leaves Family, Calendar, the calendar link, the reminders and the return requirement, and no parent page says it is lost; the payment is on its own family's pages alone (3, 4, 8) | Built | `lent-lost.test.ts` "what the family sees"; `due-reminders.test.ts` "leaves a piece lost before the send out of both…"; `parent-isolation.test.ts` |
+| LI.35 | With payments not tracked, or an accounting system on, a lost piece's page offers no way to charge (5) | Built | `lent-lost.test.ts` "offers to ask only a club that tracks payments by hand…" |
+| LI.36 | With QuickBooks on, Bill Maya's family for 114, through "Bill this family" (5) | Missing | Waits for slice B4 of `docs/superpowers/specs/2026-12-21-bill-families-design.md` |
 
 ## Dues paid online
 

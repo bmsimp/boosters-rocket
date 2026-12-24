@@ -307,6 +307,9 @@ describe("one family never sees another's data on a parent page", () => {
         expect(season.html).toContain("Paid");
         // Its own fundraising credit: its balance, and what came off its own payment (docs/agents/fundraising.md).
         for (const words of viewer.credit!.page) expect(season.html).toContain(words);
+        // What it was asked for a piece its student lost: a payment like any other, which never says "lost".
+        for (const words of [viewer.lost!.title, viewer.lost!.owed]) expect(season.html).toContain(words);
+        expect(season.html).not.toMatch(/\blost\b/i);
       }
       await db.insert(setting).values({ key: PAYMENTS_SETTING, value: { byHand: false } }).onConflictDoUpdate({ target: setting.key, set: { value: { byHand: false } } });
       for (const [viewer, other] of [[a, b], [b, a]] as const) {

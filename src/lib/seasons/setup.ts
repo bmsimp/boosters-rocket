@@ -174,16 +174,17 @@ export async function createSeason(rawName: string, start: "empty" | "template" 
     // trusted beyond what it was; copied words are version 1 of the new form.
     const sourceIds = (from?.steps ?? []).flatMap((x) => x.requirements.map((r) => r.id));
     const keptOf = new Map(sourceIds.length === 0 ? [] : (await tx.select({ id: requirement.id, itemQboId: requirement.itemQboId,
-      buyoutUnitCents: requirement.buyoutUnitCents, owedCents: requirement.owedCents, form: requirement.form, formReminders: requirement.formReminders, question: requirement.question }).from(requirement)
+      buyoutUnitCents: requirement.buyoutUnitCents, owedCents: requirement.owedCents, form: requirement.form, formReminders: requirement.formReminders, question: requirement.question, lentLoanId: requirement.lentLoanId }).from(requirement)
       .where(inArray(requirement.id, sourceIds))).map(({ id, ...kept }) => [id, kept]));
     let copied = 0;
     const forms: { from: string; to: string }[] = [];
     // While the club doesn't track payments, no payment requirement can be added, a copy's included.
-    // Nor, while forms or volunteering is coming soon, or lending is off, one of that kind.
+    // Nor, while forms or volunteering is coming soon, or lending is off, one of that kind. A payment for a lost lent
+    // piece never is: its family was asked for that piece once, in the season it was in (src/lib/lent/lost.ts).
     const untracked = (await paymentTracking(tx)).kind === "none", parts = await partsInUse(tx);
     for (const [i, source] of (from?.steps ?? []).entries()) {
       const target = steps.find((s) => s.position === i)!;
-      for (const [position, r] of source.requirements.filter((x) => (!untracked || x.kind !== "payment") && !partIsOff(x.kind, parts)).entries()) {
+      for (const [position, r] of source.requirements.filter((x) => (!untracked || x.kind !== "payment") && !partIsOff(x.kind, parts) && !keptOf.get(x.id)?.lentLoanId).entries()) {
         const [row] = await tx.insert(requirement).values({ stepId: target.id, kind: r.kind, title: r.title, required: r.required, appliesTo: r.appliesTo,
           amount: r.amount, amountUnit: r.amountUnit, dueOn: null, covers: r.covers, position,
           itemQboId: keptOf.get(r.id)?.itemQboId ?? null, buyoutUnitCents: keptOf.get(r.id)?.buyoutUnitCents ?? null, owedCents: keptOf.get(r.id)?.owedCents ?? null,
@@ -379,7 +380,7 @@ const recordedFor = async (requirementIds: string[], tx: Tx): Promise<number> =>
   return n?.n ?? 0;
 };
 const requirementFacts = (r: RequirementRow) => ({ kind: r.kind, title: r.title, required: r.required, appliesTo: r.appliesTo, amount: r.amount, amountUnit: r.amountUnit, dueOn: r.dueOn, covers: r.covers,
-  ...(r.owedCents !== null ? { owedCents: r.owedCents } : {}), ...(r.countInvoicesFrom !== null ? { countInvoicesFrom: r.countInvoicesFrom } : {}), ...(r.question !== null ? { question: r.question } : {}), ...(r.returnOf !== null ? { returnOf: r.returnOf } : {}) });
+  ...(r.owedCents !== null ? { owedCents: r.owedCents } : {}), ...(r.countInvoicesFrom !== null ? { countInvoicesFrom: r.countInvoicesFrom } : {}), ...(r.question !== null ? { question: r.question } : {}), ...(r.returnOf !== null ? { returnOf: r.returnOf } : {}), ...(r.lentLoanId !== null ? { lentLoanId: r.lentLoanId } : {}) });
 /** "1 family has", "4 students have": how many answered, in words. */
 const answerers = (n: number, appliesTo: AppliesTo) => `${n} ${appliesTo === "family" ? (n === 1 ? "family has" : "families have") : n === 1 ? "student has" : "students have"}`;
 
@@ -469,6 +470,34 @@ export async function moveRequirement(requirementId: string, direction: "earlier
   });
 }
 
+const STEP_FULL = `A step can have ${REQUIREMENTS_MAX} requirements at most.`;
+/** The place after a held step's last requirement, or null when the step is full. */
+async function nextPlace(tx: Tx, stepId: string): Promise<number | null> {
+  const rows = await tx.select({ position: requirement.position }).from(requirement).where(eq(requirement.stepId, stepId));
+  return rows.length >= REQUIREMENTS_MAX ? null : rows.reduce((max, r) => Math.max(max, r.position), -1) + 1;
+}
+
+/**
+ * A required payment with its amount by hand, asked of one student alone, at the end of a step of this season: for a
+ * lost lent piece (src/lib/lent/lost.ts, which checks everything else). It is made with its one cover row in the caller's
+ * transaction, so it is never asked of anyone else, not even for a moment. Answers with the step's name.
+ */
+export async function addPaymentForStudent(tx: Tx, at: { seasonId: string; stepId: string },
+  p: { title: string; owedCents: number; studentId: AppStudentId; lentLoanId: string; countInvoicesFrom: string }, o: SeasonOp): Promise<Done<{ step: string }>> {
+  const title = cleanName(p.title, "The payment", TITLE_MAX);
+  if (!title.ok) return title;
+  const [s] = await tx.select().from(seasonStep).where(and(eq(seasonStep.id, at.stepId), eq(seasonStep.seasonId, at.seasonId))).for("update");
+  if (!s) return refuse("That step isn't in the current season any more. Reload the page.");
+  const position = await nextPlace(tx, s.id);
+  if (position === null) return refuse(STEP_FULL);
+  const [made] = await tx.insert(requirement).values({ stepId: s.id, kind: "payment", appliesTo: "student", covers: "chosen", required: true, title: title.value,
+    owedCents: p.owedCents, countInvoicesFrom: p.countInvoicesFrom, lentLoanId: p.lentLoanId, position }).returning();
+  await tx.insert(requirementCover).values({ requirementId: made!.id, studentId: p.studentId });
+  await writeAudit({ actor: o.actor, action: "season.requirement.add", permission: o.permission, targetType: "requirement", targetId: made!.id, ip: o.ip,
+    after: { step: s.name, ...requirementFacts(made!), studentId: p.studentId } }, tx);
+  return { ok: true, step: s.name };
+}
+
 /** A new requirement at the end of a step, asked of everyone until a list is chosen. Only kinds that can be met today (./kinds.ts) can be made. */
 export async function addRequirement(stepId: string, input: NewRequirementInput, o: SeasonOp): Promise<Done<{ requirementId: string }>> {
   if (!isAvailableKind(input.kind)) return refuse("Choose a kind of requirement from the list.");
@@ -490,9 +519,8 @@ export async function addRequirement(stepId: string, input: NewRequirementInput,
   return db.transaction(async (tx) => {
     const [s] = await tx.select().from(seasonStep).where(eq(seasonStep.id, stepId)).for("update");
     if (!s) return refuse(GONE);
-    const rows = await tx.select({ position: requirement.position }).from(requirement).where(eq(requirement.stepId, s.id));
-    if (rows.length >= REQUIREMENTS_MAX) return refuse(`A step can have ${REQUIREMENTS_MAX} requirements at most.`);
-    const position = rows.reduce((max, r) => Math.max(max, r.position), -1) + 1;
+    const position = await nextPlace(tx, s.id);
+    if (position === null) return refuse(STEP_FULL);
     const [made] = await tx.insert(requirement).values({ stepId: s.id, kind: input.kind, appliesTo: input.appliesTo, ...checked.value, countInvoicesFrom, position }).returning();
     await writeAudit({ actor: o.actor, action: "season.requirement.add", permission: o.permission, targetType: "requirement", targetId: made!.id, ip: o.ip,
       after: { step: s.name, ...requirementFacts(made!) } }, tx);

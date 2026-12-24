@@ -295,6 +295,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/lent/items", names: "all", why: "what the club lends: students of every family who have a piece, and staff notes" },
   { module: "@/lib/lent/hand-out", names: "all", why: "Hand out: it lends to students of every family, and names who has a piece" },
   { module: "@/lib/lent/take-back", names: "all", why: "Take back: every piece that is out with the student who has it, of every family, and what staff took back" },
+  { module: "@/lib/lent/lost", names: "all", why: "a lost piece: who had it last, of every family, and the press that asks that family to pay" },
   { module: "@/lib/lent/on-records", names: "all", why: "what any family's students have from the club, for its staff page" },
   { module: "@/lib/lent/rules", names: "all", why: "the staff words and rules of the lent items pages" },
   { module: "@/lib/lent/due-back", names: "all", why: "the reminders' read of every piece that goes back on a day, of students of every family" },

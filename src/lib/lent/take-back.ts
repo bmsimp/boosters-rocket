@@ -16,7 +16,7 @@ import { LENDING_OFF, lendingHeld, type LentOp } from "./items";
 import { STATE_WORDS, byNumber, piecesListed, type PieceOut } from "./rules";
 
 const refuse = (...errors: string[]) => ({ ok: false as const, errors });
-const LOAN_GONE = "That loan isn't there any more. Reload the page.";
+export const LOAN_GONE = "That loan isn't there any more. Reload the page.";
 const byItem = (a: { item: string; number: string }, b: { item: string; number: string }) => a.item.localeCompare(b.item, "en") || byNumber(a, b);
 
 // ---- What the page shows ----
@@ -70,9 +70,9 @@ export async function justTakenBack(staffId: string, now: Date = new Date()): Pr
 
 // ---- The writes ----
 
-type HeldLoan = { id: string; studentId: string; student: string; backBy: string | null; endedHow: string | null; endedBy: string | null; open: boolean; moment: string; piece: Piece; state: typeof lentPiece.$inferSelect.state; itemActive: boolean };
+export type HeldLoan = { id: string; studentId: string; student: string; backBy: string | null; endedHow: string | null; endedBy: string | null; open: boolean; moment: string; piece: Piece; state: typeof lentPiece.$inferSelect.state; itemActive: boolean };
 /** The loans matching `where`, by item and number, read again once their items and pieces are held: nothing else ends, starts or changes a loan of them meanwhile. */
-async function heldLoans(tx: Tx, where: SQL | undefined): Promise<HeldLoan[]> {
+export async function heldLoans(tx: Tx, where: SQL | undefined): Promise<HeldLoan[]> {
   const at = await tx.select({ pieceId: lentLoan.pieceId, itemId: lentPiece.itemId }).from(lentLoan).innerJoin(lentPiece, eq(lentPiece.id, lentLoan.pieceId)).where(where);
   if (at.length === 0) return [];
   const items = await lockedItems(tx, [...new Set(at.map((a) => a.itemId))]), pieces = await lockedPiecesOf(tx, [...new Set(at.map((a) => a.pieceId))]);
@@ -105,10 +105,12 @@ export async function takeBack(loanIds: readonly string[], o: LentOp): Promise<T
     const since = ended.length ? await openLoans(tx, ended.map((l) => l.piece.id)) : [];
     const again = ended.flatMap((l) => { const x = since.find((s) => s.pieceId === l.piece.id); return x ? [{ ...l.piece, to: recordNameWords(x.name, "student") }] : []; });
     const rest = ended.filter((l) => !since.some((s) => s.pieceId === l.piece.id));
-    const back = rest.filter((l) => l.endedHow === "returned").map((l) => l.piece), other = rest.filter((l) => l.endedHow !== "returned").map((l) => l.piece);
+    const back = rest.filter((l) => l.endedHow === "returned").map((l) => l.piece), lostNow = (l: HeldLoan) => l.endedHow === "lost" && l.state === "lost";
+    const lost = rest.filter(lostNow).map((l) => l.piece), other = rest.filter((l) => l.endedHow !== "returned" && !lostNow(l)).map((l) => l.piece);
     if (now.length === 0) {
       const words = [
         ...(back.length ? [`${piecesListed(back, true)} ${isAre(back.length)} back already`] : []),
+        ...(lost.length ? [`${piecesListed(lost, true)} ${isAre(lost.length)} marked as lost`] : []),
         ...(other.length ? [`${piecesListed(other, true)} ${other.length === 1 ? "isn't" : "aren't"} lent to ${calledWords(name)} any more`] : []),
         ...again.map((p) => `${p.item} ${p.number} is back already and is lent to ${p.to} now`),
       ];
@@ -120,6 +122,7 @@ export async function takeBack(loanIds: readonly string[], o: LentOp): Promise<T
       before: { student: name, loanId: l.id, ...said(l.piece) }, after: { how: "returned" } }, tx);
     const notes = [
       ...(back.length ? [` ${piecesListed(back, true)} ${back.length === 1 ? "was" : "were"} back already.`] : []),
+      ...(lost.length ? [` ${piecesListed(lost, true)} ${isAre(lost.length)} marked as lost, so ${lost.length === 1 ? "it wasn't" : "they weren't"} taken back.`] : []),
       ...(other.length ? [` ${piecesListed(other, true)} ${other.length === 1 ? "wasn't" : "weren't"} lent to ${calledWords(name)} any more.`] : []),
       ...again.map((p) => ` ${p.item} ${p.number} is lent to ${p.to} now, so it wasn't taken back.`),
     ];
