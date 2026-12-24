@@ -25,6 +25,7 @@ import { paymentTracking, type PaymentTracking } from "@/lib/settings/payments";
 import { dateWords } from "@/lib/volunteer/clock";
 import { REMINDED_KINDS, checklistVerdict, dueToday, owedReminders, paymentVerdict, type DueKind, type Verdict } from "./due-reminder-rules";
 import type { SubjectId } from "./progress";
+import { LENDING_OFF_WORDS } from "./kinds";
 import { toRequirement } from "./recorded";
 import { everyCover, everyonesFacts } from "./everyone";
 import { loadSeasonFamilies } from "./subjects";
@@ -98,7 +99,7 @@ async function taken(dueOns: string[], now: Date): Promise<Set<string>> {
 const emailKey = (e: Claim) => `${e.kind}|${String(e.familyId)}|${e.dueOn}|${e.parentId}`;
 
 /**
- * What each family still has to do for the current season's required payments, checklist items and questions due on these days,
+ * What each family still has to do for the current season's required payments, checklist items, questions and lent items to bring back due on these days,
  * judged as the parent's pages judge them. A checklist item by its tick; a question by its answer; a payment by the figures QuickBooks last gave
  * the family, its amount only from figures within freshSeconds, and nothing at all when they can't tell (paymentVerdict).
  * A waiver, whatever its reason, sends nothing; the reason itself is never read into an email. With no accounting system
@@ -137,7 +138,9 @@ async function owedToday(due: { kind: DueKind; days: number; dueOn: string }[], 
   };
   // The figures' age is judged by the real time, whatever day the wake is deciding for.
   const nowMs = Date.now();
-  const verdict = (r: (typeof requirements)[number], subject: SubjectId): Verdict => r.kind !== "payment" || tracking === "byHand"
+  // Lending turned off since it was read above: the kind's rule then answers staff's words, which no family is sent.
+  const offSince = (r: (typeof requirements)[number], subject: SubjectId) => r.kind === "return" && facts.standing(r, subject).words === LENDING_OFF_WORDS;
+  const verdict = (r: (typeof requirements)[number], subject: SubjectId): Verdict => offSince(r, subject) ? { remind: false } : r.kind !== "payment" || tracking === "byHand"
     ? checklistVerdict(facts.standing(r, subject), facts.waived(r.id, subject))
     : paymentVerdict({ standing: facts.standing(r, subject), readAt: readAtOf(subject), waived: facts.waived(r.id, subject), nowMs });
   return owedReminders({ due, requirements, families, lent, verdict, waived: (r, subject) => facts.waived(r.id, subject) });

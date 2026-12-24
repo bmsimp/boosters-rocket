@@ -524,6 +524,22 @@ describe("the reminders before a lent piece goes back", () => {
     expect((await db.select().from(pushSend)).map((p) => [p.kind, p.path])).toEqual([["due", "/season"]]);
   });
 
+  it("tells each family of its own student and count alone, when both are owed the same requirement on the same day", async () => {
+    const { a, b, ids, give } = await lent();
+    await nothingAsked(ids);
+    await give("114", AURELIO!.qboId, FOURTEEN); await give("115", AURELIO!.qboId, FOURTEEN); await give("9", BARNABY!.qboId, null);
+    const only = await ask({ title: "Quillfeather cape back QR32", covers: "chosen" });
+    await db.insert(requirementCover).values({ requirementId: only, ...(await subjectColumns(AURELIO!.qboId, "student")) });
+    await ask();
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 2, failed: 0 });
+    const [mine] = to(a), [theirs] = to(b);
+    expect(mine!.text).toContain(`${BRING} for ${AURELIO!.name}: 2 uniform pieces to bring back.`);
+    expect(mine!.text).toContain("Quillfeather cape back QR32");
+    expect(theirs!.text).toContain(`${BRING} for ${BARNABY!.name}: 1 uniform piece to bring back.`);
+    for (const never of ["QR32", "Aurelio", "2 uniform pieces", ...a.markers]) expect(theirs!.text + theirs!.html).not.toContain(never);
+    for (const never of ["Barnaby", "1 uniform piece", ...b.markers]) expect(mine!.text + mine!.html).not.toContain(never);
+  });
+
   it("never reminds a student never lent anything, one who gave it all back, or one with only another sort out", async () => {
     const { staff, jacket, horn } = await jacketAndHorn();
     await db.update(lentLoan).set({ backBy: null }).where(eq(lentLoan.id, horn));
