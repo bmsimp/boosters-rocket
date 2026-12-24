@@ -1,11 +1,13 @@
 import { test, expect, type Locator } from "@playwright/test";
 import postgres from "postgres";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createHmac } from "node:crypto";
 import { generateCertificate } from "../../src/lib/auth/certificate-crypto";
 import { createSecretBox } from "../../src/lib/crypto/secret-box";
 import { E2E_ACCOUNT, connectZelda, googleOnForParents } from "./accounts-seed";
 import { keepZeldaProof, setZeldaProof } from "./authenticator-steps";
+import { startMailSink } from "../helpers/mail-sink";
 import { E2E_HEALTH } from "./health-seed";
 import { staffSessionCookie } from "./staff-session";
 import { E2E_PUSH, IPHONE_SAFARI, canNotify, cantNotify } from "./notification-browser";
@@ -26,7 +28,8 @@ import { E2E_FILES, E2E_GROUP_FILES } from "./club-files-seed";
 import { MOVER, makeMover, mintMoverLink, removeMover } from "./email-link-seed";
 import { QUESTIONS, removeQuestions, seedQuestions } from "./questions-seed";
 import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
-import { e2ePort } from "./run-config";
+import { e2eMailPort, e2ePort } from "./run-config";
+import { mailAndBooks, nameTheClub, newClub, unlockSetup } from "./new-club-seed";
 import { NO_SUCH_LINK } from "./signin-links";
 import { finishSetup, HOLDER, holderIsAdmin, holderOfAPasskey, NEWCOMER, NEWCOMER_PASSWORD, newcomerSignsIn, newcomerWithLink, portalSigninOn, removeStaffSignin, reopenSetup, resetLinkFor, seededAdminWithPasskey, seededStaffWithGoogle, seededStaffWithoutGoogle, staffAppCode } from "./staff-signin-seed";
 
@@ -73,6 +76,8 @@ import { finishSetup, HOLDER, holderIsAdmin, holderOfAPasskey, NEWCOMER, NEWCOME
  * And staff portal sign-in (issue #312): the sign-in page, the set-up link's page, Settings, Staff and Staff sign-in.
  *
  * And how you sign in, on a staff member's own Your account (issue #424).
+ *
+ * And a new club's setup with no Microsoft or Google app (issue #452): steps 2 and 5, and step 2 of a reopened setup.
  *
  * And Health's Email words line with Settings › Emails saying Needs a look, and the Family name field (issue #194).
  *
@@ -2746,6 +2751,84 @@ test("the ways back in to staff portal sign-in, for the owner to look at", async
     await visitor.close();
     await finishSetup(sql);
     await removeStaffSignin(sql);
+  }
+});
+
+test("a new club's staff sign-in and first Admin in setup, for the owner to look at", async ({ browser, baseURL }, info) => {
+  // Issue #452, at both widths, light and dark: step 2 new, with Microsoft saved, and reopened with portal sign-in off;
+  // step 5 empty, refused and with Microsoft saved; then the set-up there: passkey, password, app, backup codes, the end.
+  test.setTimeout(180_000);
+  const sink = await startMailSink({ secure: true, port: e2eMailPort(), key: readFileSync(".e2e/sink-key.pem", "utf8"), cert: readFileSync(".e2e/sink-cert.pem", "utf8") });
+  const visitor = await browser.newContext({ baseURL, viewport: info.project.use.viewport });
+  const own = await visitor.newPage();
+  const look = async (name: string) => {
+    for (const scheme of SCHEMES) { await own.emulateMedia({ colorScheme: scheme }); await settle(own); await own.screenshot(shot(`setup-new-${name}-${scheme}`, info.project.name)); }
+  };
+  const press = (name: string) => own.getByRole("button", { name, exact: true }).click();
+  const microsoft = async () => {
+    const g = await generateCertificate("e2e active"), id = crypto.randomUUID();
+    const sealed = createSecretBox({ current: process.env.SETTINGS_ENCRYPTION_KEY! }).seal(g.privateKeyPem, `certificate:${id}`);
+    await sql`INSERT INTO provider_certificate (id, provider_key, status, certificate_pem, thumbprint_s256, thumbprint_sha1, not_after, private_key_ciphertext, private_key_key_id, activated_at)
+      VALUES (${id}, 'staff-microsoft', 'active', ${g.certificatePem}, ${g.thumbprintS256}, ${g.thumbprintSha1}, ${g.notAfter}, ${sealed.ciphertext}, ${sealed.keyId}, now())`;
+    await sql`INSERT INTO auth_provider (key, config) VALUES ('staff-microsoft', ${sql.json({ tenantId: "0f8fad5b-d9cb-469f-a165-70867728950e", clientId: "11111111-2222-3333-4444-555555555555" })})`;
+  };
+  const noMicrosoft = async () => { await sql`DELETE FROM auth_provider WHERE key = 'staff-microsoft'`; await sql`DELETE FROM provider_certificate WHERE provider_key = 'staff-microsoft'`; };
+  const putBack = await newClub(sql);
+  try {
+    await unlockSetup(own);
+    await nameTheClub(own);
+    await look("staff");
+    await own.getByRole("link", { name: "Set up Google" }).click();
+    await expect(own.getByLabel("Client secret")).toBeVisible();
+    await look("staff-google");
+    await own.goto("/setup?step=staff");
+    await own.getByRole("button", { name: "Next: outgoing mail" }).click();
+    await mailAndBooks(own, e2eMailPort());
+    await look("admin");
+    await microsoft();
+    await own.goto("/setup?step=staff");
+    await expect(own.locator("main")).toContainText("Microsoft is set up.");
+    await look("staff-microsoft-saved");
+    await own.goto("/setup?step=admin");
+    await expect(own.getByRole("button", { name: "Sign in with Microsoft" })).toBeVisible();
+    await look("admin-microsoft-saved");
+    await noMicrosoft();
+    await own.goto("/setup?step=admin");
+    await own.getByLabel("Name", { exact: true }).fill("  ");
+    await own.getByLabel("Email", { exact: true }).fill(NEWCOMER);
+    await press("Set up my sign-in");
+    await expect(own.locator("main").getByRole("alert")).toBeVisible();
+    await look("admin-refused");
+    await own.getByLabel("Name", { exact: true }).fill("Noor Newcomer");
+    await press("Set up my sign-in");
+    await expect(own.getByRole("button", { name: "Add a passkey" })).toBeVisible();
+    await look("passkey");
+    await press("Use a password instead");
+    await own.getByLabel("Password", { exact: true }).fill(NEWCOMER_PASSWORD);
+    await own.getByLabel("Type it again").fill(NEWCOMER_PASSWORD);
+    await look("password");
+    await press("Set up my authenticator app");
+    const key = (await own.locator(".app-key").textContent())!;
+    await look("app");
+    await own.getByLabel("Code from your authenticator app").fill(staffAppCode(key));
+    await press("Finish setting up");
+    await expect(own.locator(".backup-codes li")).toHaveCount(10);
+    await look("codes");
+    await own.getByRole("checkbox").check();
+    await own.locator("main").getByRole("button").last().click();
+    await expect(own.locator("main")).toContainText("Setup is finished and you're the Admin.");
+    await look("done");
+    await putBack();
+    await reopenSetup(own);
+    await own.goto("/setup?step=staff");
+    await expect(own.locator("main")).toContainText("Set up at least one.");
+    await look("staff-reopened-off");
+  } finally {
+    await noMicrosoft();
+    await putBack();
+    await finishSetup(sql);
+    await visitor.close();
+    await sink.close();
   }
 });
 
