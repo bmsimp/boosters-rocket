@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comesOff, evenSplit, type OwingLine } from "@/lib/fundraising/rules";
+import { comesOff, evenSplit, type OwingLine, typedCredit } from "@/lib/fundraising/rules";
 import { offTheDues } from "@/lib/dues/rules";
 import { extraOn, leftOn, partStanding } from "@/lib/seasons/by-hand";
 
@@ -24,6 +24,13 @@ describe("what comes off each line", () => {
   it("is nothing for a line that isn't ticked or is being paid online, which leaves the balance for the next", () => {
     expect(off([line("a", "f", 7000, 10000), line("b", "f", 7000, 10000)], "b")).toEqual([[10000, 0], [10000, 7000]]);
     expect(off([line("a", "f", 7000, 10000, true), line("b", "f", 7000, 10000)], "a", "b")).toEqual([[10000, 0], [10000, 7000]]);
+  });
+});
+
+describe("a credit as it is typed", () => {
+  it("is whole cents and never below zero; an empty box gives nothing", () => {
+    for (const [text, cents] of [["", 0], ["  ", 0], ["0", 0], ["12", 1200], ["$1,234.50", 123450], ["0.01", 1]] as const) expect(typedCredit(text), text).toBe(cents);
+    for (const text of ["-1", "1.005", "abc", "1,2", "1e3", "NaN", "$"]) expect(typedCredit(text), text).toBeNull();
   });
 });
 

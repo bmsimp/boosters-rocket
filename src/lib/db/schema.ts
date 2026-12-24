@@ -3329,7 +3329,7 @@ export const lentLoan = pgTable("lent_loan", {
 
 /**
  * Something the club ran, and what it raised (docs/superpowers/specs/2026-12-22-fundraising-credit-design.md, section 4;
- * docs/agents/fundraising.md). `way`: how its money is given; only equal shares are built. What was given is its credits,
+ * docs/agents/fundraising.md). `way`: how its credit was given, written with it and true while any of it is live. What was given is its credits,
  * never stored here, and what is over stays with the club.
  */
 export const fundraiser = pgTable("fundraiser", {

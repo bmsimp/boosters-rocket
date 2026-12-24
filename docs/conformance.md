@@ -61,8 +61,8 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Messages to one family | 10 | 0 | 0 | 0 | 0 |
 | Scheduled messages | 10 | 0 | 0 | 0 | 0 |
 | Finding, pinning and stopping messages | 10 | 0 | 0 | 0 | 0 |
-| Fundraising credit | 14 | 0 | 0 | 0 | 0 |
-| **All** | **466** | **6** | **3** | **22** | **9** |
+| Fundraising credit | 19 | 0 | 0 | 0 | 0 |
+| **All** | **471** | **6** | **3** | **22** | **9** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -942,14 +942,14 @@ are in `tests/integration/message-family.test.ts` unless another is named.
 
 ## Fundraising credit
 
-`docs/superpowers/specs/2026-12-22-fundraising-credit-design.md`, its slice F1 (issue #425). F2, By family, and F3, credit
-memos in QuickBooks, are not built. Tests are in `tests/integration/fundraising.test.ts` ("F") and
-`tests/integration/fundraising-use.test.ts` ("U") unless another is named.
+`docs/superpowers/specs/2026-12-22-fundraising-credit-design.md`, its slices F1 (issue #425) and F2, By family (issue #445). F3,
+credit memos in QuickBooks, is not built. Tests are in `tests/integration/fundraising.test.ts` ("F"),
+`tests/integration/fundraising-use.test.ts` ("U") and `tests/integration/fundraising-by-family.test.ts` ("B") unless another is named.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
 | FC.1 | Three tables, additive; one live credit for each family or student of a fundraiser, held by the database; kept by the clean-up (4) | Built | `drizzle/0111_fundraising_credit.sql`; `cleanup.test.ts`; F "gives one share when two people press at once" |
-| FC.2 | Off until an Admin turns on Equal shares; By family isn't drawn and is refused (1, 9) | Built | `src/lib/fundraising/setting.ts`; F "the setting" |
+| FC.2 | Off until an Admin turns on Equal shares or By family (1, 9) | Built | `src/lib/fundraising/setting.ts`; F "the setting"; B "choosing By family" |
 | FC.3 | Everyone active counts in the split, in whole cents; a share may be lowered, never above an even split, and the rest stays with the club (1, 2) | Built | `evenSplit()`, `giveShares()`; F "Give shares"; `tests/unit/fundraising-rules.test.ts` |
 | FC.4 | A fundraiser's total never goes below what was given, and no more is given than was raised (2, 4) | Built | `changeFundraiser()`, `giveSameShare()`; F "can have its total changed…", "is offered to someone who joined since…" |
 | FC.5 | A balance is worked out, never stored, never below zero, and carries to the next season (4, 9) | Built | `creditBalances()`; F "never takes what was used…"; U "uses a balance once when two people press at once…" |
@@ -962,6 +962,11 @@ memos in QuickBooks, are not built. Tests are in `tests/integration/fundraising.
 | FC.12 | A parent reads their own family's credit and balance, never another's, the fundraiser's or the club's total; no email; never a donation (3, 7) | Built | `src/lib/fundraising/my-credit.ts`; U "what a parent reads", "a student who moves"; `parent-isolation.test.ts` |
 | FC.13 | `Finance.Credit.ReadWrite` may be given to a role; the setting is an Admin's alone; each action refuses anyone else (5) | Built | F "who may"; `tests/unit/permission-words.test.ts` |
 | FC.14 | Every write audited in its transaction, a row for each family (6) | Built | `ACTION_NAMES`; the audit checks throughout; `tests/unit/audit-actions.test.ts` |
+| FC.15 | By family can't be chosen without ticking the tax warning's line, each time; the audit log keeps who and when (1) | Built | `saveCreditSetting()`; B "is refused on the server without the tick…", "is saved with the tick…"; `tests/e2e/fundraising.spec.ts` |
+| FC.16 | Staff type an amount for each family, and the sum never passes what was raised, two presses at once included (2, 6) | Built | `giveCredits()`; B "never passes what was raised…", "gives each family one credit when two people press at once…" |
+| FC.17 | A press gives all of its credits or none, and is refused if the total, the families or the credits given changed (6) | Built | `creditsStamp()`; B "says which amount is wrong…", "is refused when the total, the families…" |
+| FC.18 | Which way a fundraiser was given is kept with it, and the setting changes nothing already given (4) | Built | `givenAs()`; B "the two ways, on one fundraiser", "changes nothing already given" |
+| FC.19 | Parents read the same words in both settings (3) | Built | B "is the same in both settings for the same balance…" |
 
 ## What is partly built or missing, and what it would take
 
