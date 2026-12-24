@@ -3,6 +3,10 @@ type Msg = { to: string; subject: string; text: string; html: string };
 const mail = vi.hoisted(() => ({ outbox: [] as { to: string; subject: string; text: string; html: string }[], fails: false }));
 vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password",
   buildSender: async () => async (m: Msg) => { if (mail.fails) throw new Error("the mail server said no"); mail.outbox.push(m); } }));
+// What happens while a new password is being checked, once: the moment between a press's first look and its write.
+const breach = vi.hoisted(() => ({ during: null as (() => Promise<unknown>) | null }));
+vi.mock("@/lib/parents/breach-check", () => ({ checkBreach: async () => { const go = breach.during; breach.during = null; await go?.(); return { outcome: "clear" }; } }));
+
 import { asStaff, renderPage, type Page } from "../helpers/signed-in";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
@@ -14,7 +18,12 @@ import { MAIL_STATUS_KEY } from "@/lib/mail/settings";
 import { hashStaffLink, NO_MAIL, staffLinkVerdict } from "@/lib/staff/signin/links";
 import { NO_OTHER_ADMIN } from "@/lib/staff/signin/last-admin";
 import { recentStaffResets } from "@/lib/staff/signin/admin-reset";
+import { staffSignins } from "@/lib/staff/signin/list";
 import { staffSigninStands } from "@/lib/staff/signin/signin-stands";
+import { resolveStaff } from "@/lib/auth/resolve";
+import { changeMyPassword } from "@/lib/staff/signin/account";
+import { resetStaffPassword } from "@/lib/staff/signin/reset-password";
+import { RATE_LIMITS } from "@/lib/parents/rate-limit";
 import { resetDb, seedStaff, seedWorkingMail } from "../helpers/db";
 import { seedStaffLink, seedStaffPasskey, seedStaffPassword, staffCodeStep, staffPasskeySignin, staffPasswordStep, storePortalSignin } from "../helpers/staff-door";
 import { appCode } from "../helpers/authenticator";
@@ -64,6 +73,29 @@ describe("Reset sign-in", () => {
     expect(await reset(mia.id)).toMatchObject({ ok: true });
     expect(await db.select().from(staffAuthAccount)).toEqual([]);
     expect((await audits("staff.signin.reset"))[0]!.after).toMatchObject({ accounts: ["microsoft"] });
+  });
+
+  it("takes any account of their address that nobody is bound to, so its old session never becomes theirs, and nobody else's", async () => {
+    const bo = await seedStaff({ email: "bo@example.org", name: "Bo" }); await seedStaffPasskey(bo.id);
+    // Refused before Bo was on the list, and still signed in to nothing.
+    await db.insert(staffAuthUser).values([{ id: "left", name: "Bo", email: "Bo@example.org", emailVerified: true }, { id: "other", name: "Cy", email: "cy@example.org", emailVerified: true }]);
+    await db.insert(staffAuthAccount).values({ id: "g", accountId: "g", providerId: "google", userId: "left" });
+    await db.insert(staffAuthSession).values({ id: "old", token: "old", userId: "left", expiresAt: new Date(Date.now() + 60_000) });
+    expect(await reset(bo.id)).toMatchObject({ ok: true });
+    expect(await resolveStaff("left")).toBeNull();
+    expect(await db.select().from(staffAuthSession)).toEqual([]);
+    expect(await person(bo.id)).toMatchObject({ authUserId: null, status: "invited" });
+    expect(await staffLinkVerdict(hashStaffLink(tokenIn(mail.outbox[0])))).toMatchObject({ ok: true });
+    expect((await db.select().from(staffAuthUser)).map((u) => u.id)).toContain("other");
+    expect((await audits("staff.signin.reset"))[0]!.after).toMatchObject({ unusedAccountsRemoved: 1 });
+  });
+
+  it("counts only a reset that went through toward the day's three", async () => {
+    const bo = await seedStaff({ email: "bo@example.org", name: "Bo", status: "disabled" }); await seedStaffPasskey(bo.id);
+    await db.update(staffUser).set({ status: "disabled" }).where(eq(staffUser.id, bo.id));
+    for (let i = 0; i <= RATE_LIMITS.staff_reset_person.max; i++) expect(await reset(bo.id)).toEqual({ ok: false, errors: [expect.stringMatching(/^Their sign-in is turned off/)] });
+    await db.update(staffUser).set({ status: "active" }).where(eq(staffUser.id, bo.id));
+    expect(await reset(bo.id)).toMatchObject({ ok: true });
   });
 
   it("needs a reason and the call back, on the server too, and never one's own or anyone it can't be", async () => {
@@ -140,9 +172,40 @@ describe("Reset sign-in", () => {
     expect(await staffLinkVerdict(hashStaffLink(first))).toMatchObject({ ok: false, reason: "unknown" });
     expect((await staffPasskeySignin(key)).body).toEqual({ ok: false, error: "rejected" });
   });
+
+  it("ends a change on Your account and a password reset that had got past their first look", async () => {
+    const bo = await seedStaff({ email: "bo@example.org", name: "Bo" }), next = "eight copper kettles uphill";
+    const had = await seedStaffPassword(bo.id);
+    await db.insert(staffAuthSession).values({ id: "s", token: "t", userId: had.authUserId, expiresAt: new Date(Date.now() + 60_000), provedAt: new Date() });
+    breach.during = () => reset(bo.id);
+    expect(await changeMyPassword({ staffUserId: bo.id, sessionId: "s", email: "bo@example.org", ip: null }, next, next)).toMatchObject({ ok: false });
+    expect(await person(bo.id)).toMatchObject({ authUserId: null });
+    await seedStaffPassword(bo.id);
+    const token = await seedStaffLink(bo.id, { purpose: "reset" });
+    breach.during = () => reset(bo.id);
+    expect(await resetStaffPassword(token, next, next, { ip: null })).toMatchObject({ ok: false });
+    expect(await person(bo.id)).toMatchObject({ authUserId: null, status: "invited" });
+    expect(await audits("staff.signin.reset")).toHaveLength(2);
+    expect(await audits("staff.signin.password_change", "staff.signin.password_reset")).toEqual([]);
+  });
 });
 
 describe("the row, and what other Admins see", () => {
+  it("says a sign-in was reset only while that is how they stand: not once they set up again, nor after portal sign-in was off", async () => {
+    const bo = await seedStaff({ email: "bo@example.org", name: "Bo" }); await seedStaffPasskey(bo.id);
+    mail.fails = true;
+    await reset(bo.id);
+    const says = async () => (await staffSignins()).get(bo.id)!.wasReset;
+    expect(await says()).toBe(true);
+    const wrote = (action: string, targetId: string) => db.insert(auditLog).values({ door: "staff", action, targetType: "x", targetId });
+    await wrote("staff.portal_signin.off", "staff.portal_signin");
+    expect(await says()).toBe(false);
+    await wrote("staff.signin.reset", bo.id);
+    expect(await says()).toBe(true);
+    await wrote("staff.signin.set_up", bo.id);
+    expect(await says()).toBe(false);
+  });
+
   it("offers the reset for anyone else with a sign-in while portal sign-in is on, and asks for a second Admin when there is one", async () => {
     const bo = await seedStaff({ email: "bo@example.org", name: "Bo" }); await seedStaffPasskey(bo.id);
     await seedStaff({ email: "new@example.org", name: "Newby", status: "invited" });

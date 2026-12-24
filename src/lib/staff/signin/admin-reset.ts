@@ -3,13 +3,13 @@
 // Admin let back in from setup (./back-in.ts). Staff only: it reaches any staff member's sign-in. The reason is for staff
 // alone, and is kept in the audit row and nowhere else. Server only.
 import "server-only";
-import { and, count, desc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNull, ne, notExists, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { auditLog, staffAuthAccount, staffAuthPasskey, staffAuthSession, staffAuthUser, staffAuthenticator, staffBackupCode, staffUser } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { workingStaffProviders } from "@/lib/auth/providers";
 import { mailWorking } from "@/lib/mail/settings";
-import { takeRateLimit } from "@/lib/parents/rate-limit";
+import { giveBackRateLimit, takeRateLimitPlace } from "@/lib/parents/rate-limit";
 import { dropHealthReader } from "@/lib/student-health/readers";
 import { holdsAdminRole } from "../roles";
 import { holdAdmins, NO_OTHER_ADMIN } from "./last-admin";
@@ -48,7 +48,7 @@ async function had(tx: Tx, userId: string) {
 
 /**
  * The reset. In this order: what was sent (a reason, and the call back confirmed); never one's own; mail working, asked
- * before anything goes since the new link can only be emailed; three a day for one person. Then one transaction under the
+ * before anything goes since the new link can only be emailed; three a day for one person, a refused press not counted. Then one transaction under the
  * locks every change of who is an Admin takes, so two Admins resetting each other at once can't both go through: the
  * asker still an active Admin, the person with a sign-in and not turned off, and another Admin who could get in. Their
  * sign-in account goes, and with it their sessions, passkeys, password, app, codes, or Microsoft or Google account, with
@@ -65,7 +65,7 @@ export async function resetStaffSignin(staffUserId: string, given: { reason: unk
   if (!reason || reason.length > MOST_STAFF_RESET_REASON || given.calledBack !== true) return refuse("invalid");
   if (staffUserId.toLowerCase() === o.actor.id.toLowerCase()) return refuse("own_sign_in");
   if (!(await mailWorking())) return refuse("mail_not_working");
-  const take = await takeRateLimit("staff_reset_person", staffUserId.toLowerCase(), o.now);
+  const { take, placeId } = await takeRateLimitPlace("staff_reset_person", staffUserId.toLowerCase(), o.now);
   if (take !== "taken") return take === "first_refusal" ? refuse("rate_limited") : { ok: false, errors: [SAID.rate_limited] };
   const done = await db.transaction(async (tx) => {
     await holdAdmins(tx);
@@ -82,12 +82,16 @@ export async function resetStaffSignin(staffUserId: string, given: { reason: unk
     const linksRemoved = await dropUnusedStaffLinks(tx, p.id);
     await tx.update(staffUser).set({ authUserId: null, status: "invited", updatedAt: o.now ?? new Date() }).where(eq(staffUser.id, p.id));
     await dropHealthReader(tx, p.id, o);
+    // With it any account of the same address that is bound to nobody (a Microsoft or Google sign-in refused before they
+    // were on the list): a session it still had would be bound to them by its next page (resolveStaff()).
+    const unbound = await tx.delete(staffAuthUser).where(and(sql`lower(${staffAuthUser.email}) = ${p.email.toLowerCase()}`, ne(staffAuthUser.id, p.authUserId),
+      notExists(tx.select({ id: staffUser.id }).from(staffUser).where(eq(staffUser.authUserId, staffAuthUser.id))))).returning({ id: staffAuthUser.id });
     await tx.delete(staffAuthUser).where(eq(staffAuthUser.id, p.authUserId));
     await writeAudit({ actor: o.actor, action: "staff.signin.reset", permission: PERMISSION, targetType: "staff_user", targetId: p.id,
-      before: { status: p.status }, after: { status: "invited", reason, calledBack: true, ...removed, linksRemoved }, ip: o.ip }, tx);
+      before: { status: p.status }, after: { status: "invited", reason, calledBack: true, ...removed, linksRemoved, ...(unbound.length ? { unusedAccountsRemoved: unbound.length } : {}) }, ip: o.ip }, tx);
     return { ok: true as const, name: p.name, email: p.email };
   });
-  if (!done.ok) return done;
+  if (!done.ok) { await giveBackRateLimit(placeId); return done; } // nothing was reset
   const link = await emailStaffSetupLink(staffUserId, { ...o, afterReset: true }).catch(() => null);
   if (link?.ok) return { ok: true, message: `${done.name}'s sign-in is reset. We've emailed ${done.email} a link to set up a new one. It works for 3 days.` };
   return { ok: true, status: "attention", message: `${done.name}'s sign-in is reset, but the email with their new link didn't go. ${link ? `${link.errors.join(" ")} ` : ""}Use Email a new link on their row to try again.` };
