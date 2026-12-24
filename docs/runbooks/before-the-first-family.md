@@ -532,10 +532,15 @@ it to Strict and check 43 back; where a check says what happens at Strict too, i
     portal also open in Chrome. Then open the portal's address from inside another app's own browser (a link in a
     social app) and press **Connect Google** there. Then sign out in the installed app and press **Sign in with Google**,
     and again with Microsoft; on Android once more with the portal open in Chrome; and once inside the other app's
-    browser.
+    browser. Then two first times, each with a test parent who has never set up: open the welcome email on the phone and
+    press **Continue with Google** on the page its link opens (and with another parent, **Continue with Microsoft**); and,
+    for a parent whose sign-in email is a real Gmail address, press **Sign in with Google** on the sign-in page without
+    opening the welcome at all.
     **Pass:** each comes back to the app it began in, still signed in, and says the account is connected; the email about
     it arrives. Signing in comes back to the app it began in and opens Home, or asks for the test parent's passkey or
     authenticator app if they have one, and never emails a code. Inside another app's browser Google is expected to refuse: write down what the parent sees.
+    Each first time opens Home with no password chosen, the email about the account arrives, and the link opened again says
+    "This link can't be used"; a Cancel at Google comes back to the link's page, where the link still works.
     **If not:** note the phone, its version, where it came back to, what the screen said and a screenshot.
 
 Checks 23 to 34, 42 and 45 are what Playwright's own authenticator can't show (`tests/e2e/passkey-signin.spec.ts`,
@@ -807,7 +812,7 @@ assessment, and that can take weeks. Start it as early as you like; it doesn't w
 2. **Anyone welcomed before the portal signed parents in with a password** (an installation that welcomed its families
    while parents signed in with a code alone) has no password and is not welcomed again by themselves. Settings,
    Parent sign-ins shows **Passwords not chosen yet** while there is anyone to email: everyone who can sign in, has no
-   password and has no link to choose one that still works. A pilot guardian of part 7 who chose a password isn't
+   password, passkey or connected account that works, and has no link to choose one that still works. A pilot guardian of part 7 who chose a password isn't
    counted, and nor is one whose link from part 7 still works. Read the count, then **Email a set-up link to everyone
    who can sign in and hasn't chosen a password**.
    The section shows the email it sends, beside the button.
