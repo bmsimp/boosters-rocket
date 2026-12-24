@@ -308,6 +308,7 @@ describe("reading back", () => {
     expect(await payments.states([p.providerRef!])).toEqual(new Map());
     const says = async () => (await healthReport()).find((l) => l.key === "square")!.says;
     expect(await says()).toBe("The portal couldn't read a dues payment on Square. Compare Dues payments with Square.");
+    expect((await healthReport()).find((l) => l.key === "square")!.fix).toEqual({ href: "/staff/payments", label: "Open Dues payments" });
     // Taken back once that payment is read; a failed renewal's words are never written over.
     stub.payments.get(paid)!.amount_money = { amount: 15000, currency: "USD" };
     expect((await payments.states([p.providerRef!])).size).toBe(1);

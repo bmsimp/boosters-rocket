@@ -29,8 +29,9 @@ export async function squareHealthLines(): Promise<HealthLine[]> {
     return [{ key: "square", title: "Square", state: "attention", word: "Not connected", says: UNCONNECTED[use], times: [], notes: [],
       fix: { href: "/staff/settings/square", label: "Connect Square" } }];
   }
-  const fix = use === "dues" ? { href: "/staff/settings/square", label: "Open Square settings" } : { href: "/staff/settings/store", label: "Open Settings, Store" };
+  const settings = use === "dues" ? { href: "/staff/settings/square", label: "Open Square settings" } : { href: "/staff/settings/store", label: "Open Settings, Store" };
   const failing = Boolean(r.lastError && r.lastErrorAt && (!r.connectedAt || r.lastErrorAt > r.connectedAt));
+  const fix = failing && r.lastError!.startsWith(UNREAD_DUES) ? { href: "/staff/payments", label: "Open Dues payments" } : settings;
   const through = r.tokenMode === "relay" ? "through Boosters Rocket" : "with the club's own Square app";
   return [{
     key: "square", title: "Square", state: failing ? "attention" : "ok", word: failing ? "Needs attention" : "Connected",
