@@ -20,7 +20,7 @@ import { E2E_MESSAGE, E2E_SCHEDULED } from "./messages-seed";
 import { stopEmailsToken } from "./stop-emails-seed";
 import { E2E_LENT } from "./lent-seed";
 import { shirtPng } from "./store-photo";
-import { openShop } from "./shop-seed";
+import { E2E_SHOP_ORDERS, openShop, SHOP_BAG, shopOrderAddress } from "./shop-seed";
 import { E2E_STORE } from "./store-seed";
 import { clearRequests, E2E_REQUEST } from "./guardian-request-seed";
 import { clearRegistrations, E2E_REGISTRATION, mintAskLink, registrationOn, welcomes } from "./registration-seed";
@@ -1881,6 +1881,79 @@ test("the public shop, for the owner to look at", async ({ page, browser }, info
   await expect(page.getByText("The shop isn't open right now.")).toBeVisible();
   await settle(page);
   await page.screenshot(shot("shop-closed", info.project.name));
+});
+
+/**
+ * The public shop, slices S2 and S3, for the owner to look at: a size put in the bag from its item, the bag full, empty
+ * and refused (a field left out, then a price that changed), an order in each state, and for staff the settings card
+ * open and closed and Store orders by who bought. No press here reaches Stripe: both refusals come before it is asked.
+ */
+test("buying in the public shop, and staff's side of it, for the owner to look at", async ({ page, browser }, info) => {
+  const shut = await openShop(sql);
+  const stranger = await browser.newContext({ viewport: page.viewportSize() });
+  const name = info.project.name;
+  try {
+    const shop = await stranger.newPage();
+    await shop.goto("/shop/bag");
+    await expect(shop.getByText("Your bag is empty.")).toBeVisible();
+    await settle(shop);
+    await shop.screenshot(shot("shop-bag-empty", name));
+
+    await shop.goto(`/shop/${E2E_STORE.hoodie}`);
+    await shop.getByRole("button", { name: "Add to bag" }).click();
+    await expect(shop.getByRole("link", { name: "Bag (1)" })).toBeVisible();
+    await settle(shop);
+    await shop.screenshot(shot("shop-item-added", name));
+    await shop.evaluate((bag) => window.sessionStorage.setItem("shop-bag", bag), SHOP_BAG);
+    for (const scheme of SCHEMES) {
+      await shop.emulateMedia({ colorScheme: scheme });
+      await shop.goto("/shop/bag");
+      await expect(shop.getByText("$82.00")).toBeVisible();
+      await settle(shop);
+      await shop.screenshot(shot(`shop-bag-${scheme}`, name));
+    }
+    await shop.emulateMedia({ colorScheme: "light" });
+    const pay = shop.getByRole("button", { name: /Stripe/ });
+    await pay.click();
+    await expect(shop.getByLabel("Your name", { exact: true })).toBeFocused();
+    await settle(shop);
+    await shop.screenshot(shot("shop-bag-fields", name));
+    await sql`UPDATE store_option SET price_cents = 1900 WHERE id = ${E2E_STORE.shirtYouthM}`;
+    await shop.getByLabel("Your name", { exact: true }).fill("Marisol Vandermeer");
+    await shop.getByLabel("Email", { exact: true }).fill("marisol@example.org");
+    await pay.click();
+    await expect(shop.getByText("$83.00")).toBeVisible();
+    await settle(shop);
+    await shop.screenshot(shot("shop-bag-refused", name));
+
+    for (const [state, id] of Object.entries(E2E_SHOP_ORDERS)) {
+      await shop.goto(shopOrderAddress(id));
+      await expect(shop.getByRole("heading", { level: 1, name: "Your order" })).toBeVisible();
+      await settle(shop);
+      await shop.screenshot(shot(`shop-order-${state}`, name));
+    }
+
+    for (const [to, label] of [["everyone", "Everyone"], ["families", "Families"], ["shop", "Public shop"]] as const) {
+      await page.goto("/staff/store/orders");
+      await page.getByRole("navigation", { name: "Sold to" }).getByRole("link", { name: label }).click();
+      await expect(page.getByRole("navigation", { name: "Sold to" }).locator("[aria-current]")).toHaveText(label);
+      await settle(page);
+      await page.screenshot(shot(`shop-staff-orders-${to}`, name));
+    }
+    await page.goto("/staff/settings/store");
+    await expect(page.getByRole("button", { name: "Close the shop" })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("shop-settings-open", name));
+    await sql`UPDATE setting SET value = jsonb_set(value, '{open}', 'false') WHERE key = 'store.public'`;
+    await page.goto("/staff/settings/store");
+    await expect(page.getByRole("button", { name: "Open the shop" })).toBeVisible();
+    await settle(page);
+    await page.screenshot(shot("shop-settings-closed", name));
+  } finally {
+    await sql`UPDATE store_option SET price_cents = 1800 WHERE id = ${E2E_STORE.shirtYouthM}`;
+    await stranger.close();
+    await shut();
+  }
 });
 
 // The portal's own store, slice C2 (docs/superpowers/specs/2026-11-29-store-plugin-design.md): Change this item's Drawer

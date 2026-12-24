@@ -27,7 +27,7 @@ import BagPage from "@/app/shop/bag/page";
 import OrderPage from "@/app/shop/order/[link]/page";
 import FamilyOrderPage from "@/app/(parent)/store/orders/[orderId]/page";
 import { resetDb, seedStaff } from "../helpers/db";
-import { FAMILY_A, seedSignedInParent, type SeededParent } from "../helpers/parent";
+import { FAMILY_A, seedSignedInParent } from "../helpers/parent";
 import { openPublicShop } from "../helpers/public-shop";
 import { makeTestStore, seedStoreItem, seedStoreOrder, seedStoreWhere, type TestStore } from "../helpers/store";
 
