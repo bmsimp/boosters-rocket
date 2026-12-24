@@ -30,7 +30,7 @@ export function LentPresses({ rows, takeBack, changeDate }: {
         fields={[
           // No date is a choice of its own: an empty box is refused, so no date comes off by a press made too soon.
           { name: "to", label: "Back by", kind: "choice", initial: () => "date", maxLength: 4, options: [{ value: "date", label: "A date" }, { value: "none", label: "No date", hint: "Takes the date off." }] },
-          { name: "backBy", label: "Date", kind: "date", initial: shared, maxLength: 10, hint: "Families are reminded 14 and 3 days before. Today or later.", when: { name: "to", is: "date" } },
+          { name: "backBy", label: "Date", kind: "date", initial: shared, maxLength: 10, hint: "Today or later. Families are reminded 14 and 3 days before.", when: { name: "to", is: "date" } },
         ]} act={changeDate} />
     </>
   );
