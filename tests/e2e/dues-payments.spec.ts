@@ -107,6 +107,18 @@ test("the treasurer reads what families paid, and settles what needs a look", as
   await expect(look.getByRole("listitem")).toHaveCount(1);
   await pictures(page, "settled", project);
 
+  // Chosen wrong: the same payment's row changes it, and its Drawer closes once it is saved. Saved as it was, it says so in place.
+  const change = page.getByRole("link", { name: /^Change what it was for/ });
+  await change.click();
+  await expect(dialog.getByLabel("Band camp fee, for Ana")).toHaveValue("90.00");
+  await dialog.getByRole("button", { name: "Save the refund" }).click();
+  await expect(dialog.getByText("Saved what the refund was for.")).toBeVisible();
+  await dialog.getByLabel("Band camp fee, for Ana").fill("80");
+  await dialog.getByLabel("Show shirt").fill("20");
+  await dialog.getByRole("button", { name: "Save the refund" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Saved what the refund was for.")).toBeVisible();
+
   const file = page.waitForEvent("download");
   await page.getByRole("link", { name: "Download payments" }).click();
   expect((await file).suggestedFilename()).toMatch(/^dues-payments-\d{4}-\d\d-\d\d\.csv$/);

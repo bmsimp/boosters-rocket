@@ -29,10 +29,11 @@ function refundStart(row: DuesRow) {
   });
 }
 
-/** Which lines a refund was for, in its Drawer. */
+/** Which lines a refund was for, in its Drawer. Its address names what it shows (the stamp), so once saved it closes, and the payment's next one, in the table, doesn't open in its place. */
 function RefundDrawer({ row, label }: { row: DuesRow; label: string }) {
+  const at = `${row.id}.${row.stamp}`;
   return (
-    <Drawer param="refund" value={row.id} size="sm" variant={row.needs === "refund" ? "tonal" : "outlined"} title="What was the refund for?" label={<>{label}<span className="visually-hidden">: {row.family.name}</span></>}
+    <Drawer key={at} param="refund" value={at} size="sm" variant={row.needs === "refund" ? "tonal" : "outlined"} title="What was the refund for?" label={<>{label}<span className="visually-hidden">: {row.family.name}</span></>}
       description={`${row.family.name}: ${formatMoney(row.offCents)} of dues was refunded.`}>
       <RefundForm offCents={row.offCents} lines={refundStart(row)} save={chooseRefundAction.bind(null, row.id, row.stamp)} />
     </Drawer>

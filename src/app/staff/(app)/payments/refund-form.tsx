@@ -9,7 +9,7 @@ import { typedCents } from "@/lib/dues/rules";
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 const failed: Done = { ok: false, errors: [ACTION_FAILED] };
 
-/** Which lines a refund was for: an amount for each, which add up to what came off the dues. The row may go once it is saved, so the answer is the page's. */
+/** Which lines a refund was for: an amount for each, which add up to what came off the dues. Its Drawer goes once a change is saved, so the answer is the page's; saved as it was, the Drawer stays and says so itself. */
 export function RefundForm({ offCents, lines, save }: { offCents: number; lines: { id: string; words: string; cents: number; startCents: number }[];
   save: (parts: { line: string; amount: string }[]) => Promise<Done> }) {
   const id = useId(), say = usePageAnswer();
@@ -22,7 +22,7 @@ export function RefundForm({ offCents, lines, save }: { offCents: number; lines:
     if (pending) return;
     start(async () => {
       const r = await safely(() => save(lines.map((l) => ({ line: l.id, amount: amounts[l.id]! }))), failed);
-      if (r.ok && say) return say(r);
+      if (r.ok) say?.(r);
       setState(r);
       requestAnimationFrame(() => answer.current?.focus());
     });
