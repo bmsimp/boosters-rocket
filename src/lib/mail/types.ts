@@ -2,7 +2,8 @@
 export type MailAttachment = { filename: string; contentType: string; content: string | Buffer };
 /** An attachment's bytes, as both senders put them in the message. */
 export const attachmentBytes = (a: MailAttachment): Buffer => (typeof a.content === "string" ? Buffer.from(a.content, "utf8") : a.content);
-export type MailMessage = { to: string; subject: string; text: string; html: string; attachments?: MailAttachment[] };
+/** `replyTo`: the address an answer goes to in place of the portal's own mailbox (a club message's poster). No other mail sets it. */
+export type MailMessage = { to: string; replyTo?: string; subject: string; text: string; html: string; attachments?: MailAttachment[] };
 /** Sends one message; throws MailSendError. */
 export type MailSender = (m: MailMessage) => Promise<void>;
 /**
