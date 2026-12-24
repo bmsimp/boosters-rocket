@@ -1015,7 +1015,8 @@ way. Give a test season one payment requirement for each student, of $150.00, an
 19. **Refund the rest.** In Stripe, refund what is left of it.
     **Pass:** its page says the club refunded it, and both amounts are owed again. **If not:** note which isn't.
 20. **Cancel one.** Start another payment, keep Stripe's page open in a tab, come back and press **Cancel this payment**.
-    **Pass:** the portal says nothing was charged, and Stripe's old tab takes no payment. **If not:** note which.
+    **Pass:** the portal says nothing was charged, and Stripe's old tab takes no payment. Leave one
+    more alone for a day: it closes by itself, with nothing charged. **If not:** note which.
     With a restricted key (`rk_test_`), do checks 13, 14, 18 and 20 again: note any permission Stripe says is missing.
     Then disconnect, and connect the club's live key before families pay.
 

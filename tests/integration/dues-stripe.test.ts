@@ -25,6 +25,7 @@ import { runDuesJob } from "@/lib/dues/job";
 import { startDuesPayment } from "@/lib/dues/mine";
 import { duesOwed, duesStamp } from "@/lib/dues/my-dues";
 import { sendDuesPaidMail } from "@/lib/dues/paid-mail";
+import { readBackDues } from "@/lib/dues/read-back";
 import { saveHowFamiliesPay } from "@/lib/dues/set-service";
 import { storedDuesFee } from "@/lib/dues/stored";
 import type { AppStudentId } from "@/lib/families/ids";
@@ -414,6 +415,8 @@ describe("what Stripe says", () => {
     stub.pay(q.ref, { currency: "cad" });
     await check(b, q.id);
     expect(await now(q.id)).toMatchObject({ state: "open", takenCents: 0 });
+    // Both are staff's to see.
+    expect((await duesToLookAt()).map((s) => [s.payment.id, s.needs]).sort()).toEqual([[p.id, "short"], [q.id, "short"]].sort());
     expect(await mails()).toEqual([]);
     expect(await audits("dues.payment.paid_short")).toHaveLength(2);
   });
@@ -428,6 +431,22 @@ describe("what Stripe says", () => {
     stub.noRefundAmount = false;
     await check(a, p.id);
     expect((await now(p.id)).state).toBe("paid");
+  });
+
+  it("once Stripe is disconnected its paid payments aren't asked about, and the job doesn't fail", async () => {
+    await onStripe();
+    const p = await started(a, await camp());
+    stub.pay(p.ref);
+    await check(a, p.id);
+    asStaff(admin);
+    expect(await disconnectStripeAction()).toMatchObject({ ok: true });
+    stub.refund(p.ref);
+    const asked = stub.calls.length;
+    expect(await readBackDues()).toEqual({ asked: 0, changed: 0, failed: 0 });
+    expect(stub.calls).toHaveLength(asked);
+    await connect();
+    await readBackDues();
+    expect((await now(p.id)).state).toBe("refunded");
   });
 
   it("a forged notice, and one of the other mode, change nothing", async () => {
