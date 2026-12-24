@@ -1,13 +1,16 @@
+import { env } from "@/env";
 import { requireStaffPage } from "@/lib/guards";
 import { booksToMoveInto, movePlan } from "@/lib/store/books-move";
+import { publicShopForStaff } from "@/lib/store/public-shop-staff";
 import { shippingSetting, storeCanShip } from "@/lib/store/shipping";
 import { booksCatalog, payWayOf, storedWhere, storeWhere } from "@/lib/store/where";
 import { storePlugins } from "@/lib/store/staff";
 import { Card, LinkButton } from "@/app/components/ui";
 import { SettingsHeader } from "../back-to-settings";
 import { WhereForm } from "./where-form";
+import { PublicShopCard } from "./public-shop-card";
 import { ShippingForm } from "./shipping-form";
-import { saveShippingAction, setStoreWhereAction } from "./actions";
+import { closeShopAction, openShopAction, savePickUpAction, saveShippingAction, setStoreWhereAction } from "./actions";
 
 export const metadata = { title: "Store" };
 export const dynamic = "force-dynamic";
@@ -15,7 +18,7 @@ export const dynamic = "force-dynamic";
 /**
  * Store settings (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 3): first, where the club's store
  * is, so the choice is made before anything leaves the portal; then the chosen store plugin's own step (Connect, or the
- * connection with Disconnect), its slot `store.connect`, and Shipping while families pay online through a plugin that can charge for it. An Admin's page alone (Settings.Store.ReadWrite). It shows no
+ * connection with Disconnect), its slot `store.connect`, Public shop while that store can sell to people who aren't signed in, and Shipping while families pay online through a plugin that can charge for it. An Admin's page alone (Settings.Store.ReadWrite). It shows no
  * family's data.
  */
 export default async function StoreSettingsPage() {
@@ -48,6 +51,7 @@ export default async function StoreSettingsPage() {
   const known = options.some((o) => o.value === current) ? current : "none";
   const step = w.kind === "provider" ? await w.plugin.slots["store.connect"]?.step({ canChange: true }) : null;
   const shipping = (await storeCanShip(w)) ? await shippingSetting() : null;
+  const shop = await publicShopForStaff();
   return (
     <main className="wrap single">
       <SettingsHeader effective={ctx.effective} title="Store" lede="Sell spirit wear, tickets and fundraiser items to your families, from wherever the club already sells them."
@@ -64,6 +68,12 @@ export default async function StoreSettingsPage() {
       {w.kind === "provider" && w.plugin.kind === "accounting" && (
         <Card title="How families pay" titleId="store-books-h">
           <p>Each order becomes an invoice in {w.plugin.nouns?.books ?? w.plugin.name}, with its Pay online button. A family not linked to {w.plugin.nouns?.books ?? w.plugin.name} pays at the booster table, but can&apos;t order items counted in {w.plugin.nouns?.books ?? w.plugin.name}.</p>
+        </Card>
+      )}
+      {shop && w.kind === "provider" && (
+        <Card title="Public shop" titleId="public-shop-h">
+          <PublicShopCard key={`${current}-${shop.open}`} open={shop.open} pickUp={shop.pickUp} items={shop.items} missing={shop.missing} service={w.plugin.name}
+            address={`${env.APP_URL.replace(/\/+$/, "")}/shop`} openShop={openShopAction} save={savePickUpAction} closeShop={closeShopAction} />
         </Card>
       )}
       {shipping && (
