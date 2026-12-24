@@ -28,6 +28,7 @@ import { endCodeAction, makeCodeAction } from "@/app/staff/(app)/store/codes/act
 import BagPage from "@/app/(parent)/store/bag/page";
 import PaymentsPage from "@/app/(parent)/payments/page";
 import StoreOrderPage from "@/app/(parent)/store/orders/[orderId]/page";
+import ReconciliationPage from "@/app/staff/(app)/reconciliation/page";
 import DiscountCodesPage from "@/app/staff/(app)/store/codes/page";
 import { resetDb, untilALockIsAwaited } from "../helpers/db";
 import { CHENOWETH, RIVERA, connectCompany } from "../helpers/money";
@@ -275,6 +276,9 @@ describe("an invoice that comes to another total", () => {
       const page = await orderPage(a, id);
       expect(page).not.toContain("connect.intuit.com");
       expect(page).not.toMatch(/Pay \$[0-9.]+ online/);
+      // The invoice is made, and is never coming: the page doesn't say it is on its way.
+      expect(page).not.toContain("making your invoice");
+      expect(page).toContain("If there&#x27;s still no Pay online button, ask the club.");
     };
     await waits();
     asParent(a.identity);
@@ -332,6 +336,18 @@ describe("an invoice that comes to another total", () => {
     await readBackOrders(later(8));
     expect((await rowOf(id)).state).toBe("voided");
     expect((await orderOf(id)).state).toBe("expired");
+  });
+
+  it("one QuickBooks never lists is stuck on Reconciliation, in words", async () => {
+    await seedStoreCode({ words: "SAVE5" });
+    stub.quirks.discountLine = "drops";
+    stub.onApiRequest = (c: StubCall) => { if (c.method === "GET") stub.invoices = []; };
+    const id = await bought(a);
+    await db.update(writeQueue).set({ tries: 7 }).where(eq(writeQueue.state, "waiting"));
+    await queueNow();
+    expect((await itemsOf(id))[1]).toMatchObject({ state: "stuck", lastCode: "invoice_gone" });
+    asStaff(await staffWith("books@club.example", ["Roster.Read"]));
+    expect(await renderPage(ReconciliationPage)).toContain("QuickBooks doesn&#x27;t list this invoice for the family");
   });
 
   it("paid, with a tax that can't be read: not read as paid, and flagged once", async () => {
@@ -643,8 +659,16 @@ describe("while QuickBooks doesn't allow discounts, or hasn't said", () => {
       expect(await page()).not.toMatch(/allow(s)? discounts/);
       await booksSay(books);
       const calls = stub.apiCalls().length;
-      expect(await page()).toContain(words);
-      expect(await makeCodeAction({ words: "NEW", kind: "amount", off: "5", itemIds: null, endsOn: "", usesMax: "", onceEach: true })).toMatchObject({ ok: true });
+      const said = await page();
+      expect(said).toContain(words);
+      expect(said).toContain("Not working yet");
+      expect(said).not.toContain("Running");
+      expect(said).toContain("Only staff who may change store items can press it.");
+      expect(said).not.toContain("Go to Store items");
+      asStaff(await staffWith("items@club.example", ["Store.Codes.ReadWrite", "Store.Items.ReadWrite"]));
+      expect(await renderPage(DiscountCodesPage)).toContain("Go to Store items");
+      asStaff(keeper);
+      expect(await makeCodeAction({ words: "NEW", kind: "amount", off: "5", itemIds: null, endsOn: "", usesMax: "", onceEach: true })).toEqual({ ok: true, message: "NEW is saved. Families can't use it yet." });
       const bag = await bagPage(a);
       expect(bag).not.toContain("Discount code");
       expect(bag).not.toContain("SAVE5");
