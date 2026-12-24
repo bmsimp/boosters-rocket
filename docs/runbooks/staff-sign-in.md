@@ -16,7 +16,7 @@ Keep two Admins, always. An Admin can't reset their own sign-in, so with a secon
 | Lost a phone or computer with a passkey, still has another passkey that works | They sign in with the other one. Then, on **Your account**, **Remove this passkey** beside the lost one. |
 | Never set up, and their link has run out (it lasts 3 days) | On their row in **Settings**, **Staff**, press **Email a new link**. If you learned of it from a message, check first that they sent it. |
 | Lost everything they sign in with (someone with a password: their backup codes too) | [Call them back](#before-you-reset-call-them-back), then [reset their sign-in](#resetting). |
-| Someone else may have their phone, password or passkey | Press **Turn off sign-in** on their row at once: it needs no call. Then call them back, and when you have reached them turn it back on and reset it straight away. |
+| Someone else may have their phone, password or passkey | Press **Turn off sign-in** on their row at once: it needs no call, and signs them out everywhere. Then call them back, and when you have reached them turn it back on and reset it straight away: until the reset, the lost phone, password or passkey works again. |
 | Can't sign in with Microsoft or Google | That account is looked after where the club manages it, not here. Reset only if they are to use a passkey or a password from now on. |
 | No Admin can get in | [When no Admin can sign in](first-install.md#when-no-admin-can-sign-in): a command on the server, then **Get an Admin back in**. |
 
@@ -120,11 +120,15 @@ With Microsoft or Google, closing a person's account there ends their way in her
 portal does, so someone has to turn it off. When a season ends, and whenever someone leaves the board:
 
 1. Sign in as an Admin and open **Settings**, **Staff**.
-2. Read down the list. For each person who has left, press **Turn off sign-in**. They are signed out, and can't get back
-   in. Nothing they did is removed. Do it for those who use Microsoft or Google too.
+2. Read down the list. For each person who has left, press **Turn off sign-in**. They are signed out everywhere at
+   once, and can't get back in. Nothing they did is removed. Do it for those who use Microsoft or Google too.
 3. For those who stay in another job, change their roles and press **Save roles**.
 4. Check that two Admins are left who can both sign in today. If an Admin is leaving, make the new one an Admin, and see
    them sign in, before you turn the old one off.
 
 Someone who comes back gets **Turn sign-in back on**. If they ask by phone or message, call them back first, as for a
-reset.
+reset. Turning it on signs nobody in: they sign in again with what they used before. Somebody who has nothing to sign in
+with shows as "Hasn't signed in yet". If they are to use a passkey or a password, press **Email a set-up link** on their
+row (**Email a new link** if they were sent one before); with Microsoft or Google they just sign in. Until they have, an
+Admin among them doesn't count as one of your two. If they could read students' health details, an Admin has to choose
+them again.

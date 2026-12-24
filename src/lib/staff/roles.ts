@@ -1,12 +1,13 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, notExists, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "@/lib/db/client";
-import { role, roleRule, roleAssignment, staffUser } from "@/lib/db/schema";
+import { role, roleRule, roleAssignment, staffAuthSession, staffAuthUser, staffUser } from "@/lib/db/schema";
 import { validateRules } from "@/lib/permissions/rules";
 import { adminCount } from "@/lib/auth/bootstrap";
 import { dropHealthReader } from "@/lib/student-health/readers";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { holdAdmins, isLastWhoCouldGetIn, NO_OTHER_ADMIN } from "./signin/last-admin";
+import { holdSwitch } from "./signin/state";
 
 const PERM = "Admin.Roles.ReadWrite";
 const LAST_ADMIN = "There must always be at least one admin.";
@@ -177,27 +178,49 @@ const statusInput = z.enum(["active", "disabled"]);
 
 const NOT_ADMIN_STATUS = "Only an admin can turn sign-in on or off.";
 
-/** Admin only: `actor.id` is the signed-in staff member, and their Admin role is re-checked under the lock. */
+/**
+ * Every session of a person's, however they signed in, in the caller's transaction: how many there were. With their own
+ * sign-in account's go those of any account of the same address that is bound to nobody (a Microsoft or Google sign-in
+ * refused before they had one here), which their next page would otherwise bind to them (resolveStaff()).
+ */
+async function endStaffSessions(tx: Tx, p: { authUserId: string | null; email: string }): Promise<number> {
+  const unbound = and(sql`lower(${staffAuthUser.email}) = ${p.email.toLowerCase()}`,
+    notExists(tx.select({ id: staffUser.id }).from(staffUser).where(eq(staffUser.authUserId, staffAuthUser.id))));
+  const theirs = tx.select({ id: staffAuthUser.id }).from(staffAuthUser).where(p.authUserId === null ? unbound : or(eq(staffAuthUser.id, p.authUserId), unbound));
+  return (await tx.delete(staffAuthSession).where(inArray(staffAuthSession.userId, theirs)).returning({ id: staffAuthSession.id })).length;
+}
+
+/**
+ * Turns a person's sign-in off or back on. Admin only: `actor.id` is the signed-in staff member, and their Admin role is
+ * re-checked under the lock. Off ends every session of theirs. On ends any made since (Microsoft's or Google's own return
+ * makes one before the portal refuses the person), so they always sign in afresh; and someone with no sign-in is `invited`
+ * again, as a new person is, so an Admin among them isn't counted as one who could get in. Turning on somebody who isn't
+ * off, from a page left open, changes nothing.
+ */
 export async function setStaffStatus(id: string, rawStatus: "active" | "disabled", actor: Actor, ip: string | null) {
   const parsed = statusInput.safeParse(rawStatus);
   if (!parsed.success) return { ok: false, error: "That status isn't allowed." };
-  const status = parsed.data;
+  const asked = parsed.data;
   return db.transaction(async (tx) => {
     await holdAdmins(tx);
+    await holdSwitch(tx, "share"); // before the person's row, in the order of ./signin/state.ts
     if (!actor.id || !(await holdsAdminRole(tx, actor.id))) {
       await writeAudit({ actor, action: "staff.status.refused", permission: STAFF_PERM, targetType: "staff_user", targetId: id, after: { reason: "not_admin" }, ip }, tx);
       return { ok: false, error: NOT_ADMIN_STATUS };
     }
-    const [s] = await tx.select().from(staffUser).where(eq(staffUser.id, id));
+    const [s] = await tx.select().from(staffUser).where(eq(staffUser.id, id)).for("update");
     if (!s) return { ok: false, error: "That person is no longer on the staff list." };
-    if (status !== "active" && (await isCountedAdmin(tx, id)) && (await adminCount(tx)) <= 1) return { ok: false, error: LAST_ADMIN };
-    if (status !== "active" && (await isLastWhoCouldGetIn(tx, id))) {
+    if (asked === "active" && s.status !== "disabled") return { ok: true };
+    const status = asked === "active" && s.authUserId === null ? "invited" : asked;
+    if (status === "disabled" && (await isCountedAdmin(tx, id)) && (await adminCount(tx)) <= 1) return { ok: false, error: LAST_ADMIN };
+    if (status === "disabled" && (await isLastWhoCouldGetIn(tx, id))) {
       await writeAudit({ actor, action: "staff.status.refused", permission: STAFF_PERM, targetType: "staff_user", targetId: id, after: { reason: "no_admin_could_sign_in" }, ip }, tx);
       return { ok: false, error: NO_OTHER_ADMIN };
     }
     await tx.update(staffUser).set({ status, updatedAt: new Date() }).where(eq(staffUser.id, id));
+    const sessionsEnded = await endStaffSessions(tx, s);
     await writeAudit({ actor, action: "staff.status", permission: "Staff.Users.ReadWrite", targetType: "staff_user", targetId: id,
-      before: { status: s.status }, after: { status }, ip }, tx);
+      before: { status: s.status }, after: { status, sessionsEnded }, ip }, tx);
     // Someone who isn't active staff can't read students' health details, now or when made active again.
     if (status !== "active") await dropHealthReader(tx, id, { actor, ip });
     return { ok: true };
