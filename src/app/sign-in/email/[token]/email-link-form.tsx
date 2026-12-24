@@ -24,7 +24,7 @@ export function EmailLinkBody({ token, usable, accounts, strict }: { token: stri
       {title}
       <form action={action} className="stack" onSubmit={(e) => { if (pending) e.preventDefault(); }}>
         <p>{EMAIL_LINK_COPY.question}</p>
-        <p>{accounts ? EMAIL_LINK_COPY.consequenceWithAccounts : EMAIL_LINK_COPY.consequence}</p>
+        <p>{accounts ? (strict ? EMAIL_LINK_COPY.consequenceWithAccountsStrict : EMAIL_LINK_COPY.consequenceWithAccounts) : EMAIL_LINK_COPY.consequence}</p>
         <ActionOutcome state={result} />
         <Button type="submit" size="lg" busy={pending}>{pending ? "Changing…" : EMAIL_LINK_COPY.button}</Button>
       </form>
@@ -41,8 +41,10 @@ export function EmailChanged({ message, accounts, strict }: { message: string; a
   useEffect(() => { line.current?.focus(); }, []);
   return (
     <>
-      <Notice tone="done" ref={line} tabIndex={-1}>{message}</Notice>
-      {accounts && <p>{strict ? EMAIL_LINK_COPY.onlyAccountStrict : EMAIL_LINK_COPY.onlyAccount}</p>}
+      <div className="stack">
+        <Notice tone="done" ref={line} tabIndex={-1}>{message}</Notice>
+        {accounts && <p>{strict ? EMAIL_LINK_COPY.onlyAccountStrict : EMAIL_LINK_COPY.onlyAccount}</p>}
+      </div>
       <p><LinkButton size="lg" href="/sign-in">{EMAIL_LINK_COPY.signIn}</LinkButton></p>
       {accounts && !strict && <p><LinkButton variant="outlined" href="/sign-in/password">{EMAIL_LINK_COPY.choosePassword}</LinkButton></p>}
     </>

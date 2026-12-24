@@ -297,6 +297,8 @@ describe("someone who has set up: a link the new address confirms", () => {
     await anaSetUp(); await ask();
     await providersOn("google");
     expect(plain(await openLink(linkTo(NEW)))).toContain(EMAIL_LINK_COPY.consequenceWithAccounts);
+    await seedParentSettings({ ...SIGNINS_ON, level: "strict" });
+    expect(plain(await openLink(linkTo(NEW)))).toContain(EMAIL_LINK_COPY.consequenceWithAccountsStrict);
     const after = (o: { accounts: boolean; strict: boolean }) => plain(renderToStaticMarkup(createElement(EmailChanged, { message: EMAIL_LINK_COPY.done, ...o })));
     expect(after({ accounts: true, strict: false })).toContain(EMAIL_LINK_COPY.onlyAccount);
     expect(after({ accounts: true, strict: false })).toContain('href="/sign-in/password"');
