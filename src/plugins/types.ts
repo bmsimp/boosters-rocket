@@ -333,17 +333,28 @@ export type StoreCheckoutOrder = {
   reference: string;
   lines: readonly { optionSourceId: string | null; itemName: string; optionName: string; quantity: number; priceCents: number; forName: string }[];
   totalCents: number;
+  /** What a discount code takes off its lines, already off `totalCents`; null for none. Only a plugin that `takesCodes` is given one. */
+  discount: StoreCheckoutDiscount | null;
   /** What shipping it costs, in `totalCents` with the lines; null for an order to pick up. Only a plugin that `ships` is given one. */
   shipCents: number | null;
   returnUrl: string;
 };
 
 /**
+ * What a discount code takes off an order, as its plugin is told: the code's word, to name it by on the payment page, the
+ * cents in all, and how they split over the lines it is for (splitDiscount(), src/lib/store/rules.ts), which add up to
+ * them: `line` is the line's place in the order's `lines`, `itemSourceId` its item's id at the source, and `cents` may be
+ * 0. Never the code's id, its rules or its uses.
+ */
+export type StoreCheckoutDiscount = { words: string; cents: number; on: readonly { line: number; itemSourceId: string | null; cents: number }[] };
+
+/**
  * What the store's plugin answers a checkout with: its payment page and its own id for the order, or why not, in words.
  * `url` null: the page is still being made (QuickBooks' invoice, made through its write queue), so the family goes to
- * the order's own page, which shows the page once the plugin has it.
+ * the order's own page, which shows the page once the plugin has it. `because`: a fixed word for the audit log alone,
+ * when the club must change something at the source; the family is told only `words`.
  */
-export type StoreCheckoutAnswer = { ok: true; url: string | null; providerRef: string } | { ok: false; words: string };
+export type StoreCheckoutAnswer = { ok: true; url: string | null; providerRef: string } | { ok: false; words: string; because?: "key_cannot_make_discounts" };
 
 /** How often a catalog is read by the worker, for a source whose reads are metered. Each is the least time between tries. */
 export type StorePace = {
@@ -699,6 +710,12 @@ export type Slots = {
     /** For a source that takes an order's pieces out of its count before the portal lets go of them (QuickBooks): how its counts and the portal's holds fit together. Left out: `stock` as given. */
     counts?: StoreCounts;
     /**
+     * Set when a size's `stock` is the source's own count, which moves only with an order the source hears of (Square).
+     * It never hears of an order a discount code left nothing to pay on, so such an order of a counted size is refused.
+     * Left out: the count is the portal's to move (Stripe keeps none).
+     */
+    keepsCount?: true;
+    /**
      * The items the store took from the source one at a time since `at` (Change in QuickBooks), as the source answered:
      * their words and price stand over those of a read asked for before then, which may be the old ones, and one with a
      * price isn't gone for being missing from that read. One retired there since stays gone, whatever that read says.
@@ -787,6 +804,12 @@ export type Slots = {
      * what was paid.
      */
     ships?: true;
+    /**
+     * Whether it can take a discount code's money off an order (docs/superpowers/specs/2026-12-22-store-discount-codes-design.md,
+     * section 6). Left out: it can't, so a club paid through it is offered no codes. One that says so checks, in `begin()`,
+     * that what came off on the page it made is the order's `discount`, and closes the page when it isn't.
+     */
+    takesCodes?: true;
   };
   /**
    * Where orders stand at the source (the store spec, section 4), by its own ids: each id it knows, with its state.
@@ -798,6 +821,11 @@ export type Slots = {
     cancel(providerRef: string): Promise<boolean>;
     /** How long an order waits for payment before the core asks `cancel` (QuickBooks' invoice: 7 days). Left out: a day. */
     waitingMs?: number;
+    /**
+     * Tidies away what `begin` made at the source for one order's discount, by the order's reference (Stripe's coupon).
+     * Asked once, after an order with a code is saved as paid, expired or cancelled. It may fail, and changes nothing here.
+     */
+    discountOver?(reference: string): Promise<void>;
   };
   /**
    * Waiting orders that can never close by themselves, for Store orders (QuickBooks: nothing there is left to pay or

@@ -30,7 +30,7 @@ export function OwnKeyForm({ save }: { save: (key: string) => Promise<Done> }) {
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!pending) startTransition(() => run()); }}>
       <TextInput id="stripe-key" label="Secret key" type="password" autoComplete="off" spellCheck={false} maxLength={300} value={key} onChange={(e) => setKey(e.target.value)}
-        hint="In Stripe, Developers, API keys. It starts with sk_live_ or rk_live_ (sk_test_ or rk_test_ in test mode)." required />
+        hint="In Stripe, Developers, API keys. It starts with sk_live_ or rk_live_ (sk_test_ or rk_test_ in test mode). For discount codes, a restricted key needs write access to Coupons." required />
       {state && <ActionOutcome state={state} ref={answer} />}
       <p><Button type="submit" size="lg" busy={pending} aria-disabled={key.trim() === "" || undefined}>{pending ? "Connecting…" : "Connect with this key"}</Button></p>
     </form>

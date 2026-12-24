@@ -405,8 +405,8 @@ describe("a store paid another way", () => {
 });
 
 /**
- * No checkout makes an order with both yet: codes work only at the booster table, and only a store service says what tax
- * it took. These orders are written straight to the table, so what reads one is right before a checkout can make it.
+ * These orders are written straight to the table, to try each answer a service may give. The same through a real checkout
+ * on Square is in store-codes-services.test.ts.
  */
 describe("an order with both a discount code and sales tax", () => {
   const now = new Date();

@@ -2,11 +2,14 @@
 // order, made on the club's account, with the portal's reference as `client_reference_id`, a line for each Price and
 // quantity, and the family's order page as where Stripe sends them back, paid or not. Stripe's hosted page takes the
 // card: no card data ever reaches the portal. Stripe is told the reference, the lines and the students' first names
-// ("For"), never a family's name or an email: the family types its own there. The Session's subtotal must be the
-// order's total, or it is closed again at once and the checkout refused, so a family never pays a price it wasn't shown.
+// ("For"), never a family's name or an email: the family types its own there. A discount code is a coupon made for this
+// order alone (./coupon.ts); with no coupon there is no Session, never one at full price. The Session's subtotal must be
+// the sum of the order's lines, and what came off it the code's cents (nothing, with no code), or it is closed again at
+// once and the checkout refused, so a family never pays a price it wasn't shown. Neither figure has any tax in it.
 import "server-only";
 import type { StoreCheckoutAnswer, StoreCheckoutOrder } from "@/plugins/types";
 import { int, str, stripeCall, StripeError, STRIPE_ID } from "./api";
+import { cameOff, makeOrderCoupon } from "./coupon";
 import { stripeKey } from "./keys";
 
 /** How long the payment page can be used: a little under Stripe's limit of a day, so it closes before the core's day is up. */
@@ -39,6 +42,8 @@ export async function beginStripeCheckout(order: StoreCheckoutOrder, now = Date.
   const forNames = [...new Set(order.lines.map((l) => l.forName))].join(", ").slice(0, 450);
   let key: string;
   try { key = (await stripeKey()).key; } catch { return { ok: false, words: SORRY }; }
+  const coupon = await makeOrderCoupon(key, order);
+  if (!coupon.ok) return { ok: false, words: SORRY, because: coupon.because };
   let s: unknown;
   try {
     s = await stripeCall(key, "POST", "/v1/checkout/sessions", {
@@ -47,6 +52,7 @@ export async function beginStripeCheckout(order: StoreCheckoutOrder, now = Date.
         mode: "payment", client_reference_id: order.reference, success_url: order.returnUrl, cancel_url: order.returnUrl, submit_type: "pay",
         expires_at: Math.floor((now + PAGE_MS) / 1000),
         line_items: [...byPrice].map(([price, quantity]) => ({ price, quantity })),
+        ...(coupon.id ? { discounts: [{ coupon: coupon.id }] } : {}),
         metadata: { portal_order: order.reference, for: forNames },
         payment_intent_data: { metadata: { portal_order: order.reference } },
       },
@@ -56,12 +62,13 @@ export async function beginStripeCheckout(order: StoreCheckoutOrder, now = Date.
   }
   const id = str(s, "id"), url = str(s, "url");
   if (!id || !STRIPE_ID.session.test(id)) return { ok: false, words: SORRY };
-  const right = str(s, "client_reference_id") === order.reference && str(s, "currency") === "usd" && int(s, "amount_subtotal") === order.totalCents
-    && str(s, "status") === "open" && isStripePage(url);
+  const linesCents = order.lines.reduce((n, l) => n + l.priceCents * l.quantity, 0);
+  const right = str(s, "client_reference_id") === order.reference && str(s, "currency") === "usd" && int(s, "amount_subtotal") === linesCents
+    && cameOff(s) === (order.discount?.cents ?? 0) && str(s, "status") === "open" && isStripePage(url);
   if (!right) {
     // Never left open to be paid: a page that isn't the order's is closed at once.
     await stripeCall(key, "POST", `/v1/checkout/sessions/${id}/expire`).catch(() => {});
-    return { ok: false, words: int(s, "amount_subtotal") !== order.totalCents ? PRICES_MOVED : SORRY };
+    return { ok: false, words: int(s, "amount_subtotal") !== linesCents ? PRICES_MOVED : SORRY };
   }
   return { ok: true, url, providerRef: id };
 }

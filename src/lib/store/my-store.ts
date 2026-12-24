@@ -93,8 +93,8 @@ export async function myBag(familyId: AppFamilyId, w: StoreWhere, tx?: Tx): Prom
 
 /**
  * The bag for a family that pays at the booster table: a size its source counts can't be paid for there (checkout says
- * the same, src/lib/store/bag.ts), so its line says so first, and is out of the total. A store with such sizes takes no
- * discount code (codesOffered()), so a bag with one is as it was.
+ * the same, src/lib/store/bag.ts), so its line says so first, and is out of the total. Only the books' store has such
+ * sizes, and it takes no discount code (codesOffered()), so a bag with one is as it was.
  */
 export function bagAtTable(bag: MyBag): MyBag {
   if (!bag.lines.some((l) => l.onlineOnly)) return bag;

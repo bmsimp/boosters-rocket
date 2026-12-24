@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { bagStamp, discountOf, leftOf, offerUpTo, orderWords, priceFrom, sourceText, taxOf, MAX_QUANTITY } from "@/lib/store/rules";
+import { bagStamp, discountOf, leftOf, offerUpTo, orderWords, priceFrom, sourceText, splitDiscount, taxOf, MAX_QUANTITY } from "@/lib/store/rules";
 import { payWords } from "@/lib/store/where";
 import type { Plugin } from "@/plugins/types";
 import { codeSentence, typedOff } from "@/lib/store/code-words";
@@ -78,6 +78,28 @@ describe("a discount code's arithmetic (the discount codes spec, section 4)", ()
   it("makes an order left with under 50 cents free, and one left with 50 cents not", () => {
     expect(discountOf(amount(951), [{ itemId: "a", cents: 1000 }])).toBe(1000);
     expect(discountOf(amount(950), [{ itemId: "a", cents: 1000 }])).toBe(950);
+  });
+  it("splits its cents over the lines it is on to the cent, by what each costs, the cents left over to the largest remainders", () => {
+    const on = (...cents: number[]) => cents.map((c) => ({ cents: c, on: true }));
+    expect(splitDiscount(500, on(6400, 1200))).toEqual([421, 79]);
+    // Equal lines and a cent over: the first in the bag has it, every time.
+    expect(splitDiscount(100, on(1800, 1800, 1800))).toEqual([34, 33, 33]);
+    expect(splitDiscount(2, on(1800, 1800, 2000))).toEqual([1, 0, 1]);
+    expect(splitDiscount(500, [{ cents: 3800, on: true }, { cents: 600, on: false }, { cents: 3800, on: true }])).toEqual([250, null, 250]);
+    // More than its own lines cost: the rest, under 50 cents, made the order free, so every line goes to nothing.
+    expect(splitDiscount(1230, [{ cents: 1200, on: true }, { cents: 30, on: false }])).toEqual([1200, 30]);
+    expect(() => splitDiscount(1231, [{ cents: 1200, on: true }, { cents: 30, on: false }])).toThrow();
+  });
+  it("splits any bag so the parts add up exactly and none is more than its line", () => {
+    let seed = 7;
+    const next = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+    for (let t = 0; t < 500; t++) {
+      const lines = Array.from({ length: 1 + next(12) }, (_, i) => ({ cents: 1 + next(500_000), on: i === 0 || next(3) > 0 }));
+      const most = lines.reduce((n, l) => n + (l.on ? l.cents : 0), 0), cents = 1 + next(most);
+      const parts = splitDiscount(cents, lines);
+      expect(parts.reduce<number>((n, c) => n + (c ?? 0), 0)).toBe(cents);
+      parts.forEach((c, i) => { expect(c === null).toBe(!lines[i]!.on); expect(c ?? 0).toBeLessThanOrEqual(lines[i]!.cents); expect(c ?? 0).toBeGreaterThanOrEqual(0); });
+    }
   });
   it("is in the bag's stamp, with its cents, and a bag with none keeps the stamp it had", () => {
     const bag = [{ id: "1", optionId: "o", quantity: 1, forKey: "family", priceCents: 500 }];

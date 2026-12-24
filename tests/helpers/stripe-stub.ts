@@ -19,8 +19,11 @@ export type StubSession = {
   currency: string; client_reference_id: string | null; url: string | null; livemode: boolean; payment_intent: string | null; refunded: boolean;
   /** The payment's own status, once there is one: "succeeded", "processing" (a bank debit clearing), "requires_payment_method" (it failed). */
   piStatus?: string;
+  /** What came off it, in cents, and the coupon that took it. */
+  amount_discount?: number; coupon?: string | null;
   form: Record<string, string>;
 };
+export type StubCoupon = { id: string; amount_off: number; name: string | null; max_redemptions: number | null; times_redeemed: number; products: string[] | null; form: Record<string, string> };
 export type StripeCall = { verb: string; path: string; key: string | null; form: Record<string, string>; query: Record<string, string> };
 
 export type StripeStub = {
@@ -30,6 +33,15 @@ export type StripeStub = {
   keys: Map<string, { accountId: string; name: string; livemode: boolean }>;
   products: StubProduct[]; prices: StubPrice[];
   sessions: Map<string, StubSession>;
+  coupons: Map<string, StubCoupon>;
+  /** The key may not make coupons, as a restricted key without the permission: a 403. */
+  refuseCoupons: boolean;
+  /** Deleting a coupon fails at Stripe. */
+  failCouponDelete: boolean;
+  /** What comes off a new Session instead of its coupon's cents: 0 ignores the coupon. */
+  discountOverride: number | null;
+  /** Run once before a Session is made: something the family does while Stripe is asked. */
+  beforeSession: (() => Promise<void>) | null;
   webhooks: Map<string, { url: string; secret: string; events: string[]; key: string }>;
   /** Refuse to make a webhook endpoint (an address Stripe can't reach). */
   refuseWebhook: boolean;
@@ -59,13 +71,16 @@ function sessionView(s: StubSession, expand: boolean) {
   const { id, status, payment_status, amount_subtotal, amount_total, currency, client_reference_id, url, livemode, refunded, payment_intent } = s;
   return {
     object: "checkout.session", id, status, payment_status, amount_subtotal, amount_total, currency, client_reference_id, url, livemode,
+    // As the Session's page has it: the subtotal is before discounts, and what came off it is in total_details.
+    total_details: { amount_discount: s.amount_discount ?? 0, amount_shipping: 0, amount_tax: 0 },
     payment_intent: expand && payment_intent ? { id: payment_intent, object: "payment_intent", status: s.piStatus ?? "succeeded", latest_charge: { id: `ch_${payment_intent.slice(3)}`, object: "charge", refunded } } : payment_intent,
   };
 }
 
 export async function startStripeStub(): Promise<StripeStub> {
   const stub = {
-    base: "", calls: [], keys: new Map(), products: [], prices: [], sessions: new Map(), webhooks: new Map(), refuseWebhook: false, subtotalOverride: null,
+    base: "", calls: [], keys: new Map(), products: [], prices: [], sessions: new Map(), webhooks: new Map(), coupons: new Map(), refuseWebhook: false, subtotalOverride: null,
+    refuseCoupons: false, failCouponDelete: false, discountOverride: null, beforeSession: null,
     relayCalls: [],
   } as unknown as StripeStub;
   let made = 0;
@@ -99,17 +114,43 @@ export async function startStripeStub(): Promise<StripeStub> {
         return list(stub.prices.filter((p) => (query.active === "true" ? p.active !== false : true)).map((p) => ({
           object: "price", active: true, currency: "usd", type: "one_time", billing_scheme: "per_unit", created: 0, ...p })));
       }
+      if (verb === "POST" && path === "/v1/coupons") {
+        if (stub.refuseCoupons) return send(res, 403, refused("The provided key does not have the required permissions for this endpoint"));
+        const cents = Number(form.amount_off);
+        if (!Number.isInteger(cents) || cents <= 0 || form.currency !== "usd") return send(res, 400, refused("Invalid amount_off"));
+        if ((form.name ?? "").length > 40) return send(res, 400, refused("Invalid string: name must be at most 40 characters"));
+        const id = form.id ?? `co_${randomBytes(4).toString("hex")}`;
+        if (stub.coupons.has(id)) return send(res, 400, refused("Coupon already exists."));
+        const products = Object.entries(form).filter(([k]) => k.startsWith("applies_to[products]")).map(([, v]) => v);
+        const c: StubCoupon = { id, amount_off: cents, name: form.name ?? null, max_redemptions: form.max_redemptions ? Number(form.max_redemptions) : null, times_redeemed: 0, products: products.length ? products : null, form };
+        stub.coupons.set(id, c);
+        // `applies_to` is given only when asked for with expand, so it is left out here, as Stripe leaves it out.
+        return send(res, 200, { id, object: "coupon", amount_off: cents, currency: "usd", duration: form.duration ?? "once", max_redemptions: c.max_redemptions, name: c.name, percent_off: null, times_redeemed: 0, valid: true });
+      }
+      const co = /^\/v1\/coupons\/([A-Za-z0-9_-]+)$/.exec(path);
+      if (verb === "DELETE" && co) {
+        if (stub.failCouponDelete) return send(res, 500, { error: { type: "api_error" } });
+        return stub.coupons.delete(co[1]!) ? send(res, 200, { id: co[1], object: "coupon", deleted: true }) : send(res, 404, refused("No such coupon"));
+      }
       if (verb === "POST" && path === "/v1/checkout/sessions") {
-        let subtotal = 0;
+        const before = stub.beforeSession;
+        stub.beforeSession = null;
+        await before?.();
+        const coupon = form["discounts[0][coupon]"] === undefined ? null : stub.coupons.get(form["discounts[0][coupon]"]);
+        if (coupon === undefined || (coupon?.max_redemptions && coupon.times_redeemed >= coupon.max_redemptions)) return send(res, 400, refused("No such coupon"));
+        let subtotal = 0, eligible = 0;
         for (let i = 0; form[`line_items[${i}][price]`] !== undefined; i++) {
           const price = stub.prices.find((p) => p.id === form[`line_items[${i}][price]`] && p.active !== false);
           if (!price || price.unit_amount === null) return send(res, 400, refused("No such price"));
-          subtotal += price.unit_amount * Number(form[`line_items[${i}][quantity]`]);
+          const cost = price.unit_amount * Number(form[`line_items[${i}][quantity]`]);
+          subtotal += cost;
+          if (coupon && (coupon.products === null || coupon.products.includes(price.product))) eligible += cost;
         }
         made++;
         const id = `cs_test_${made}${randomBytes(6).toString("hex")}`;
         const amount = stub.subtotalOverride ?? subtotal;
-        const s: StubSession = { id, status: "open", payment_status: "unpaid", amount_subtotal: amount, amount_total: amount, currency: "usd",
+        const off = stub.discountOverride ?? (coupon ? Math.min(coupon.amount_off, eligible) : 0);
+        const s: StubSession = { id, status: "open", payment_status: "unpaid", amount_subtotal: amount, amount_total: amount - off, amount_discount: off, coupon: coupon?.id ?? null, currency: "usd",
           client_reference_id: form.client_reference_id ?? null, url: `https://checkout.stripe.com/c/pay/${id}`, livemode: acct.livemode, payment_intent: null, refunded: false, form };
         stub.sessions.set(id, s);
         return send(res, 200, sessionView(s, false));
@@ -138,6 +179,9 @@ export async function startStripeStub(): Promise<StripeStub> {
     s.status = "complete"; s.payment_status = "paid"; s.payment_intent = `pi_${randomBytes(8).toString("hex")}`;
     if (o.amountTotal !== undefined) s.amount_total = o.amountTotal;
     if (o.currency) s.currency = o.currency;
+    // Used up by the payment, not by a page left open.
+    const c = s.coupon ? stub.coupons.get(s.coupon) : undefined;
+    if (c) c.times_redeemed += 1;
   };
   stub.debit = (id, outcome) => {
     const s = stub.sessions.get(id)!;
@@ -151,6 +195,7 @@ export async function startStripeStub(): Promise<StripeStub> {
   stub.reset = () => {
     made = 0;
     stub.calls.length = 0; stub.keys.clear(); stub.products.length = 0; stub.prices.length = 0; stub.sessions.clear(); stub.webhooks.clear();
+    stub.coupons.clear(); stub.refuseCoupons = false; stub.failCouponDelete = false; stub.discountOverride = null; stub.beforeSession = null;
     stub.refuseWebhook = false; stub.subtotalOverride = null; stub.relayCalls.length = 0;
   };
   stub.close = () => new Promise<void>((r) => server.close(() => r()));

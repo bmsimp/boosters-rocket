@@ -10,6 +10,7 @@ import { db, type Tx } from "@/lib/db/client";
 import { storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { removeAddressOf } from "./shipping";
+import { installedPlugin } from "@/plugins/index";
 import type { StoreOrderStanding } from "@/plugins/types";
 
 const SYSTEM = { door: "system" as const, id: null, label: "store" };
@@ -55,8 +56,25 @@ export function takenOf(said: StoreOrderStanding): { takenCents: number | null; 
   return { takenCents, taxCents: takenCents !== null && tax !== null && tax <= takenCents ? tax : null };
 }
 
+/**
+ * An order with a code that is over: its plugin tidies away what it made for the discount (Stripe's coupon). Called once
+ * the change is saved, never inside its transaction. A failure changes nothing, is told to no one and isn't tried again:
+ * what is left can be used by no other order.
+ */
+export async function discountOver(pluginKey: string, orderId: string): Promise<void> {
+  try { await installedPlugin(pluginKey)?.slots["store.orders"]?.discountOver?.(orderId); } catch { /* left there */ }
+}
+
 /** Writes what the plugin said of one order, if it moves the order forward. Answers whether anything changed. */
 export async function applyOne(orderId: string, said: StoreOrderStanding, now: Date): Promise<boolean> {
+  const over: { plugin?: string } = {};
+  const changed = await writeOne(orderId, said, now, over);
+  if (over.plugin) await discountOver(over.plugin, orderId);
+  return changed;
+}
+
+/** The writing itself, in one transaction. `over` is given the plugin of an order with a code that stopped waiting. */
+async function writeOne(orderId: string, said: StoreOrderStanding, now: Date, over: { plugin?: string }): Promise<boolean> {
   return db.transaction(async (tx) => {
     const [o] = await tx.select().from(storeOrder).where(eq(storeOrder.id, orderId)).for("update");
     if (!o) return false;
@@ -67,6 +85,7 @@ export async function applyOne(orderId: string, said: StoreOrderStanding, now: D
         after: { plugin: o.payPlugin, paidCents: said.paidCents, totalCents: o.totalCents } }, tx);
       return false;
     }
+    if (o.state === "waiting" && o.codeId !== null && o.payPlugin !== null && (took || said.state === "expired")) over.plugin = o.payPlugin;
     if (o.state === "waiting" && took) {
       const next = said.state === "refunded" ? "refunded" : "paid", taken = takenOf(said);
       await moveStock(tx, o.id, true);

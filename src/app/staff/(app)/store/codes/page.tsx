@@ -19,8 +19,8 @@ const NEW: CodeFields = { words: "", kind: "amount", off: "", itemIds: null, end
 /**
  * Discount codes (docs/superpowers/specs/2026-12-22-store-discount-codes-design.md, section 3): every code, what it takes
  * off and how many orders used it, with Make a code and each running one's Change in a Drawer, and End this code behind
- * a confirm. Only while the club's store takes codes: the portal's own, paid at the booster table (slice C1); Not found
- * otherwise. It shows no family's data.
+ * a confirm. Only while the club's store takes codes (codesOffered(): the portal's own, paid at the booster table, or
+ * one in Stripe or Square); Not found otherwise. It shows no family's data.
  */
 export default async function DiscountCodesPage() {
   await requireStaffPage("Store.Codes.ReadWrite");

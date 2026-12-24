@@ -36,11 +36,14 @@ export const square = {
       read: async () => (await import("@/plugins/square/catalog")).readSquareCatalog(),
       ownsPhotoHost: async (host) => (await import("@/plugins/square/catalog")).isSquarePhotoHost(host),
       manageUrl: "https://app.squareup.com/dashboard/items/library",
+      // A tracked variation's stock is Square's Inventory, moved by the orders Square takes.
+      keepsCount: true,
     },
     "store.checkout": {
       begin: async (order) => (await import("@/plugins/square/checkout")).beginSquareCheckout(order),
       // Each item's own taxes are set in Square, and any item may have one.
       mayAddTax: async () => true,
+      takesCodes: true,
     },
     "store.orders": {
       states: async (refs) => (await import("@/plugins/square/orders")).squareOrderStates(refs),
