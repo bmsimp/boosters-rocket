@@ -22,7 +22,8 @@ import { clubToday } from "@/lib/settings/club";
 import { daysAfter } from "@/lib/volunteer/clock";
 import { MESSAGES_SETTING } from "@/lib/settings/messages";
 import { eventEmailReach, sendCalendarMail } from "@/lib/calendar/mail";
-import type { EventInput } from "@/lib/calendar/rules";
+import { whenWords, type EventInput } from "@/lib/calendar/rules";
+import { MESSAGE_MAIL_BATCH } from "@/lib/mail/queue";
 import { addGroupStudentsAction, createGroupAction } from "@/app/staff/(app)/groups/actions";
 import { cancelClubEventAction, createClubEventAction, updateClubEventAction } from "@/app/staff/(app)/calendar/actions";
 import StaffCalendarEventPage from "@/app/staff/(app)/calendar/[id]/page";
@@ -292,6 +293,33 @@ describe("emailing families about a changed event", () => {
     expect(ics).toContain("SEQUENCE:3");
     expect(ics).toContain("LOCATION:Central gym");
     expect(m.text + m.html + ics).not.toContain("Bus 14");
+  });
+
+  it("sends nothing when staff put the change back before it went", async () => {
+    await allowEmail(true);
+    const id = await added();
+    expect(await updateClubEventAction(id, await seenOf(id), form({ startsOn: daysAfter(today, 4) }), true)).toMatchObject({ ok: true });
+    expect(await updateClubEventAction(id, await seenOf(id), form(), true)).toMatchObject({ ok: true });
+    expect(await sendCalendarMail()).toEqual({ sent: 0, failed: 0, retrying: 0 });
+    expect(mail.outbox).toEqual([]);
+    expect(await queued()).toEqual([]);
+  });
+
+  it("tells only those the first email reached when the change is put back between two batches", async () => {
+    await allowEmail(true);
+    for (let i = 0; i < MESSAGE_MAIL_BATCH; i++) await seedParentIn({ familyQboId: FAMILY_B.family.qboId, name: `Extra ${i}`, email: `extra.${i}@family-b.example` });
+    const id = await added();
+    const moved = daysAfter(today, 4);
+    await updateClubEventAction(id, await seenOf(id), form({ startsOn: moved }), true);
+    expect((await sendCalendarMail()).sent).toBe(MESSAGE_MAIL_BATCH);
+    const told = mail.outbox.map((m) => m.to).sort();
+    mail.outbox.length = 0;
+    await updateClubEventAction(id, await seenOf(id), form(), true);
+    await sendCalendarMail(); await sendCalendarMail();
+    expect(mail.outbox.map((m) => m.to).sort()).toEqual(told);
+    const was = whenWords({ startsOn: moved, endsOn: moved, allDay: false, startsAt: "19:00", endsAt: "21:30" });
+    for (const m of mail.outbox) expect(m.text).toContain(`(it was ${was})`);
+    expect((await queued()).filter((r) => r.status === "queued")).toEqual([]);
   });
 
   it("queues nothing for a change with the box unticked or the switch off", async () => {

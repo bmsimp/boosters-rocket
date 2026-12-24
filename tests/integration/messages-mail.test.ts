@@ -31,7 +31,8 @@ import ParentMessagesPage from "@/app/(parent)/messages/page";
 import ParentMessagePage from "@/app/(parent)/messages/[id]/page";
 import { GET as parentFileRoute } from "@/app/(parent)/messages/files/[id]/route";
 import { runDueJobs } from "@/lib/jobs/runner";
-import { MESSAGE_MAIL_BATCH, sendMessageMail } from "@/lib/messages/mail";
+import { MESSAGE_MAIL_BATCH } from "@/lib/mail/queue";
+import { sendMessageMail } from "@/lib/messages/mail";
 import { MESSAGES_SETTING } from "@/lib/settings/messages";
 import { setting } from "@/lib/db/schema";
 import { env } from "@/env";
@@ -322,6 +323,26 @@ describe("an edit and the email still queued for an earlier version", () => {
     const page = await renderPage(StaffMessagePage, { params: { id } });
     expect(page).toContain("Version 2: Emailed 1");
     expect(page).toContain("Version 1: Emailed 3");
+  });
+
+  it("a quiet edit after an emailed one still says Updated to an address that had the message, and only to it", async () => {
+    await allowEmail(true);
+    // One of the four never got the first email, and has nothing queued: the message is new to them.
+    const id = await post({ body: doc(para("Old words")) });
+    await db.delete(messageMail).where(eq(messageMail.address, b.spec.parent.email));
+    await sendMessageMail();
+    expect(mail.outbox).toHaveLength(3);
+    await edit(id, "New words", true);
+    await edit(id, "Newer words", false);
+    await sendMessageMail();
+    const second = mail.outbox.slice(3);
+    expect(second.map((m) => m.to).sort()).toEqual(everyone);
+    for (const m of second) {
+      const had = m.to !== b.spec.parent.email;
+      expect(m.subject).toBe(had ? "Updated: Spring schedule, changed" : "Spring schedule, changed");
+      expect(m.text).toContain(had ? "Casey Coach updated a message" : "Casey Coach posted a message");
+      expect(m.text).toContain("Newer words");
+    }
   });
 
   it("an emailed edit drops it: those addresses get the edit's email alone, one for the edit, and nothing of the old version", async () => {

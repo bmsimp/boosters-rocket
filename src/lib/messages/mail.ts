@@ -1,10 +1,11 @@
-import { and, asc, count, desc, eq, exists, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, inArray, ne, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { clubGroup, clubGroupMember, clubMessage, guardian, messageFile, messageMail, messageVersion, messageVersionFile, parent, staffUser, student } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { env } from "@/env";
 import { clubMessageMail } from "@/lib/mail/messages";
 import { currentBrand, sendMail } from "@/lib/mail/send";
+import { startMailRun } from "@/lib/mail/queue";
 import { mailWorking } from "@/lib/mail/settings";
 import { messagesEmailAllowed } from "@/lib/settings/messages";
 import { stopEmailsLink } from "@/lib/parents/message-emails";
@@ -23,17 +24,6 @@ import { isPicture } from "./file-types";
  * results it gives (which addresses got it, which failed) are other families' addresses.
  */
 export const MESSAGES_MAIL_JOB = "messages.mail";
-/** How many emails go at one wake (the worker wakes every minute): a club's worth goes out over some minutes, not in one burst. */
-export const MESSAGE_MAIL_BATCH = 20;
-/**
- * How many times one address may be refused, at one wake each, before its email is counted as failed with its reason.
- * Only a refusal of the address counts: a failure of the mail itself (the server can't be reached, it refuses to send
- * anything) counts no try, and puts the whole queue off instead (MESSAGE_MAIL_WAITS).
- */
-export const MESSAGE_MAIL_TRIES = 3;
-/** How long the queue waits after a failure of the mail itself, in minutes: 5, then 15, then every 60. */
-export const MESSAGE_MAIL_WAITS = [5, 15, 60] as const;
-const REASON_MAX = 200;
 /** Only one wake sends at a time: a second finds the lock taken and sends nothing, so an email is never sent twice at once. */
 const SEND_LOCK = 7461057;
 const ACTOR: Actor = { door: "system", id: null, label: "club messages mail" };
@@ -117,8 +107,8 @@ export async function queueMail(tx: Tx, messageId: string, versionId: string): P
  * In an edit's own transaction, after its new version is written: what becomes of the email still queued for the
  * message's earlier versions, which would otherwise send content the message no longer has. An emailed edit drops it,
  * since the edit queues every address again: each gets this edit's email alone. A quiet edit moves it onto the new
- * version: those addresses never got anything, so they get the message as it now is, as an ordinary first email (an
- * unemailed version's mail is never an update: mailOf()). An address is kept once. Returns how many rows it dropped
+ * version, so they get the message as it now is: as an update when the address has had an earlier version by email
+ * (hadEarlier()), else as an ordinary first email. An address is kept once. Returns how many rows it dropped
  * and moved.
  */
 export async function carryUnsentMail(tx: Tx, messageId: string, versionId: string, emailed: boolean): Promise<{ dropped: number; moved: number }> {
@@ -188,8 +178,8 @@ export function mailWords(c: MailCounts): string {
 /**
  * What one email says, read once per version in a wake: null when its message was deleted (its versions are gone), and
  * "stale" when the version is no longer the message's newest (an edit moves or drops such email in its own
- * transaction, carryUnsentMail(); this is the worker's own check). An update only for an emailed edit: email a quiet
- * edit moved onto its version goes to addresses that never got the message.
+ * transaction, carryUnsentMail(); this is the worker's own check). `update`: the version is an emailed edit. Email a quiet
+ * edit moved onto its version is an update only for an address that had an earlier one (hadEarlier()).
  */
 async function mailOf(versionId: string) {
   const [v] = await db.select({ id: messageVersion.id, n: messageVersion.n, emailed: messageVersion.emailed, title: messageVersion.title, body: messageVersion.body,
@@ -222,6 +212,13 @@ async function answersTo(posterId: string): Promise<string | null> {
   return s ? shownContactEmail(s) : null;
 }
 
+/** Whether this address was already sent another version of the message: what it gets now is then an update, whatever kind of edit it waited through. */
+async function hadEarlier(messageId: string, versionId: string, address: string): Promise<boolean> {
+  const [had] = await db.select({ id: messageMail.id }).from(messageMail).innerJoin(messageVersion, eq(messageVersion.id, messageMail.versionId))
+    .where(and(eq(messageVersion.messageId, messageId), ne(messageMail.versionId, versionId), eq(messageMail.address, address), eq(messageMail.status, "sent"))).limit(1);
+  return had !== undefined;
+}
+
 /** Reads one queued email again right before it is sent: none when it was sent, failed or dropped by a delete in the meantime. */
 async function claim(id: string): Promise<{ versionId: string; address: string; nextTryAt: Date | null; createdAt: Date } | null> {
   const [row] = await db.select({ versionId: messageMail.versionId, address: messageMail.address, nextTryAt: messageMail.nextTryAt, createdAt: messageMail.createdAt })
@@ -230,26 +227,10 @@ async function claim(id: string): Promise<{ versionId: string; address: string; 
 }
 
 /**
- * How long the queue waits after the mail itself failed on this email: 5 minutes when it had not been put off before,
- * then 15 while it is under 20 minutes old (it was queued with the outage), then 60, every hour until the mail works.
- */
-export function outageWaitMinutes(row: { nextTryAt: Date | null; createdAt: Date }, now: Date): number {
-  const [first, second, last] = MESSAGE_MAIL_WAITS;
-  if (row.nextTryAt === null) return first;
-  return now.getTime() - row.createdAt.getTime() < 20 * 60_000 ? second : last;
-}
-
-/**
  * One wake's share of the club messages' mail, while outgoing mail works and the club allows messages to be emailed
  * (read again at each wake: while an Admin has it off, every queued email waits, unsent, undropped, its tries as they
- * were, and goes once it is on again): at most MESSAGE_MAIL_BATCH emails that are
- * due, oldest first, each read again before it is sent. An address the server refuses is tried again at a later wake,
- * at most MESSAGE_MAIL_TRIES times in all, then counted as failed with its reason (a short sentence, never a secret):
- * only such a refusal is the address's own, and only it counts a try or marks a row failed. A failure that is the
- * mail's own (the server can't be reached, it sends nothing) counts no try: it ends the wake's batch, keeps its reason
- * on that email, and puts every queued email off (`next_try_at`, outageWaitMinutes()), so an outage is asked about
- * once in 5, 15, then 60 minutes and uses up no address's tries. Two refused addresses and nothing sent also end the
- * batch, which may be a server refusing to relay. Who the message is for is asked again just before each email: an
+ * were, and goes once it is on again): the emails that are due, in turn, each read again before it is sent. The order,
+ * the batch, the tries and the waits are every queue's (startMailRun(), src/lib/mail/queue.ts). Who the message is for is asked again just before each email: an
  * address that is no longer the sign-in address of someone who may see it (their student left the group, they were
  * blocked, they sign in with another address, they turned these emails off) has its row dropped, unsent. A message deleted in the meantime sends nothing more: its queued rows
  * are gone. Audited once per wake that sent, tried or dropped something, with counts, never an address. `now` is for tests.
@@ -261,48 +242,30 @@ export async function sendMessageMail(now: Date = new Date()): Promise<{ sent: n
   return db.transaction(async (lockTx) => {
     const [lock] = (await lockTx.execute(sql`select pg_try_advisory_xact_lock(${SEND_LOCK}) as locked`)) as unknown as { locked: boolean }[];
     if (!lock?.locked) return none;
-    const due = await db.select({ id: messageMail.id }).from(messageMail)
-      .where(and(eq(messageMail.status, "queued"), or(isNull(messageMail.nextTryAt), lte(messageMail.nextTryAt, now))))
-      .orderBy(asc(messageMail.createdAt), asc(messageMail.id)).limit(MESSAGE_MAIL_BATCH);
-    if (!due.length) return none;
+    const run = await startMailRun(messageMail, now);
+    if (run.idle) return none;
     const brand = await currentBrand();
     const mails = new Map<string, Awaited<ReturnType<typeof mailOf>>>();
-    let sent = 0, failed = 0, retrying = 0, dropped = 0, refused = 0;
-    for (const { id } of due) {
+    let dropped = 0;
+    for (const id of run.due) {
       const row = await claim(id);
       if (!row) continue;
       if (!mails.has(row.versionId)) mails.set(row.versionId, await mailOf(row.versionId));
       const m = mails.get(row.versionId);
       if (!m) continue; // its message was deleted: the delete drops its rows
-      if (m === "stale") { await db.delete(messageMail).where(and(eq(messageMail.id, id), eq(messageMail.status, "queued"))); continue; }
+      if (m === "stale") { await run.drop(id); continue; }
       const [reader] = await recipients(m.messageId, { address: row.address });
       if (!reader) {
         dropped++;
-        await db.delete(messageMail).where(and(eq(messageMail.id, id), eq(messageMail.status, "queued")));
+        await run.drop(id);
         continue;
       }
-      const out = await sendMail(clubMessageMail(brand, row.address, { ...m, stop: stopEmailsLink(reader.parentId), replyTo: await answersTo(m.posterId) }), { purpose: m.update ? "club_message_update" : "club_message", actor: ACTOR });
-      if (out.ok) {
-        await db.update(messageMail).set({ status: "sent", sentAt: new Date(), reason: null, nextTryAt: null }).where(eq(messageMail.id, id));
-        sent++;
-        continue;
-      }
-      const reason = out.error.slice(0, REASON_MAX);
-      if (!out.recipientRefused) {
-        // The mail's own failure: no try is counted, and the whole queue waits (never sooner than it already does).
-        const until = new Date(now.getTime() + outageWaitMinutes(row, now) * 60_000);
-        await db.update(messageMail).set({ reason }).where(eq(messageMail.id, id));
-        await db.update(messageMail).set({ nextTryAt: sql`greatest(${messageMail.nextTryAt}, ${until.toISOString()}::timestamptz)` }).where(eq(messageMail.status, "queued"));
-        retrying++;
-        break;
-      }
-      const [tried] = await db.update(messageMail).set({ tries: sql`${messageMail.tries} + 1`, reason })
-        .where(eq(messageMail.id, id)).returning({ tries: messageMail.tries });
-      const last = (tried?.tries ?? MESSAGE_MAIL_TRIES) >= MESSAGE_MAIL_TRIES;
-      if (last) await db.update(messageMail).set({ status: "failed" }).where(eq(messageMail.id, id));
-      if (last) failed++; else retrying++;
-      if (++refused >= 2 && sent === 0) break;
+      const update = m.update || (await hadEarlier(m.messageId, row.versionId, row.address));
+      const out = await sendMail(clubMessageMail(brand, row.address, { ...m, update, stop: stopEmailsLink(reader.parentId), replyTo: await answersTo(m.posterId) }), { purpose: update ? "club_message_update" : "club_message", actor: ACTOR });
+      if (out.ok) await run.went(id);
+      else if (await run.didntGo({ id, ...row }, out)) break;
     }
+    const { sent, failed, retrying } = await run.end();
     if (sent + failed + retrying + dropped > 0) {
       await writeAudit({ actor: ACTOR, action: "message.mail.sent", targetType: "message_mail", after: { sent, failed, retrying, dropped } });
     }

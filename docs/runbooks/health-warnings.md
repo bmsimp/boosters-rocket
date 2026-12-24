@@ -233,6 +233,9 @@ families see the copy. After a failure it tries again in 1 hour, then in 6, then
 - **"Tested, but the last email failed."** Until a send works again, parents aren't sent sign-in codes, password links or welcome emails. The note has the mail service's reason. The usual ones: a changed or expired
   password (enter it again under **Outgoing mail**); for Microsoft 365, the mailbox renamed, or the app's permission removed
   (run the mail script again, [outgoing mail](mail.md#the-portal-microsoft-365)). Send a test email after the fix.
+  If the line comes and goes while other emails arrive, the mail service is rejecting one email, not all of them. The
+  portal sets that one aside and tries it again, and after three tries that failed while other mail went it gives up on
+  it. A club message's page names the address and the reason; an event's page and Store orders say an email failed.
 
 ## Email words
 
