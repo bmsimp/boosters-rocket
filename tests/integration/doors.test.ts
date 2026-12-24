@@ -5,6 +5,7 @@ import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { auditLog, parentEmailChange, registrationAsk, role, roleAssignment, roleRule, setting, staffSigninToken, storeItem } from "@/lib/db/schema";
+import { stopEmailsLink } from "@/lib/parents/message-emails";
 import { hashEmailLinkToken } from "@/lib/parents/email-link";
 import { hashAskToken } from "@/lib/registration/ask";
 import { registrationShown, turnRegistrationOff, turnRegistrationOn } from "@/lib/registration/link-settings";
@@ -185,12 +186,14 @@ describe("invariant 4: the public pages show no family data", () => {
   const LINK_PAGES = [["set-up", "setup"], ["reset", "reset"]] as const;
   /** The page the link of a staff change of a sign-in email opens (issue #192): one question, no password to type. */
   const EMAIL_LINK_PAGE = "src/app/sign-in/email/[token]/page.tsx";
+  /** The page the last line of a club message's email opens (issue #279): one question, naming nobody. */
+  const STOP_EMAILS_PAGE = "src/app/sign-in/stop-emails/[token]/page.tsx";
   /** The two pages a new family registers on (issue #284): the club's link, and the one mailed to the address it typed. */
   const REGISTER_PAGES = ["src/app/sign-in/register/[token]/page.tsx", "src/app/sign-in/register/continue/[token]/page.tsx"] as const;
   const markers = () => [...a.markers, ...b.markers, ...moneyMarkers(a.spec), ...moneyMarkers(b.spec), ...a.season!.staffOnly, ...b.season!.staffOnly];
 
   it("renders every page under src/app/sign-in, found on disk", () => {
-    const covered = new Set([...PUBLIC.map((p) => p.file), EMAIL_LINK_PAGE, ...REGISTER_PAGES, ...LINK_PAGES.map(([folder]) => `src/app/sign-in/${folder}/[token]/page.tsx`)]);
+    const covered = new Set([...PUBLIC.map((p) => p.file), EMAIL_LINK_PAGE, STOP_EMAILS_PAGE, ...REGISTER_PAGES, ...LINK_PAGES.map(([folder]) => `src/app/sign-in/${folder}/[token]/page.tsx`)]);
     const missing = filesUnder("src/app/sign-in").filter((f) => /\/page\.tsx$/.test(f) && !covered.has(f));
     expect(missing, "A page a visitor reaches before signing in is rendered here with no session: add it to PUBLIC (or, for a link's page, LINK_PAGES).").toEqual([]);
   });
@@ -251,6 +254,17 @@ describe("invariant 4: the public pages show no family data", () => {
       expect(outcome.html.includes("<form"), "the question is asked only for a live link").toBe(form);
       const text = outcome.html.toLowerCase();
       expect([...markers(), "ansgar.moved"].filter((m) => text.includes(m.toLowerCase()))).toEqual([]);
+    }
+  });
+
+  it("the link that stops club message emails shows a visitor with no session none of either family's data, refused or live", async () => {
+    const Page = await load(STOP_EMAILS_PAGE);
+    for (const [token, form] of [[unknownToken(), false], [stopEmailsLink(a.identity.parentId).split("/").at(-1)!, true]] as const) {
+      const outcome = await pageOutcome(Page, { params: { token } });
+      if (!("html" in outcome)) expect.fail(`the page did not render for a visitor with no session: ${JSON.stringify(outcome)}`);
+      expect(outcome.html.includes("<form"), "the question is asked only for a live link").toBe(form);
+      const text = outcome.html.toLowerCase();
+      expect(markers().filter((m) => text.includes(m.toLowerCase()))).toEqual([]);
     }
   });
 

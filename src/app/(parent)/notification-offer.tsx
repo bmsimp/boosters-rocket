@@ -12,7 +12,7 @@ import { putNotificationOfferAwayAction } from "./notification-offer-actions";
 import { NOTIFICATION_OFFER_COPY as WORDS } from "./notification-offer-copy";
 
 /** What the browser said, and the offer as it was then made: a redraw that takes the offer back can't change its words. */
-type Seen = { form: ReturnType<typeof offerForm>; device: InstallDevice; shifts: boolean };
+type Seen = { form: ReturnType<typeof offerForm>; device: InstallDevice; shifts: boolean; emailed: boolean };
 type Said = "turnedOn" | "putAway" | "blocked";
 
 /**
@@ -23,12 +23,12 @@ type Said = "turnedOn" | "putAway" | "blocked";
  *
  * Home always mounts it, with no offer too. An answer (turned on, or "Not now", whose cookie redraws the page) makes the
  * server take the offer back at once, and the box must keep its place to go on saying what happened until the parent
- * leaves. Given only the public push key and whether volunteering is in use.
+ * leaves. Given only the public push key, whether volunteering is in use and whether this parent's email gets everything.
  *
  * Until it has read the browser it draws an empty, hidden placeholder, so the server's HTML and the first draw agree and
  * a browser test can tell "not read yet" from "nothing to offer".
  */
-export function NotificationOffer({ publicKey, volunteering }: NotificationOfferProps) {
+export function NotificationOffer({ publicKey, volunteering, everythingEmailed }: NotificationOfferProps) {
   const [seen, setSeen] = useState<Seen | null>(null);
   const [busy, setBusy] = useState<"on" | "not-now" | null>(null);
   const [failed, setFailed] = useState<{ round: number; result: Result } | null>(null);
@@ -41,8 +41,8 @@ export function NotificationOffer({ publicKey, volunteering }: NotificationOffer
   useEffect(() => {
     // Known only in the browser, after mount.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (publicKey) setSeen({ form: offerForm(notificationView(readFacts(false))), device: readDevice(), shifts: volunteering });
-  }, [publicKey, volunteering]);
+    if (publicKey) setSeen({ form: offerForm(notificationView(readFacts(false))), device: readDevice(), shifts: volunteering, emailed: everythingEmailed });
+  }, [publicKey, volunteering, everythingEmailed]);
   useEffect(() => { if (said) saidRef.current?.focus(); }, [said]);
   useEffect(() => { if (failed) failedRef.current?.focus(); }, [failed]);
 
@@ -100,7 +100,7 @@ export function NotificationOffer({ publicKey, volunteering }: NotificationOffer
           {(seen.device === "ios" || seen.device === "ios-in-app") && <IosInstallSteps device={seen.device} />}
           <p className="install-first">{WORDS.stepsThen}</p>
         </>
-      ) : <p>{seen.shifts ? WORDS.body : WORDS.bodyNoShifts}</p>}
+      ) : <p>{seen.shifts ? WORDS.body : WORDS.bodyNoShifts}{seen.emailed && ` ${WORDS.stillEmailed}`}</p>}
       {failed && <ActionOutcome key={failed.round} state={failed.result} ref={failedRef} />}
     </Card>
   );

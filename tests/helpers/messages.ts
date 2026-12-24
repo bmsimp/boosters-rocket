@@ -2,23 +2,26 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { clubMessage, messageFile, messageGroup, messageMail, messageRead, messageScheduled, messageScheduledGroup, messageVersion, messageVersionFile } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
+import type { MessageBody } from "@/lib/messages/body";
+import { searchText } from "@/lib/messages/search";
 import { seedStaff } from "./db";
 import { PDF } from "./message-files";
 
 /**
  * Club messages as staff post them (src/lib/messages/staff.ts writes the same rows): a message with its versions, each
  * a plain paragraph, posted by `postedBy`, for everyone unless `groups` names the groups it is for or `family` the one
- * family (a deleted one keeps no family). Returns the message's id.
+ * family (a deleted one keeps no family). `pinned`: at the top of the list, put there by its poster. Returns the message's id.
  */
-export async function seedMessage(o: { postedBy: string; titles: string[]; text?: string; postedAt?: Date; deleted?: { by: string }; groups?: string[]; family?: AppFamilyId }): Promise<string> {
+export async function seedMessage(o: { postedBy: string; titles: string[]; text?: string; postedAt?: Date; deleted?: { by: string }; groups?: string[]; family?: AppFamilyId; pinned?: boolean }): Promise<string> {
   const [m] = await db.insert(clubMessage).values({ postedBy: o.postedBy, postedAt: o.postedAt ?? new Date(), audience: o.family ? "family" : o.groups ? "groups" : "everyone",
     familyId: o.family && !o.deleted ? o.family : null,
+    ...(o.pinned ? { pinnedAt: new Date(), pinnedBy: o.postedBy } : {}),
     ...(o.deleted ? { deletedAt: new Date(), deletedBy: o.deleted.by } : {}) }).returning({ id: clubMessage.id });
   if (o.groups?.length) await db.insert(messageGroup).values(o.groups.map((groupId) => ({ messageId: m!.id, groupId })));
-  await db.insert(messageVersion).values(o.titles.map((title, i) => ({
-    messageId: m!.id, n: i + 1, title, savedAt: new Date(Date.now() + i * 60_000),
-    body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: `${o.text ?? "Practice news"} (version ${i + 1})` }] }] },
-  })));
+  await db.insert(messageVersion).values(o.titles.map((title, i) => {
+    const body: MessageBody = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: `${o.text ?? "Practice news"} (version ${i + 1})` }] }] };
+    return { messageId: m!.id, n: i + 1, title, savedAt: new Date(Date.now() + i * 60_000), body, searchText: searchText(title, body) };
+  }));
   return m!.id;
 }
 

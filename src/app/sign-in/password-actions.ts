@@ -1,6 +1,7 @@
 "use server";
 import { beforeSignInAction } from "@/lib/guards";
 import { confirmEmailFromLink, type EmailLinkResult } from "@/lib/parents/email-link";
+import { stopEmailsFromLink, type MessageEmailsResult } from "@/lib/parents/message-emails";
 import { signInFromLink } from "@/lib/auth/parent-link-signin";
 import { PASSWORD_COPY } from "@/lib/parents/password-copy";
 import { choosePasswordFromLink, type PasswordSetResult } from "@/lib/parents/password-set";
@@ -51,6 +52,13 @@ export const askPasswordLinkAction = beforeSignInAction(async (ctx, email: unkno
  * per IP address and per link, and answers every refusal of the link the same way. It signs nobody in.
  */
 export const confirmEmailLinkAction = beforeSignInAction(async (ctx, token: unknown): Promise<EmailLinkResult> => confirmEmailFromLink(token, { ip: ctx.ip }));
+
+/**
+ * The one press of the page a club message's email ends with (./stop-emails/[token]): an action taken with no session,
+ * whose guard is the link. stopEmailsFromLink() (src/lib/parents/message-emails.ts) checks the token, limits the presses
+ * per IP address and per link, and answers every refusal the same way. It signs nobody in and turns nothing else off.
+ */
+export const stopMessageEmailsAction = beforeSignInAction(async (ctx, token: unknown): Promise<MessageEmailsResult> => stopEmailsFromLink(token, { ip: ctx.ip }));
 
 /**
  * The club's registration page (./register/[token]; docs/superpowers/specs/2026-12-21-family-registration-design.md): an

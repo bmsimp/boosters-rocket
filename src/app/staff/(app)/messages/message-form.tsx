@@ -50,9 +50,11 @@ async function uploadTo(href: string, file: File): Promise<{ ok: true; message: 
  * being edited: the same form filled in, everything but its one family still open to change; choosing Now posts it. A
  * posted message's edit is never scheduled.
  */
-export function MessageForm({ emailTo, post, toFamily, edit, scheduled }: {
+export function MessageForm({ emailTo, noneGet = false, post, toFamily, edit, scheduled }: {
   /** The addresses a message for everyone would be emailed to, or an edit's own message; null leaves the box out. */
   emailTo: number | null;
+  /** One family whose parents have all turned these emails off: said where the box would be. */
+  noneGet?: boolean;
   scheduled?: { id: string; title: string; body: MessageBody; files: FormFile[]; audience: "everyone" | "groups" | "family"; groupIds: string[]; email: boolean; day: string; time: string };
 } & ({ post: { families: number; groups: MessageGroupOffer[]; mayAddGroup: boolean }; toFamily?: undefined; edit?: undefined }
   | { toFamily: { id: string; words: string; parents: number }; post?: undefined; edit?: undefined }
@@ -218,6 +220,7 @@ export function MessageForm({ emailTo, post, toFamily, edit, scheduled }: {
       {emailTo !== null && (
         <Checkbox id="msg-email" label={emailLabel} checked={email} onChange={(e) => setEmail(e.target.checked)} hint={emailHint} />
       )}
+      {noneGet && <p>No one in this family gets message emails. They&apos;ll see it in the portal.</p>}
 
       {outcome && <ActionOutcome state={outcome} ref={outcomeRef} />}
       <div className="row-actions">

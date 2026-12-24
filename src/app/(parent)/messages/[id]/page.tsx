@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
  * among this message's own versions; anything else reads the current one). Who edited
  * is not said: only the poster can. A message for groups says "For Drumline" first, naming only the groups this parent's
  * own students are in, and one to their family alone "For the Rivera family". The id in the address is untrusted: anything that isn't a message, is a deleted one, or is for
- * groups none of their students is in or for another family, is "not found". Opening it marks it read for this parent alone (openMyMessage()), as the page is drawn.
+ * groups none of their students is in or for another family, is "not found". Opening it marks it read for this parent alone (openMyMessage()), as the page is drawn, and its last line says the club can see that.
  */
 export default async function MessagePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const { id } = await params;
@@ -50,6 +50,7 @@ export default async function MessagePage({ params, searchParams }: { params: Pr
           </ul>
         </Card>
       )}
+      <p className="hint">The club can see that you&apos;ve opened this message.</p>
     </main>
   );
 }

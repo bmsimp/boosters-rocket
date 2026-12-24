@@ -13,6 +13,7 @@ import { openShop } from "./shop-seed";
 import { openOutsideCalendars } from "./outside-calendars-seed";
 import { googleOnForParents, microsoftOnToo } from "./accounts-seed";
 import { E2E_STORE } from "./store-seed";
+import { stopEmailsToken } from "./stop-emails-seed";
 import { makeMover, mintMoverLink, removeMover } from "./email-link-seed";
 import { appCodeAt, clearZeldaCounts, keepZeldaProof, proveZeldaSinceHerApp, removeZeldaSecondSteps, setUpAppOnPage, setZeldaProof } from "./authenticator-steps";
 import { enrollingSession, makeStrictParent, removeStrictParent, storeLevel } from "./strict-seed";
@@ -72,7 +73,7 @@ const summary = (text: string | undefined) => (text ?? "").replace(/\s+/g, " ").
  * a set-up or reset link made for Zelda just before the page is opened (tests/e2e/signin-links.ts), its token added to
  * the end of `address`; the links are removed as each page is closed (and after the run), so the seed is as it was.
  */
-type Target = { label: string; address: string; signedIn: boolean; deviceStore?: Record<string, string>; status?: number; link?: LinkPurpose | "email" | "register" | "register-continue"; app?: AppState;
+type Target = { label: string; address: string; signedIn: boolean; deviceStore?: Record<string, string>; status?: number; link?: LinkPurpose | "email" | "stop-emails" | "register" | "register-continue"; app?: AppState;
   offer?: true; enrol?: EnrolState; notify?: "turn-on" | "steps"; shop?: true; accounts?: true;
   /** With outside calendars on and one shown (tests/e2e/outside-calendars-seed.ts), for the opening alone. */
   outside?: true };
@@ -129,6 +130,9 @@ const BEFORE_SIGN_IN: Target[] = [
   // The page the link of a staff change of a sign-in email opens (issue #192): the question, and the one message.
   { label: "/sign-in/email/[token]", address: "/sign-in/email/", signedIn: false, link: "email" },
   { label: "/sign-in/email/[token], a link that can't be used", address: `/sign-in/email/${NO_SUCH_LINK}`, signedIn: false },
+  // The page the last line of a club message's email opens (issue #279): the question, and the one message. Nothing is pressed.
+  { label: "/sign-in/stop-emails/[token]", address: "/sign-in/stop-emails/", signedIn: false, link: "stop-emails" },
+  { label: "/sign-in/stop-emails/[token], a link that can't be used", address: `/sign-in/stop-emails/${NO_SUCH_LINK}`, signedIn: false },
   // A new family registers itself (issue #284): the club's link and the emailed one, each live and refused. Nothing is sent.
   { label: "/sign-in/register/[token]", address: "/sign-in/register/", signedIn: false, link: "register" },
   { label: "/sign-in/register/[token], a link that isn't working", address: `/sign-in/register/${NO_SUCH_LINK}`, signedIn: false },
@@ -315,7 +319,7 @@ async function open(browser: Browser, target: Target, width: number): Promise<{ 
   // An app state starts from none, in a session proved just now, with no count of an earlier opening in the way.
   if (target.app) { await removeZeldaSecondSteps(sql); await clearZeldaCounts(sql); await setZeldaProof(sql, true); }
   const minted = async (link: NonNullable<Target["link"]>) => (link === "email" ? mintMoverLink(sql, await makeMover(sql, { setUp: true }))
-    : link === "register" ? registrationOn(sql) : link === "register-continue" ? mintAskLink(sql) : mintZeldaLink(sql, link));
+    : link === "stop-emails" ? stopEmailsToken(sql) : link === "register" ? registrationOn(sql) : link === "register-continue" ? mintAskLink(sql) : mintZeldaLink(sql, link));
   const address = target.link ? `${target.address}${await minted(target.link)}` : target.address;
   const res = await page.goto(address);
   expect(res?.status(), `${target.label} answered ${res?.status()} at ${address}: it can't be checked with the seeded data. `

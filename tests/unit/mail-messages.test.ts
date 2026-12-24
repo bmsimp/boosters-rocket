@@ -379,19 +379,20 @@ describe("mail messages", () => {
 
 describe("a club message's mail", () => {
   const link = "https://portal.example.org/messages/8b7c2a4e-1f3d-4c5b-9a6e-0d1c2b3a4f5e";
+  const stop = "https://portal.example.org/sign-in/stop-emails/c2FtcGxl";
   const body = { text: "Bring <water>.", html: "<p>Bring &lt;water&gt;.</p>" };
-  const post = clubMessageMail(b, "ana@example.com", { poster: "Casey <Coach>", title: "Practice & <moved>", update: false, body, files: ["schedule <v2>.pdf"], link });
+  const post = clubMessageMail(b, "ana@example.com", { poster: "Casey <Coach>", title: "Practice & <moved>", update: false, body, files: ["schedule <v2>.pdf"], link, stop });
   it("is titled by the message, or 'Updated:' for an edit, and says who posted or updated it", () => {
     expect(post.subject).toBe("Practice & <moved>");
     expect(post.text).toContain("Casey <Coach> posted a message for the families of FZN <Band> Boosters.");
     expect(post.html).toContain("Casey &lt;Coach&gt; posted a message");
     expect(post.html).toContain("Practice &amp; &lt;moved&gt;");
-    const update = clubMessageMail(b, "ana@example.com", { poster: "Casey", title: "Practice", update: true, body, files: [], link });
+    const update = clubMessageMail(b, "ana@example.com", { poster: "Casey", title: "Practice", update: true, body, files: [], link, stop });
     expect(update.subject).toBe("Updated: Practice");
     expect(update.text).toContain("Casey updated a message");
   });
   it("says it is for the parent's own family when it is for one family, and changes nothing else", () => {
-    const one = { poster: "Dana Reyes", title: "Trip deposit", body, files: [], link };
+    const one = { poster: "Dana Reyes", title: "Trip deposit", body, files: [], link, stop };
     for (const update of [false, true]) {
       const plain = clubMessageMail(b, "ana@example.com", { ...one, update }), mine = clubMessageMail(b, "ana@example.com", { ...one, update, oneFamily: true });
       expect(mine.text).toContain(`Dana Reyes ${update ? "updated" : "posted"} a message for your family.`);
@@ -400,15 +401,24 @@ describe("a club message's mail", () => {
       expect(mine.html.replace("for your family.", "for the families of FZN &lt;Band&gt; Boosters.")).toBe(plain.html);
     }
   });
-  it("lists the files by name, attaches none, loads nothing, and ends with the message's address and the Powered by line", () => {
+  it("lists the files by name, attaches none, loads nothing, and ends with the message's address, this parent's own link to stop these emails and the Powered by line", () => {
     expect(post.attachments).toBeUndefined();
     expect(post.text).toContain("- schedule <v2>.pdf\nOpen the message in the portal to download them.");
     expect(post.html).toContain("<li>schedule &lt;v2&gt;.pdf</li>");
     expect(post.html).not.toMatch(/<img\b|src=|<script|url\(/i);
-    expect(post.text).toContain(`\n\n${link}\n\n-- \nPowered by Boosters Rocket\n`);
+    expect(post.text).toContain(`\n\n${link}\n\nStop these emails:\n${stop}\n\n-- \nPowered by Boosters Rocket\n`);
     expect(post.text.endsWith("\n\n-- \nPowered by Boosters Rocket\n")).toBe(true);
     expect(post.html).toContain(`<a href="${link}">${link}</a>`);
+    expect(post.html.split(`<a href="${stop}">Stop these emails</a>`)).toHaveLength(2);
+    expect(post.html.indexOf(stop)).toBeGreaterThan(post.html.indexOf(link));
     expect(post.html).toMatch(/Powered by <span[^>]*>Boosters Rocket<\/span><\/p><\/div><\/body><\/html>$/);
+  });
+  it("carries where an answer goes only when it is given one", () => {
+    const one = { poster: "Dana", title: "Trip", update: false, body, files: [], link, stop };
+    expect(clubMessageMail(b, "ana@example.com", { ...one, replyTo: "dana@club.example" }).replyTo).toBe("dana@club.example");
+    for (const replyTo of [undefined, null]) expect(clubMessageMail(b, "ana@example.com", { ...one, replyTo })).not.toHaveProperty("replyTo");
+  });
+  it("puts the body in as it was drawn", () => {
     // The body's HTML goes in as bodyMail() drew it, already escaped.
     expect(post.html).toContain("<p>Bring &lt;water&gt;.</p>");
   });

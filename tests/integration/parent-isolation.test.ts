@@ -14,7 +14,7 @@ import path from "node:path";
 import { createElement } from "react";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, clubEvent, messageRead, parentAuthAccount, parentAuthenticator, parentAuthSession, parentAuthUser, setting } from "@/lib/db/schema";
+import { auditLog, clubEvent, clubMessage, messageRead, parentAuthAccount, parentAuthenticator, parentAuthSession, parentAuthUser, setting } from "@/lib/db/schema";
 import { clubToday } from "@/lib/settings/club";
 import { PAYMENTS_SETTING } from "@/lib/settings/payments";
 import { theFamily } from "@/lib/messages/family-words";
@@ -391,6 +391,42 @@ describe("one family never sees another's data on a parent page", () => {
       expect("html" in from && from.html).toContain(mine.title);
       expect((await file(mine.fileId)).status).toBe(200);
       expect(await readers(mine.messageId)).toEqual([viewer.identity.parentId]);
+    }
+  });
+
+  // Find a message and the pinned one (issues #279 and #280): looking for the other family's own words finds nothing and
+  // reads as any words nobody wrote, and a message pinned for the other family's group is on their list alone.
+  it("finds and pins nothing of the other family's messages for a parent looking for them", async () => {
+    const page = await load(`${PARENT_DIR}/messages/page.tsx`);
+    const list = async (q?: string) => {
+      const outcome = await pageOutcome(page, { searchParams: q === undefined ? {} : { q } });
+      if (!("html" in outcome)) expect.fail(`/messages ${describeOutcome(outcome)}`);
+      return outcome.html;
+    };
+    for (const [viewer, other] of [[a, b], [b, a]] as const) {
+      asParent(viewer.identity);
+      const nothing = await list("qqqqqq");
+      for (const theirs of [other.groupMessage!, other.familyMessage!]) {
+        const word = theirs.title.split(" ")[0]!;
+        const looked = await list(word);
+        expect(looked.replaceAll(word, "qqqqqq"), `${other.spec.family.name}'s "${word}", for ${viewer.spec.family.name}`).toBe(nothing);
+      }
+      for (const mine of [viewer.groupMessage!, viewer.familyMessage!]) {
+        const looked = await list(mine.title.split(" ")[0]!);
+        expect(looked).toContain(mine.title);
+        expect(markersIn(looked, other.markers)).toEqual([]);
+      }
+      const mine = viewer.groupMessage!;
+      await db.update(clubMessage).set({ pinnedAt: new Date(), pinnedBy: mine.staffId }).where(eq(clubMessage.id, mine.messageId));
+      try {
+        const pinned = await list();
+        expect(pinned).toContain("Pinned</span>");
+        expect(markersIn(pinned, other.markers)).toEqual([]);
+        asParent(other.identity);
+        const elsewhere = await list();
+        expect(elsewhere).not.toContain("Pinned</span>");
+        expect(markersIn(elsewhere, viewer.markers)).toEqual([]);
+      } finally { await db.update(clubMessage).set({ pinnedAt: null, pinnedBy: null }); }
     }
   });
 

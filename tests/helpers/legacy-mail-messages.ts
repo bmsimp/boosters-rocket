@@ -408,17 +408,19 @@ export type ClubMessageBody = { text: string; html: string };
  * nothing is loaded from the portal), and the message's address in the portal alone on its line (`link`: APP_URL and
  * /messages/<id>, which brings a parent who must sign in back to it).
  */
-export function clubMessageMail(b: Brand, to: string, o: { poster: string; title: string; update: boolean; body: ClubMessageBody; files: string[]; link: string }): MailMessage {
+export function clubMessageMail(b: Brand, to: string, o: { poster: string; title: string; update: boolean; body: ClubMessageBody; files: string[]; link: string; stop: string }): MailMessage {
   const lead = `${o.poster} ${o.update ? "updated a message" : "posted a message"} for the families of ${b.clubName}.`;
   const open = o.update ? "Read it, and its earlier versions, in the portal:" : "Read it in the portal:";
   const download = "Open the message in the portal to download them.";
   const textParts = [lead, o.title, ...(o.body.text ? [o.body.text] : []),
-    ...(o.files.length ? [`Files with this message:\n${o.files.map((f) => `- ${f}`).join("\n")}\n${download}`] : []), open, o.link];
+    ...(o.files.length ? [`Files with this message:\n${o.files.map((f) => `- ${f}`).join("\n")}\n${download}`] : []), open, o.link,
+    // The one line added since (issue #279), written after the words whoever wrote them.
+    `Stop these emails:\n${o.stop}`];
   const filesHtml = o.files.length
     ? `${PARAGRAPH}Files with this message:</p><ul style="margin:0 0 16px">${o.files.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>${PARAGRAPH}${download}</p>`
     : "";
   const inner = `${PARAGRAPH}${esc(lead)}</p><h1 style="margin:0 0 16px;font-size:22px">${esc(o.title)}</h1>${o.body.html}${filesHtml}`
-    + `${lineHtml(open)}${lineHtml({ link: o.link })}`;
+    + `${lineHtml(open)}${lineHtml({ link: o.link })}${PARAGRAPH}<a href="${esc(o.stop)}">Stop these emails</a></p>`;
   return { to, subject: o.update ? `Updated: ${o.title}` : o.title, text: `${textParts.join("\n\n")}\n\n-- \n${POWERED_BY}\n`, html: frame(b, inner) };
 }
 
