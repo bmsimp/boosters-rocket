@@ -37,7 +37,7 @@ import { FAMILY_A, FAMILY_B, seedParentIn, seedSignedInParent, type SeededParent
 
 /**
  * A parent's own choice of club message emails, on Display and from the link at the end of each, and where an answer to
- * one goes (docs/superpowers/specs/2026-12-21-messages-next-design.md, sections 7 to 9, issue #281).
+ * one goes (docs/superpowers/specs/2026-12-21-messages-next-design.md, sections 7 and 9, issue #281).
  */
 vi.setConfig({ testTimeout: 30_000 });
 /** Every source file under a folder, with forward slashes. */

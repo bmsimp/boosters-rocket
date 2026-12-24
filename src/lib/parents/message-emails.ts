@@ -1,5 +1,5 @@
 // Parent-facing (PARENT_CODE_ELSEWHERE in tests/integration/page-guards.test.ts): whether a parent gets club messages by
-// email (docs/superpowers/specs/2026-12-21-messages-next-design.md, sections 7 and 8). A person's own choice, for every
+// email (docs/superpowers/specs/2026-12-21-messages-next-design.md, section 7). A person's own choice, for every
 // family they guard, changed on Display for the session's own parent, or from the link at the end of every club message's
 // email, with no session. It is about those emails alone: due dates, shifts, forms, calendar changes, codes and pushes
 // are sent whatever it says. The mail itself is ../messages/mail.ts. Server only. Nobody is signed in here.

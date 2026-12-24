@@ -15,7 +15,7 @@ import { seedMessage } from "../helpers/messages";
 import { FAMILY_A, FAMILY_B, seedParentIn, seedSignedInParent, type SeededParent } from "../helpers/parent";
 
 /**
- * Who has opened a message (docs/superpowers/specs/2026-12-21-messages-next-design.md, section 9, issue #282): counted
+ * Who has opened a message (docs/superpowers/specs/2026-12-21-messages-next-design.md, section 8, issue #282): counted
  * by what each parent's own list calls read, over those who can sign in now and may see it, named only for staff who may
  * see the roster, and said to the parents themselves.
  */

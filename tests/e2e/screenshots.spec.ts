@@ -15,6 +15,7 @@ import { LINKS, seedLinks } from "./links-seed";
 import { E2E_CALENDAR } from "./calendar-seed";
 import { breakOutsideCalendars, E2E_OUTSIDE, openOutsideCalendars } from "./outside-calendars-seed";
 import { E2E_MESSAGE, E2E_SCHEDULED } from "./messages-seed";
+import { stopEmailsToken } from "./stop-emails-seed";
 import { E2E_LENT } from "./lent-seed";
 import { shirtPng } from "./store-photo";
 import { openShop } from "./shop-seed";
@@ -3726,6 +3727,95 @@ test("a scheduled message, for the owner to look at", async ({ page }, info) => 
   } finally {
     await sql`DELETE FROM message_scheduled WHERE id IN (${stopped}, ${theirs})`;
     await sql`DELETE FROM staff_user WHERE id = ${dana}`;
+    if (was) await sql`UPDATE setting SET value = ${sql.json(was.value as never)} WHERE key = 'messages.email_allowed'`;
+    else await sql`DELETE FROM setting WHERE key = 'messages.email_allowed'`;
+  }
+});
+
+/** One message pinned, finding one, who has opened it and stopping the emails (issue #279), at both widths, light and dark: what is shown is put in and taken away after. */
+test("a pinned message, finding one, who opened it and stopping the emails, for the owner to look at", async ({ page, browser }, info) => {
+  test.setTimeout(240_000);
+  const both = async (p: import("@playwright/test").Page, name: string) => {
+    for (const scheme of SCHEMES) {
+      await p.emulateMedia({ colorScheme: scheme });
+      await settle(p);
+      await p.screenshot(shot(`${name}-${scheme}`, info.project.name));
+    }
+  };
+  const body = sql.json({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Bring sunscreen, a water bottle and lunch every day." }] }] });
+  const titles = ["Band camp packing list", "Uniform fittings on Saturday", "Bus times for the away game", "Concert tickets are on sale", "Thank you, car wash crew", "Parent meeting notes", "Fall schedule", "Reeds and valve oil", "Lost jacket", "Section leaders named", "Camp forms are due"];
+  const ids = titles.map(() => crypto.randomUUID());
+  const own = (await sql<{ family_id: string }[]>`SELECT family_id FROM accounting_link WHERE customer_id = 'E2E-FAMILY' AND family_id IS NOT NULL`)[0]!.family_id;
+  const [was] = await sql<{ value: unknown }[]>`SELECT value FROM setting WHERE key = 'messages.email_allowed'`;
+  await sql`INSERT INTO setting (key, value) VALUES ('messages.email_allowed', ${sql.json({ emailAllowed: true })})
+    ON CONFLICT (key) DO UPDATE SET value = excluded.value`;
+  const signedIn = await browser.newContext({ viewport: page.viewportSize()! }), stranger = await browser.newContext({ viewport: page.viewportSize()! });
+  try {
+    for (const [i, title] of titles.entries()) {
+      await sql`INSERT INTO message (id, posted_by, posted_at) VALUES (${ids[i]!}, ${E2E_MESSAGE.posterId}, now() - make_interval(days => ${titles.length - i}))`;
+      await sql`INSERT INTO message_version (message_id, n, title, body, search_text) VALUES (${ids[i]!}, 1, ${title}, ${body}, ${`${title.toLowerCase()} bring sunscreen, a water bottle and lunch every day.`})`;
+    }
+    await sql`UPDATE message SET pinned_at = now(), pinned_by = ${E2E_MESSAGE.posterId} WHERE id = ${ids[1]!}`;
+    await signedIn.addCookies([parentSessionCookie()]);
+    const parent = await signedIn.newPage();
+    await parent.goto(`/messages/${ids[0]!}`);
+    await expect(parent.getByText("The club can see that you've opened this message.")).toBeVisible();
+    await both(parent, "message-opened-parent");
+
+    await page.goto(`/staff/messages/${ids[0]!}`);
+    await page.getByRole("button", { name: "Pin to the top" }).click();
+    await expect(page.getByText('This replaces "Uniform fittings on Saturday" at the top.')).toBeVisible();
+    await both(page, "message-pin-asks");
+    await page.getByRole("dialog").getByRole("button", { name: "Pin to the top" }).click();
+    await expect(page.getByText("Pinned to the top of Messages.")).toBeVisible();
+    await both(page, "message-pin-done");
+    await page.goto("/staff/messages");
+    await expect(page.getByRole("searchbox", { name: "Find a message" })).toBeVisible();
+    await both(page, "message-pin-list");
+    await page.goto("/staff/messages?q=camp");
+    await both(page, "message-find-staff");
+    await page.goto(`/staff/messages/${ids[0]!}/readers`);
+    await expect(page.getByRole("row", { name: /Zelda/ })).toContainText("Opened");
+    await both(page, "message-readers");
+
+    await parent.goto("/messages");
+    await expect(parent.getByText("Pinned", { exact: true })).toBeVisible();
+    await both(parent, "message-pin-parent");
+    await parent.goto("/messages?q=camp");
+    await both(parent, "message-find-parent");
+    await parent.goto("/messages?q=trombones");
+    await expect(parent.getByText('No messages with "trombones".')).toBeVisible();
+    await both(parent, "message-find-none");
+
+    await parent.goto("/display");
+    const card = parent.getByRole("region", { name: "Emails" });
+    await parent.getByRole("checkbox", { name: "Email me club messages" }).uncheck();
+    await card.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(card.getByText("Saved. We won't email you club messages anymore.")).toBeVisible();
+    await both(parent, "message-emails-display");
+    await sql`UPDATE parent SET message_emails = false WHERE id IN (SELECT parent_id FROM guardian WHERE family_id = ${own})`;
+    await page.goto(`/staff/messages/new?family=${own}`);
+    await expect(page.getByText("No one in this family gets message emails. They'll see it in the portal.")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
+    await both(page, "message-emails-none");
+
+    const link = await stranger.newPage();
+    await link.goto(`/sign-in/stop-emails/${await stopEmailsToken(sql)}`);
+    await expect(link.getByRole("button", { name: "Stop these emails" })).toBeVisible();
+    await both(link, "message-stop-emails");
+    await link.getByRole("button", { name: "Stop these emails" }).click();
+    await expect(link.getByText("Done. We won't email you club messages anymore.")).toBeVisible();
+    await both(link, "message-stop-emails-done");
+    await link.goto("/sign-in/stop-emails/sample");
+    await expect(link.getByText("This link doesn't work. You can turn these emails off in the portal, under Display.")).toBeVisible();
+    await both(link, "message-stop-emails-bad");
+  } finally {
+    await signedIn.close();
+    await stranger.close();
+    await sql`UPDATE parent SET message_emails = true WHERE NOT message_emails`;
+    await sql`DELETE FROM rate_limit_event WHERE kind LIKE 'stop_emails%'`;
+    await sql`DELETE FROM message_version WHERE message_id IN ${sql(ids)}`;
+    await sql`DELETE FROM message WHERE id IN ${sql(ids)}`;
     if (was) await sql`UPDATE setting SET value = ${sql.json(was.value as never)} WHERE key = 'messages.email_allowed'`;
     else await sql`DELETE FROM setting WHERE key = 'messages.email_allowed'`;
   }

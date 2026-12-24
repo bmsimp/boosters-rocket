@@ -7,7 +7,7 @@ import { reachedThrough, seenByParent } from "./audience";
 import { stillNew } from "./read-state";
 
 /**
- * Who has opened a message in the portal (docs/superpowers/specs/2026-12-21-messages-next-design.md, section 9). Staff
+ * Who has opened a message in the portal (docs/superpowers/specs/2026-12-21-messages-next-design.md, section 8). Staff
  * only (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts): it names parents of every family.
  */
 
