@@ -12,7 +12,8 @@ import { MAX_SHIP_CENTS, NO_SHIPPING, STORE_SHIPPING_KEY, shipCents, type ItemSh
 import { payWayOf, type PayWay, type StoreWhere } from "./where";
 
 const cents = z.number().int().min(0).max(MAX_SHIP_CENTS);
-const stored = z.object({ on: z.boolean(), flatCents: cents, heavyCents: cents });
+// A value from before the product was kept has none, and reads as none.
+const stored = z.object({ on: z.boolean(), flatCents: cents, heavyCents: cents, product: z.object({ id: z.string().min(1).max(40), scope: z.string().min(1).max(40) }).optional() });
 
 /** The club's choice as stored; off when nothing (or nothing readable) is. */
 export async function shippingSetting(tx?: Tx): Promise<ShippingSetting> {
@@ -24,20 +25,23 @@ export async function shippingSetting(tx?: Tx): Promise<ShippingSetting> {
 /** Whether this way to pay can charge for shipping: the plugin says so (`store.checkout`'s `ships`). Never at the booster table. */
 export const wayShips = (way: PayWay | null): boolean => way !== null && way.kind !== "table" && way.plugin.slots["store.checkout"]?.ships === true;
 
-/** Whether the club's store can ship at all, so Store settings offers it: paid online, through a plugin that can charge for it. */
-export const storeCanShip = async (w: StoreWhere, tx?: Tx): Promise<boolean> => wayShips(await payWayOf(w, tx));
+/** Whether it can charge for it just now too: nothing it needs chosen is missing or gone (`store.checkout`'s `shipsNow`). */
+export async function wayShipsNow(way: PayWay | null, tx?: Tx): Promise<boolean> {
+  if (way === null || way.kind === "table" || !wayShips(way)) return false;
+  return (await way.plugin.slots["store.checkout"]?.shipsNow?.(tx)) ?? true;
+}
 
-/** Whether the club ships now: it turned shipping on, and its store can. */
-export const clubShips = async (w: StoreWhere, tx?: Tx): Promise<boolean> => (await shippingSetting(tx)).on && (await storeCanShip(w, tx));
+/** Whether the club ships now: it turned shipping on, and its store can just now. */
+export const clubShips = async (w: StoreWhere, tx?: Tx): Promise<boolean> => (await shippingSetting(tx)).on && (await wayShipsNow(await payWayOf(w, tx), tx));
 
-/** What a bag is offered: nothing (the club doesn't ship, or the bag is paid at the booster table), why it can only be picked up, or what shipping it costs. */
+/** What a bag is offered: nothing (the club doesn't ship, or can't just now, or the bag is paid at the booster table), why it can only be picked up, or what shipping it costs. */
 export type BagShipping = { kind: "none" } | { kind: "pickup_only"; items: string[]; more: boolean } | { kind: "offered"; cents: number };
 
 /** Works out what a bag is offered, from its own lines and how this family pays for it. The bag's page and its checkout both ask this. */
 export async function bagShipping(lines: readonly { itemName: string; ships: ItemShips; quantity: number }[], way: PayWay | null, tx?: Tx): Promise<BagShipping> {
   if (lines.length === 0 || !wayShips(way)) return { kind: "none" };
   const s = await shippingSetting(tx);
-  if (!s.on) return { kind: "none" };
+  if (!s.on || !(await wayShipsNow(way, tx))) return { kind: "none" };
   const amount = shipCents(lines, s);
   if (amount !== null) return { kind: "offered", cents: amount };
   return { kind: "pickup_only", items: [...new Set(lines.filter((l) => l.ships === "no").map((l) => l.itemName))], more: lines.some((l) => l.ships !== "no") };

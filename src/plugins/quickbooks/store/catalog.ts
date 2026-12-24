@@ -18,12 +18,13 @@ import { errorNeedsAdmin } from "@/plugins/quickbooks/connection/endpoints";
 import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { getRosterSource, getSwitchRecord } from "@/plugins/quickbooks/books/source";
 import { itemsChangedSince, readItems } from "@/plugins/quickbooks/money/items";
+import { BOOKS_KEY } from "./shipping";
 
 /** The kinds of QuickBooks item the store sells: never a category (it is never on a line) or a bundle (QuickBooks splits it on the invoice). */
 export const SOLD_TYPES = ["Service", "NonInventory", "Inventory"] as const;
 /** Where QuickBooks' own item list is, for staff changing an item's name, price or tax. */
 export const ITEMS_URL = "https://qbo.intuit.com/app/items";
-export const BOOKS_KEY = "quickbooks.store.books";
+export { BOOKS_KEY };
 export const INCOME_KEY = "quickbooks.store.income";
 
 const ACTOR = { door: "system" as const, id: null, label: "store" };

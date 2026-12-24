@@ -178,19 +178,23 @@ export async function checkCreateInvoice(run: CheckRun, i: { studentQboId: strin
   return create(run, rowId, () => qboCreateInvoice(ask, { ...options(run, "invoice.create", ask, i.requestKey), mayWait: true }));
 }
 
+/** The made-up address the check ships to: no one's. */
+export const CHECK_SHIP_TO = { line1: "100 Example Street", line2: "Unit 1", city: "Springfield", state: "IL", zip: "62701" } as const;
+
 /**
  * A store order's invoice (slice P3) on a family this run made: two lines of the item chosen, for small amounts, each
  * with its words, the check's marker as the order's id in its note, and the check's own address at example.com as its
- * bill-to, as a store invoice always carries one.
+ * bill-to, as a store invoice always carries one. `shipped` (slice H4 of the shipping spec): its last line is shipping,
+ * billed as the same item, and it carries the check's made-up address, as a shipped order's does.
  */
-export async function checkCreateStoreInvoice(run: CheckRun, i: { familyQboId: string; itemQboId: string; unitCents: number; marker: string; billEmail: string }): Promise<Record<string, unknown>> {
+export async function checkCreateStoreInvoice(run: CheckRun, i: { familyQboId: string; itemQboId: string; unitCents: number; marker: string; billEmail: string; shipped?: boolean }): Promise<Record<string, unknown>> {
   await allowed(run, [{ kind: "family", qboId: i.familyQboId }]);
   if (!/^[a-z0-9.-]{1,80}@example\.com$/.test(i.billEmail)) throw refused("The check sends no email address but its own, at example.com.", "bad_email");
   const rowId = await listBeforeCreate(run, "invoice", i.marker);
   const ask = { customerQboId: i.familyQboId, orderId: i.marker, billEmail: i.billEmail, lines: [
     { itemQboId: i.itemQboId, quantity: 2, unitCents: i.unitCents, description: "Check of the portal's requests, line 1" },
-    { itemQboId: i.itemQboId, quantity: 1, unitCents: i.unitCents, description: "Check of the portal's requests, line 2" },
-  ] };
+    { itemQboId: i.itemQboId, quantity: 1, unitCents: i.unitCents, description: i.shipped ? "Shipping" : "Check of the portal's requests, line 2" },
+  ], ...(i.shipped ? { shipTo: CHECK_SHIP_TO } : {}) };
   return create(run, rowId, () => qboCreateStoreInvoice(ask, { ...options(run, "invoice.storeCreate", ask), mayWait: true }));
 }
 

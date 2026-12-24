@@ -73,8 +73,12 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     // The third is the store order's invoice (slice P3): two lines, the check's own address as its bill-to.
     const own = { Address: expect.stringMatching(/^check-parent-[a-z0-9-]+@example\.com$/) };
     // The last two are the check of a repeated request ID: one invoice create sent twice, exactly as it was.
-    expect(invoicePosts.map((b) => b.BillEmail ?? null)).toEqual([null, own, own, null, null]);
-    expect(invoicePosts[4]).toEqual(invoicePosts[3]);
+    expect(invoicePosts.map((b) => b.BillEmail ?? null)).toEqual([null, own, own, own, null, null]);
+    expect(invoicePosts[5]).toEqual(invoicePosts[4]);
+    // The fourth is a shipped order's (slice H4 of the shipping spec): shipping last, and the check's made-up address.
+    expect((invoicePosts[3]!.Line as { Description: string }[]).at(-1)!.Description).toBe("Shipping");
+    expect(invoicePosts.map((b) => b.ShipAddr !== undefined)).toEqual([false, false, false, true, false, false]);
+    expect(byKey.store_invoice_shipped).toMatchObject({ outcome: "as_expected", learned: { wrong: [], found: true, lines: 2, linked: true, beforeTax: 300, tax: 0 } });
     expect((invoicePosts[2]!.Line as unknown[]).length).toBe(2);
     expect(byKey.store_invoice_create).toMatchObject({ outcome: "as_expected", learned: { wrong: [], found: true, linked: true, emailStatus: "NotSet" } });
     expect(invoicePosts.every((b) => b.EmailStatus === "NotSet")).toBe(true);
@@ -86,7 +90,7 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     expect(all.filter((m) => m.qboId === null).map((m) => [m.kind, m.lastCode, m.closedAt !== null]).sort()).toEqual([["family", "fault_6240", true], ["parent", "fault_6240", true]]);
     expect(byKey.duplicate_name_other_parent).toMatchObject({ outcome: "learned", learned: { code: "fault_6240" } });
     // This stub, as QuickBooks may, makes a second invoice for the repeat: the check voids both (repeat_request_id).
-    expect(made.map((m) => m.kind).sort()).toEqual(["family", "family", "invoice", "invoice", "invoice", "invoice", "invoice", "parent", "student"]);
+    expect(made.map((m) => m.kind).sort()).toEqual(["family", "family", "invoice", "invoice", "invoice", "invoice", "invoice", "invoice", "parent", "student"]);
     expect(byKey.repeat_request_id).toMatchObject({ outcome: "learned", code: null, learned: { second: "accepted", sameRecord: false, made: 2 } });
     expect(made.every((m) => m.closedAt !== null)).toBe(true);
     expect(checkCustomers()).toHaveLength(4);

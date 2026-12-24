@@ -1944,6 +1944,132 @@ test("the store's QuickBooks checkout, for the owner to look at", async ({ page,
   }
 });
 
+// Shipping on a QuickBooks invoice (docs/superpowers/specs/2026-12-22-store-shipping-design.md, slice H4): Store
+// settings' Shipping card with no product, with one and with one that can't be billed any more; Retire's dialog on the
+// product shipping is billed as; a bag being shipped, its button naming the online payment; and the shipped order
+// waiting for payment and paid. Everything is stored here and put back after. The family's link names a customer whose id
+// is digits for the bag's pictures alone (the seed's are not, on purpose), and no QuickBooks token is held then: nothing
+// is checked out, saved or retired, and nothing reaches Intuit.
+test("shipping on QuickBooks invoices, for the owner to look at", async ({ page, context }, info) => {
+  test.setTimeout(120_000);
+  const waiting = "57a0e000-0000-4000-8000-0000000000e5", paid = "57a0e000-0000-4000-8000-0000000000e6", soldAs = "57a0e000-0000-4000-8000-0000000000e7";
+  const portalItems = [E2E_STORE.shirt, E2E_STORE.hoodie, E2E_STORE.ticket];
+  const [own] = await sql<{ familyId: string; placedBy: string }[]>`SELECT family_id AS "familyId", placed_by AS "placedBy" FROM store_order WHERE id = ${E2E_STORE.ownPaid}`;
+  const picture = async (name: string) => {
+    await settle(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), name).toBeLessThanOrEqual(0);
+    await page.screenshot(shot(name, info.project.name));
+  };
+  const ships = (product: string | null, on: boolean) => {
+    const value = sql.json({ on, flatCents: 800, heavyCents: 300, ...(product ? { product: { id: product, scope: REALM } } : {}) });
+    return sql`INSERT INTO setting (key, value) VALUES ('store.shipping', ${value}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+  };
+  const storeIn = (where: string) => sql`UPDATE setting SET value = ${sql.json({ where })} WHERE key = 'store.where'`;
+  const orders = [waiting, paid];
+  try {
+    await sql`INSERT INTO setting (key, value) VALUES ('quickbooks.store.books', ${sql.json({ realmId: REALM, readAt: new Date().toISOString(), tracksQuantity: true, salesTax: true, accounts: [] })}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+    await sql`INSERT INTO qbo_item (qbo_id, name, type, active, unit_price_cents, taxable, category, realm_id) VALUES
+      ('9301', 'Shipping and handling', 'Service', true, 800, true, null, ${REALM}), ('9302', 'Spirit wear sales', 'NonInventory', true, 1800, true, null, ${REALM})`;
+
+    // Store settings, the store in QuickBooks.
+    await storeIn("quickbooks");
+    const states = [["none", null, true, false], ["chosen", "9301", true, true], ["gone", "9301", false, true]] as const;
+    for (const [state, product, active, on] of states) {
+      await ships(product, on);
+      await sql`UPDATE qbo_item SET active = ${active} WHERE qbo_id = '9301' AND realm_id = ${REALM}`;
+      for (const scheme of SCHEMES) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.goto("/staff/settings/store");
+        const field = page.getByLabel("QuickBooks product");
+        await expect(field).toBeVisible();
+        await expect(field).toHaveValue(state === "chosen" ? "9301" : "");
+        await expect(page.getByText("can't be billed any more. Choose another product.")).toHaveCount(state === "gone" ? 1 : 0);
+        await picture(`store-h4-settings-${state}-${scheme}`);
+      }
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    if (info.project.name === "desktop") {
+      const size = page.viewportSize()!;
+      await page.setViewportSize({ width: 2560, height: 1440 });
+      await page.goto("/staff/settings/store");
+      await picture("store-h4-settings-gone-2560");
+      await page.setViewportSize(size);
+    }
+    await sql`UPDATE qbo_item SET active = true WHERE qbo_id = '9301' AND realm_id = ${REALM}`;
+
+    // Retire, on the product shipping is billed as. Nothing is pressed in it.
+    await sql`INSERT INTO store_item (id, source, source_id, name, shown, place) VALUES (${soldAs}, 'quickbooks', '9301', 'Shipping and handling', false, 1)`;
+    await sql`INSERT INTO store_option (item_id, source_id, name, price_cents, stock, stock_at_source, place) VALUES (${soldAs}, '9301', 'One size', 800, null, false, 1)`;
+    await page.goto("/staff/store/items");
+    await page.getByRole("checkbox", { name: /Shipping and handling/ }).check();
+    if (info.project.name === "phone") await page.getByRole("button", { name: /selected · Actions/ }).click();
+    await page.getByRole("button", { name: "Retire 1 item" }).click();
+    const retire = page.getByRole("dialog");
+    await expect(retire.getByText("Shipping and handling is used for shipping store orders. No new invoice for it can be made from the portal.")).toBeVisible();
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot({ path: `test-results/screenshots/store-h4-retire-${scheme}-${info.project.name}.png` });
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+
+    // The family's side, in the portal's own store paid through QuickBooks.
+    await storeIn("portal");
+    await sql`INSERT INTO qbo_store_item (item_id, item_qbo_id, realm_id) SELECT id, '9302', ${REALM} FROM store_item WHERE id IN ${sql(portalItems)}`;
+    await sql`UPDATE store_item SET ships = 'yes' WHERE id IN ${sql(portalItems)}`;
+    await context.addCookies([parentSessionCookie()]);
+    await sql`INSERT INTO qbo_customer (qbo_id, display_name, active, type_qbo_id, sync_token) VALUES ('7700', 'Quetzalcoatl Family', true, 'E2E-T1', '0')`;
+    await withoutQuickBooksTokens(sql, async () => {
+      await sql`UPDATE accounting_link SET customer_id = '7700' WHERE family_id = ${own!.familyId} AND realm_id = ${REALM}`;
+      await page.goto("/store/bag");
+      await page.getByRole("radio", { name: /^Ship it/ }).check();
+      await page.getByLabel("ZIP code").fill("62701");
+      await expect(page.getByText("Total before tax")).toHaveCount(0); // the bag's total is as it was (mayAddTax() is left alone)
+      for (const scheme of SCHEMES) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await picture(`store-h4-bag-${scheme}`);
+      }
+      await page.emulateMedia({ colorScheme: "light" });
+      await sql`UPDATE accounting_link SET customer_id = 'E2E-FAMILY' WHERE family_id = ${own!.familyId} AND realm_id = ${REALM}`;
+    });
+
+    await sql`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, ship_cents, pay_plugin, provider_ref, pay_url, paid_at, created_at) VALUES
+      (${waiting}, ${own!.familyId}, ${own!.placedBy}, 'portal', 'waiting', 4400, 800, 'quickbooks', ${waiting}, 'https://connect.intuit.com/t/scs-v1-e2e-screenshot', null, now() - interval '5 minutes'),
+      (${paid}, ${own!.familyId}, ${own!.placedBy}, 'portal', 'paid', 2600, 800, 'quickbooks', ${paid}, null, now() - interval '1 hour', now() - interval '2 hours')`;
+    await sql`INSERT INTO store_order_line (order_id, option_id, item_name, option_name, for_name, quantity, price_cents) VALUES
+      (${waiting}, ${E2E_STORE.shirtYouthM}, 'Marching band T-shirt', 'Youth M', 'Xochitl', 2, 1800),
+      (${paid}, ${E2E_STORE.shirtYouthL}, 'Marching band T-shirt', 'Youth L', 'Xochitl', 1, 1800)`;
+    for (const id of orders) await sql`INSERT INTO store_order_address (order_id, name, line1, line2, city, state, zip) VALUES (${id}, 'Zelda Quetzalcoatl', '12 Example Street', 'Apt 4', 'Springfield', 'IL', '62701')`;
+    await sql`INSERT INTO qbo_store_invoice (order_id, family_id, customer_qbo_id, realm_id, state, invoice_qbo_id, invoice_sync_token, pay_url) VALUES
+      (${waiting}, ${own!.familyId}, 'E2E-FAMILY', ${REALM}, 'invoiced', '7704', '0', 'https://connect.intuit.com/t/scs-v1-e2e-screenshot'),
+      (${paid}, ${own!.familyId}, 'E2E-FAMILY', ${REALM}, 'paid', '7705', '0', null)`;
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/store/orders/${waiting}`);
+      await expect(page.getByRole("link", { name: "Pay $44.00 online" })).toBeVisible();
+      await expect(page.getByText("12 Example Street").first()).toBeVisible();
+      await picture(`store-h4-order-waiting-${scheme}`);
+      await page.goto(`/store/orders/${paid}`);
+      await expect(page.getByText("12 Example Street").first()).toBeVisible();
+      await picture(`store-h4-order-paid-${scheme}`);
+    }
+  } finally {
+    await sql`UPDATE accounting_link SET customer_id = 'E2E-FAMILY' WHERE customer_id = '7700'`;
+    await sql`DELETE FROM qbo_customer WHERE qbo_id = '7700'`;
+    await sql`DELETE FROM qbo_store_invoice WHERE order_id IN ${sql(orders)}`;
+    await sql`DELETE FROM store_order_address WHERE order_id IN ${sql(orders)}`;
+    await sql`DELETE FROM store_order_line WHERE order_id IN ${sql(orders)}`;
+    await sql`DELETE FROM store_order WHERE id IN ${sql(orders)}`;
+    await sql`DELETE FROM qbo_store_item WHERE item_id IN ${sql(portalItems)}`;
+    await sql`DELETE FROM store_option WHERE item_id = ${soldAs}`;
+    await sql`DELETE FROM store_item WHERE id = ${soldAs}`;
+    await sql`UPDATE store_item SET ships = 'no' WHERE id IN ${sql(portalItems)}`;
+    await sql`DELETE FROM qbo_item WHERE qbo_id IN ('9301', '9302') AND realm_id = ${REALM}`;
+    await sql`DELETE FROM setting WHERE key IN ('store.shipping', 'quickbooks.store.books')`;
+    await storeIn("portal");
+  }
+});
+
 // Undo this payment on an order marked paid by hand (issue #339): Store orders with its button and its confirm open, light
 // and dark, at each project's width; then its press, the answer under the page's head, and the parent's order to pay
 // again. The order is stored here and taken away after, and its size put back as it was.

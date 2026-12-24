@@ -33,6 +33,7 @@ import { setting, storeItem, storeOption } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { PLUGINS_ON_KEY, type Plugin, type StorePortalLink } from "@/plugins/types";
 import { STORE_WHERE_KEY } from "./rules";
+import { turnShippingOff } from "./shipping-off";
 import { booksCatalog, storedWhere } from "./where";
 
 /**
@@ -168,5 +169,7 @@ export async function moveIntoBooks(tx: Tx, plugin: Plugin, o: { scope: string; 
       hidden: plan.rows.filter((x) => x.shown && x.outcome !== "moves").length,
       // What each item was, as the move and the read's save change it: its name, whether families saw it, and its product.
       items: plan.rows.map((x) => ({ id: x.id, name: x.name, shown: x.shown, product: x.product, outcome: x.outcome === "moves" ? "moved" : x.outcome })) } }, tx);
+  // Another store starts with shipping off, as a move on Store settings leaves it (setStoreWhere()).
+  await turnShippingOff(tx, { actor: o.actor, permission: o.press.permission, ip: o.press.ip });
   return null;
 }

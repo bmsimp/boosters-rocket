@@ -24,7 +24,7 @@ import { isUuid } from "@/lib/seasons/ids";
 import { toCents } from "@/lib/cents";
 import { pluginOn } from "@/plugins/index";
 import type { StoreCheckoutAnswer, StoreCheckoutOrder, StoreOrderStanding } from "@/plugins/types";
-import { INVOICE_WRITES, isQboId, qboCreateStoreInvoice, qboInvoices, qboVoidInvoice, WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
+import { INVOICE_WRITES, isQboId, qboCreateStoreInvoice, qboInvoices, qboVoidInvoice, WORKER_ACTOR, type StoreShipTo } from "@/plugins/quickbooks/connection/client";
 import { requestIdOf } from "@/plugins/quickbooks/connection/request-id";
 import { errorNeedsAdmin, QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
@@ -32,6 +32,7 @@ import { afterFailedTry, classify } from "@/plugins/quickbooks/writes/write-rule
 import { ROSTER_LOCK, shapeHolds } from "@/plugins/quickbooks/books/shape";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { customerOfFamily } from "@/plugins/quickbooks/links/links";
+import { sendsShipTo, shippingItem, shipToOf } from "./shipping";
 
 const SEND_TIMEOUT_MS = 10_000;
 const READ_TIMEOUT_MS = 8_000;
@@ -55,17 +56,28 @@ export type StoreStep = "done" | "waiting" | "stuck" | "refused" | "kept";
 
 export const isStoreWrite = (w: QueuedWrite): w is StoreInvoiceWrite => w.op === "store_invoice_create" || w.op === "store_invoice_void";
 
-/** An invoice as the portal reads one back: its id, version, customer, amounts in cents, private note and Pay online link. */
-type Invoice = { qboId: string; syncToken: string | null; customerQboId: string | null; totalCents: number; balanceCents: number; note: string; link: string | null };
+/** An invoice as the portal reads one back: its id, version, customer, amounts in cents (`taxCents`: the sales tax in its total, null when it can't be read), private note and Pay online link. */
+type Invoice = { qboId: string; syncToken: string | null; customerQboId: string | null; totalCents: number; taxCents: number | null; balanceCents: number; note: string; link: string | null };
 function invoiceOf(raw: Record<string, unknown>): Invoice | null {
   const qboId = typeof raw.Id === "string" && isQboId(raw.Id) ? raw.Id : null;
   const syncToken = typeof raw.SyncToken === "string" && /^\d{1,20}$/.test(raw.SyncToken) ? raw.SyncToken : null;
   const totalCents = toCents(raw.TotalAmt), balanceCents = toCents(raw.Balance);
   if (qboId === null || totalCents === null || balanceCents === null) return null;
   const customer = (raw.CustomerRef as { value?: unknown } | null | undefined)?.value;
-  return { qboId, syncToken, customerQboId: typeof customer === "string" ? customer : null, totalCents, balanceCents,
+  return { qboId, syncToken, customerQboId: typeof customer === "string" ? customer : null, totalCents, taxCents: taxOf(raw.TxnTaxDetail), balanceCents,
     note: typeof raw.PrivateNote === "string" ? raw.PrivateNote : "", link: payLinkOf(raw.InvoiceLink) };
 }
+/** The sales tax QuickBooks added: none without a tax detail, null for one that can't be read. */
+function taxOf(detail: unknown): number | null {
+  if (detail === undefined || detail === null) return 0;
+  const cents = toCents((detail as { TotalTax?: unknown }).TotalTax);
+  return cents !== null && cents >= 0 ? cents : null;
+}
+/**
+ * Whether an invoice bills exactly the order: its total, less the sales tax QuickBooks added, is the order's. Asked of
+ * a shipped order's alone (the shipping spec, slice H4): added tax could otherwise hide a shipping line that went missing.
+ */
+const billsTheOrder = (i: Invoice, orderCents: number) => i.taxCents !== null && i.totalCents - i.taxCents === orderCents;
 /** Only an https address is ever kept as a Pay online link, and sent to a browser: never a script, a data address or plain http. */
 export function payLinkOf(v: unknown): string | null {
   if (typeof v !== "string" || v.length > 2000) return null;
@@ -220,16 +232,43 @@ async function tryFailed(item: Item, r: Row, code: string, sent: boolean, now: D
   return went ? next.state : "stuck";
 }
 
-/** The invoice is made: the item done, the row invoiced, the family's figures marked behind, in one transaction. */
+type VoidWhy = "wrong_total" | "order_closed";
+/** What a shipped order must still be for its invoice to stand, or null for one to pick up, whose total isn't checked. */
+async function shippedOrder(orderId: string, tx?: Tx): Promise<{ totalCents: number; waiting: boolean } | null> {
+  const [o] = await (tx ?? db).select({ totalCents: storeOrder.totalCents, shipCents: storeOrder.shipCents, state: storeOrder.state }).from(storeOrder).where(eq(storeOrder.id, orderId));
+  return o && o.shipCents !== null ? { totalCents: o.totalCents, waiting: o.state === "waiting" } : null;
+}
+/** Why a shipped order's invoice can't stand, or null when it can. */
+const cantStand = (o: { totalCents: number; waiting: boolean } | null, inv: Invoice): VoidWhy | null =>
+  (o === null ? null : !billsTheOrder(inv, o.totalCents) ? "wrong_total" : !o.waiting ? "order_closed" : null);
+
+/**
+ * Queues the void of a shipped order's invoice that can't stand, in the caller's transaction, which has just put its
+ * row at `being_voided` with no Pay online link: the order loses its link too, and the audit row holds both totals.
+ * Whether anything was paid on it is read live as the void is sent (sendStoreWrite()): then it is kept, for the treasurer.
+ */
+async function askVoid(tx: Tx, r: Row, inv: Invoice, why: VoidWhy, orderCents: number, was: string, actor: Actor): Promise<Item> {
+  await tx.update(storeOrder).set({ payUrl: null, updatedAt: new Date() }).where(and(eq(storeOrder.id, r.orderId), eq(storeOrder.state, "waiting")));
+  await markMoneyStale(tx, r.familyId);
+  const item = await queueItem(tx, { op: "store_invoice_void", orderId: r.orderId, invoiceQboId: inv.qboId, customerQboId: inv.customerQboId !== null && isQboId(inv.customerQboId) ? inv.customerQboId : r.customerQboId, why },
+    { realmId: r.realmId, familyId: r.familyId, label: why === "wrong_total" ? "store invoice with a wrong total" : "store order closed", nextTryAt: new Date(Date.now() + LEASE_MS) });
+  await writeAudit({ actor, action: why === "wrong_total" ? "quickbooks.store_invoice.wrong_total" : "quickbooks.store_invoice.void_asked", targetType: "store_order", targetId: r.orderId,
+    before: { state: was }, after: { state: "being_voided", why, invoiceQboId: inv.qboId, orderCents, totalCents: inv.totalCents, taxCents: inv.taxCents, balanceCents: inv.balanceCents, queueId: item.id } }, tx);
+  return item;
+}
+
+/** The invoice is made: the item done, the row invoiced, the family's figures marked behind, in one transaction. A shipped order's that can't stand is voided instead, at once: `refused` once it is, so its bag comes back. */
 async function created(item: Item, w: Extract<StoreInvoiceWrite, { op: "store_invoice_create" }>, r: Row, inv: Invoice, how: "sent" | "found", actor: Actor, mayWait: boolean): Promise<StoreStep> {
   // Kept on the item first, in a statement of its own, so an invoice QuickBooks made is named even when the finish below can't take its lock in time.
   await db.update(writeQueue).set({ resultQboId: inv.qboId, updatedAt: new Date() })
     .where(and(eq(writeQueue.id, item.id), inArray(writeQueue.state, ["waiting", "given_up"]), isNull(writeQueue.resultQboId)));
-  const finish = (wait: "10s" | "4min") => db.transaction(async (tx): Promise<StoreStep> => {
+  const finish = (wait: "10s" | "4min") => db.transaction(async (tx): Promise<StoreStep | Item> => {
     const live = await lockForFinish(tx, item, wait);
     if (live) await itemDone(tx, item, how, inv.qboId, actor);
     const elsewhere = inv.customerQboId !== w.customerQboId;
-    const [made] = await tx.update(qboStoreInvoice).set({ state: "invoiced", invoiceQboId: inv.qboId, invoiceSyncToken: inv.syncToken, payUrl: inv.link, lastCode: null, updatedAt: new Date(),
+    const order = await shippedOrder(r.orderId, tx);
+    const wrong = cantStand(order, inv);
+    const [made] = await tx.update(qboStoreInvoice).set({ state: wrong ? "being_voided" : "invoiced", invoiceQboId: inv.qboId, invoiceSyncToken: inv.syncToken, payUrl: wrong ? null : inv.link, lastCode: null, updatedAt: new Date(),
       ...(elsewhere ? { flag: "other_customer" as const } : {}) })
       .where(and(eq(qboStoreInvoice.orderId, r.orderId), inArray(qboStoreInvoice.state, ["being_invoiced", "stuck"]))).returning({ id: qboStoreInvoice.orderId });
     if (!made) {
@@ -241,18 +280,35 @@ async function created(item: Item, w: Extract<StoreInvoiceWrite, { op: "store_in
       return live ? "done" : "stuck";
     }
     await markMoneyStale(tx, r.familyId);
-    if (inv.link) await keepPayLink(tx, r.orderId, inv.link);
+    if (inv.link && !wrong) await keepPayLink(tx, r.orderId, inv.link);
     await writeAudit({ actor, action: "quickbooks.store_invoice.made", targetType: "store_order", targetId: r.orderId,
-      before: { state: r.state }, after: { state: "invoiced", invoiceQboId: inv.qboId, customerQboId: inv.customerQboId, totalCents: inv.totalCents, how, queueId: item.id, payLink: inv.link !== null,
+      before: { state: r.state }, after: { state: wrong ? "being_voided" : "invoiced", invoiceQboId: inv.qboId, customerQboId: inv.customerQboId, totalCents: inv.totalCents, how, queueId: item.id, payLink: inv.link !== null && !wrong,
         ...(elsewhere ? { flag: "other_customer" } : {}), ...(live ? {} : { queue: "given_up" }) } }, tx);
-    return "done";
+    return wrong && order ? askVoid(tx, r, inv, wrong, order.totalCents, "invoiced", actor) : "done";
   });
-  try {
-    return await finish("10s");
-  } catch (e) {
+  const ended = await finish("10s").catch((e: unknown) => {
     if (!mayWait || codeOf(e) !== "55P03") throw e;
     return finish("4min");
-  }
+  });
+  if (typeof ended === "string") return ended;
+  return (await tryVoidNow(ended, mayWait, actor)) ? "refused" : "done";
+}
+
+/** Tries a void just queued, at once. Whether nothing can be paid on the invoice any more; the worker tries again otherwise. */
+const tryVoidNow = (item: Item, mayWait: boolean, actor?: Actor): Promise<boolean> =>
+  sendStoreWrite(item, new Date(), { mayWait, actor }).then((step) => step === "done", () => false);
+
+/** A shipped order's invoice read later with a total that isn't the order's: voided, unless its void is under way or the treasurer has it already. Whether it is voided now. */
+async function voidWrongTotal(r: Row, inv: Invoice): Promise<boolean> {
+  const item = await db.transaction(async (tx) => {
+    const open = await tx.select({ id: writeQueue.id }).from(writeQueue).where(and(inArray(writeQueue.state, ["waiting", "stuck"]), sql`${writeQueue.request}->>'orderId' = ${r.orderId}`));
+    const order = open.length ? null : await shippedOrder(r.orderId, tx);
+    if (!order) return null;
+    const [moving] = await tx.update(qboStoreInvoice).set({ state: "being_voided", payUrl: null, updatedAt: new Date() })
+      .where(and(eq(qboStoreInvoice.orderId, r.orderId), eq(qboStoreInvoice.invoiceQboId, inv.qboId), inArray(qboStoreInvoice.state, ["invoiced", "stuck"]), isNull(qboStoreInvoice.flag))).returning();
+    return moving ? askVoid(tx, moving, inv, "wrong_total", order.totalCents, r.state, SYSTEM) : null;
+  });
+  return item !== null && tryVoidNow(item, false);
 }
 
 /** The invoice is voided: the item done, the row voided, the family's figures marked behind. */
@@ -265,7 +321,7 @@ async function voided(item: Item, w: Extract<StoreInvoiceWrite, { op: "store_inv
     if (!ended) return live ? "done" : "stuck";
     await markMoneyStale(tx, r.familyId);
     await writeAudit({ actor, action: "quickbooks.store_invoice.voided", targetType: "store_order", targetId: r.orderId,
-      before: { state: r.state, invoiceQboId: w.invoiceQboId }, after: { state: "voided", why: "not_paid_in_time", how, queueId: item.id, ...(live ? {} : { queue: "given_up" }) } }, tx);
+      before: { state: r.state, invoiceQboId: w.invoiceQboId }, after: { state: "voided", why: w.why ?? "not_paid_in_time", how, queueId: item.id, ...(live ? {} : { queue: "given_up" }) } }, tx);
     return "done";
   });
 }
@@ -303,6 +359,9 @@ async function voidKept(item: Item, r: Row, flag: NonNullable<Row["flag"]> | nul
  * read first, strictly, and one carrying the order's id in its private note is taken as made. What QuickBooks refuses
  * is not queued: the invoice is refused.
  *
+ * A shipped order's create (`shipTo`) carries its address, read from the order's own row as it goes. Once the order has
+ * closed, or its address is gone, none is made.
+ *
  * The void: the invoice is read live before every send and voided only when nothing has been paid on it (its balance is
  * its total), from the version just read. One already voided (a total of 0) is taken as done; one with anything paid,
  * or gone from the customer's invoices, is never voided by the portal: it is flagged for the treasurer.
@@ -328,6 +387,12 @@ export async function sendStoreWrite(item: Item, now: Date, o: { mayWait: boolea
       // An invoice an earlier try kept on the item, not found on the customer now: never made again. Staff look at it.
       if (item.resultQboId !== null) return tryFailed(item, r, "made_not_found", true, now, actor);
     }
+    let shipTo: StoreShipTo | null = null;
+    if (w.shipTo !== undefined) {
+      const [o] = await db.select({ state: storeOrder.state }).from(storeOrder).where(eq(storeOrder.id, r.orderId));
+      shipTo = await shipToOf(r.orderId);
+      if (o?.state !== "waiting" || shipTo === null) return createRefused(item, r, "order_closed", actor);
+    }
     // Marked as maybe sent before it goes, only while it is still waiting, so whoever takes it next looks for the invoice first.
     const [still] = await db.update(writeQueue).set({ sent: true, updatedAt: new Date() }).where(and(eq(writeQueue.id, item.id), eq(writeQueue.state, "waiting")))
       .returning({ id: writeQueue.id });
@@ -335,7 +400,7 @@ export async function sendStoreWrite(item: Item, now: Date, o: { mayWait: boolea
     let answer: Record<string, unknown>;
     try {
       // The bill-to address is the one the queued create carries: the ordering guardian's own, as it was when they ordered.
-      const ask = { customerQboId: w.customerQboId, lines: w.lines, orderId: r.orderId, billEmail: w.billEmail };
+      const ask = { customerQboId: w.customerQboId, lines: w.lines, orderId: r.orderId, billEmail: w.billEmail, ...(w.shipTo && shipTo ? { shipTo } : {}) };
       answer = await qboCreateStoreInvoice(ask, sendOptions(item, o.mayWait, "invoice.storeCreate", ask));
     } catch (e) {
       if (!(e instanceof QboError)) throw e;
@@ -346,7 +411,9 @@ export async function sendStoreWrite(item: Item, now: Date, o: { mayWait: boolea
     const inv = invoiceOf(answer);
     if (!inv) return tryFailed(item, r, "bad_answer", true, now, actor);
     // A create's answer carries no Pay online link: the invoice is read back with it (include=invoiceLink).
-    const withLink = inv.link ? inv : await invoicesOf([w.customerQboId], item.realmId, o.mayWait).then((all) => all.find((i) => i.qboId === inv.qboId) ?? inv).catch(() => inv);
+    // A shipped order's that can't stand needs none.
+    const stands = w.shipTo === undefined || cantStand(await shippedOrder(r.orderId), inv) === null;
+    const withLink = inv.link || !stands ? inv : await invoicesOf([w.customerQboId], item.realmId, o.mayWait).then((all) => all.find((i) => i.qboId === inv.qboId) ?? inv).catch(() => inv);
     return created(item, w, r, withLink, "sent", actor, o.mayWait);
   }
   let invoices: Invoice[];
@@ -359,7 +426,8 @@ export async function sendStoreWrite(item: Item, now: Date, o: { mayWait: boolea
   const inv = invoices.find((i) => i.qboId === w.invoiceQboId);
   if (!inv) return voidKept(item, r, "missing", "invoice_gone", actor);
   if (inv.totalCents === 0) return voided(item, w, r, "found", actor);
-  if (inv.balanceCents < inv.totalCents) return voidKept(item, r, inv.balanceCents <= 0 ? null : "part_paid", "paid", actor);
+  // A fully paid one reads paid at the order's next read, but never when its total is wrong: that one is the treasurer's.
+  if (inv.balanceCents < inv.totalCents) return voidKept(item, r, inv.balanceCents <= 0 && w.why === undefined ? null : "part_paid", "paid", actor);
   if (inv.syncToken === null) return tryFailed(item, r, "check_bad_answer", item.sent, now, actor);
   const [current] = await db.select({ state: writeQueue.state }).from(writeQueue).where(eq(writeQueue.id, item.id));
   if (current?.state !== "waiting") return "stuck";
@@ -423,7 +491,11 @@ export async function beginStoreCheckout(order: StoreCheckoutOrder): Promise<Sto
         .where(eq(storeOrderLine.orderId, o.id)).orderBy(asc(storeOrderLine.itemName), asc(storeOrderLine.optionName), asc(storeOrderLine.forName), asc(storeOrderLine.id)))
         .map((l) => ({ ...l, qboId: itemOfSize(l) }));
       if (lines.length === 0 || !(await allSold(tx, lines, realmId))) return null;
-      if (lines.reduce((n, l) => n + l.quantity * l.priceCents, 0) !== o.totalCents) return null;
+      if (lines.reduce((n, l) => n + l.quantity * l.priceCents, 0) + (o.shipCents ?? 0) !== o.totalCents) return null;
+      // Shipping's own line, last, so the invoice is named by what was ordered. An order that ships for nothing has none.
+      const shipItem = o.shipCents ? await shippingItem(realmId, tx) : null;
+      if (o.shipCents && shipItem === null) return null;
+      const shipLines = shipItem === null ? [] : [{ itemQboId: shipItem, quantity: 1, unitCents: o.shipCents!, description: "Shipping" }];
       const [who] = await tx.select({ email: parent.email }).from(parent).where(eq(parent.id, o.placedBy));
       if (!who || who.email.length > 100) return null;
       const actor: Actor = { door: "parent", id: o.placedBy, label: who.email };
@@ -431,11 +503,12 @@ export async function beginStoreCheckout(order: StoreCheckoutOrder): Promise<Sto
       // The plugin's reference for the order is the order's own id, kept in this transaction, so an order whose invoice is on its way always names it.
       await tx.update(storeOrder).set({ providerRef: o.id, updatedAt: new Date() }).where(eq(storeOrder.id, o.id));
       const w: StoreInvoiceWrite = { op: "store_invoice_create", orderId: o.id, customerQboId: customer,
-        lines: lines.map((l) => ({ itemQboId: l.qboId!, quantity: l.quantity, unitCents: l.priceCents, description: lineWords(l) })), billEmail: who.email };
+        lines: [...lines.map((l) => ({ itemQboId: l.qboId!, quantity: l.quantity, unitCents: l.priceCents, description: lineWords(l) })), ...shipLines],
+        ...(o.shipCents === null ? {} : { shipTo: await sendsShipTo(realmId, tx) }), billEmail: who.email };
       const item = await queueItem(tx, w, { realmId, familyId: o.familyId, label: who.email, nextTryAt: new Date(Date.now() + LEASE_MS) });
       await writeAudit({ actor, action: "quickbooks.store_invoice.asked", targetType: "store_order", targetId: o.id,
         after: { state: "being_invoiced", family: String(o.familyId), customerQboId: customer, totalCents: o.totalCents,
-          lines: w.lines.map((l) => ({ itemQboId: l.itemQboId, quantity: l.quantity, unitCents: l.unitCents })), queueId: item.id } }, tx);
+          lines: w.lines.map((l) => ({ itemQboId: l.itemQboId, quantity: l.quantity, unitCents: l.unitCents })), ...(o.shipCents === null ? {} : { shipCents: o.shipCents, shipTo: w.shipTo }), queueId: item.id } }, tx);
       return { item, actor, customer, realmId };
     });
     if (!made) return { ok: false, words: STORE_INVOICE_COPY.cantNow };
@@ -494,14 +567,14 @@ async function noteRead(r: Row, to: { state?: StoreInvoiceState; flag?: NonNulla
  * stands. Paid in full: paid, for its total (with any sales tax QuickBooks added). Voided (a total of 0), refused, or
  * ended by a change of company: closed unpaid. Still being made, or owing anything: open. The invoices are read live,
  * strictly, once for all their customers, and only in the company the roster was read from; while QuickBooks is off
- * nothing is asked and nothing answered. A read QuickBooks fails throws, so the worker's store job counts it.
+ * nothing is asked and nothing answered. A shipped order's invoice whose total isn't the order's is voided. A read QuickBooks fails throws, so the worker's store job counts it.
  */
 export async function storeInvoiceStates(refs: readonly string[]): Promise<Map<string, StoreOrderStanding>> {
   const out = new Map<string, StoreOrderStanding>();
   const ids = [...new Set(refs.filter(isUuid))];
   if (ids.length === 0 || !(await pluginOn("quickbooks"))) return out;
   const rows = await db.select().from(qboStoreInvoice).where(inArray(qboStoreInvoice.orderId, ids));
-  const totals = new Map((await db.select({ id: storeOrder.id, totalCents: storeOrder.totalCents }).from(storeOrder).where(inArray(storeOrder.id, ids))).map((o) => [o.id, o.totalCents]));
+  const orders = new Map((await db.select({ id: storeOrder.id, totalCents: storeOrder.totalCents, shipCents: storeOrder.shipCents }).from(storeOrder).where(inArray(storeOrder.id, ids))).map((o) => [o.id, o]));
   const realmId = await writableCompany();
   const toRead = rows.filter((r) => r.invoiceQboId !== null && ["invoiced", "being_voided", "stuck"].includes(r.state));
   const readable = toRead.filter((r) => r.realmId === realmId && isQboId(r.customerQboId));
@@ -512,8 +585,9 @@ export async function storeInvoiceStates(refs: readonly string[]): Promise<Map<s
     if (r.state === "voided" || r.state === "refused" || r.state === "ended") { out.set(r.orderId, { state: "expired", paidCents: null }); continue; }
     if (!readable.includes(r)) { out.set(r.orderId, { state: "open", paidCents: null }); continue; }
     const inv = invoices.find((i) => i.qboId === r.invoiceQboId);
+    const order = orders.get(r.orderId);
     if (!inv) {
-      await noteRead(r, { flag: "missing", why: "missing", inv: { qboId: r.invoiceQboId!, syncToken: null, customerQboId: null, totalCents: 0, balanceCents: 0, note: "", link: null } });
+      await noteRead(r, { flag: "missing", why: "missing", inv: { qboId: r.invoiceQboId!, syncToken: null, customerQboId: null, totalCents: 0, taxCents: 0, balanceCents: 0, note: "", link: null } });
       out.set(r.orderId, { state: "open", paidCents: null });
       continue;
     }
@@ -521,9 +595,12 @@ export async function storeInvoiceStates(refs: readonly string[]): Promise<Map<s
     if (inv.totalCents === 0 && r.state !== "being_voided") {
       await noteRead(r, { state: "voided", why: "voided_in_quickbooks", inv });
       out.set(r.orderId, { state: "expired", paidCents: null });
+    } else if (order && order.shipCents !== null && inv.totalCents > 0 && !billsTheOrder(inv, order.totalCents)) {
+      // Never paid and never a Pay online link, whatever its balance: voided, or the treasurer's once anything is paid on it.
+      out.set(r.orderId, { state: (await voidWrongTotal(r, inv)) ? "expired" : "open", paidCents: null });
     } else if (inv.totalCents > 0 && inv.balanceCents <= 0) {
       // An invoice lowered below the order's total is never read as paid: the core refuses it as short (store.order.paid_short), every time.
-      if (inv.totalCents >= (totals.get(r.orderId) ?? Number.MAX_SAFE_INTEGER)) await noteRead(r, { state: "paid", why: "paid", inv });
+      if (inv.totalCents >= (order?.totalCents ?? Number.MAX_SAFE_INTEGER)) await noteRead(r, { state: "paid", why: "paid", inv });
       out.set(r.orderId, { state: "paid", paidCents: inv.totalCents });
     } else {
       if (inv.balanceCents < inv.totalCents) await noteRead(r, { flag: "part_paid", link: inv.link, why: "part_paid", inv });
@@ -623,16 +700,21 @@ export async function lookForStoreInvoice(orderId: string, actor: Actor): Promis
 
 /** The invoice that took a missing one's place is the order's from now on, its Pay online link too: read, paid and voided as any other. */
 async function keepReplacement(r: Row, inv: Invoice, actor: Actor): Promise<void> {
-  await db.transaction(async (tx) => {
+  const wrongOne = await db.transaction(async (tx) => {
     await tx.execute(sql`set local lock_timeout = '10s'`);
     await tx.execute(sql`select pg_advisory_xact_lock_shared(${ROSTER_LOCK})`);
-    const [kept] = await tx.update(qboStoreInvoice).set({ state: "invoiced", invoiceQboId: inv.qboId, invoiceSyncToken: inv.syncToken, payUrl: inv.link, flag: null, lastCode: null, updatedAt: new Date() })
+    const order = await shippedOrder(r.orderId, tx);
+    const wrong = cantStand(order, inv);
+    const [kept] = await tx.update(qboStoreInvoice).set({ state: wrong ? "being_voided" : "invoiced", invoiceQboId: inv.qboId, invoiceSyncToken: inv.syncToken, payUrl: wrong ? null : inv.link, flag: null, lastCode: null, updatedAt: new Date() })
       .where(and(eq(qboStoreInvoice.orderId, r.orderId), eq(qboStoreInvoice.flag, "missing"), eq(qboStoreInvoice.invoiceQboId, r.invoiceQboId!), inArray(qboStoreInvoice.state, ["invoiced", "stuck"]))).returning({ id: qboStoreInvoice.orderId });
-    if (!kept) return;
+    if (!kept) return null;
+    if (wrong && order) return askVoid(tx, r, inv, wrong, order.totalCents, r.state, actor);
     // The order's old link pays nothing any more: the new one takes its place, or none does until a read brings it.
     await tx.update(storeOrder).set({ payUrl: inv.link, updatedAt: new Date() }).where(and(eq(storeOrder.id, r.orderId), eq(storeOrder.state, "waiting")));
     await markMoneyStale(tx, r.familyId);
     await writeAudit({ actor, action: "quickbooks.store_invoice.found", targetType: "store_order", targetId: r.orderId, before: { state: r.state, flag: r.flag, invoiceQboId: r.invoiceQboId },
       after: { state: "invoiced", flag: null, invoiceQboId: inv.qboId, totalCents: inv.totalCents, balanceCents: inv.balanceCents } }, tx);
+    return null;
   });
+  if (wrongOne) await tryVoidNow(wrongOne, false, actor);
 }

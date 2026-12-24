@@ -6,7 +6,7 @@
  */
 export const QUICKBOOKS_USE = {
   summary: "The portal reads the club's families, members and what each family owes from QuickBooks. "
-    + "It changes something there only when someone asks it to, and it never deletes anything or touches payments.",
+    + "It changes something there only when someone asks it to, or to void an invoice of its own, and it never deletes anything or touches payments.",
 } as const;
 
 /** The same words, for the Health page's QuickBooks line. */

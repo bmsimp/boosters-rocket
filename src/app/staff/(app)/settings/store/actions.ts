@@ -18,10 +18,11 @@ export const setStoreWhereAction = staffAction(WRITE, async (ctx, where: unknown
   return r;
 });
 
-/** Saves whether the club ships orders, and the two amounts, each as typed (saveShipping() reads them). */
-export const saveShippingAction = staffAction(WRITE, async (ctx, on: unknown, flat: unknown, heavy: unknown): Promise<ShippingDone> => {
+/** Saves whether the club ships orders, the two amounts, each as typed, and the books' product it is billed as, by its id, where the card drew that field (saveShipping() checks them all). */
+export const saveShippingAction = staffAction(WRITE, async (ctx, on: unknown, flat: unknown, heavy: unknown, product: unknown = null): Promise<ShippingDone> => {
   if (typeof on !== "boolean" || typeof flat !== "string" || flat.length > 20 || typeof heavy !== "string" || heavy.length > 20) return NOT_FROM_PAGE;
-  const r = await saveShipping({ on, flat, heavy }, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: WRITE });
+  if (product !== null && (typeof product !== "string" || product.length > 40)) return NOT_FROM_PAGE;
+  const r = await saveShipping({ on, flat, heavy, product }, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: WRITE });
   if (r.ok) { revalidatePath("/staff/settings/store"); revalidatePath("/staff/store/items"); revalidatePath("/store", "layout"); }
   return r;
 });

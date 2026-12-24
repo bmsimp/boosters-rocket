@@ -1,0 +1,52 @@
+// Shipping on a store order's QuickBooks invoice (docs/superpowers/specs/2026-12-22-store-shipping-design.md, slice H4):
+// the product shipping is billed as, while it can still be billed, and whether the order's address goes on the invoice
+// and as what. Asks QuickBooks nothing: everything is as last read, of the company the roster was read from. It names no
+// family; the one address it reads is that of the order it is handed. Parent code: the bag and checkout reach it
+// (PARENT_CODE_ELSEWHERE in tests/integration/page-guards.test.ts). Staff's choice of the product is ./shipping-product.ts.
+import "server-only";
+import { and, eq, inArray } from "drizzle-orm";
+import { db, type Tx } from "@/lib/db/client";
+import { qboItem, setting, storeOrderAddress } from "@/lib/db/schema";
+import { shippingSetting } from "@/lib/store/shipping";
+import { isQboId, type StoreShipTo } from "@/plugins/quickbooks/connection/client";
+import { getRosterSource } from "@/plugins/quickbooks/books/source";
+
+/** The accounts and preferences the store last read, as ./catalog.ts keeps them. */
+export const BOOKS_KEY = "quickbooks.store.books";
+/** The kinds of QuickBooks item shipping may be billed as: nothing QuickBooks counts, no category and no bundle. */
+export const SHIPPING_TYPES = ["Service", "NonInventory"] as const;
+
+/** What a product must be to bill shipping as it: active in this company's list as last read, of a kind that can be. */
+export const billable = (realmId: string) => and(eq(qboItem.realmId, realmId), eq(qboItem.active, true), inArray(qboItem.type, [...SHIPPING_TYPES]));
+
+/** The product shipping is billed as in this company, or null when none is chosen, it is another company's, or it can't be billed now. */
+export async function shippingItem(realmId: string, tx?: Tx): Promise<string | null> {
+  const { product } = await shippingSetting(tx);
+  if (!product || product.scope !== realmId || !isQboId(product.id)) return null;
+  const [row] = await (tx ?? db).select({ qboId: qboItem.qboId }).from(qboItem).where(and(eq(qboItem.qboId, product.id), billable(realmId)));
+  return row?.qboId ?? null;
+}
+
+/** The slot `store.checkout`'s `shipsNow`: whether the product shipping is billed as is chosen and still there. */
+export async function shipsNow(tx?: Tx): Promise<boolean> {
+  const realmId = await getRosterSource(tx);
+  return realmId !== null && (await shippingItem(realmId, tx)) !== null;
+}
+
+/**
+ * Whether a shipped order's invoice carries where it goes: QuickBooks works out sales tax by it. Yes, unless its
+ * preferences as last read from this company say it charges no sales tax. Fixed in the queued create, so a later read
+ * never changes a retry.
+ */
+export async function sendsShipTo(realmId: string, tx?: Tx): Promise<boolean> {
+  const [row] = await (tx ?? db).select({ value: setting.value }).from(setting).where(eq(setting.key, BOOKS_KEY));
+  const v = row?.value as { realmId?: unknown; salesTax?: unknown } | null | undefined;
+  return !(v?.realmId === realmId && v.salesTax === false);
+}
+
+/** Where one order goes, as its invoice says it: never the name on the parcel. Null once the address is gone. */
+export async function shipToOf(orderId: string): Promise<StoreShipTo | null> {
+  const [a] = await db.select({ line1: storeOrderAddress.line1, line2: storeOrderAddress.line2, city: storeOrderAddress.city, state: storeOrderAddress.state, zip: storeOrderAddress.zip })
+    .from(storeOrderAddress).where(eq(storeOrderAddress.orderId, orderId));
+  return a ? { line1: a.line1, line2: a.line2 ?? undefined, city: a.city, state: a.state, zip: a.zip } : null;
+}

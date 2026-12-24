@@ -54,7 +54,8 @@ import { accountingOff, resetDb, seedStaff } from "../helpers/db";
 import { CHENOWETH, RIVERA, connectCompany } from "../helpers/money";
 import { MONEY_REALM, seedSignedInParent, type SeededParent } from "../helpers/parent";
 import { startQboStub, type QboStub } from "../helpers/qbo-stub";
-import { seedStoreItem, seedStoreWhere } from "../helpers/store";
+import { seedShipping, seedStoreItem, seedStoreWhere } from "../helpers/store";
+import { shippingSetting } from "@/lib/store/shipping";
 import { staffWith } from "../helpers/roster-writes";
 
 /**
@@ -176,8 +177,10 @@ describe("until the store moves", () => {
     expect(await runStoreJob(new Date(START))).toEqual({ ok: true });
     expect(await everything()).toBe(was);
     expect((await movePlan(quickbooks))!.blocked).toBeNull(); // it could be moved
+    await seedShipping({ on: true, flatCents: 800, heavyCents: 300, product: { id: "1", scope: MONEY_REALM } });
     expect(await move()).toMatchObject({ ok: true, moved: true });
     expect(await where()).toEqual({ where: "quickbooks" });
+    expect((await shippingSetting()).on).toBe(false); // chosen for the store the club had, as at any move
     expect((await moves())[0]).toMatchObject({ actorId: keeper.id, permission: "Store.Items.ReadWrite" });
     expect(await booksToMoveInto()).toBeNull();
     // And it never moves again, or back.

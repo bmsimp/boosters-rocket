@@ -14,8 +14,8 @@ import { INSTALLED, PLUGINS_ON_KEY } from "@/plugins/index";
 import { storedDuesService } from "@/lib/dues/stored";
 import { leftOf, shipOf, STORE_WHERE_KEY, taxOf, type OrderShip, type OrderState } from "./rules";
 import { canSellPublicly } from "./public-shop";
-import { shippingSetting } from "./shipping";
-import { STORE_SHIPPING_KEY, type ItemShips } from "./shipping-rules";
+import { turnShippingOff } from "./shipping-off";
+import type { ItemShips } from "./shipping-rules";
 import { booksCatalog, holdStoreWhere, sourceOf, storedWhere, storeWhere } from "./where";
 import { GROUP_PREFIX } from "./sync";
 
@@ -68,14 +68,9 @@ export async function setStoreWhere(where: string, op: StaffOp): Promise<Done> {
     await tx.insert(setting).values({ key: STORE_WHERE_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
     await writeAudit({ actor: op.actor, action: "store.where.changed", permission: op.permission, before: { where: before }, after: { where }, ip: op.ip }, tx);
     // Shipping was chosen for the store the club had: another store starts with it off, its amounts kept to start from.
-    const shipping = await shippingSetting(tx);
-    if (shipping.on) {
-      const off = { ...shipping, on: false };
-      await tx.update(setting).set({ value: off, updatedAt: new Date() }).where(eq(setting.key, STORE_SHIPPING_KEY));
-      await writeAudit({ actor: op.actor, action: "store.shipping.changed", permission: op.permission, before: shipping, after: off, ip: op.ip }, tx);
-    }
+    const shipped = await turnShippingOff(tx, op);
     const said = where === "none" ? "The store is off. Families don't see it." : plugin ? `The club's store is in ${plugin.name}.` : inBooks ? `The club's store is in ${books.name}.` : "The club's store is the portal's own.";
-    return { ok: true as const, message: shipping.on ? `${said} Shipping is off.` : said };
+    return { ok: true as const, message: shipped ? `${said} Shipping is off.` : said };
   });
 }
 

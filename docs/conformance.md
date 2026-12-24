@@ -19,7 +19,7 @@ in", as the sign-in release built them; and, for how the portal connects to Quic
 for accounting as a plugin, `docs/superpowers/specs/2026-11-28-accounting-plugin-design.md` (rows A.1 to A.30); and,
 for the club store, `docs/superpowers/specs/2026-11-29-store-plugin-design.md` (the S rows), with its sales tax as
 `docs/superpowers/specs/2026-12-22-store-sales-tax-design.md` has it and its shipping as
-`docs/superpowers/specs/2026-12-22-store-shipping-design.md` has it (slices H1 and H2); for forms signed in
+`docs/superpowers/specs/2026-12-22-store-shipping-design.md` has it (slices H1, H2 and H4); for forms signed in
 the portal, `docs/superpowers/specs/2026-12-21-signing-design.md` (rows F.1 to F.10); and, for students' health details,
 `docs/superpowers/specs/2026-12-21-health-details-design.md` (the H rows); and, for staff who sign in with a passkey or a
 password the portal keeps, `docs/superpowers/specs/2026-12-21-staff-portal-sign-in-design.md` (the SP rows).
@@ -684,6 +684,9 @@ can charge for shipping yet, so a test plugin pays. Stripe and Square (H3) and Q
 | S.85 | Download addresses, and Shipping and Sent on in Download orders, which never holds an address (3, 7) | Built | `orders/addresses/route.ts`; `store-sending.test.ts` "Download addresses holds each order to send on a line…", "Download orders ends with Shipping and Sent on…" |
 | S.86 | The family reads when it was sent, by whom and its number, linked to USPS, UPS or FedEx alone; no address in any audit row, nor shown to another family (2, 7) | Built | `trackingLink()`; `store-sending.test.ts` "says when, by whom and its number…", "is never another family's…" |
 | S.87 | An order refunded late, its notice missed, leaves To ship, and its address goes as any refunded order's (5) | Built | `readBackOrders()`; `store-sending.test.ts` "is read back while it waits to be sent…" |
+| S.88 | With a store paid through QuickBooks, staff choose the product shipping is billed as, and shipping can't be on without it (3) | Built | `store.shippingProduct`, `shipping-product.ts`, `saveShipping()`; `store-quickbooks-shipping.test.ts` "is needed to turn shipping on…", "gone from the list…", "is named among what the product is used for…" |
+| S.89 | A shipped order's QuickBooks invoice has shipping as its last line and where it goes; an order to pick up is billed as before (6) | Built, not yet tried in a real company (#181) | `beginStoreCheckout()`, `INVOICE_WRITES.storeCreate`; `store-quickbooks-shipping.test.ts` "has the bag's lines, then shipping…", "of an order to pick up is what it was…" |
+| S.90 | A shipped order's invoice whose total before tax isn't the order's is never payable: it is voided, or the treasurer's once anything is paid on it (6) | Built, not yet tried in a real company (#181) | `billsTheOrder()`, `askVoid()`; `store-quickbooks-shipping.test.ts` "made without its shipping line…", "wrong and paid meanwhile…" |
 
 ## Students' health details
 

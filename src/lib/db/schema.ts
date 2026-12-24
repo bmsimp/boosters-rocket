@@ -849,10 +849,13 @@ export type BuyoutWrite =
  * A store order's invoice (the store spec, slice P3): one line per order line, each a QuickBooks product, how many, the
  * price of one in cents and the line's words (the item, the size, and for whom), and the ordering guardian's sign-in
  * address as the bill-to, kept with the queued create so every try sends the same one; and its void, after 7 days unpaid.
+ * A shipped order's (slice H4 of the shipping spec) has shipping as its last line, and `shipTo`: whether its address
+ * goes, true or false, never the address, which is read from the order's own row as it is sent. An order to pick up has
+ * no `shipTo`. A void's `why` is left out for an order not paid in time.
  */
 export type StoreInvoiceWrite =
-  | { op: "store_invoice_create"; orderId: string; customerQboId: string; lines: { itemQboId: string; quantity: number; unitCents: number; description: string }[]; billEmail: string }
-  | { op: "store_invoice_void"; orderId: string; invoiceQboId: string; customerQboId: string };
+  | { op: "store_invoice_create"; orderId: string; customerQboId: string; lines: { itemQboId: string; quantity: number; unitCents: number; description: string }[]; shipTo?: boolean; billEmail: string }
+  | { op: "store_invoice_void"; orderId: string; invoiceQboId: string; customerQboId: string; why?: "wrong_total" | "order_closed" };
 /**
  * Everything the write queue holds: the staff roster writes, the buy-out invoice writes and the store invoice writes, as
  * they are sent, in QuickBooks ids. Who an item is for in the app is `write_queue.family_id` and `student_id`, never read from here.
