@@ -1029,6 +1029,45 @@ test("a student can't make it, and who came, for the owner to look at", async ({
   }
 });
 
+// Issue #471: an event for two groups, one of the family's own (named) and one not (never named); then for everyone, with
+// the day moved for the student of Zelda's second family, whom the emailed link is about. Light and dark, at each
+// project's width. Its own event, made and taken away here.
+test("an event for two groups, and one about the other family's student, for the owner to look at", async ({ page, context }, info) => {
+  const [made] = await sql<{ id: string }[]>`INSERT INTO club_event (series_id, title, kind, starts_on, ends_on, all_day, starts_at, ends_at, place, audience, asks_absence, created_by)
+    SELECT gen_random_uuid(), ${`Percussion and low brass (${info.project.name})`}, 'practice', current_date + 5, current_date + 5, false, '18:00', '20:00', 'Band room', 'groups', true, created_by
+    FROM club_event WHERE id = ${E2E_CALENDAR.game} RETURNING id`;
+  const id = made!.id;
+  const inBothSchemes = async (name: string) => {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot(shot(`${name}-${scheme}`, info.project.name));
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+  };
+  try {
+    await sql`INSERT INTO club_event_group (event_id, group_id) VALUES (${id}, ${E2E_CALENDAR.ownGroup}), (${id}, ${E2E_CALENDAR.neighborGroup})`;
+    await context.addCookies([parentSessionCookie()]);
+    await page.goto(`/calendar/${id}`);
+    await expect(page.getByRole("main")).toContainText("Drumline");
+    await expect(page.getByRole("main")).not.toContainText(E2E_CALENDAR.neighborGroupName);
+    await inBothSchemes("event-two-groups");
+    await sql`DELETE FROM club_event_group WHERE event_id = ${id}`;
+    await sql`UPDATE club_event SET audience = 'everyone' WHERE id = ${id}`;
+    await sql`INSERT INTO event_absence (event_id, student_id, said_by, day_moved_at)
+      SELECT ${id}, s.id, p.id, now() FROM student s, parent p WHERE s.name = 'Wolfgang Secondborn' AND p.email = 'zelda@example.com'`;
+    await page.goto(`/calendar/${id}`);
+    await expect(page.getByRole("button", { name: "Switch to Second Family" })).toBeVisible();
+    await inBothSchemes("event-other-family");
+    await page.goto(`/calendar/${E2E_CALENDAR.other}`);
+    await page.screenshot(shot("event-other-family-group", info.project.name));
+  } finally {
+    await sql`DELETE FROM event_absence WHERE event_id = ${id}`;
+    await sql`DELETE FROM club_event_group WHERE event_id = ${id}`;
+    await sql`DELETE FROM club_event WHERE id = ${id}`;
+  }
+});
+
 // The calendar's slice C6: the parent's Agenda with QuickBooks' due date of the family's own invoice QZ-1041 (seeded due
 // in 8 days, scripts/seed-e2e.ts), in words only, by its title and number, at each project's width, scrolled to it.
 test("the Agenda with an invoice's due date, for the owner to look at", async ({ page, context }, info) => {

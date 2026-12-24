@@ -4,7 +4,7 @@ import { createHash, createHmac } from "node:crypto";
 import { and, asc, eq, inArray, like } from "drizzle-orm";
 import { env } from "@/env";
 import { db } from "@/lib/db/client";
-import { auditLog, calendarFeed, clubEvent, family, guardian, parent, parentAuthSession, rateLimitEvent, requirement, student, volunteerEvent, volunteerShift } from "@/lib/db/schema";
+import { auditLog, calendarFeed, clubEvent, family, guardian, parent, parentAuthSession, rateLimitEvent, clubGroupMember, requirement, student, volunteerEvent, volunteerShift } from "@/lib/db/schema";
 import { GET } from "@/app/api/calendar/[file]/route";
 import CalendarPage from "@/app/(parent)/calendar/page";
 import { makeCalendarLinkAction, removeCalendarLinkAction } from "@/app/(parent)/calendar/actions";
@@ -251,6 +251,26 @@ describe("a renamed or moved item replaces the copy a calendar app holds", () =>
     await db.update(clubEvent).set({ cancelledAt: new Date(), cancelledBy: by }).where(eq(clubEvent.id, a.calendar!.everyoneId));
     after = await feedEvents(a);
     expect(after.get(clubUid)).toMatchObject({ summary: "Cancelled: Season opener", sequence: 2 });
+  });
+
+  // Issue #471: the file names only the groups the family's own students are in, so its words can change with no change
+  // to the event. The UID stays, once, its SEQUENCE no lower and its DTSTAMP the time
+  // of writing, which is what replaces a copy.
+  it("keeps an event for two groups under its one UID as its words change with the family's groups", async () => {
+    const uid = `UID:club-event-${a.calendar!.sharedEventId}@booster-rocket`;
+    const block = async () => {
+      const body = (await (await fetchFeed(fileOf(a))).text()).replace(/\r\n /g, ""), mine = body.split("BEGIN:VEVENT").filter((e) => e.includes(uid));
+      expect(mine).toHaveLength(1);
+      return { words: /DESCRIPTION:([^\r\n]*)/.exec(mine[0]!)![1]!, sequence: Number(/SEQUENCE:(\d+)/.exec(mine[0]!)![1]), stamp: /DTSTAMP:(\w+)/.exec(mine[0]!)![1]! };
+    };
+    const before = await block();
+    expect(before.words).toBe("Practice\\, for Quillfeather ensemble");
+    const [mine] = await db.select({ studentId: clubGroupMember.studentId }).from(clubGroupMember).where(eq(clubGroupMember.groupId, a.calendar!.groupId));
+    await db.insert(clubGroupMember).values({ groupId: b.calendar!.groupId, studentId: mine!.studentId });
+    const after = await block();
+    expect(after.words).toBe("Practice\\, for Quillfeather ensemble\\, Wrenhallow ensemble");
+    expect(after.sequence).toBeGreaterThanOrEqual(before.sequence);
+    expect(after.stamp >= before.stamp).toBe(true);
   });
 
   it("names a due date by no id, and shares a UID with family B only for what both see in the same words", async () => {

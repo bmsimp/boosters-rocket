@@ -1,8 +1,10 @@
 import { notFound } from "next/navigation";
 import { requireParentPage } from "@/lib/guards";
-import { myClubEvent, myEventAnswers, type MyAnswers } from "@/lib/calendar/my-calendar";
+import { standingWords } from "@/lib/calendar/absence-rules";
+import { myClubEvent, myEventAnswers, myOtherFamilies, type MyAnswers, type OtherFamily } from "@/lib/calendar/my-calendar";
 import { whenWords } from "@/lib/calendar/rules";
-import { Card, KeyValue, List, ListRow, Notice, PageHeader } from "../../../components/ui";
+import { chooseFamilyAction } from "../../../choose-family/actions";
+import { Button, Card, KeyValue, List, ListRow, Notice, PageHeader } from "../../../components/ui";
 import { StudentRow } from "./answers";
 
 export const metadata = { title: "Calendar event" };
@@ -32,9 +34,27 @@ function Answers({ eventId, a }: { eventId: string; a: MyAnswers }) {
 }
 
 /**
+ * The students of the person's other family, whom an emailed link may be about: where each stands, and one press that
+ * switches to that family and comes back here, since an answer is taken only for the family showing.
+ */
+function InOtherFamily({ eventId, f }: { eventId: string; f: OtherFamily }) {
+  const h = `other-${f.guardianId}`;
+  return (
+    <Card title={f.name} titleId={h} description="To tell the club who can't make it, switch to this family.">
+      <List label={`Students in ${f.name}`}>{f.students.map((s) => (
+        <ListRow key={s.studentId} title={s.name} meta={standingWords(s.name, s)} status={s.out ? { tone: "done" } : undefined} />))}</List>
+      {/* Both arguments are bound, as the chooser binds them: the form's FormData comes after. */}
+      <form action={chooseFamilyAction.bind(null, f.guardianId, `/calendar/${eventId}`)}>
+        <Button type="submit">Switch to {f.name}</Button>
+      </form>
+    </Card>
+  );
+}
+
+/**
  * One club event (spec section 4): what, when, where, who it's for and its details, and Cancelled with the club's
- * words. The id in the address is looked for only among the events this family may see (myClubEvent()); any other
- * id, and one that doesn't exist, is Not found, the same answer. An event that asks also has the family's own students:
+ * words. The id in the address is looked for only among the events this person's families may see, the one showing
+ * first (myClubEvent()), so an emailed link opens whichever is showing, as a message's does; any other id, and one that doesn't exist, is Not found, the same answer. An event that asks also has the family's own students:
  * who can't make it, and after the event who came (docs/superpowers/specs/2026-12-22-cant-make-it-design.md).
  */
 export default async function CalendarEventPage({ params }: { params: Promise<{ id: string }> }) {
@@ -42,7 +62,7 @@ export default async function CalendarEventPage({ params }: { params: Promise<{ 
   const ctx = await requireParentPage(`/calendar/${id}`);
   const e = await myClubEvent(ctx, id);
   if (!e) notFound();
-  const answers = await myEventAnswers(ctx, id);
+  const [answers, others] = await Promise.all([myEventAnswers(ctx, id), myOtherFamilies(ctx, id)]);
   return (
     <main className="wrap single">
       <PageHeader title={e.title} back={{ href: "/calendar", label: "Back to Calendar" }}
@@ -61,6 +81,7 @@ export default async function CalendarEventPage({ params }: { params: Promise<{ 
         {e.details && <p className="calendar-details">{e.details}</p>}
       </Card>
       {answers && <Answers eventId={e.id} a={answers} />}
+      {others.map((f) => <InOtherFamily key={f.guardianId} eventId={e.id} f={f} />)}
     </main>
   );
 }

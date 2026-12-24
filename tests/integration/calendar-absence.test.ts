@@ -16,7 +16,7 @@ vi.mock("@/lib/mail/senders", async () => {
 import { and, asc, eq } from "drizzle-orm";
 import { asParent, asStaff, pageOutcome, renderPage, signedOut } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
-import { absenceMail, auditLog, clubEvent, eventAbsence, eventAttendance, parent, role, roleAssignment, roleRule, setting, staffUser, student } from "@/lib/db/schema";
+import { absenceMail, auditLog, clubEvent, clubGroupMember, eventAbsence, eventAttendance, guardian, parent, parentAuthSession, role, roleAssignment, roleRule, setting, staffUser, student } from "@/lib/db/schema";
 import { clubToday } from "@/lib/settings/club";
 import { daysAfter } from "@/lib/volunteer/clock";
 import { dayWords } from "@/lib/calendar/absence-rules";
@@ -27,6 +27,7 @@ import { answerFeed } from "@/lib/calendar/feed";
 import type { EventInput } from "@/lib/calendar/rules";
 import { moveByHand } from "@/lib/families/by-hand";
 import { RATE_LIMITS } from "@/lib/parents/rate-limit";
+import { chooseFamilyAction } from "@/app/choose-family/actions";
 import { sayAbsenceAction, saveAbsenceReasonAction, undoAbsenceAction } from "@/app/(parent)/calendar/actions";
 import CalendarEventPage from "@/app/(parent)/calendar/[id]/page";
 import { createClubEventAction, saveAttendanceAction, updateClubEventAction } from "@/app/staff/(app)/calendar/actions";
@@ -34,7 +35,7 @@ import StaffCalendarEventPage from "@/app/staff/(app)/calendar/[id]/page";
 import WhoCamePage from "@/app/staff/(app)/calendar/[id]/who-came/page";
 import { GET as downloadRoute } from "@/app/staff/(app)/calendar/[id]/who-came/download/route";
 import StaffHome from "@/app/staff/(app)/page";
-import { accountingOff, resetDb, seedStaff, seedWorkingMail } from "../helpers/db";
+import { accountingOff, resetDb, seedGuardian, seedStaff, seedWorkingMail } from "../helpers/db";
 import { seedClubEvent, seedClubGroup, seedFeed } from "../helpers/calendar";
 import { FAMILY_A, FAMILY_B, seedParentIn, seedSignedInParent, type SeededParent } from "../helpers/parent";
 import { studentRecord } from "../helpers/volunteer";
@@ -307,6 +308,76 @@ describe("a moved day", () => {
     expect(await updateClubEventAction(id, await seenOf(id), form({ startsAt: "17:00", place: "Gym" }), false)).toMatchObject({ ok: true });
     expect(await absences(id)).toMatchObject([{ dayMovedAt: null }]);
     expect(await queue()).toEqual([]);
+  });
+});
+
+// Issue #471: an email goes to a person, for any of their families; its link opens whichever family is showing.
+describe("a guardian of two families, with B showing", () => {
+  let both: SeededParent;
+  const theirPage = (id: string) => { asParent(both.identity); return pageOutcome(CalendarEventPage, { params: { id } }); };
+  const htmlOf = async (id: string) => { const o = await theirPage(id); if (!("html" in o)) expect.fail("the event must open"); return o.html; };
+  beforeEach(async () => {
+    const { identity } = await seedParentIn({ familyQboId: FAMILY_B.family.qboId, name: "Bo Both", email: "bo.both@families.example" });
+    await seedGuardian({ parentId: identity.parentId, familyQboId: FAMILY_A.family.qboId, status: "active" });
+    both = { ...b, identity };
+  });
+  /** Bo said Aurelio can't make it, and the day has moved since. */
+  const movedDay = (eventId: string) => db.insert(eventAbsence).values({ eventId, studentId: aurelio as never, saidBy: both.identity.parentId, dayMovedAt: new Date() });
+
+  it("opens A's group event from its email, cancelled or not, naming A's group; Not found once their row in A closes", async () => {
+    const group = await seedClubGroup("Quillfeather flutes", [FAMILY_A.students[0]!.qboId]);
+    const on = await seedClubEvent({ title: "Flute sectional", createdBy: dana.id, groups: [group] });
+    const off = await seedClubEvent({ title: "Flute recital", createdBy: dana.id, groups: [group], cancelled: { by: dana.id, words: "Rained out." } });
+    expect(await htmlOf(on)).toContain("Quillfeather flutes");
+    expect(await htmlOf(off)).toContain("Rained out.");
+    // B's own parent, who guards nobody in A, gets what an id nobody made gets.
+    asParent(b.identity);
+    for (const id of [on, off, "5d0c2b7e-0000-4000-8000-00000000c0de"]) expect(await pageOutcome(CalendarEventPage, { params: { id } })).toEqual({ notFound: true });
+    await db.update(guardian).set({ status: "disabled", disabledReason: "removed" }).where(and(eq(guardian.parentId, both.identity.parentId), eq(guardian.familyId, a.identity.familyId)));
+    for (const id of [on, off]) expect(await theirPage(id)).toEqual({ notFound: true });
+  });
+
+  it("names the group of the family showing alone when both have one", async () => {
+    const flutes = await seedClubGroup("Quillfeather flutes", [FAMILY_A.students[0]!.qboId]), tubas = await seedClubGroup("Brackenmoor tubas", [FAMILY_B.students[0]!.qboId]);
+    const id = await seedClubEvent({ title: "Run-through", createdBy: dana.id, groups: [flutes, tubas] });
+    const html = await htmlOf(id);
+    expect(html).toContain("Brackenmoor tubas");
+    expect(html).not.toContain("Quillfeather flutes");
+    await db.delete(clubGroupMember).where(eq(clubGroupMember.groupId, tubas));
+    expect(await htmlOf(id)).toContain("Quillfeather flutes");
+  });
+
+  it.each(["everyone", "groups"] as const)("finds A's student from the day moved email of an event for %s, and answers once switched to A", async (audience) => {
+    const id = await seedClubEvent({ title: "Rehearsal", createdBy: dana.id, asks: true, ...(audience === "groups" ? { groups: [await seedClubGroup("Quillfeather flutes", [FAMILY_A.students[0]!.qboId])] } : {}) });
+    await movedDay(id);
+    const html = await htmlOf(id);
+    expect(html).toContain(`Expected. The day changed. If ${AURELIO} can&#x27;t make the new one, please tell us again.`);
+    expect(html).toContain(`Switch to ${FAMILY_A.family.name}</button>`);
+    // A's students are there to read alone: no press for one while B shows, and one sent anyway is refused.
+    expect(html).not.toContain(`${AURELIO} can&#x27;t make it</button>`);
+    expect(html.includes(`${BARNABY} can&#x27;t make it</button>`)).toBe(audience === "everyone");
+    const before = await absences(id);
+    for (const r of [await sayAbsenceAction(id, aurelio), await undoAbsenceAction(id, aurelio), await saveAbsenceReasonAction(id, aurelio, "Mine")]) expect(r.ok).toBe(false);
+    expect(await absences(id)).toEqual(before);
+    // The button's press: A is showing, on the same page, and the answer goes through.
+    const [row] = await db.select({ id: guardian.id }).from(guardian).where(and(eq(guardian.parentId, both.identity.parentId), eq(guardian.familyId, a.identity.familyId)));
+    await expect(chooseFamilyAction(row!.id, `/calendar/${id}`)).rejects.toThrow(`/calendar/${id}`);
+    const [session] = await db.select({ familyId: parentAuthSession.familyId }).from(parentAuthSession).where(eq(parentAuthSession.id, both.identity.sessionId));
+    expect(session!.familyId).toBe(a.identity.familyId);
+    asParent({ ...both.identity, guardianId: row!.id, familyId: a.identity.familyId });
+    expect(await renderPage(CalendarEventPage, { params: { id } })).toContain(`${AURELIO} can&#x27;t make it</button>`);
+    expect(await sayAbsenceAction(id, aurelio)).toMatchObject({ ok: true });
+    expect(await absences(id)).toMatchObject([{ dayMovedAt: null }]);
+  });
+
+  it("shows no other family's reason, nothing of A to B's own parent, and no way to switch once the event has started", async () => {
+    const id = await seedClubEvent({ title: "Rehearsal", createdBy: dana.id, asks: true });
+    await say(id); await saveAbsenceReasonAction(id, aurelio, REASON);
+    const html = await htmlOf(id);
+    expect(html).toContain(`The club knows ${AURELIO} can&#x27;t make it.`);
+    expect(html).not.toContain(REASON);
+    for (const words of [AURELIO, FAMILY_A.family.name, "Switch to"]) expect(await parentPage(id, b)).not.toContain(words);
+    expect(await htmlOf(await onNow())).not.toContain("Switch to");
   });
 });
 
