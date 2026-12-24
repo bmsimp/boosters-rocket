@@ -173,10 +173,10 @@ export type KindChoice = { value: string; label: string; available: boolean; why
  * who it applies to: both are fixed once it is made. A kind that can't be met yet is listed and can't be picked.
  * An amount is asked only of a volunteering requirement, and what has to come back only of one to bring back lent items,
  * which is always asked of each student. With `perStudent` false (noStudentsToAsk(): nobody
- * is a student) a new one can only be asked of each family.
+ * is a student) a new one can only be asked of each family. With `reminders` false (lending is off) no hint says families are reminded.
  */
-export function RequirementForm({ kinds, kind, initial, perStudent = true, add, save }: {
-  kinds?: KindChoice[]; kind?: string; initial?: RequirementFields; perStudent?: boolean;
+export function RequirementForm({ kinds, kind, initial, perStudent = true, reminders = true, add, save }: {
+  kinds?: KindChoice[]; kind?: string; initial?: RequirementFields; perStudent?: boolean; reminders?: boolean;
   add?: (kind: string, appliesTo: "family" | "student", fields: RequirementFields) => Promise<Done>;
   save?: (fields: RequirementFields) => Promise<Done & { choices?: { id: string; label: string }[] }>;
 }) {
@@ -233,8 +233,8 @@ export function RequirementForm({ kinds, kind, initial, perStudent = true, add, 
             options={[{ value: "shifts", label: "Shifts" }, { value: "hours", label: "Hours" }]} />
         </>
       )}
-      <label className="field"><span>Due date (optional)</span><input type="date" value={dueOn} aria-describedby={brings && required ? `${formId}-due-hint` : undefined} onChange={(e) => setDueOn(e.target.value)} /></label>
-      {brings && required && <p className="hint" id={`${formId}-due-hint`}>Families who still have something are reminded 14 and 3 days before.</p>}
+      <label className="field"><span>Due date (optional)</span><input type="date" value={dueOn} aria-describedby={brings && required && reminders ? `${formId}-due-hint` : undefined} onChange={(e) => setDueOn(e.target.value)} /></label>
+      {brings && required && reminders && <p className="hint" id={`${formId}-due-hint`}>Families who still have something are reminded 14 and 3 days before.</p>}
       <Outcome state={state} />
       <button type="button" className="btn btn-outlined" disabled={pending} onClick={() => startTransition(() => run())}>{pending ? "Saving…" : add ? "Add requirement" : "Save requirement"}</button>
     </form>

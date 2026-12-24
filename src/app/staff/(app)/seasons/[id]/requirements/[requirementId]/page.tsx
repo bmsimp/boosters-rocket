@@ -76,7 +76,7 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
         {canChange && (
           <>
             <p className="hint">The kind, and whether it is asked of each family or each student, are set when a requirement is added and stay as they are.</p>
-            <RequirementForm kind={r.kind} initial={{ title: r.title, required: r.required, amount: r.amount, amountUnit: r.amountUnit, dueOn: r.dueOn, question: r.question, returnOf: r.returnOf }} save={updateRequirementAction.bind(null, r.id)} />
+            <RequirementForm kind={r.kind} reminders={!lendingOff} initial={{ title: r.title, required: r.required, amount: r.amount, amountUnit: r.amountUnit, dueOn: r.dueOn, question: r.question, returnOf: r.returnOf }} save={updateRequirementAction.bind(null, r.id)} />
           </>
         )}
       </section>

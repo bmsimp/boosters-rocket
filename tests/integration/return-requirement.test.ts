@@ -121,11 +121,15 @@ describe("what a family reads", () => {
     expect(await progress()).toContain(OFF);
     asStaff(staff);
     expect(text(await renderPage(SeasonSetupPage, { params: { id: now.seasonId } }))).toContain(OFF);
-    expect(text(await renderPage(RequirementPage, { params: { id: now.seasonId, requirementId: id } }))).toContain(OFF);
+    const ownPage = async () => text(await renderPage(RequirementPage, { params: { id: now.seasonId, requirementId: id } }));
+    expect(await ownPage()).toContain(OFF);
+    expect(await ownPage()).not.toContain("are reminded 14 and 3 days before");
     expect(text(await renderPage(OverviewPage, { searchParams: {} }))).toContain(OFF);
     await lending(true);
     expect(await seen(a)).toContain("1 uniform piece to bring back");
     expect(await progress()).not.toContain(OFF);
+    asStaff(staff);
+    expect(await ownPage()).toContain("are reminded 14 and 3 days before");
   });
 });
 
