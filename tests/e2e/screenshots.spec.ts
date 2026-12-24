@@ -1083,6 +1083,35 @@ test("the calendar's Month and Home's Coming up, for the owner to look at", asyn
   }
 });
 
+// What a family sees of the pieces its students were lent (slice L4 of the lent items spec): Family's two boxes, and the
+// line on the Agenda, the Month and Home's Coming up, in light and dark, at each project's width. For the pictures alone
+// Zelda's students' pieces go back tomorrow, one of them late and one with no date; the dates are put back after.
+test("what a family's students were lent, for the owner to look at", async ({ page, context }, info) => {
+  const mine = await sql<{ id: string; back_by: string | null }[]>`SELECT l.id, l.back_by::text FROM lent_loan l JOIN student s ON s.id = l.student_id
+    WHERE s.name IN ('Xochitl Quetzalcoatl', 'Yaretzi Quetzalcoatl') AND l.ended_on IS NULL AND l.back_by >= current_date`;
+  expect(mine).toHaveLength(2);
+  await sql`UPDATE lent_loan SET back_by = current_date + 1 WHERE id IN ${sql(mine.map((l) => l.id))}`;
+  try {
+    await context.addCookies([parentSessionCookie()]);
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/family");
+      await expect(page.getByRole("region", { name: "Lent by the club" })).toContainText("Marching jacket 101");
+      await expect(page.getByRole("region", { name: "Lent by the school" })).toContainText("Tuba 3");
+      await settle(page);
+      await page.screenshot(shot(`lent-family-${scheme}`, info.project.name));
+      for (const [path, name] of [["/calendar", "agenda"], ["/calendar?view=month", "month"], ["/", "home"]] as const) {
+        await page.goto(path);
+        await expect(page.getByRole("link", { name: /Xochitl: 1 thing to bring back/ }).first()).toBeVisible();
+        await settle(page);
+        await page.screenshot(shot(`lent-${name}-${scheme}`, info.project.name));
+      }
+    }
+  } finally {
+    for (const l of mine) await sql`UPDATE lent_loan SET back_by = ${l.back_by} WHERE id = ${l.id}`;
+  }
+});
+
 // The calendar's slice C4: the Groups page, a group's page (its students, and everyone else to add with bulk select,
 // one row ticked so the floating toolbar shows), and "Who it's for" in the Add an event Drawer with Chosen groups
 // chosen and a group ticked, at each project's width. Nothing is saved: no press is ever selected.
