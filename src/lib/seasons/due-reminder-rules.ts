@@ -8,6 +8,7 @@
 import { daysAfter, reminderDay } from "@/lib/volunteer/clock";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { piecesOf } from "@/lib/lent/family-words";
+import { ownLines, type ReturnAsked, type SortLent } from "@/lib/lent/return-rules";
 import { isCovered, NO_INVOICE_YET, type Requirement, type Standing, type SubjectId } from "./progress";
 
 export type DueKind = "due_14" | "due_3";
@@ -32,17 +33,17 @@ export function dueToday(zone: string, now: Date): { today: string; due: { kind:
 }
 
 /** The kinds these reminders are about: volunteering and forms have reminders of their own. */
-export const REMINDED_KINDS = ["payment", "checklist", "question"] as const;
+export const REMINDED_KINDS = ["payment", "checklist", "question", "return"] as const;
 type RemindedKind = (typeof REMINDED_KINDS)[number];
 
-/** Whether these reminders are about a requirement at all: a required payment, checklist item or question with a due date. */
+/** Whether these reminders are about a requirement at all: a required payment, checklist item, question or return of lent items with a due date. */
 export const isReminded = (r: Pick<Requirement, "kind" | "required" | "dueOn">): boolean => r.required && r.dueOn !== null && (REMINDED_KINDS as readonly string[]).includes(r.kind);
 
 /** Whether one family or student is reminded of one requirement, and in what words. */
 export type Verdict = { remind: false } | { remind: true; words: string };
 const NO: Verdict = { remind: false };
 
-/** A checklist item or a question: reminded while it isn't ticked off, or answered, and isn't waived, in its words on the parent's pages ("Not done yet", "Not answered yet"). */
+/** A checklist item, a question or bringing back lent items: reminded while it isn't met and isn't waived, in its words on the parent's pages ("Not done yet", "Not answered yet", "2 uniform pieces to bring back"). */
 export function checklistVerdict(standing: Standing, waived: boolean): Verdict {
   return waived || standing.met ? NO : { remind: true, words: standing.words };
 }
@@ -75,16 +76,19 @@ export type ReminderFamily = { id: AppFamilyId; students: readonly { id: AppStud
  * Who is owed a reminder today: for each due date, each family with a requirement due that day that is asked of it (or
  * of one of its students) and that `verdict` says it still has to do. One reminder per family and due date, holding
  * all of them, in the order the requirements are given (the season's), then the pieces of its students in `lent` that go
- * back that day. A family with none is owed nothing.
+ * back that day and no return requirement speaks for (ownLines(); `waived` says whether one is waived for a student). A
+ * family with none is owed nothing. An optional return requirement is given too, since a waived one speaks for its pieces.
  */
 export function owedReminders(o: { due: readonly { kind: DueKind; days: number; dueOn: string }[]; requirements: readonly Requirement[]; families: readonly ReminderFamily[];
-  lent?: readonly { studentId: AppStudentId; item: string; number: string; dueOn: string }[];
+  lent?: readonly { studentId: AppStudentId; sort: SortLent; item: string; number: string; dueOn: string }[];
+  waived?: (r: Requirement, subject: SubjectId) => boolean;
   verdict: (r: Requirement, subject: SubjectId) => Verdict }): OwedReminder[] {
   const out: OwedReminder[] = [];
   for (const d of o.due) {
     const theirs = o.requirements.filter((r) => isReminded(r) && r.dueOn === d.dueOn);
     const back = (o.lent ?? []).filter((p) => p.dueOn === d.dueOn);
     if (theirs.length === 0 && back.length === 0) continue;
+    const returns = o.requirements.filter((r) => r.kind === "return" && r.dueOn === d.dueOn);
     for (const f of o.families) {
       const items: OwedReminder["items"] = theirs.flatMap((r) => {
         const subjects: { id: SubjectId; name: string | null }[] = r.appliesTo === "family" ? [{ id: f.id, name: null }] : f.students.map((s) => ({ id: s.id, name: s.name }));
@@ -93,7 +97,9 @@ export function owedReminders(o: { due: readonly { kind: DueKind; days: number; 
           return v.remind ? [{ requirementId: r.id, kind: r.kind as RemindedKind, title: r.title, forName: s.name, words: v.words }] : [];
         });
       });
-      items.push(...piecesOf(f.students, back).map((p) => ({ kind: "lent" as const, title: `${p.item} ${p.number}`, forName: p.call })));
+      const asked: ReturnAsked[] = f.students.flatMap((s) => returns.filter((r) => isCovered(r, s.id))
+        .map((r) => ({ studentId: s.id, returnOf: r.returnOf!, dueOn: r.dueOn, required: r.required, waived: o.waived?.(r, s.id) ?? false })));
+      items.push(...piecesOf(f.students, ownLines(back.map((p) => ({ ...p, backBy: p.dueOn })), asked, "email")).map((p) => ({ kind: "lent" as const, title: `${p.item} ${p.number}`, forName: p.call })));
       if (items.length > 0) out.push({ kind: d.kind, days: d.days, dueOn: d.dueOn, familyId: f.id, items });
     }
   }

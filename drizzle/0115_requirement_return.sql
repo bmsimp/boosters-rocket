@@ -1,0 +1,2 @@
+ALTER TABLE "requirement" ADD COLUMN "return_of" text;--> statement-breakpoint
+ALTER TABLE "requirement" ADD CONSTRAINT "requirement_return_of" CHECK (("requirement"."kind" = 'return') = ("requirement"."return_of" is not null));

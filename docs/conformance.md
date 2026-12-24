@@ -80,7 +80,7 @@ are checked one by one after that.
 | 2.3 | Balance, open invoices, a Pay link per invoice | | Built | §8.2 below |
 | 2.4 | Parent contact edits written back to QuickBooks | Owner decision 3: phone and address of the parent's own record; email by confirmed link. Since stage 3's slice 11a of the app-owned families spec the phone and address are the portal's own, saved in the portal first (that spec's section 5), and since its slice 11b each change a parent saves is sent on to their own record (or, in books with no parent type, the family's) by the write queue's worker, and since its slice 11c staff change them too (the person's page, or the family's in books with no parent type), each staff change tried at once after the save and otherwise left for the worker, never over details QuickBooks holds that the portal didn't know of; since its slice 11d the sign-in email is changed in the portal first, and since its slice S11e the worker sends it on to each record of the person's, replacing only the address the portal knew there (`email-sent-on.test.ts`) | Changed | §6.2 below |
 | 2.5 | Commitment forms signed in Documenso, with completion tracking | Owner decision 2; the Documenso verification corrects §9 | Built | §9 below |
-| 2.6 | Season steps with four kinds of requirement, shown as the ruler | A fifth kind, a question (issue #333) | Built | §10 below |
+| 2.6 | Season steps with four kinds of requirement, shown as the ruler | A fifth kind, a question (issue #333), and a sixth, bringing back lent items (issue #453) | Built | §10 below |
 | 2.7 | Volunteer sign-up, reminders, check-in, credit, buy-outs | | Built | §11 below |
 | 2.8 | Permissions for staff | | Built | `src/lib/permissions/`; `tests/unit/permissions/rules.test.ts`, `registry.test.ts`, `tests/integration/roles.test.ts`, `roles-checklist.test.ts` |
 | 2.9 | Audit log | | Built | §13 below |
@@ -232,7 +232,7 @@ For a linked family, making someone inactive (and a parent's changes) go to Quic
 | 10.1.2 | A step has an optional date range | | Built | as 10.1.1; `tests/unit/season-progress.test.ts` "the current step" |
 | 10.1.3 | A new season can be copied from the last one | Each kind's own settings copied too (buy-out price and item, a form's template, signers and reminders), fixed in this step | Built | `seasons-staff.test.ts` "copies the last season", "copies what each kind is met or billed by" |
 | 10.1.4 | New installs start with a template season (Join, Forms, Volunteer, Season, Wrap-up) | Offered when there are none | Built | `seasons-staff.test.ts` "offers the template when there are none" |
-| 10.1.5 | Requirement kind: form, payment, volunteer, checklist | And a question with set choices (`2026-12-22-questions-for-families-design.md`): a parent answers until the due date, staff answer for a family and read every answer | Built | `tests/unit/season-kinds.test.ts` "lets staff create every kind"; `src/lib/seasons/question.ts`, `my-questions.ts`; `tests/integration/questions.test.ts`; `tests/e2e/questions.spec.ts` |
+| 10.1.5 | Requirement kind: form, payment, volunteer, checklist | And a question with set choices (`2026-12-22-questions-for-families-design.md`): a parent answers until the due date, staff answer for a family and read every answer. And bringing back lent items (`2026-12-22-lent-items-design.md`, section 4) | Built | `tests/unit/season-kinds.test.ts` "lets staff create every kind"; `src/lib/seasons/question.ts`, `my-questions.ts`; `tests/integration/questions.test.ts`; `tests/e2e/questions.spec.ts` |
 | 10.1.6 | Required or optional; optional never holds a step open | | Built | `season-progress.test.ts` "never lets an optional item hold a step open, and still shows its progress" |
 | 10.1.7 | Applies to each family or each student | Fixed once made | Built | `season-progress.test.ts` "tracks a per-family requirement once for the family and a per-student one for each active student"; `seasons-staff.test.ts` "offers requirements for each student in every club but one with flat books on and no student in the portal"; `parent-home-family.test.ts` "a form the step asks of a student is in To do, which doesn't say there is nothing to sign" |
 | 10.1.8 | Amount: volunteer only, shifts or hours | | Built | `seasons-staff.test.ts` "refuses an amount on a checklist item" |
@@ -242,6 +242,7 @@ For a linked family, making someone inactive (and a parent's changes) go to Quic
 | 10.2.2 | Payment met when invoices carrying its item exist and none is open | An invoice dated before the payment's Count invoices from doesn't count (billing spec, section 4, slice B1) | Built | `src/plugins/quickbooks/money/payment-rule.ts`; `tests/unit/money-payment-rule.test.ts`; `tests/integration/payment-requirements.test.ts`. Owner check: the item on real invoice lines |
 | 10.2.3 | Volunteer met by confirmed credit reaching the amount, or a paid buy-out | A staff tick no longer counts (step 5) | Built | `src/lib/volunteer/rules.ts`; `tests/unit/volunteer-rules.test.ts`; `buyouts.test.ts` "reads 'Buy-out invoiced' until the stored figures say its invoice is paid, then 'Paid instead'" |
 | 10.2.4 | Checklist met by a staff tick, one at a time or in bulk | | Built | `seasons-staff.test.ts` "ticks an item off for one student, then for everyone shown, and unticks it" |
+| 10.2.4a | (Not in the v1 spec) Bringing back lent items met while the student has nothing out of the sort asked for | `2026-12-22-lent-items-design.md`, section 4 | Built | `src/lib/lent/return-rules.ts`, `out-counts.ts`; `return-rules.test.ts`; `return-requirement.test.ts` "what a family reads" |
 | 10.2.5 | Any requirement can be waived with a reason in the audit log | The reason is staff-only; the family reads "Waived" | Built | `seasons-staff.test.ts` "waives a requirement for a family or student with a reason"; `tests/integration/parent-isolation.test.ts` (the staff-only markers) |
 | 10.3.1 | A step is done when every required item is met or waived | | Built | `season-progress.test.ts` "when a step is done (spec 10.3)" |
 | 10.3.2 | The current step: the step by date or, with no dates, the first not done by everyone | Parents and staff both read "step" | Built | `season-progress.test.ts` "the current step (spec 10.3)"; `seasons-parent.test.ts` "follows the club's dates, on the club's own day" |
@@ -811,7 +812,7 @@ Issue #341, the owner's decision of 2026-12-22. No spec.
 
 ## Lent items
 
-`docs/superpowers/specs/2026-12-22-lent-items-design.md`, its slices L1, the list (issue #365), L2, Hand out (issue #408), L3, Take back (issue #422), and L4, the parent's side (issue #444), which override the v1 spec's
+`docs/superpowers/specs/2026-12-22-lent-items-design.md`, its slices L1, the list (issue #365), L2, Hand out (issue #408), L3, Take back (issue #422), L4, the parent's side (issue #444), and L5, the season's requirement (issue #453), which override the v1 spec's
 section 2 ("uniform and instrument inventory" not in v1). Slices L5 and L6 have no rows here yet. Tests are in `tests/`,
 named by file; those of `lent-items.test.ts` unless another is named.
 
@@ -841,6 +842,10 @@ named by file; those of `lent-items.test.ts` unless another is named.
 | LI.22 | The calendar has one line for a student and a day, naming no item, in the Agenda, the Month, Home and the calendar link, where it keeps its identity while pieces come back (3) | Built | `myCalendar()`; `lent-parents.test.ts` "the calendar" |
 | LI.23 | A family is emailed 14 and 3 days before a piece goes back, in the one email of that day with anything else due, with or without a season; a piece back by then is left out (4) | Built | `src/lib/lent/due-back.ts`, `src/lib/seasons/due-reminders.ts`; `due-reminders.test.ts` "the reminders before a lent piece goes back" |
 | LI.24 | A changed date moves the reminders, and a date taken off ends them (4) | Built | `due-reminders.test.ts` "follows a changed date…" |
+| LI.25 | A season asks students to bring back everything, uniforms or instruments, and the portal answers it from what is out: counts in words, no item or number, no tick, a waiver with its reason (4) | Built | `src/lib/seasons/kinds.ts`, `drizzle/0115_requirement_return.sql`; `return-requirement.test.ts`, `return-rules.test.ts`, `parent-isolation.test.ts` |
+| LI.26 | A copied season keeps what it asks for and who it is asked of, with no date and no waiver, and leaves it out while lending is off (4) | Built | `createSeason()`; `return-requirement.test.ts` "copy it with its season…" |
+| LI.27 | A required one is reminded 14 and 3 days before, never of a student with nothing out, and the same day is never told twice, in the email or on Calendar (4) | Built | `ownLines()`; `due-reminders.test.ts` "a requirement speaks for the pieces it asks for…" and the tests after it; `return-requirement.test.ts` "the calendar" |
+| LI.28 | While lending is off, families don't see it and it counts toward no step (4, 7) | Built | `uncountedKinds()`; `return-requirement.test.ts` "doesn't see it while lending is off…" |
 
 ## Dues paid online
 

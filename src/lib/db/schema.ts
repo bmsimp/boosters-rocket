@@ -1000,7 +1000,7 @@ export const qboCheckRecord = pgTable("qbo_check_record", {
 
 /* ---- Seasons, steps and requirements (v1 spec §10). Calendar dates are `date` columns read as YYYY-MM-DD, in the club's own time zone. ---- */
 
-export type RequirementKind = "form" | "payment" | "volunteer" | "checklist" | "question";
+export type RequirementKind = "form" | "payment" | "volunteer" | "checklist" | "question" | "return";
 /** A question's setting (`requirement.question`): an optional line of help, and its choices in the order they are read. An answer names a choice by its id, so its words can be fixed without touching an answer. */
 export type QuestionSetting = { help: string | null; choices: { id: string; label: string }[] };
 
@@ -1060,7 +1060,7 @@ export const seasonStep = pgTable("season_step", {
 export const requirement = pgTable("requirement", {
   id: uuid("id").primaryKey().defaultRandom(),
   stepId: uuid("step_id").notNull().references(() => seasonStep.id, { onDelete: "cascade" }),
-  kind: text("kind", { enum: ["form", "payment", "volunteer", "checklist", "question"] }).notNull(), // how each is met: src/lib/seasons/kinds.ts
+  kind: text("kind", { enum: ["form", "payment", "volunteer", "checklist", "question", "return"] }).notNull(), // how each is met: src/lib/seasons/kinds.ts
   title: text("title").notNull(),                       // in the club's own words
   required: boolean("required").notNull().default(true), // an optional one shows progress and never holds a step open
   appliesTo: text("applies_to", { enum: ["family", "student"] }).notNull(),
@@ -1076,6 +1076,7 @@ export const requirement = pgTable("requirement", {
   form: jsonb("form").$type<FormSetting>(),              // the form kind only: how it is signed and who must sign; null until staff write it or attach a template
   formReminders: jsonb("form_reminders").$type<FormReminders>(), // the form kind only: when reminders go (staff Forms page); null for none
   question: jsonb("question").$type<QuestionSetting>(), // a question, always: its line of help and its choices (src/lib/seasons/question.ts)
+  returnOf: text("return_of", { enum: ["everything", "uniform", "instrument"] }), // bringing back lent items, always: which sort of item it asks for (src/lib/lent/return-rules.ts)
   createdAt: created(),
   updatedAt: updated(),
 }, (t) => [
@@ -1083,6 +1084,7 @@ export const requirement = pgTable("requirement", {
   check("requirement_owed_cents", sql`${t.owedCents} is null or (${t.kind} = 'payment' and ${t.owedCents} > 0)`),
   check("requirement_count_invoices_from", sql`${t.countInvoicesFrom} is null or ${t.kind} = 'payment'`),
   check("requirement_question", sql`(${t.kind} = 'question') = (${t.question} is not null)`),
+  check("requirement_return_of", sql`(${t.kind} = 'return') = (${t.returnOf} is not null)`),
 ]);
 
 /**

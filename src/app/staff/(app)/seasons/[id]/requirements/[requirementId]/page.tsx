@@ -21,6 +21,8 @@ import { setOwedAction } from "../../../payment-actions";
 import { Notice } from "@/app/components/notice";
 import { formatMoney } from "@/lib/cents";
 import { NOT_TRACKED_WORDS, paymentTracking } from "@/lib/settings/payments";
+import { LENDING_OFF_WORDS } from "@/lib/seasons/kinds";
+import { partInUse } from "@/lib/settings/parts";
 import { accountingOn } from "@/plugins";
 
 export const metadata = { title: "Requirement" };
@@ -59,6 +61,7 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
   const buyout = r.kind === "volunteer" && offersBuyouts ? await books?.slots["seasons.requirementBoxes"]?.volunteer(ask) : null;
   const seesVolunteer = can(ctx.effective, "Volunteer.Event.Read");
   const shifts = r.kind === "volunteer" ? await shiftsCountingToward(r.id) : [];
+  const lendingOff = r.kind === "return" && !(await partInUse("lending"));
   const back = `/staff/seasons/${season.id}`;
   return (
     <main className="wrap single">
@@ -68,11 +71,12 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
 
       <section className="box" aria-labelledby="req-h"><h2 id="req-h">Settings</h2>
         <p>{describeRequirement(r)}{r.dueOn ? <> · Due <CalendarDate iso={r.dueOn} /></> : null}</p>
+        {lendingOff && <Notice tone="info" live="none">{LENDING_OFF_WORDS}</Notice>}
         {r.question && !canChange && <p>{r.question.help && <>{r.question.help} </>}Choices: {r.question.choices.map((c) => c.label).join(", ")}.</p>}
         {canChange && (
           <>
             <p className="hint">The kind, and whether it is asked of each family or each student, are set when a requirement is added and stay as they are.</p>
-            <RequirementForm kind={r.kind} initial={{ title: r.title, required: r.required, amount: r.amount, amountUnit: r.amountUnit, dueOn: r.dueOn, question: r.question }} save={updateRequirementAction.bind(null, r.id)} />
+            <RequirementForm kind={r.kind} initial={{ title: r.title, required: r.required, amount: r.amount, amountUnit: r.amountUnit, dueOn: r.dueOn, question: r.question, returnOf: r.returnOf }} save={updateRequirementAction.bind(null, r.id)} />
           </>
         )}
       </section>

@@ -9,7 +9,7 @@ vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password", 
 
 import { asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, family, familyMoney, guardian, parent, qboConnection, requirement, requirementAnswer, requirementProgress, requirementReminder, season as seasonTable, setting, student, lentLoan, pushSend } from "@/lib/db/schema";
+import { auditLog, family, familyMoney, guardian, parent, qboConnection, requirement, requirementAnswer, requirementProgress, requirementReminder, season as seasonTable, setting, student, lentLoan, lentPiece, pushSend, requirementCover, seasonStep } from "@/lib/db/schema";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { formatMoney } from "@/lib/cents";
 import { turnOnMine } from "@/lib/push/mine";
@@ -479,5 +479,105 @@ describe("the reminders before a lent piece goes back", () => {
     mail.failFor.clear();
     expect(await sendDueReminders(at("2027-03-10T09:46:00Z"))).toEqual({ sent: 1, failed: 0 });
     expect(await sendDueReminders(at("2027-03-10T10:30:00Z"))).toEqual({ sent: 0, failed: 0 });
+  });
+
+  /** A requirement to bring lent items back (slice L5), in the current season unless `stepId` says another's. */
+  const ask = async (o: Partial<typeof requirement.$inferInsert> = {}) => {
+    const [handbook] = await db.select().from(requirement).where(eq(requirement.title, "Handbook read"));
+    const [r] = await db.insert(requirement).values({ stepId: handbook!.stepId, kind: "return", returnOf: "uniform", title: BRING, required: true, appliesTo: "student", covers: "everyone", dueOn: FOURTEEN, position: 80, ...o }).returning();
+    return r!.id;
+  };
+  const BRING = "Bring back your uniform QR31";
+  /** Aurelio's jacket and trombone, both back 14 days from now, with nothing else of the season due. */
+  async function jacketAndHorn() {
+    const seeded = await lent();
+    await nothingAsked(seeded.ids);
+    const { pieces } = await seedLentItem("Trombone QL3", ["7"], { sort: "instrument", staffNote: "Slide sticks QL4" });
+    const jacket = await seeded.give("114", AURELIO!.qboId, FOURTEEN), horn = await seedLoan(pieces["7"]!, AURELIO!.qboId, seeded.staff);
+    await db.update(lentLoan).set({ backBy: FOURTEEN }).where(eq(lentLoan.id, horn));
+    return { ...seeded, jacket, horn };
+  }
+  const JACKET = "Marching jacket QL1 114, for Aurelio: bring it back.", HORN = "Trombone QL3 7, for Aurelio: bring it back.", LINE = `${BRING} for ${AURELIO!.name}: 1 uniform piece to bring back.`;
+
+  it("a requirement speaks for the pieces it asks for: its line and the trombone's, no jacket's, with both ways", async () => {
+    const { a, b } = await jacketAndHorn();
+    await ask();
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 1, failed: 0 });
+    const [m] = to(a);
+    expect(m!.subject).toBe("Due Wednesday, March 24, 2027: 2 things for the club");
+    for (const words of [LINE, HORN, "http://localhost:3000/family", "http://localhost:3000/season"]) expect(m!.text).toContain(words);
+    for (const never of ["Marching jacket", "QL2", "QL4", "/payments", ...b.markers]) expect(m!.text + m!.html).not.toContain(never);
+    // Nobody of B's has anything out, so B hears nothing.
+    expect(to(b)).toEqual([]);
+  });
+
+  it("is sent alone with nothing else due, once, and its push opens the season page", async () => {
+    const { a, ids, give } = await lent();
+    await nothingAsked(ids);
+    await give("114", AURELIO!.qboId, null);
+    await ask();
+    expect(await turnOnMine({ ...a.identity, ip: null }, { endpoint: "https://fcm.googleapis.com/fcm/send/device-r", keys: { p256dh: Buffer.alloc(65, 4).toString("base64url"), auth: Buffer.alloc(16, 9).toString("base64url") } }, undefined)).toMatchObject({ ok: true });
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 1, failed: 0 });
+    expect(await sendDueReminders(at("2027-03-10T10:30:00Z"))).toEqual({ sent: 0, failed: 0 });
+    expect(to(a)[0]!.subject).toBe(`Due Wednesday, March 24, 2027: ${BRING}`);
+    expect(to(a)[0]!.text).toContain(LINE);
+    expect((await db.select().from(pushSend)).map((p) => [p.kind, p.path])).toEqual([["due", "/season"]]);
+  });
+
+  it("never reminds a student never lent anything, one who gave it all back, or one with only another sort out", async () => {
+    const { staff, jacket, horn } = await jacketAndHorn();
+    await db.update(lentLoan).set({ backBy: null }).where(eq(lentLoan.id, horn));
+    await endLoan(jacket, staff);
+    await ask();
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 0, failed: 0 });
+  });
+
+  it("waived for the student, leaves out the pieces it would speak for too: no email with nothing else due", async () => {
+    const { staff, horn } = await jacketAndHorn();
+    const id = await ask();
+    await db.insert(requirementProgress).values({ requirementId: id, ...(await subjectColumns(AURELIO!.qboId, "student")), waivedAt: new Date(), waivedReason: "Lost QL5" });
+    await endLoan(horn, staff);
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 0, failed: 0 });
+    // Optional and waived, the same.
+    await db.update(requirement).set({ required: false }).where(eq(requirement.id, id));
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 0, failed: 0 });
+  });
+
+  it.each([
+    ["in a season that isn't current", async () => { const [old] = await db.insert(seasonTable).values({ name: "Last year", isCurrent: false }).returning(); const [step] = await db.insert(seasonStep).values({ seasonId: old!.id, name: "End", position: 0 }).returning(); await ask({ stepId: step!.id }); }],
+    ["not asked of that student", async () => { const id = await ask({ covers: "chosen" }); await db.insert(requirementCover).values({ requirementId: id, ...(await subjectColumns(AZALEA!.qboId, "student")) }); }],
+    ["for another sort", async () => { await db.update(lentLoan).set({ endedOn: "2027-03-09", endedHow: "returned", endedBy: (await db.select().from(lentLoan))[0]!.lentBy }).where(inArray(lentLoan.id, (await db.select({ id: lentLoan.id }).from(lentLoan).innerJoin(lentPiece, eq(lentPiece.id, lentLoan.pieceId)).where(eq(lentPiece.number, "7"))).map((l) => l.id))); await ask({ returnOf: "instrument" }); }],
+    ["due another day", async () => { await ask({ dueOn: "2027-03-25" }); }],
+    ["optional", async () => { await ask({ required: false }); }],
+  ] as const)("leaves the jacket its own line when the requirement is %s", async (_name, asking) => {
+    const { a } = await jacketAndHorn();
+    await asking();
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 1, failed: 0 });
+    expect(to(a)[0]!.text).toContain(JACKET);
+    expect(to(a)[0]!.text).not.toContain(BRING);
+  });
+
+  it("due on another day than the piece, each has its reminders, the later naming only what is still out", async () => {
+    const { a, ids, staff, give } = await lent();
+    await nothingAsked(ids);
+    const one = await give("114", AURELIO!.qboId, FOURTEEN), two = await give("115", AURELIO!.qboId, FOURTEEN);
+    await ask({ dueOn: "2027-03-28" });
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 1, failed: 0 });
+    expect(to(a)[0]!.text).not.toContain(BRING);
+    expect(await sendDueReminders(at("2027-03-14T10:00:00Z"))).toEqual({ sent: 1, failed: 0 });
+    expect(to(a)[1]!.text).toContain(`${BRING} for ${AURELIO!.name}: 2 uniform pieces to bring back.`);
+    await endLoan(one, staff);
+    expect(await sendDueReminders(at("2027-03-25T10:00:00Z"))).toEqual({ sent: 1, failed: 0 });
+    expect(to(a)[2]!.text).toContain(LINE);
+    await db.delete(requirementReminder);
+    await endLoan(two, staff);
+    expect(await sendDueReminders(at("2027-03-25T10:00:00Z"))).toEqual({ sent: 0, failed: 0 });
+  });
+
+  it("while lending is off, says nothing of it", async () => {
+    await jacketAndHorn();
+    await ask();
+    await lending(false);
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 0, failed: 0 });
   });
 });

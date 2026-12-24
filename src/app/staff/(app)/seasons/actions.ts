@@ -7,6 +7,7 @@ import {
   addRequirement, addStep, createSeason, deleteSeason, moveRequirement, moveStep, removeRequirement, removeStep, renameSeason, setCoverage, setCurrentSeason, updateRequirement, updateStep,
   type RequirementInput,
 } from "@/lib/seasons/setup";
+import { isReturnOf, type ReturnOf } from "@/lib/lent/return-rules";
 import type { QuestionInput } from "@/lib/seasons/question";
 import { BULK_MAX, answerFor, removeWaiver, setTicks, waiveRequirement } from "@/lib/seasons/staff-progress";
 
@@ -33,7 +34,7 @@ const tag = (v: unknown): v is string => str(v, ID_MAX) && v.length > 0;
 const subjectIds = (v: unknown): v is string[] => Array.isArray(v) && v.length <= BULK_MAX && v.every(subjectId);
 const date = (v: unknown): v is string | null => v === null || str(v, DATE_MAX);
 
-type RequirementFields = { title: string; required: boolean; amount: number | null; amountUnit: "shifts" | "hours" | null; dueOn: string | null; question?: QuestionInput | null };
+type RequirementFields = { title: string; required: boolean; amount: number | null; amountUnit: "shifts" | "hours" | null; dueOn: string | null; question?: QuestionInput | null; returnOf?: ReturnOf | null };
 // A question's help and choices: a choice kept carries its id, a new one none. How many and how long, the library says in words.
 const questionFields = (v: unknown): v is QuestionInput => {
   if (typeof v !== "object" || v === null) return false;
@@ -47,10 +48,10 @@ const requirementFields = (v: unknown): v is RequirementFields => {
   const f = v as Record<string, unknown>;
   return str(f.title, TEXT_MAX) && typeof f.required === "boolean" && (f.amount === null || typeof f.amount === "number")
     && (f.amountUnit === null || f.amountUnit === "shifts" || f.amountUnit === "hours") && date(f.dueOn)
-    && (f.question === undefined || f.question === null || questionFields(f.question));
+    && (f.question === undefined || f.question === null || questionFields(f.question)) && (f.returnOf === undefined || f.returnOf === null || isReturnOf(f.returnOf));
 };
 // Only the fields named here go on: an object from the browser can carry anything else.
-const fieldsOf = (f: RequirementFields): RequirementInput => ({ title: f.title, required: f.required, amount: f.amount, amountUnit: f.amountUnit, dueOn: f.dueOn,
+const fieldsOf = (f: RequirementFields): RequirementInput => ({ title: f.title, required: f.required, amount: f.amount, amountUnit: f.amountUnit, dueOn: f.dueOn, returnOf: f.returnOf ?? null,
   question: f.question ? { help: f.question.help, choices: f.question.choices.map((c) => ({ id: c.id, label: c.label })), shown: f.question.shown?.map((c) => ({ id: c.id, label: c.label })) } : null });
 
 /* ---- Seasons ---- */
@@ -137,7 +138,7 @@ export const removeStepAction = staffAction(SETUP, async (ctx, stepId: string): 
 
 export const addRequirementAction = staffAction(SETUP, async (ctx, stepId: string, kind: string, appliesTo: "family" | "student", fields: RequirementFields): Promise<Done> => {
   if (!uuid(stepId) || !str(kind, ID_MAX) || (appliesTo !== "family" && appliesTo !== "student") || !requirementFields(fields)) return NOT_FROM_PAGE;
-  if (kind !== "checklist" && kind !== "form" && kind !== "payment" && kind !== "volunteer" && kind !== "question") return NOT_FROM_PAGE;
+  if (kind !== "checklist" && kind !== "form" && kind !== "payment" && kind !== "volunteer" && kind !== "question" && kind !== "return") return NOT_FROM_PAGE;
   const r = await addRequirement(stepId, { kind, appliesTo, ...fieldsOf(fields) }, op(ctx, SETUP));
   if (!r.ok) return r;
   refresh();

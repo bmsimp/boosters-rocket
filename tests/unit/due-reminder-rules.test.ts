@@ -32,10 +32,12 @@ describe("the day the reminders are for", () => {
 });
 
 describe("which requirements", () => {
-  it("are required payments, checklist items and questions with a due date, and nothing else", () => {
+  it("are required payments, checklist items, questions and returns of lent items with a due date, and nothing else", () => {
     expect(isReminded(req({ id: "r", title: "t" }))).toBe(true);
     expect(isReminded(req({ id: "r", title: "t", kind: "payment" }))).toBe(true);
     expect(isReminded(req({ id: "r", title: "t", kind: "question" }))).toBe(true);
+    expect(isReminded(req({ id: "r", title: "t", kind: "return", returnOf: "uniform" }))).toBe(true);
+    expect(isReminded(req({ id: "r", title: "t", kind: "return", returnOf: "uniform", required: false }))).toBe(false);
     expect(isReminded(req({ id: "r", title: "t", required: false }))).toBe(false);
     expect(isReminded(req({ id: "r", title: "t", dueOn: null }))).toBe(false);
     // Forms and volunteering have reminders of their own (src/lib/signed-forms/reminders.ts, src/lib/volunteer/reminders.ts).
@@ -113,6 +115,38 @@ describe("who is owed a reminder", () => {
     const requirements = [req({ id: "medical", title: "Medical form", dueOn: "2027-03-13" })];
     expect(owedReminders({ due, requirements, families, verdict: () => ({ remind: false }) })).toEqual([]);
     expect(owedReminders({ due: [{ kind: "due_3", days: 3, dueOn: "2027-04-01" }], requirements, families, verdict: () => ({ remind: true, words: "Not done yet" }) })).toEqual([]);
+  });
+});
+
+describe("a lent piece and a requirement to bring it back", () => {
+  const ANA = asAppStudentId("S11"), BEN = asAppStudentId("S12");
+  const families = [{ id: asAppFamilyId("F1"), students: [{ id: ANA, name: "Ana One" }, { id: BEN, name: "Ben One" }] }];
+  const due = [{ kind: "due_14" as const, days: 14, dueOn: "2027-03-24" }];
+  const jacket = { studentId: ANA, sort: "uniform" as const, item: "Jacket", number: "114", dueOn: "2027-03-24" };
+  const horn = { studentId: ANA, sort: "instrument" as const, item: "Trombone", number: "7", dueOn: "2027-03-24" };
+  const back = (o: Partial<Requirement> = {}) => req({ id: "back", title: "Bring back your uniform", kind: "return", returnOf: "uniform", appliesTo: "student", covers: "chosen", coveredIds: [ANA], ...o });
+  const said = (r: Requirement[], o: { remind?: boolean; waived?: boolean } = {}) => owedReminders({ due, requirements: r, families, lent: [jacket, horn],
+    verdict: () => (o.remind === false || o.waived ? { remind: false } : { remind: true, words: "1 uniform piece to bring back" }), waived: () => o.waived ?? false })
+    .flatMap((x) => x.items.map((i) => i.title));
+
+  it("is said once: the requirement speaks for the sort it asks for, due that day", () => {
+    expect(said([back()])).toEqual(["Bring back your uniform", "Trombone 7"]);
+    expect(said([back({ returnOf: "everything" })])).toEqual(["Bring back your uniform"]);
+  });
+
+  it("says nothing of a piece whose requirement is waived, an optional one included", () => {
+    expect(said([back()], { waived: true })).toEqual(["Trombone 7"]);
+    expect(said([back({ required: false })], { waived: true })).toEqual(["Trombone 7"]);
+    expect(said([back({ returnOf: "everything" })], { waived: true })).toEqual([]);
+  });
+
+  it("keeps the piece's own line for another student, another sort, another day, or an optional one nobody is emailed about", () => {
+    const own = ["Jacket 114", "Trombone 7"];
+    expect(said([back({ coveredIds: [BEN] })], { remind: false })).toEqual(own);
+    expect(said([back({ returnOf: "instrument" })], { remind: false })).toEqual(["Jacket 114"]);
+    expect(said([back({ dueOn: "2027-03-25" })])).toEqual(own);
+    expect(said([back({ required: false })])).toEqual(own);
+    expect(said([])).toEqual(own);
   });
 });
 

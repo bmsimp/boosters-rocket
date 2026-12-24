@@ -15,6 +15,7 @@ import { Notice } from "@/app/components/notice";
 import { BulkResults, BulkSelect, Card, Drawer, Select } from "@/app/components/ui";
 import { formatMoney } from "@/lib/cents";
 import { paidCentsOf } from "@/lib/dues/on-lines";
+import { LENDING_OFF_WORDS } from "@/lib/seasons/kinds";
 import { NOT_TRACKED_WORDS } from "@/lib/settings/payments";
 import { DownloadListButton } from "@/app/staff/(app)/download-list-button";
 import { familyProgressPage } from "@/app/staff/(app)/family-pages";
@@ -82,7 +83,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
   const [{ requirementId }, sp] = await Promise.all([params, searchParams]);
   const progress = isUuid(requirementId) ? await loadRequirementProgress(requirementId, can(ctx.effective, "Finance.Balance.Read") ? "all" : "none") : null;
   if (!progress) notFound();
-  const { requirement: r, step, season, rows, left, counts, ticked, rosterTag, payments, today, answers } = progress;
+  const { requirement: r, step, season, rows, left, counts, ticked, rosterTag, payments, lendingOff, today, answers } = progress;
   const canChange = can(ctx.effective, "Season.Progress.ReadWrite"), canPutBack = can(ctx.effective, "Finance.Credit.ReadWrite");
   const typed = (typeof sp.q === "string" ? sp.q : "").trim().slice(0, 100);
   const q = typed.toLowerCase();
@@ -103,7 +104,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
   const shownIds = shown.map((row) => String(row.id)), anyUnticked = shown.some((row) => !row.metAt), anyTicked = shown.some((row) => row.metAt);
   const noun = r.appliesTo === "family" ? "families" : "students";
   // Payments by hand (stage 5's slice P5b): Mark paid while the club tracks them so; a mark is undone whatever it tracks.
-  const byHand = canChange && payments === "byHand", untracked = payments === "none";
+  const byHand = canChange && payments === "byHand", untracked = payments === "none" || lendingOff;
   const owed = r.owedCents ? (r.owedCents / 100).toFixed(2) : "";
   const hasOnline = (row: ProgressRow) => paidCentsOf(row.online) > 0 || Boolean(row.online?.underWay);
   // One amount fits all of these, so whoever has credit on it, or an online payment, is marked on their own.
@@ -170,7 +171,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
 
       <section className="box" aria-labelledby="who-h"><h2 id="who-h">{answers ? `Every ${r.appliesTo}` : "Who has done it"}</h2>
         {untracked
-          ? <Notice tone="info" live="none">{NOT_TRACKED_WORDS}. Families don&apos;t see it, and it counts toward no step.</Notice>
+          ? <Notice tone="info" live="none">{lendingOff ? LENDING_OFF_WORDS : <>{NOT_TRACKED_WORDS}. Families don&apos;t see it, and it counts toward no step.</>}</Notice>
           : <Notice tone={counts.asked > 0 && counts.todo === 0 ? "done" : "info"} live="none">{counts.asked === 0 ? `It is asked of no ${noun} on the roster right now.` : `${counts.done} of ${counts.asked} done${counts.waived ? `, ${counts.waived} waived` : ""}, ${counts.todo} still to do.`}</Notice>}
         {counts.asked > 0 && !untracked && (
           <form method="get" role="search" className="stack">
