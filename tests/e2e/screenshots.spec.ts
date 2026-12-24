@@ -2701,16 +2701,38 @@ test("the ways back in to staff portal sign-in, for the owner to look at", async
     await expect(page.locator("main")).toContainText("sign-in is reset");
     await look(page, "reset-answer");
 
+    // Someone who signs in with Google and reads students' health details: the confirm's longest.
     await holderOfAPasskey(sql, new URL(baseURL!).origin);
+    await sql`INSERT INTO staff_auth_account (id, account_id, provider_id, user_id) VALUES ('e2e-holder-google', 'e2e-holder-google', 'google', 'e2e-holder')`;
+    await sql`INSERT INTO health_reader (staff_user_id, added_by) SELECT id, id FROM staff_user WHERE email = ${HOLDER}`;
+    await page.goto("/staff/settings/staff");
+    await page.getByRole("button", { name: /^Reset sign-in.*Hollis Holder/ }).click();
+    await expect(dialog).toContainText("They can still sign in with their Google account");
+    await look(page, "reset-confirm-longest");
+    await sql`DELETE FROM health_reader WHERE staff_user_id IN (SELECT id FROM staff_user WHERE email = ${HOLDER})`;
+    await sql`DELETE FROM staff_auth_account WHERE id = 'e2e-holder-google'`;
+    // The card a club sees after this update, with portal sign-in off, and what its button asks.
+    await sql`DELETE FROM setting WHERE key = 'staff.portal_signin'`;
+    await page.goto("/staff/settings/sign-in");
+    await look(page, "card-off");
+    await page.getByRole("button", { name: "Turn on portal sign-in" }).click();
+    await expect(dialog).toBeVisible();
+    await look(page, "turn-on-confirm");
+    await portalSigninOn(sql);
+
     await holderIsAdmin(sql);
     await reopenSetup(own);
     await look(own, "setup-card");
     await own.getByRole("link", { name: "Get an Admin back in" }).click();
     await expect(own.getByLabel("The Admin's email")).toBeVisible();
     await look(own, "admin-email");
+    await own.getByLabel("The Admin's email").fill(NEWCOMER);
+    await own.getByRole("button", { name: "Set up a new sign-in" }).click();
+    await expect(own.locator("main").getByRole("alert")).toBeVisible();
+    await look(own, "admin-refused");
     await own.getByLabel("The Admin's email").fill(HOLDER);
-    await own.getByRole("button", { name: "Set up their new sign-in" }).click();
-    await expect(own.getByRole("heading", { level: 1 })).toHaveText("Set up the Admin's new sign-in");
+    await own.getByRole("button", { name: "Set up a new sign-in" }).click();
+    await expect(own.getByRole("heading", { level: 1 })).toHaveText("Set up a new sign-in");
     await look(own, "admin-set-up");
     await visitor.credentials.install();
     await own.getByRole("button", { name: "Add a passkey" }).click();

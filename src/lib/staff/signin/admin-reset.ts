@@ -94,7 +94,7 @@ export async function resetStaffSignin(staffUserId: string, given: { reason: unk
   if (!done.ok) { await giveBackRateLimit(placeId); return done; } // nothing was reset
   const link = await emailStaffSetupLink(staffUserId, { ...o, afterReset: true }).catch(() => null);
   if (link?.ok) return { ok: true, message: `${done.name}'s sign-in is reset. We've emailed ${done.email} a link to set up a new one. It works for 3 days.` };
-  return { ok: true, status: "attention", message: `${done.name}'s sign-in is reset, but the email with their new link didn't go. ${link ? `${link.errors.join(" ")} ` : ""}Use Email a new link on their row to try again.` };
+  return { ok: true, status: "attention", message: `${done.name}'s sign-in is reset, but we couldn't email their new link. Check outgoing mail in Settings, then select Email a new link on their row.` };
 }
 
 /* ---- What other Admins are told ---- */

@@ -135,7 +135,7 @@ describe("Reset sign-in", () => {
     expect((await person(bo.id)).authUserId).not.toBeNull();
     await db.insert(setting).values(works!);
     mail.fails = true;
-    expect(await reset(bo.id)).toEqual({ ok: true, status: "attention", message: expect.stringMatching(/^Bo's sign-in is reset, but the email with their new link didn't go\..*Use Email a new link on their row/) });
+    expect(await reset(bo.id)).toEqual({ ok: true, status: "attention", message: expect.stringMatching(/^Bo's sign-in is reset, but we couldn't email their new link\..*select Email a new link on their row/) });
     expect((await person(bo.id)).authUserId).toBeNull();
     const html = await renderPage(StaffSettings as Page);
     expect(html).toContain("Sign-in reset. No new link emailed yet.");

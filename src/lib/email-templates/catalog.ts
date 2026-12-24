@@ -231,7 +231,7 @@ export const staffSigninReset: EmailDef<LinkData> = {
   fields: COMMON,
   values: (_d, b) => common(b),
   fixed: [
-    { id: "what", label: "what was reset", render: (_d, b) => lines([`An Admin at ${b.clubName} reset how you sign in to the staff pages. The way you signed in before no longer works, and you've been signed out everywhere.`]) },
+    { id: "what", label: "what was reset", render: (_d, b) => lines([`An Admin at ${b.clubName} reset how you sign in to the staff pages, and you've been signed out everywhere.`]) },
     { id: "link", label: "the link, and how long it works", render: (d) => lines(["To set up a new sign-in, open this link:", { link: d.link }, `The link works once, for ${d.life}. If it runs out, ask an Admin to email you a new one.`]) },
     { id: "notYou", label: "if they didn't ask for this", render: () => lines(["Don't forward this email: whoever opens the link first can sign in as you. If you didn't ask for this, please call the club."]) },
   ],

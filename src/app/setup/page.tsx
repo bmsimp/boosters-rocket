@@ -67,6 +67,13 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
   return (
     <main className="wrap single setup-page">
       <h1 className="page-title setup-title"><ProductMark />Set up Boosters Rocket</h1>
+      {/* First, since whoever reopened setup for it needs none of the steps. */}
+      {backIn && (
+        <Card title={STAFF_SIGNIN_COPY.backInOffer} titleId="back-in-h">
+          <p>{STAFF_SIGNIN_COPY.backInOfferLede}</p>
+          <p><LinkButton variant="outlined" plain href="/setup/back-in">{STAFF_SIGNIN_COPY.backInOffer}</LinkButton></p>
+        </Card>
+      )}
       <ol className="setup-progress">{steps.map((s) => <li key={s} aria-current={s === step ? "step" : undefined}>{`${n(s)}. ${NAMES[s]}`}</li>)}</ol>
       {step === "club" && <ClubStep initial={await clubValues()} timeZones={timeZoneChoices((await getClubSettings()).timeZone)} saved={!(await clubStepOwed())} error={one("error")} />}
       {step === "staff" && <StaffStep n={n("staff")} appUrl={appUrl} byKey={byKey} error={one("error")} />}
@@ -74,12 +81,6 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
       {step === "books" && <BooksStep n={n("books")} offered={booksOffered()} books={await booksShown()} byHand={await paymentsByHand()} error={one("error")} />}
       {step === "admin" && <AdminStep n={n("admin")} adminEmail={state.adminEmail} adminName={state.adminName} byKey={byKey} error={one("error")}
         signinFailed={one("signin") === "failed"} back={withBooks ? "books" : "mail"} />}
-      {backIn && (
-        <Card title={STAFF_SIGNIN_COPY.backInOffer} titleId="back-in-h">
-          <p>{STAFF_SIGNIN_COPY.backInOfferLede}</p>
-          <p><LinkButton variant="outlined" plain href="/setup/back-in">{STAFF_SIGNIN_COPY.backInOffer}</LinkButton></p>
-        </Card>
-      )}
       <AddressBox />
     </main>
   );

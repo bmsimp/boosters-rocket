@@ -94,7 +94,7 @@ function ResetSignin({ person, signin }: { person: { id: string; name: string };
         if (r.ok) say?.(r);
         return r;
       }}>
-      {signin.account && <p>They sign in with a {signin.account} account, and still can after this. If someone else has that account, turn off their sign-in instead.</p>}
+      {signin.account && <p>They can still sign in with their {signin.account} account after this. If someone else is using it, turn off {person.name}&apos;s sign-in instead.</p>}
       {signin.healthReader && <p>They&apos;ll also stop being able to read students&apos; health details, until an Admin chooses them again.</p>}
     </ConfirmDialog>
   );
