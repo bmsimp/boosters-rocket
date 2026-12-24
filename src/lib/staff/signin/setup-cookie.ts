@@ -2,7 +2,7 @@
 // app's secret, in a cookie of the set-up pages alone, since nothing may be saved until both are done. It is sealed under
 // SETTINGS_ENCRYPTION_KEY and bound to the link it is for, so no one reads it, the browser's own scripts included, and it
 // opens for no other link. An Admin let back in from setup (./back-in.ts) has one of their own, of that page alone, bound to
-// the setup code's session and to them. It holds no token, and it is worth nothing without the link. Server only.
+// the setup code's session and to them, and so has a new club's first Admin (./first-admin.ts), of setup's pages. It holds no token, and it is worth nothing without the link. Server only.
 import "server-only";
 import { cookies } from "next/headers";
 import { env } from "@/env";
@@ -13,9 +13,10 @@ import type { WaitingSetUp } from "./setup-password";
 export const SET_UP_LIFE_MS = 30 * 60 * 1000;
 const MOST_STORED = 2048;
 const secure = () => env.APP_URL.startsWith("https://");
-/** Where it is kept: a set-up link's pages, or setup's page for letting an Admin back in. */
-export type SetUpPlace = "link" | "back-in";
-const PLACES = { link: { name: "br_staff.set_up", path: "/staff/sign-in/set-up" }, "back-in": { name: "br_staff.back_in", path: "/setup/back-in" } } as const;
+/** Where it is kept: a set-up link's pages, setup's page for letting an Admin back in, or setup's own, for the first Admin. */
+export type SetUpPlace = "link" | "back-in" | "first-admin";
+const PLACES = { link: { name: "br_staff.set_up", path: "/staff/sign-in/set-up" }, "back-in": { name: "br_staff.back_in", path: "/setup/back-in" },
+  "first-admin": { name: "br_staff.first_admin", path: "/setup" } } as const;
 const nameOf = (at: SetUpPlace) => `${secure() ? "__Secure-" : ""}${PLACES[at].name}`;
 const aadOf = (link: string) => `staff-set-up:${link}`;
 const attributes = (at: SetUpPlace, maxAge: number) => ({ httpOnly: true, secure: secure(), sameSite: "strict" as const, path: PLACES[at].path, maxAge });

@@ -4,13 +4,15 @@ import { revalidatePath } from "next/cache";
 import { setupAction, setupUnlockAction, SETUP_SESSION_ENDED } from "@/lib/setup/guard";
 import { verifySetupCode } from "@/lib/setup/code";
 import { startSetupSession } from "@/lib/setup/session";
-import { getSetupState, updateSetupState, MAIL_FIRST_URL, saveFirstAdmin, isSetupStep, type SetupStep } from "@/lib/setup/state";
+import { getSetupState, goToSetupStep, MAIL_FIRST_URL, saveFirstAdmin, isSetupStep, type SetupStep } from "@/lib/setup/state";
 import { clubStepOwed, CLUB_FIRST_URL } from "@/lib/setup/club-step";
 import { booksStepOwed, parseBooksForm, saveSetupBooks, setupAsksForBooks, BOOKS_FIRST_URL } from "@/lib/setup/books";
 import { getClubSettings, saveClubSettings } from "@/lib/settings/club";
 import { isProviderKey, parseProviderForm, saveProvider, providerSummaries, type SaveOutcome } from "@/lib/auth/providers";
 import { checkFor } from "@/lib/auth/provider-checks";
 import { isCertificateProvider, startCertificateReplacement, discardPendingCertificate } from "@/lib/auth/certificates";
+import { portalSigninOn } from "@/lib/staff/signin/state";
+import { startNewClubWithPortalSignin } from "@/lib/staff/signin/switch";
 import { requestIp } from "@/lib/request";
 import { parseMailForm, saveMailSettings, mailWorking, mailFormFields } from "@/lib/mail/settings";
 import { sendTestMail, type SendOutcome } from "@/lib/mail/send";
@@ -95,13 +97,15 @@ export const goToStepAction = setupAction(async (step: SetupStep): Promise<void>
   if (!isSetupStep(step)) redirect("/setup");
   if (step === "admin" && (await clubStepOwed())) redirect(CLUB_FIRST_URL);
   if (step !== "staff" && step !== "club") {
-    const staffReady = (await providerSummaries()).some((s) => s.readable);
+    // A new club has portal sign-in on from here, so it needs neither Microsoft nor Google.
+    await startNewClubWithPortalSignin(await requestIp());
+    const staffReady = (await portalSigninOn()) || (await providerSummaries()).some((s) => s.readable);
     if (!staffReady) redirect("/setup?step=staff&error=staff_first");
   }
   if ((step === "books" || step === "admin") && !(await mailWorking())) redirect(MAIL_FIRST_URL);
   if (step === "books" && !(await setupAsksForBooks())) redirect("/setup?step=admin");
   if (step === "admin" && (await booksStepOwed())) redirect(BOOKS_FIRST_URL);
-  await updateSetupState({ step });
+  await goToSetupStep(step);
   redirect(`/setup?step=${step}`);
 });
 
@@ -130,6 +134,7 @@ export const saveFirstAdminAction = setupAction(async (_prev: FirstAdminState, f
   if (await booksStepOwed()) return { error: "Choose where the club keeps its books first." };
   const r = await saveFirstAdmin(String(form.get("name") ?? ""), String(form.get("email") ?? ""), await requestIp());
   if (!r.ok) return { error: r.error };
+  await startNewClubWithPortalSignin(await requestIp());
   revalidatePath("/setup");
   return { saved: ADMIN_SAVED };
 }, { onExpired: () => ({ error: SETUP_SESSION_ENDED }) });

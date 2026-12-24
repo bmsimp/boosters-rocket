@@ -17,11 +17,12 @@ export type SetUpWords = { title: string; lede: string; unsupported: string; gon
 
 /**
  * Setting up a staff sign-in, from a set-up link (./set-up/[token]) or from setup, letting an Admin back in
- * (src/app/setup/back-in): "Add a passkey" with "Use a password instead" under it, or one message that it can't be done
+ * (src/app/setup/back-in) or for a new club's first Admin (src/app/setup/first-admin-step.tsx): "Add a passkey" with "Use a password instead" under it, or one message that it can't be done
  * (`context` null; otherwise what the passkey's challenge is asked for). One component draws both ways and their answers, the backup codes among them, so an
  * answer outlives the page being drawn again, its link now used.
  */
-export function StaffSetUp({ context, acts, words, focusTitle = false }: { context: string | null; acts: SetUpActs; words: SetUpWords; /** Drawn by a press: its title takes the focus that press had. */ focusTitle?: boolean }) {
+export function StaffSetUp({ context, acts, words, focusTitle = false, heading: H = "h1", change }: { context: string | null; acts: SetUpActs; words: SetUpWords; /** Drawn by a press: its title takes the focus that press had. */ focusTitle?: boolean;
+  /** "h2" on a page that has a title of its own. */ heading?: "h1" | "h2"; /** A way back from the first screen, to correct what was entered before it. */ change?: { label: string; onPress: () => void } }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const [unsupported, setUnsupported] = useState(false);
@@ -33,12 +34,12 @@ export function StaffSetUp({ context, acts, words, focusTitle = false }: { conte
     /* eslint-disable-next-line react-hooks/set-state-in-effect */
     setUnsupported(!passkeysWork(window as unknown as Parameters<typeof passkeysWork>[0], "create"));
   }, []);
-  const title = <h1 className="page-title" ref={heading} tabIndex={focusTitle ? -1 : undefined}>{words.title}</h1>;
+  const title = <H className="page-title" ref={heading} tabIndex={focusTitle ? -1 : undefined}>{words.title}</H>;
   const out = <p><LinkButton size="lg" plain href={words.out.href}>{words.out.label}</LinkButton></p>;
-  if (codes) return <BackupCodes codes={codes} onSaved={() => setCodes(null)} />;
+  if (codes) return <BackupCodes codes={codes} heading={H} onSaved={() => setCodes(null)} />;
   if (result?.ok) return <>{title}<Done message={result.message} /></>;
   if (way === "password" && !result) {
-    return <PasswordWay acts={acts} gone={words.gone} onBack={() => setWay("passkey")} onDone={(r) => { setCodes(r.codes); setResult({ ok: true, message: r.message }); }}
+    return <PasswordWay acts={acts} gone={words.gone} heading={H} onBack={() => setWay("passkey")} onDone={(r) => { setCodes(r.codes); setResult({ ok: true, message: r.message }); }}
       onStopped={(r) => { setWay("passkey"); setResult(r); }} />;
   }
   if (context === null) return <>{title}<Notice tone="info">{words.gone}</Notice>{out}</>;
@@ -72,6 +73,7 @@ export function StaffSetUp({ context, acts, words, focusTitle = false }: { conte
         <>
           <p className="help" id="staff-password-way">{COPY.passwordInstead}</p>
           <Button variant={unsupported && !signInFirst ? "filled" : "outlined"} size={unsupported && !signInFirst ? "lg" : "md"} aria-describedby="staff-password-way" onClick={() => { if (!busy) { setResult(null); setWay("password"); } }}>{COPY.usePassword}</Button>
+          {change && !signInFirst && <Button variant="text" onClick={() => { if (!busy) change.onPress(); }}>{change.label}</Button>}
         </>
       )}
     </>
