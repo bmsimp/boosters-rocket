@@ -71,6 +71,8 @@ describe("sending the second step's code", () => {
 
   it("counts the person's codes against their own address: 3 in 15 minutes", async () => {
     await ana();
+    // She turned club messages' emails off, which stops no other mail (issue #281).
+    await db.update(parent).set({ messageEmails: false });
     for (let i = 0; i < 4; i++) await send("ana@example.com", at(i * 61_000));
     expect(mail.outbox).toHaveLength(3);
     expect(mail.outbox.every((m) => m.to === "ana@example.com")).toBe(true);

@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
 type Msg = { to: string; subject: string; text: string; html: string; replyTo?: string };
-const mail = vi.hoisted(() => ({ outbox: [] as Msg[] }));
-vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password", buildSender: async () => async (m: Msg) => { mail.outbox.push(m); } }));
+const mail = vi.hoisted(() => ({ outbox: [] as Msg[], during: null as ((m: Msg) => Promise<void>) | null }));
+vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password", buildSender: async () => async (m: Msg) => { mail.outbox.push(m); await mail.during?.(m); } }));
 const pushes = vi.hoisted(() => ({ sent: [] as string[] }));
 vi.mock("@/lib/push/sender", () => ({ deliverPush: async (sub: { endpoint: string }) => { pushes.sent.push(sub.endpoint); return { ok: true }; } }));
 
@@ -55,7 +55,7 @@ const linkIn = (text: string) => /Stop these emails:\n(\S+)\n/.exec(text)![1]!;
 let admin: Staff, a: SeededParent, b: SeededParent, both: { id: string; email: string };
 beforeEach(async () => {
   await resetDb();
-  mail.outbox.length = 0; pushes.sent.length = 0;
+  mail.outbox.length = 0; mail.during = null; pushes.sent.length = 0;
   admin = await seedStaff({ email: "admin@club.org", name: "Ada Admin", admin: true });
   a = await seedSignedInParent(FAMILY_A);
   b = await seedSignedInParent(FAMILY_B);
@@ -144,6 +144,23 @@ describe("who is emailed", () => {
     expect((await audits("message.mail.sent"))[0]!.after).toEqual({ sent: 2, failed: 0, retrying: 0, dropped: 1 });
   });
 
+  it("reads it for each email, not once for a run: one who stops, and a contact email changed, while the first is going out", async () => {
+    const people = [[a.spec.parent.email, a.identity.parentId], [b.spec.parent.email, b.identity.parentId], [both.email, both.id]] as const;
+    await post();
+    let gone = "";
+    mail.during = async (m) => {
+      mail.during = null;
+      const [address, id] = people.find(([to]) => to !== m.to)!;
+      gone = address;
+      await stop(id);
+      await db.update(staffUser).set({ contactEmail: "office@club.org" }).where(eq(staffUser.id, admin.id));
+    };
+    await sendMessageMail();
+    expect(mail.outbox.map((m) => m.replyTo)).toEqual([admin.email, "office@club.org"]);
+    expect(mail.outbox.map((m) => m.to)).not.toContain(gone);
+    expect((await audits("message.mail.sent"))[0]!.after).toEqual({ sent: 2, failed: 0, retrying: 0, dropped: 1 });
+  });
+
   it("offers no box for a family none of whose parents gets them, and says why", async () => {
     const words = "No one in this family gets message emails. They&#x27;ll see it in the portal.";
     const familyId = String(a.identity.familyId);
@@ -169,10 +186,12 @@ describe("who is emailed", () => {
     expect(pushes.sent).toEqual([endpoint]);
   });
 
-  // Due dates, shifts, forms, calendar changes, codes and links: none of their code can ask, so none of them can stop.
+  // Due dates, shifts, forms, calendar changes, codes and links: none of their code names the choice, so none of them can
+  // stop. due-reminders, volunteer-reminders, signin-codes and calendar-mail.test.ts each send to a parent who stopped.
   it("is asked of by club messages' mail alone, and by what draws the choice", () => {
-    const asks = filesUnder("src").filter((f) => /\.tsx?$/.test(f) && /messageEmails\b|message_emails"|getsMessageEmails/.test(readFileSync(f, "utf8"))).sort();
-    expect(asks).toEqual(["src/app/(parent)/display/page.tsx", "src/lib/db/schema.ts", "src/lib/messages/mail.ts", "src/lib/parents/message-emails.ts", "src/lib/push/offer.ts"]);
+    const asks = filesUnder("src").filter((f) => /\.tsx?$/.test(f) && /messageEmails\b|message_emails\b|getsMessageEmails/.test(readFileSync(f, "utf8"))).sort();
+    // The audit log's words name its actions, and ask nothing.
+    expect(asks).toEqual(["src/app/(parent)/display/page.tsx", "src/lib/audit/actions.ts", "src/lib/db/schema.ts", "src/lib/messages/mail.ts", "src/lib/parents/message-emails.ts", "src/lib/push/offer.ts"]);
   });
 });
 
