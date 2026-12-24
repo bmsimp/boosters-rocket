@@ -2,6 +2,7 @@ import type { BetterAuthPlugin, GenericEndpointContext } from "better-auth";
 import { createAuthEndpoint } from "better-auth/api";
 import { z } from "zod";
 import { clientIpFrom } from "@/lib/request";
+import { backInMayAsk } from "@/lib/staff/signin/back-in";
 import { staffLinkVerdict } from "@/lib/staff/signin/links";
 import { checkStaffPasskey } from "@/lib/staff/signin/passkey-signin";
 import { checkStaffPassword, checkStaffSecondStep, MOST_STAFF_ADDRESS, MOST_STAFF_CODE, MOST_STAFF_PASSWORD } from "@/lib/staff/signin/password-signin";
@@ -40,7 +41,8 @@ async function sessionOf(request: Request): Promise<string | null> {
 /**
  * Portal sign-in's endpoints on the staff instance (the staff sign-in spec). While portal sign-in is off all five
  * answer as a path that isn't there. The registration options are given only for a set-up link that may be used now,
- * named by its hash (`context`, never the link itself, since the library stores what it is given), or for the signed-in
+ * named by its hash (`context`, never the link itself, since the library stores what it is given), for an Admin being let
+ * back in by the browser that entered the setup code (`context` again, signed for both: back-in.ts), or for the signed-in
  * person who may add a passkey now (`context=account`, exchanged here for their session's own context, which the browser is
  * never given), and nothing else in the query (`name` would become the passkey's name). Both challenges are asked with every other cookie taken out, so
  * the library never acts for a session's person.
@@ -61,7 +63,7 @@ export const staffPasskeyPlugin = () => ({
       return { request: new Request(url, { method: request.method, headers: challengeCookieOnly(request.headers) }) };
     }
     const allowed = on && (path === STAFF_REGISTER_PATH
-      ? query.length === 1 && query[0] === "context" && (await staffLinkVerdict(url.searchParams.get("context"))).ok
+      ? query.length === 1 && query[0] === "context" && ((await staffLinkVerdict(url.searchParams.get("context"))).ok || (await backInMayAsk(url.searchParams.get("context"), request.headers.get("cookie"))))
       : query.length === 0);
     if (!allowed) return { response: new Response("Not Found", { status: 404 }) };
     if (CHALLENGES.includes(path)) return { request: new Request(request.url, { method: request.method, headers: challengeCookieOnly(request.headers) }) };

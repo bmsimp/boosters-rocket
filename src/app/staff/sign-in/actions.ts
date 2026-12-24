@@ -3,6 +3,8 @@ import { headers } from "next/headers";
 import { beforeSignInAction } from "@/lib/guards";
 import { verifyStaffRegistration } from "@/lib/auth/staff-passkey-check";
 import { STAFF_SIGNIN_COPY } from "@/lib/staff/signin/copy";
+import { askForStaffReset } from "@/lib/staff/signin/reset-request";
+import { resetStaffPassword } from "@/lib/staff/signin/reset-password";
 import { setUpStaffPasskey, type SetUpResult } from "@/lib/staff/signin/setup";
 import { forgetSetUp, keepSetUp, openSetUp } from "@/lib/staff/signin/setup-cookie";
 import { chooseStaffPassword, finishStaffPassword, type PasswordChosen, type PasswordSetUp } from "@/lib/staff/signin/setup-password";
@@ -36,3 +38,16 @@ export const chooseStaffPasswordAction = beforeSignInAction(async (ctx, token: u
 export const finishStaffPasswordAction = beforeSignInAction(async (ctx, token: unknown, code: unknown): Promise<PasswordSetUp> => {
   return forgetWhenOver(await finishStaffPassword(token, code, (link) => openSetUp(link), { ip: ctx.ip }));
 });
+
+/**
+ * "Email me a link" on Reset my password (./password): an action taken with no session, whose guard is its limits and its
+ * one answer, given whatever the address and whatever happened, a failure included. The mail is not awaited.
+ */
+export const askStaffResetAction = beforeSignInAction(async (ctx, email: unknown): Promise<{ ok: true; message: string }> => {
+  try { void (await askForStaffReset(email, ctx.ip)).delivery; } catch (e) { console.error("staff reset ask failed", e instanceof Error ? e.name : "unknown"); }
+  return { ok: true, message: STAFF_SIGNIN_COPY.asked };
+});
+
+/** A new password from its emailed link (./reset/[token]), whose guard is the link. It signs nobody in. */
+export const resetStaffPasswordAction = beforeSignInAction(async (ctx, token: unknown, password: unknown, again: unknown): Promise<SetUpResult> =>
+  resetStaffPassword(token, password, again, { ip: ctx.ip }));

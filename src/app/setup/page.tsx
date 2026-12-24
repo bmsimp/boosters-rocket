@@ -12,6 +12,9 @@ import { PortalAddress } from "../components/portal-address";
 import { clubStepOwed, setupAsksForClub, CLUB_FIRST_URL } from "@/lib/setup/club-step";
 import { getClubSettings, timeZoneChoices } from "@/lib/settings/club";
 import { ProductMark } from "./product-mark";
+import { Card, LinkButton } from "../components/ui";
+import { backInOffered } from "@/lib/staff/signin/back-in";
+import { STAFF_SIGNIN_COPY } from "@/lib/staff/signin/copy";
 
 export const metadata = { title: "Set up Boosters Rocket" };
 export const dynamic = "force-dynamic";
@@ -58,6 +61,8 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
   if (step === "admin" && (await booksStepOwed())) redirect(BOOKS_FIRST_URL);
   const saved = await providerSummaries();
   const byKey = Object.fromEntries([...saved, ...(await pendingOnlySummaries(saved.map((s) => s.key)))].map((s) => [s.key, s])) as Partial<Record<ProviderKey, ProviderSummary>>;
+  // A reopened setup on a portal whose Admins sign in with the portal itself: no step stands before it, since mail or Microsoft may be what broke.
+  const backIn = await backInOffered();
   const appUrl = env.APP_URL.replace(/\/+$/, "");
   return (
     <main className="wrap single setup-page">
@@ -69,6 +74,12 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
       {step === "books" && <BooksStep n={n("books")} offered={booksOffered()} books={await booksShown()} byHand={await paymentsByHand()} error={one("error")} />}
       {step === "admin" && <AdminStep n={n("admin")} adminEmail={state.adminEmail} adminName={state.adminName} byKey={byKey} error={one("error")}
         signinFailed={one("signin") === "failed"} back={withBooks ? "books" : "mail"} />}
+      {backIn && (
+        <Card title={STAFF_SIGNIN_COPY.backInOffer} titleId="back-in-h">
+          <p>{STAFF_SIGNIN_COPY.backInOfferLede}</p>
+          <p><LinkButton variant="outlined" plain href="/setup/back-in">{STAFF_SIGNIN_COPY.backInOffer}</LinkButton></p>
+        </Card>
+      )}
       <AddressBox />
     </main>
   );

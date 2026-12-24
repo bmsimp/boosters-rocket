@@ -3,18 +3,22 @@ import { useEffect, useRef, useState } from "react";
 import { safely } from "@/app/components/action-error";
 import { ActionOutcome, Button, Field, TextInput } from "@/app/components/ui";
 import { STAFF_SIGNIN_COPY as COPY } from "@/lib/staff/signin/copy";
-import { chooseStaffPasswordAction, finishStaffPasswordAction } from "../../actions";
-import { AppScan, CodesToKeep, type AppToScan } from "../../shown-once";
+import { AppScan, CodesToKeep, type AppToScan } from "./shown-once";
 
 type No = { ok: false; errors: string[]; unsure?: true };
+/** The two presses, of a set-up link's page or of setup's (./set-up-form.tsx). */
+export type PasswordActs = {
+  choose: (password: string, again: string) => Promise<{ ok: true; app: AppToScan } | No>;
+  finish: (code: string) => Promise<{ ok: true; message: string; codes: string[] } | No>;
+};
 const failed: No = { ok: false, errors: [COPY.setUpFailed] };
 
 /**
- * "Use a password instead", from a staff set-up link: the password, then the authenticator app, whose first code saves
+ * "Use a password instead", from a staff set-up link or from setup: the password, then the authenticator app, whose first code saves
  * everything at once. The page holds the app's key and QR code in this state alone, so a reload starts over.
- * `onDone` is given the backup codes; `onStopped` an answer after which this link's page can go no further.
+ * `onDone` is given the backup codes; `onStopped` an answer after which this page can go no further (`gone`, its words for that).
  */
-export function PasswordWay({ token, onDone, onBack, onStopped }: { token: string; onDone: (r: { message: string; codes: string[] }) => void; onBack: () => void; onStopped: (r: No) => void }) {
+export function PasswordWay({ acts, gone, onDone, onBack, onStopped }: { acts: PasswordActs; gone: string; onDone: (r: { message: string; codes: string[] }) => void; onBack: () => void; onStopped: (r: No) => void }) {
   const [app, setApp] = useState<AppToScan | null>(null);
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
@@ -26,14 +30,14 @@ export function PasswordWay({ token, onDone, onBack, onStopped }: { token: strin
   useEffect(() => { heading.current?.focus(); }, [app]);
 
   const refused = (r: No) => {
-    if (r.unsure || r.errors.includes(COPY.linkNoGood)) { onStopped(r); return; }
+    if (r.unsure || r.errors.includes(gone)) { onStopped(r); return; }
     if (r.errors.includes(COPY.appGone)) setApp(null);
     setProblem(r);
   };
   const choose = async () => {
     if (busy) return;
     setBusy(true); setProblem(null);
-    const r = await safely(() => chooseStaffPasswordAction(token, password, again), failed);
+    const r = await safely(() => acts.choose(password, again), failed);
     setBusy(false);
     if (!r.ok) { refused(r); return; }
     setPassword(""); setAgain(""); setCode(""); setApp(r.app);
@@ -41,7 +45,7 @@ export function PasswordWay({ token, onDone, onBack, onStopped }: { token: strin
   const finish = async () => {
     if (busy) return;
     setBusy(true); setProblem(null);
-    const r = await safely<Awaited<ReturnType<typeof finishStaffPasswordAction>> | No>(() => finishStaffPasswordAction(token, code), { ok: false as const, errors: [COPY.appUnsure], unsure: true });
+    const r = await safely<Awaited<ReturnType<PasswordActs["finish"]>>>(() => acts.finish(code), { ok: false as const, errors: [COPY.appUnsure], unsure: true });
     setBusy(false);
     if (r.ok) onDone(r); else refused(r);
   };

@@ -20,13 +20,13 @@ export type StaffProof = PasskeyProof | PasswordProof;
 const factorOf = (p: StaffProof) => ("passkeyId" in p ? "passkey" : "authenticatorId" in p.spent ? "authenticator" : "backup_code");
 
 /**
- * The newest time the person's own press ended every session of theirs (Sign out everywhere, or a new password), as its
+ * The newest time the person's own press ended every session of theirs (Sign out everywhere, or a new password, on Your account or from an emailed link), as its
  * audit row's id; 0 for none. A sign-in under way carries the one it saw, and is refused by its last check after a newer
  * one: that session didn't exist yet for the press to end.
  */
 export async function newestSignedOut(q: Pick<typeof db, "select">, staffUserId: string): Promise<number> {
   const [row] = await q.select({ id: sql<number>`coalesce(max(${auditLog.id}), 0)`.mapWith(Number) }).from(auditLog)
-    .where(and(eq(auditLog.targetType, "staff_user"), eq(auditLog.targetId, staffUserId), inArray(auditLog.action, ["staff.signin.sign_out_everywhere", "staff.signin.password_change"])));
+    .where(and(eq(auditLog.targetType, "staff_user"), eq(auditLog.targetId, staffUserId), inArray(auditLog.action, ["staff.signin.sign_out_everywhere", "staff.signin.password_change", "staff.signin.password_reset"])));
   return row?.id ?? 0;
 }
 

@@ -3,7 +3,7 @@ import { hashStaffLink, isStaffLinkToken, staffLinkVerdict } from "@/lib/staff/s
 import { STAFF_SIGNIN_COPY as COPY } from "@/lib/staff/signin/copy";
 import { ClubBar } from "@/app/components/club-bar";
 import { PoweredBy } from "@/app/components/powered-by";
-import { StaffSetUp } from "./set-up-form";
+import { LinkSetUp } from "./link-set-up";
 
 // The token is in the address, so it must never be sent on as a referrer: the answer's own header says so too (next.config.ts).
 export const metadata = { title: COPY.setUpTitle, referrer: "no-referrer" as const };
@@ -24,7 +24,7 @@ export default async function StaffSetUpPage({ params }: { params: Promise<{ tok
     <>
       <ClubBar name={club.name} shortName={club.shortName} logo={club.logo} nav={[]} />
       <main className="wrap signin">
-        <StaffSetUp token={token} link={verdict.ok ? link : null} />
+        <LinkSetUp token={token} link={verdict.ok ? link : null} />
       </main>
       <footer className="signin-foot"><PoweredBy variant="color" /></footer>
     </>

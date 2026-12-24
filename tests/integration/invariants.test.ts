@@ -135,6 +135,6 @@ describe("every server action is guarded (spec §7, §12)", () => {
     expect(exported.map(([name]) => name).sort()).toEqual(["askPasswordLinkAction", "askToRegisterAction", "choosePasswordAction", "confirmEmailLinkAction", "sendRegistrationAction"]);
     for (const [, value] of exported) expect(guardOf(value)?.door).toBe("before-sign-in");
     const staff = await exportedFunctions(STAFF_BEFORE_SIGN_IN_FILE);
-    expect(staff.map(([name, value]) => [name, guardOf(value)?.door])).toEqual(["addStaffPasskeyAction", "chooseStaffPasswordAction", "finishStaffPasswordAction"].map((name) => [name, "before-sign-in"]));
+    expect(staff.map(([name, value]) => [name, guardOf(value)?.door])).toEqual(["addStaffPasskeyAction", "chooseStaffPasswordAction", "finishStaffPasswordAction", "askStaffResetAction", "resetStaffPasswordAction"].map((name) => [name, "before-sign-in"]));
   });
 });

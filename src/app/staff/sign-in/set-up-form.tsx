@@ -4,60 +4,67 @@ import { staffAuthClient } from "@/lib/auth/client";
 import { safely } from "@/app/components/action-error";
 import { ActionOutcome, Button, LinkButton, Notice } from "@/app/components/ui";
 import { STAFF_SIGNIN_COPY as COPY } from "@/lib/staff/signin/copy";
-import { addStaffPasskeyAction } from "../../actions";
-import { passkeysWork, readCeremony, toSetUpAction } from "../../ceremony";
-import { BackupCodes, PasswordWay } from "./password-way";
+import { passkeysWork, readCeremony, toSetUpAction } from "./ceremony";
+import { BackupCodes, PasswordWay, type PasswordActs } from "./password-way";
 
 /** `unsure`: the answer was lost, so the sign-in may be set up. */
 type Result = { ok: true; message: string } | { ok: false; errors: string[]; unsure?: true };
 const no = (error: string): Result => ({ ok: false, errors: [error] });
 
+/** Whose page it is: its presses, and its words. `gone` is the one answer that nothing more can be done here, and `out` the way on from it. */
+export type SetUpActs = PasswordActs & { add: (response: unknown) => Promise<Result> };
+export type SetUpWords = { title: string; lede: string; unsupported: string; gone: string; out: { href: string; label: string } };
+
 /**
- * What the page shows under its bar: "Add a passkey" with "Use a password instead" under it, or one message that the
- * link can't be used (`link` null). One component draws both ways and their answers, the backup codes among them, so an
+ * Setting up a staff sign-in, from a set-up link (./set-up/[token]) or from setup, letting an Admin back in
+ * (src/app/setup/back-in): "Add a passkey" with "Use a password instead" under it, or one message that it can't be done
+ * (`context` null; otherwise what the passkey's challenge is asked for). One component draws both ways and their answers, the backup codes among them, so an
  * answer outlives the page being drawn again, its link now used.
  */
-export function StaffSetUp({ token, link }: { token: string; link: string | null }) {
+export function StaffSetUp({ context, acts, words, focusTitle = false }: { context: string | null; acts: SetUpActs; words: SetUpWords; /** Drawn by a press: its title takes the focus that press had. */ focusTitle?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const [unsupported, setUnsupported] = useState(false);
   const [way, setWay] = useState<"passkey" | "password">("passkey");
   const [codes, setCodes] = useState<string[] | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (focusTitle) heading.current?.focus(); }, [focusTitle]);
   useEffect(() => {
     /* eslint-disable-next-line react-hooks/set-state-in-effect */
     setUnsupported(!passkeysWork(window as unknown as Parameters<typeof passkeysWork>[0], "create"));
   }, []);
-  const title = <h1 className="page-title">{COPY.setUpTitle}</h1>;
+  const title = <h1 className="page-title" ref={heading} tabIndex={focusTitle ? -1 : undefined}>{words.title}</h1>;
+  const out = <p><LinkButton size="lg" plain href={words.out.href}>{words.out.label}</LinkButton></p>;
   if (codes) return <BackupCodes codes={codes} onSaved={() => setCodes(null)} />;
   if (result?.ok) return <>{title}<Done message={result.message} /></>;
   if (way === "password" && !result) {
-    return <PasswordWay token={token} onBack={() => setWay("passkey")} onDone={(r) => { setCodes(r.codes); setResult({ ok: true, message: r.message }); }}
+    return <PasswordWay acts={acts} gone={words.gone} onBack={() => setWay("passkey")} onDone={(r) => { setCodes(r.codes); setResult({ ok: true, message: r.message }); }}
       onStopped={(r) => { setWay("passkey"); setResult(r); }} />;
   }
-  if (link === null) return <>{title}<Notice tone="info">{COPY.linkNoGood}</Notice><ToSignIn /></>;
+  if (context === null) return <>{title}<Notice tone="info">{words.gone}</Notice>{out}</>;
   const add = async () => {
     if (busy) return;
     setBusy(true); setResult(null);
     try {
-      const act = (response: unknown) => safely<Result>(() => addStaffPasskeyAction(token, response), { ok: false, errors: [COPY.addUnsure], unsure: true });
-      const r = readCeremony<Result>(await staffAuthClient.passkey.addPasskey({ context: link, fetchOptions: toSetUpAction(act) }));
-      // A 404 for the options: the link stopped working since the page was opened.
+      const act = (response: unknown) => safely<Result>(() => acts.add(response), { ok: false, errors: [COPY.addUnsure], unsure: true });
+      const r = readCeremony<Result>(await staffAuthClient.passkey.addPasskey({ context, fetchOptions: toSetUpAction(act) }));
+      // A 404 for the options: the link, or setup's session, stopped working since the page was opened.
       setResult(r.kind === "answer" ? r.body : no(r.kind === "cancelled" ? COPY.addCancelled
-        : r.status === 404 ? COPY.linkNoGood : r.status === 429 ? COPY.tooManyTries : COPY.addFailed));
+        : r.status === 404 ? words.gone : r.status === 429 ? COPY.tooManyTries : COPY.addFailed));
     } catch { setResult(no(COPY.addFailed)); }
     setBusy(false);
   };
   // Once signing in may be the way on, it is the page's main button. A link that has stopped working can't add one.
-  const gone = result?.ok === false && result.errors.includes(COPY.linkNoGood);
+  const gone = result?.ok === false && result.errors.includes(words.gone);
   const signInFirst = gone || (result?.ok === false && result.unsure === true);
   return (
     <>
       {title}
-      <p className="lede">{COPY.setUpLede}</p>
-      {unsupported && !signInFirst ? <Notice tone="info" live="none">{COPY.addUnsupported}</Notice> : (
+      <p className="lede">{words.lede}</p>
+      {unsupported && !signInFirst ? <Notice tone="info" live="none">{words.unsupported}</Notice> : (
         <>
           <ActionOutcome state={result} />
-          {signInFirst && <ToSignIn />}
+          {gone ? out : signInFirst && <ToSignIn />}
           {!gone && !unsupported && <Button size="lg" variant={signInFirst ? "outlined" : "filled"} busy={busy} onClick={add}>{busy ? COPY.adding : COPY.addPasskey}</Button>}
         </>
       )}
