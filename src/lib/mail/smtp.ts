@@ -26,7 +26,7 @@ export function createSmtpSender(o: {
       logger: false, debug: false,
     });
     try {
-      await transport.sendMail({ from: { name: o.fromName, address: o.from }, to: m.to, subject: m.subject, text: m.text, html: m.html,
+      await transport.sendMail({ from: { name: o.fromName, address: o.from }, to: m.to, ...(m.replyTo ? { replyTo: m.replyTo } : {}), subject: m.subject, text: m.text, html: m.html,
         ...(m.attachments?.length ? { attachments: m.attachments.map((a) => ({ filename: a.filename, contentType: a.contentType, content: attachmentBytes(a) })) } : {}) });
     } catch (e) {
       // Whether the server refused this one recipient on their own account (./refusal.ts), read from nodemailer's error.

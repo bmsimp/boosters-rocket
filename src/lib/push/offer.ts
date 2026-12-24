@@ -6,6 +6,7 @@ import { cookies } from "next/headers";
 import { env } from "@/env";
 import type { ParentCtx } from "@/lib/guards";
 import { partInUse } from "@/lib/settings/parts";
+import { getsMessageEmails } from "@/lib/parents/message-emails";
 import { keptPushPublicKey } from "./keys";
 import { myPush } from "./mine";
 
@@ -18,8 +19,8 @@ export const OFFER_COOKIE = "br_notifications_offer";
 const PUT_AWAY = "not-now";
 export const OFFER_COOKIE_SECONDS = 400 * 24 * 3600;
 
-/** All the component is given: the portal's public push key, null for no offer, and whether volunteering is in use. */
-export type NotificationOfferProps = { publicKey: string | null; volunteering: boolean };
+/** All the component is given: the portal's public push key, null for no offer, whether volunteering is in use, and whether this parent's email still gets everything (false once they turn club messages' emails off). */
+export type NotificationOfferProps = { publicKey: string | null; volunteering: boolean; everythingEmailed: boolean };
 
 /**
  * No offer when it was put away on this device, when notifications are on for this session, or when the portal's push
@@ -29,10 +30,10 @@ export type NotificationOfferProps = { publicKey: string | null; volunteering: b
 export async function notificationOfferFor(ctx: Pick<ParentCtx, "sessionId" | "parentId">): Promise<NotificationOfferProps> {
   if ((await cookies()).get(OFFER_COOKIE)?.value === PUT_AWAY) return NO_OFFER;
   if ((await myPush(ctx)).on) return NO_OFFER;
-  const [publicKey, volunteering] = await Promise.all([keptPushPublicKey(), partInUse("volunteering")]);
-  return publicKey ? { publicKey, volunteering } : NO_OFFER;
+  const [publicKey, volunteering, everythingEmailed] = await Promise.all([keptPushPublicKey(), partInUse("volunteering"), getsMessageEmails(ctx.parentId)]);
+  return publicKey ? { publicKey, volunteering, everythingEmailed } : NO_OFFER;
 }
-export const NO_OFFER: NotificationOfferProps = { publicKey: null, volunteering: false };
+export const NO_OFFER: NotificationOfferProps = { publicKey: null, volunteering: false, everythingEmailed: true };
 
 /** Puts the offer away on this device. */
 export async function putOfferAway(): Promise<void> {

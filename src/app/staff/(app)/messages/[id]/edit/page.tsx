@@ -4,7 +4,8 @@ import { writeAudit } from "@/lib/audit/log";
 import { groupsWords } from "@/lib/groups/words";
 import { oneFamily } from "@/lib/messages/family-words";
 import { seesOneFamily, staffMessage } from "@/lib/messages/staff";
-import { emailReach } from "@/lib/messages/mail";
+import { asAppFamilyId } from "@/lib/families/ids";
+import { emailReach, familyReach } from "@/lib/messages/mail";
 import { Card, PageHeader } from "@/app/components/ui";
 import { recordFamilyRead } from "../../family-read";
 import { MessageForm } from "../../message-form";
@@ -32,12 +33,13 @@ export default async function EditMessagePage({ params }: { params: Promise<{ id
   const current = m.versions[0]!;
   const reach = await emailReach(m.id);
   const emailTo = m.forFamily && reach === 0 ? null : reach; // nobody in the family to email: no box
+  const noneGet = m.forFamily?.id ? (await familyReach(asAppFamilyId(m.forFamily.id))).allStopped : false;
   return (
     <main className="wrap single">
       <PageHeader title="Edit message" back={{ href: `/staff/messages/${m.id}`, label: "Back to the message" }}
         lede={`Saving adds a new version. ${m.forFamily ? "This family sees" : "Families see"} it, marked Edited, and can still open the earlier ones.`} />
       <Card>
-        <MessageForm emailTo={emailTo} edit={{ messageId: m.id, title: current.title, body: current.body, files: current.files, toFamily: m.forFamily !== null, isFor: m.forFamily ? oneFamily(m.forFamily.name) : m.forGroups ? groupsWords(m.forGroups) : "everyone" }} />
+        <MessageForm emailTo={emailTo} noneGet={noneGet} edit={{ messageId: m.id, title: current.title, body: current.body, files: current.files, toFamily: m.forFamily !== null, isFor: m.forFamily ? oneFamily(m.forFamily.name) : m.forGroups ? groupsWords(m.forGroups) : "everyone" }} />
       </Card>
     </main>
   );

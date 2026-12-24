@@ -49,7 +49,7 @@ async function toOneFamily(ctx: StaffCtx, asked: string | string[]) {
       <PageHeader title="New message" back={{ href: familyPage(familyId), label: "Back to the family" }}
         lede="Only this family's parents, and staff who may message one family, can read it. You can edit it later." />
       <Card>
-        <MessageForm emailTo={reach.addresses} toFamily={{ id: String(familyId), words: oneFamily(fam.name), parents: reach.parents }} />
+        <MessageForm emailTo={reach.addresses} noneGet={reach.allStopped} toFamily={{ id: String(familyId), words: oneFamily(fam.name), parents: reach.parents }} />
       </Card>
     </main>
   );

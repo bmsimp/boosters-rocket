@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, type Tx } from "@/lib/db/client";
 import { clubGroup, clubMessage, family, messageFile, messageGroup, messageMail, messageRead, messageScheduled, messageVersion, messageVersionFile, staffUser } from "@/lib/db/schema";
@@ -11,6 +11,7 @@ import { can, type Effective } from "@/lib/permissions/effective";
 import { isUuid } from "@/lib/seasons/ids";
 import { checkBody, hasContent, NO_BODY, storedBody, type MessageBody } from "./body";
 import { isPicture, MESSAGE_FILES_MAX, MESSAGE_HELD_MAX_BYTES, type MessageFileType } from "./file-types";
+import { foundBy, searchText } from "./search";
 import { theFamily } from "./family-words";
 import { checkUpload } from "./files";
 import { carryUnsentMail, queueMail } from "./mail";
@@ -65,13 +66,13 @@ export type ForGroups = { name: string; active: boolean }[] | null;
 export type ForFamily = { id: string | null; name: string | null } | null;
 export type StaffMessage = {
   id: string; postedBy: { id: string; name: string }; postedAt: Date; forGroups: ForGroups; forFamily: ForFamily;
-  deleted: { at: Date; by: string | null } | null;
+  deleted: { at: Date; by: string | null } | null; pinned: boolean;
   /** Newest first: the first is the current version. Empty for a deleted message, whose content is gone. */
   versions: StaffVersion[];
 };
 export type StaffMessageRow = {
   id: string; title: string | null; poster: string; postedAt: Date; versions: number; editedAt: Date | null; forGroups: ForGroups; forFamily: ForFamily;
-  deleted: { at: Date; by: string | null } | null;
+  deleted: { at: Date; by: string | null } | null; pinned: boolean;
 };
 
 export const fileOf = (f: { id: string; name: string; type: MessageFileType; size: number }): StaffFile =>
@@ -88,12 +89,15 @@ async function forGroupsOf(messages: readonly { id: string; audience: Audience["
 const forFamilyOf = (m: { audience: string; familyId: AppFamilyId | null; familyName: string | null }): ForFamily =>
   (m.audience === "family" ? { id: m.familyId === null ? null : String(m.familyId), name: m.familyName } : null);
 
-/** Every message this person may see, newest first, with its current title, poster, who it is for and whether it was edited or deleted. */
-export async function listMessages(oneFamily: boolean): Promise<StaffMessageRow[]> {
+/**
+ * Every message this person may see, the pinned one first and the rest newest first, with its current title, poster, who
+ * it is for and whether it was edited or deleted. With words `typed`, those that have every one: a deleted one has none.
+ */
+export async function listMessages(oneFamily: boolean, typed = ""): Promise<StaffMessageRow[]> {
   const deleter = alias(staffUser, "deleter");
-  const rows = await db.select({ id: clubMessage.id, postedAt: clubMessage.postedAt, audience: clubMessage.audience, familyId: clubMessage.familyId, familyName: family.name, poster: staffUser.name, deletedAt: clubMessage.deletedAt, deletedBy: deleter.name })
+  const rows = await db.select({ id: clubMessage.id, postedAt: clubMessage.postedAt, audience: clubMessage.audience, familyId: clubMessage.familyId, familyName: family.name, poster: staffUser.name, pinnedAt: clubMessage.pinnedAt, deletedAt: clubMessage.deletedAt, deletedBy: deleter.name })
     .from(clubMessage).innerJoin(staffUser, eq(staffUser.id, clubMessage.postedBy)).leftJoin(deleter, eq(deleter.id, clubMessage.deletedBy))
-    .leftJoin(family, eq(family.id, clubMessage.familyId)).where(visible(oneFamily));
+    .leftJoin(family, eq(family.id, clubMessage.familyId)).where(and(visible(oneFamily), foundBy(typed)));
   const versions = await db.select({ messageId: messageVersion.messageId, n: messageVersion.n, title: messageVersion.title, savedAt: messageVersion.savedAt })
     .from(messageVersion).orderBy(asc(messageVersion.n));
   const groups = await forGroupsOf(rows);
@@ -104,10 +108,13 @@ export async function listMessages(oneFamily: boolean): Promise<StaffMessageRow[
     return {
       id: r.id, title: r.deletedAt ? null : last?.title ?? null, poster: r.poster, postedAt: r.postedAt, versions: vs.length,
       editedAt: vs.length > 1 ? last!.savedAt : null, forGroups: groups.get(r.id) ?? null, forFamily: forFamilyOf(r),
-      deleted: r.deletedAt ? { at: r.deletedAt, by: r.deletedBy } : null,
+      deleted: r.deletedAt ? { at: r.deletedAt, by: r.deletedBy } : null, pinned: isPinned(r),
     };
-  }).sort((a, b) => b.postedAt.getTime() - a.postedAt.getTime() || (a.id < b.id ? 1 : -1));
+  }).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.postedAt.getTime() - a.postedAt.getTime() || (a.id < b.id ? 1 : -1));
 }
+
+/** One at the top of the list now: a release before pins deletes a message without taking it down. */
+const isPinned = (m: { pinnedAt: Date | null; deletedAt: Date | null }) => m.pinnedAt !== null && m.deletedAt === null;
 
 /** The files each version lists, in order. */
 async function filesOfVersions(ids: string[], tx: Tx | typeof db = db): Promise<Map<string, StaffFile[]>> {
@@ -124,7 +131,7 @@ async function filesOfVersions(ids: string[], tx: Tx | typeof db = db): Promise<
 export async function staffMessage(id: unknown, oneFamily: boolean): Promise<StaffMessage | null> {
   if (!isUuid(id)) return null;
   const deleter = alias(staffUser, "deleter");
-  const [m] = await db.select({ id: clubMessage.id, postedAt: clubMessage.postedAt, audience: clubMessage.audience, familyId: clubMessage.familyId, familyName: family.name, posterId: staffUser.id, poster: staffUser.name, deletedAt: clubMessage.deletedAt, deletedBy: deleter.name })
+  const [m] = await db.select({ id: clubMessage.id, postedAt: clubMessage.postedAt, audience: clubMessage.audience, familyId: clubMessage.familyId, familyName: family.name, posterId: staffUser.id, poster: staffUser.name, pinnedAt: clubMessage.pinnedAt, deletedAt: clubMessage.deletedAt, deletedBy: deleter.name })
     .from(clubMessage).innerJoin(staffUser, eq(staffUser.id, clubMessage.postedBy)).leftJoin(deleter, eq(deleter.id, clubMessage.deletedBy))
     .leftJoin(family, eq(family.id, clubMessage.familyId)).where(and(eq(clubMessage.id, id), visible(oneFamily)));
   if (!m) return null;
@@ -132,7 +139,7 @@ export async function staffMessage(id: unknown, oneFamily: boolean): Promise<Sta
   const files = await filesOfVersions(versions.map((v) => v.id));
   return {
     id: m.id, postedBy: { id: m.posterId, name: m.poster }, postedAt: m.postedAt, forGroups: (await forGroupsOf([m])).get(m.id) ?? null, forFamily: forFamilyOf(m),
-    deleted: m.deletedAt ? { at: m.deletedAt, by: m.deletedBy } : null,
+    deleted: m.deletedAt ? { at: m.deletedAt, by: m.deletedBy } : null, pinned: isPinned(m),
     versions: versions.reverse().map((v) => {
       const fs = files.get(v.id) ?? [];
       return { id: v.id, n: v.n, title: v.title, savedAt: v.savedAt, files: fs, body: storedBody(v.body, fs.filter((f) => f.picture).map((f) => f.id)) };
@@ -150,6 +157,13 @@ export async function familyToMessage(familyId: AppFamilyId): Promise<{ name: st
 export async function familiesReached(): Promise<number> {
   const [r] = await db.select({ n: count() }).from(family).where(eq(family.active, true));
   return r?.n ?? 0;
+}
+
+/** The message at the top of everyone's list, or null. Never one to a single family, so any staff member who posts may be told its title. */
+export async function pinnedMessage(tx: Tx | typeof db = db): Promise<{ id: string; title: string } | null> {
+  const [m] = await tx.select({ id: clubMessage.id, title: messageVersion.title }).from(clubMessage).innerJoin(messageVersion, eq(messageVersion.messageId, clubMessage.id))
+    .where(and(isNotNull(clubMessage.pinnedAt), isNull(clubMessage.deletedAt))).orderBy(desc(messageVersion.n)).limit(1);
+  return m ?? null;
 }
 
 /** How many messages this person may see are posted and not deleted, and when the newest was: the Settings Overview's Messages card. */
@@ -367,14 +381,14 @@ export function readBody(raw: unknown, files: readonly { id: string; type: Messa
  * (read in this transaction), its email is queued (./mail.ts). `scheduledId`: the scheduled message it was, named in the
  * audit row with who wrote it, since the worker is then the one who posts.
  */
-export async function writePost(tx: Tx, o: { writtenBy: string; actor: Actor; ip: string | null; title: string; body: unknown; files: string[]; who: For; email: boolean; scheduledId?: string }):
+export async function writePost(tx: Tx, o: { writtenBy: string; actor: Actor; ip: string | null; title: string; body: MessageBody; files: string[]; who: For; email: boolean; scheduledId?: string }):
   Promise<{ id: string; emailed: boolean; addresses: number }> {
   const { audience, groupIds } = o.who;
   const familyId = o.who.familyId === null ? null : asAppFamilyId(o.who.familyId);
   const emailed = o.email && (await messagesEmailAllowed(tx));
   const [m] = await tx.insert(clubMessage).values({ postedBy: o.writtenBy, audience, familyId }).returning({ id: clubMessage.id });
   if (groupIds.length) await tx.insert(messageGroup).values(groupIds.map((groupId) => ({ messageId: m!.id, groupId })));
-  const [v] = await tx.insert(messageVersion).values({ messageId: m!.id, n: 1, title: o.title, body: o.body, emailed }).returning({ id: messageVersion.id });
+  const [v] = await tx.insert(messageVersion).values({ messageId: m!.id, n: 1, title: o.title, body: o.body, searchText: searchText(o.title, o.body), emailed }).returning({ id: messageVersion.id });
   await saveFiles(tx, v!.id, m!.id, o.files);
   const addresses = emailed ? await queueMail(tx, m!.id, v!.id) : 0;
   // Every new message is pushed to the devices of those it is for that chose messages, emailed or not (docs/agents/push.md).
@@ -455,7 +469,7 @@ export async function editMessage(o: Who & { messageId: unknown; title: unknown;
     }
     const n = cur.n + 1;
     const emailed = o.email === true && (await messagesEmailAllowed(tx));
-    const [v] = await tx.insert(messageVersion).values({ messageId, n, title: title.title, body: body.body, emailed }).returning({ id: messageVersion.id });
+    const [v] = await tx.insert(messageVersion).values({ messageId, n, title: title.title, body: body.body, searchText: searchText(title.title, body.body), emailed }).returning({ id: messageVersion.id });
     await saveFiles(tx, v!.id, messageId, list.ids);
     // Email still queued for an earlier version never sends what the message no longer says: dropped, or moved onto this one.
     await carryUnsentMail(tx, messageId, v!.id, emailed);
@@ -479,7 +493,7 @@ const addressWords = (n: number) => `${n} ${n === 1 ? "address" : "addresses"}`;
  * is sent, and every parent's read row), the message row kept with who deleted it and when, so the staff list can say
  * so. Audited `message.delete` with the number of versions, files and emails not yet sent: never its title or any of
  * its content, since a title can hold what had to be removed. The row of a message to one family names it no more: the
- * audit row keeps its id. No mail is sent. There is no undo.
+ * audit row keeps its id. A pinned one leaves the top with it. No mail is sent. There is no undo.
  */
 export async function deleteMessage(o: Who & { messageId: unknown }): Promise<{ ok: true; message: string } | Fail> {
   if (!isUuid(o.messageId)) return NOT_FROM_PAGE;
@@ -496,9 +510,61 @@ export async function deleteMessage(o: Who & { messageId: unknown }): Promise<{ 
     await tx.delete(messageVersion).where(eq(messageVersion.messageId, messageId));
     const files = await tx.delete(messageFile).where(eq(messageFile.messageId, messageId)).returning({ id: messageFile.id });
     await tx.delete(messageRead).where(eq(messageRead.messageId, messageId));
-    await tx.update(clubMessage).set({ deletedAt: new Date(), deletedBy: o.staffUserId, familyId: null }).where(eq(clubMessage.id, messageId));
+    await tx.update(clubMessage).set({ deletedAt: new Date(), deletedBy: o.staffUserId, familyId: null, pinnedAt: null, pinnedBy: null }).where(eq(clubMessage.id, messageId));
     await writeAudit({ actor: o.actor, action: "message.delete", permission: DELETE_PERMISSION, targetType: "message", targetId: messageId,
       before: { versions: versions.length, files: files.length, ...(m.familyId ? { familyId: m.familyId } : {}) }, after: { unsentEmails: unsent?.n ?? 0 }, ip: o.ip }, tx);
     return { ok: true as const, message: `Deleted. ${m.audience === "family" ? "This family no longer sees" : "Families no longer see"} it, and no more of its email is sent.` };
+  });
+}
+
+/** Pins and take-downs go one at a time, so of two people at once the second is told what the first did. */
+const holdThePin = (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('booster.message.pin'))`);
+
+/** A message that may be pinned, its row locked, or why it can't be: one to a single family is what an id that isn't a message is. */
+async function pinnable(tx: Tx, messageId: string): Promise<{ pinnedAt: Date | null } | Fail> {
+  const [m] = await tx.select({ pinnedAt: clubMessage.pinnedAt, deletedAt: clubMessage.deletedAt }).from(clubMessage)
+    .where(and(eq(clubMessage.id, messageId), visible(false))).for("update");
+  if (!m) return NOT_FROM_PAGE;
+  return m.deletedAt ? DELETED : { pinnedAt: m.pinnedAt };
+}
+
+/**
+ * Pins a message to the top of everyone's list, for anyone who may post, in place of any other: `replaces` is the one the
+ * press was told it takes the place of (null for none), and one it wasn't told of is left there, in words. Nothing is
+ * emailed or pushed, and the message is new again to nobody. Audited `message.pin` with the ids alone.
+ */
+export async function pinMessage(o: Who & { messageId: unknown; replaces: unknown }): Promise<{ ok: true; message: string } | Fail> {
+  const { messageId, replaces } = o;
+  if (!isUuid(messageId) || (replaces !== null && !isUuid(replaces))) return NOT_FROM_PAGE;
+  return db.transaction(async (tx) => {
+    await holdThePin(tx);
+    const m = await pinnable(tx, messageId);
+    if ("ok" in m) return m;
+    const now = await pinnedMessage(tx);
+    if (now?.id !== messageId.toLowerCase()) {
+      if (now && now.id !== replaces?.toLowerCase()) return { ok: false as const, errors: [`"${now.title}" is pinned at the top now. Pin this one again to replace it.`] };
+      await tx.update(clubMessage).set({ pinnedAt: null, pinnedBy: null }).where(isNotNull(clubMessage.pinnedAt));
+      await tx.update(clubMessage).set({ pinnedAt: new Date(), pinnedBy: o.staffUserId }).where(eq(clubMessage.id, messageId));
+      await writeAudit({ actor: o.actor, action: "message.pin", permission: POST_PERMISSION, targetType: "message", targetId: messageId,
+        before: { pinned: now?.id ?? null }, after: { pinned: messageId }, ip: o.ip }, tx);
+    }
+    return { ok: true as const, message: "Pinned to the top of Messages." };
+  });
+}
+
+/** Takes a pinned message down from the top, for anyone who may post. One that isn't there is left as it is. Audited `message.unpin`. */
+export async function unpinMessage(o: Who & { messageId: unknown }): Promise<{ ok: true; message: string } | Fail> {
+  const { messageId } = o;
+  if (!isUuid(messageId)) return NOT_FROM_PAGE;
+  return db.transaction(async (tx) => {
+    await holdThePin(tx);
+    const m = await pinnable(tx, messageId);
+    if ("ok" in m) return m;
+    if (m.pinnedAt) {
+      await tx.update(clubMessage).set({ pinnedAt: null, pinnedBy: null }).where(eq(clubMessage.id, messageId));
+      await writeAudit({ actor: o.actor, action: "message.unpin", permission: POST_PERMISSION, targetType: "message", targetId: messageId,
+        before: { pinned: messageId }, after: { pinned: null }, ip: o.ip }, tx);
+    }
+    return { ok: true as const, message: "Taken down from the top of Messages." };
   });
 }

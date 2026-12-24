@@ -95,7 +95,7 @@ export default async function ParentHome() {
         {messages && <HomeMessages summary={messages} />}
         <div className="home-lists">
           <HomeToDo money={money} season={season} students={family.students} health={health} paymentsByHand={(await paymentTracking()).kind === "byHand"} dues={await duesToPay(ctx.familyId)} />
-          <NotificationOffer publicKey={notifications.publicKey} volunteering={notifications.volunteering} />
+          <NotificationOffer publicKey={notifications.publicKey} volunteering={notifications.volunteering} everythingEmailed={notifications.everythingEmailed} />
           {storeOpen && <HomeStoreCard familyId={ctx.familyId} />}
           <HomeComingUp items={coming} today={today} />
           <HomeStudents students={family.students} season={season} />

@@ -1,8 +1,9 @@
 import { test, expect, type Browser, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import postgres from "postgres";
-import { parentSessionCookie } from "./parent-session";
+import { PARENT_SESSION_TOKEN, parentSessionCookie } from "./parent-session";
 import { staffSessionCookie } from "./staff-session";
+import { stopEmailsToken } from "./stop-emails-seed";
 import { E2E_MESSAGE, E2E_OTHER_FAMILY_MESSAGE, E2E_SCHEDULED } from "./messages-seed";
 
 /**
@@ -15,7 +16,8 @@ import { E2E_MESSAGE, E2E_OTHER_FAMILY_MESSAGE, E2E_SCHEDULED } from "./messages
  * student's group, and the one for another family's group is nowhere for her. And a message to one family (issue #277):
  * from the family's page, for Zelda's own to read, while the seeded one to another family is nowhere for her.
  * And a scheduled one (issue #278): refused for a time that has passed, listed for staff and nowhere for Zelda, changed,
- * and then posted from its edit with Now, or deleted.
+ * and then posted from its edit with Now, or deleted. And the last of messages next (issue #279): one pinned in place of
+ * another, found by its words, with who has opened it, and its emails stopped on Display and from an email's own link.
  *
  * Both passes read one seed, so each posts a message of its own, by a title naming its pass, and leaves the seed as it
  * found it: the club's email switch is turned on for the spec and put back, and the message, deleted by the journey
@@ -438,4 +440,86 @@ test("staff schedule a message, no parent can find it, and it posts from its edi
 
   await staff.context().close();
   await parent.context().close();
+});
+
+test("staff pin a message in place of another and see who has opened it, a parent finds one, and stops the emails and starts them again", async ({ browser, baseURL, viewport }, info) => {
+  const word = `Glockenspiel${info.project.name}`;
+  const body = sql.json({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "It is in the band room." }] }] });
+  const put = async (title: string, pinned: boolean) => {
+    const id = crypto.randomUUID();
+    made.push(id);
+    await sql`INSERT INTO message (id, posted_by, pinned_at, pinned_by) VALUES (${id}, ${E2E_MESSAGE.posterId}, ${pinned ? sql`now()` : null}, ${pinned ? E2E_MESSAGE.posterId : null})`;
+    await sql`INSERT INTO message_version (message_id, n, title, body, search_text) VALUES (${id}, 1, ${title}, ${body}, ${`${title.toLowerCase()} it is in the band room.`})`;
+    return id;
+  };
+  await put(`${word} old`, true);
+  const id = await put(`${word} new`, false);
+  const staff = await signedIn(browser, "staff", baseURL, viewport), parent = await signedIn(browser, "parent", baseURL, viewport);
+  const emailed = async () => (await sql`SELECT p.message_emails FROM parent p JOIN parent_auth_user u ON u.parent_id = p.id JOIN parent_auth_session s ON s.user_id = u.id WHERE s.token = ${PARENT_SESSION_TOKEN}`)[0]!.message_emails as boolean;
+  try {
+    await staff.goto(`/staff/messages/${id}`);
+    await staff.getByRole("button", { name: "Pin to the top" }).click();
+    const dialog = staff.getByRole("dialog");
+    await expect(dialog).toContainText(`This replaces "${word} old" at the top.`);
+    await checked(staff, "/staff/messages/[id], asking to pin");
+    await dialog.getByRole("button", { name: "Pin to the top" }).click();
+    // Under the page's head, with the focus: the button pressed is another by now.
+    await expect(staff.getByRole("status").filter({ hasText: "Pinned to the top of Messages." })).toBeFocused();
+    await expect(staff.getByRole("button", { name: "Take down from the top" })).toBeVisible();
+
+    await parent.goto("/messages");
+    await expect(parent.locator(".list-row").first()).toContainText(`${word} new`);
+    await expect(parent.locator(".list-row").first()).toContainText("Pinned");
+    // Its address opens the box, however few messages there are.
+    await parent.goto("/messages?q=");
+    await parent.getByRole("searchbox", { name: "Find a message" }).fill(`${word.toUpperCase()} old`);
+    await parent.getByRole("button", { name: "Find", exact: true }).click();
+    await expect(parent.locator(".list-row")).toHaveCount(1);
+    await expect(parent.locator(".list-row")).toContainText(`${word} old`);
+    await checked(parent, "/messages, something found");
+    await parent.getByRole("searchbox", { name: "Find a message" }).fill("zzzz");
+    await parent.keyboard.press("Enter");
+    await expect(parent.getByText('No messages with "zzzz".')).toBeVisible();
+    await checked(parent, "/messages, nothing found");
+    await parent.getByRole("link", { name: "Show all messages" }).click();
+    await parent.getByRole("link", { name: new RegExp(`${word} new`) }).click();
+    await expect(parent.getByText("The club can see that you've opened this message.")).toBeVisible();
+
+    await staff.goto(`/staff/messages/${id}`);
+    await staff.getByRole("link", { name: "See who has opened it" }).click();
+    await expect(staff.getByRole("heading", { name: "Who has opened it" })).toBeVisible();
+    await expect(staff.getByRole("row", { name: /Zelda/ })).toContainText("Opened");
+    await checked(staff, "/staff/messages/[id]/readers");
+
+    await parent.goto("/display");
+    await parent.getByRole("checkbox", { name: "Email me club messages" }).uncheck();
+    const card = parent.getByRole("region", { name: "Emails" });
+    await card.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(card.getByText("Saved. We won't email you club messages anymore.")).toBeVisible();
+    // The box says what was saved, beside the answer.
+    await expect(parent.getByRole("checkbox", { name: "Email me club messages" })).not.toBeChecked();
+    await checked(parent, "/display, the emails stopped");
+    expect(await emailed()).toBe(false);
+    await parent.getByRole("checkbox", { name: "Email me club messages" }).check();
+    await card.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(card.getByText("Saved. We'll email you club messages.")).toBeVisible();
+    await expect(parent.getByRole("checkbox", { name: "Email me club messages" })).toBeChecked();
+    expect(await emailed()).toBe(true);
+
+    // The link in an email, on a browser with no session: opening it changes nothing, the press does.
+    const stranger = await (await browser.newContext({ baseURL, viewport: viewport ?? undefined })).newPage();
+    await stranger.goto(`/sign-in/stop-emails/${await stopEmailsToken(sql)}`);
+    await expect(stranger.getByText("You'll still find every message in the portal.")).toBeVisible();
+    expect(await emailed()).toBe(true);
+    await stranger.getByRole("button", { name: "Stop these emails" }).click();
+    await expect(stranger.getByRole("status").filter({ hasText: "We won't email you club messages anymore." })).toBeFocused();
+    await checked(stranger, "/sign-in/stop-emails/[token], done");
+    expect(await emailed()).toBe(false);
+    await stranger.context().close();
+  } finally {
+    await sql`UPDATE parent SET message_emails = true WHERE NOT message_emails`;
+    await sql`DELETE FROM rate_limit_event WHERE kind LIKE 'stop_emails%'`;
+    await staff.context().close();
+    await parent.context().close();
+  }
 });

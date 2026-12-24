@@ -1,13 +1,18 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
 import { groupsWords } from "@/lib/groups/words";
 import { oneFamily } from "@/lib/messages/family-words";
-import { seesOneFamily, staffMessage } from "@/lib/messages/staff";
+import { messageReaders, openedWords } from "@/lib/messages/readers";
+import { PageAnswer } from "@/app/components/page-answer";
+import { PinnedBadge } from "@/app/components/pinned-badge";
+import { pinnedMessage, seesOneFamily, staffMessage } from "@/lib/messages/staff";
 import { recordFamilyRead } from "../family-read";
 import { mailResults, mailWords } from "@/lib/messages/mail";
 import { can } from "@/lib/permissions/effective";
 import { Card, DataTable, LinkButton, LocalTime, Notice, PageHeader } from "@/app/components/ui";
 import { VersionView } from "../message-view";
+import { PinMessage } from "../pin-message";
 import { DeleteMessage } from "../delete-message";
 
 export const metadata = { title: "Message" };
@@ -17,7 +22,8 @@ export const dynamic = "force-dynamic";
  * One message as families see it (spec section 4): the current version, who it is for, who posted it and when, and each earlier
  * version by its date, and its mail results: delivered, failed and waiting per emailed version, with the failed
  * addresses (staff only: they are other families' addresses). Edit is for its poster alone, Delete for those who may
- * delete (an Admin), behind its confirm step. One to a single family is Not found for staff who may not message one
+ * delete (an Admin), behind its confirm step. Pin to the top is for anyone who may post, but never for one to a single
+ * family. How many parents have opened it is for all of them too; who, for those who may see the roster. One to a single family is Not found for staff who may not message one
  * family, its poster included, and each opening is recorded before anything of it is shown (recordFamilyRead()). Any
  * other isn't audited: it shows no one family's data, and the failed addresses are a list across families, like the
  * roster's.
@@ -42,13 +48,18 @@ export default async function StaffMessagePage({ params, searchParams }: { param
   const asked = ((await searchParams) ?? {}).version;
   const shown = earlier.find((v) => typeof asked === "string" && String(v.n) === asked) ?? null;
   const isPoster = m.postedBy.id === ctx.staffUserId;
-  const mail = await mailResults(m.id);
+  const [mail, readers, top] = await Promise.all([mailResults(m.id), messageReaders(m.id), pinnedMessage()]);
   const mayDelete = can(ctx.effective, "Messages.Delete.ReadWrite");
   return (
     <main className="wrap single">
-      <PageHeader title={current!.title} back={back}
-        lede={<>For {m.forFamily ? oneFamily(m.forFamily.name) : m.forGroups ? groupsWords(m.forGroups) : "everyone"} · Posted by {m.postedBy.name} · <LocalTime iso={m.postedAt.toISOString()} dateOnly />{earlier.length > 0 && <> · Edited <LocalTime iso={current!.savedAt.toISOString()} dateOnly /></>}</>}
-        actions={isPoster ? <LinkButton variant="outlined" href={`/staff/messages/${m.id}/edit`}>Edit</LinkButton> : undefined} />
+      <PageAnswer head={<PageHeader title={current!.title} back={back}
+        lede={<>For {m.forFamily ? oneFamily(m.forFamily.name) : m.forGroups ? groupsWords(m.forGroups) : "everyone"} · Posted by {m.postedBy.name} · <LocalTime iso={m.postedAt.toISOString()} dateOnly />{earlier.length > 0 && <> · Edited <LocalTime iso={current!.savedAt.toISOString()} dateOnly /></>}{m.pinned && <> <PinnedBadge /></>}</>}
+        actions={isPoster || !m.forFamily ? (
+          <>
+            {!m.forFamily && <PinMessage messageId={m.id} pinned={m.pinned} other={top && top.id !== m.id ? top : null} />}
+            {isPoster && <LinkButton variant={m.forFamily ? "outlined" : "text"} href={`/staff/messages/${m.id}/edit`}>Edit</LinkButton>}
+          </>
+        ) : undefined} />}>
       {shown ? (
         <Card title={`Version ${shown.n}`} titleId="version-h" description={<>Saved <LocalTime iso={shown.savedAt.toISOString()} dateOnly />, before it was edited. <a className="link-line" href={`/staff/messages/${m.id}`}>Read the current version</a></>}>
           <h3 className="message-title">{shown.title}</h3>
@@ -71,6 +82,11 @@ export default async function StaffMessagePage({ params, searchParams }: { param
           </ul>
         </Card>
       )}
+      <Card title="Opened" titleId="opened-h">
+        <p>{openedWords(readers)}</p>
+        {readers.length > 0 && <p className="hint">A parent who read only the email isn&apos;t counted.</p>}
+        {readers.length > 0 && can(ctx.effective, "Roster.Read") && <p><Link className="link-line" href={`/staff/messages/${m.id}/readers`}>See who has opened it</Link></p>}
+      </Card>
       {mail.length > 0 && (
         <Card title="Email" titleId="mail-h" description="Only staff see who it went to. Each address is tried up to three times.">
           {mail.map((v) => (
@@ -91,6 +107,7 @@ export default async function StaffMessagePage({ params, searchParams }: { param
           <DeleteMessage messageId={m.id} toFamily={m.forFamily !== null} />
         </Card>
       )}
+      </PageAnswer>
     </main>
   );
 }

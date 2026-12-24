@@ -66,6 +66,15 @@ describe("Graph sender", () => {
     });
   });
 
+  it("says where an answer goes when the mail does, sent as the one mailbox all the same", async () => {
+    reply = okGraph;
+    const { send } = await sender();
+    await send({ ...msg, replyTo: "dana@club.example" });
+    const { message } = JSON.parse(seen.find((s) => s.url.endsWith("/sendMail"))!.body);
+    expect(message.replyTo).toEqual([{ emailAddress: { address: "dana@club.example" } }]);
+    expect(message.from.emailAddress.address).toBe("webmaster@fznband.org");
+  });
+
   it("carries a file such as a calendar file as a file attachment, its bytes in base64", async () => {
     reply = okGraph;
     const { send } = await sender();

@@ -122,6 +122,8 @@ describe("the reminders before a due date", () => {
 
   it("emails each family that still has one to do, once per due date, with only its own requirements and where each stands", async () => {
     const { a, b } = await season();
+    // They turned club messages' emails off, which stops no other mail (issue #281).
+    await db.update(parent).set({ messageEmails: false });
     expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 3, failed: 0 });
     expect(mail.outbox.map((m) => [m.to, m.subject]).sort()).toEqual([
       [FAMILY_A.parent.email, `Due Saturday, March 13, 2027: ${LOCKER}`],

@@ -107,9 +107,9 @@ export const volunteerDueMessage = (b: Brand, to: string, o: { familyName?: stri
 /** A reminder before a due date of payments, checklist items and questions, and before lent pieces go back (`family`: the page that shows them). Nothing about any other family, and no note staff wrote. */
 export const requirementDueMessage = (b: Brand, to: string, o: { familyName?: string | null; dueWords: string; daysLeft: number; items: RequirementDueWords[]; season: string | null; payments: string | null; family?: string | null }): MailMessage =>
   renderEmail(T.requirementDue, b, to, o);
-/** A club message, or an edit of one, to one parent's sign-in address; `oneFamily` for one their family alone can read. Nothing is attached and nothing is loaded. */
-export const clubMessageMail = (b: Brand, to: string, o: { poster: string; title: string; update: boolean; oneFamily?: boolean; body: ClubMessageBody; files: string[]; link: string }): MailMessage =>
-  renderEmail(T.clubMessage, b, to, o);
+/** A club message, or an edit of one, to one parent's sign-in address; `oneFamily` for one their family alone can read. Nothing is attached and nothing is loaded. `stop`: that parent's own link to stop these emails; `replyTo`: where an answer to the poster goes, when they can still sign in. */
+export const clubMessageMail = (b: Brand, to: string, o: { poster: string; title: string; update: boolean; oneFamily?: boolean; body: ClubMessageBody; files: string[]; link: string; stop: string; replyTo?: string | null }): MailMessage =>
+  ({ ...renderEmail(T.clubMessage, b, to, o), ...(o.replyTo ? { replyTo: o.replyTo } : {}) });
 
 /** A club event staff cancelled (one, or it and the later ones of its series), with a calendar file that takes it out. Nothing about any family. */
 export const clubEventCancelledMail = (b: Brand, to: string, o: { event: string; events: ClubEventWords[]; words: string | null; link: string; calendar: string }): MailMessage =>

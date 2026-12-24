@@ -5,6 +5,8 @@ import { isUuid } from "@/lib/seasons/ids";
 import { shownContactEmail } from "@/lib/staff/contact-email";
 import { myFamilyOf, myGroupsOf, seenByParent } from "./audience";
 import { storedBody, type MessageBody } from "./body";
+import { stillNew } from "./read-state";
+import { foundBy } from "./search";
 import { isPicture, type MessageFileType } from "./file-types";
 
 /**
@@ -29,8 +31,10 @@ export type ParentMessageRow = {
    * (a quiet edit, not emailed, leaves a read message read).
    */
   isNew: boolean;
+  /** Pinned to the top of the list by the club. */
+  pinned: boolean;
 };
-export type ParentMessage = Omit<ParentMessageRow, "isNew"> & {
+export type ParentMessage = Omit<ParentMessageRow, "isNew" | "pinned"> & {
   /** For a message for groups, those this parent's own students are in, by name; empty for one for everyone. */
   forGroups: string[];
   /** For a message to one family, that family ("the Rivera family"), since another of theirs may be showing; else null. */
@@ -39,12 +43,12 @@ export type ParentMessage = Omit<ParentMessageRow, "isNew"> & {
   versions: ParentVersion[];
 };
 
-/** Every message this parent may see that isn't deleted, newest first, with its current title and whether this parent has read it; or a poster's alone. */
-async function messageRows(parentId: string, postedBy?: string): Promise<ParentMessageRow[]> {
-  const rows = await db.select({ id: clubMessage.id, postedAt: clubMessage.postedAt, posterId: staffUser.id, poster: staffUser.name, readN: messageRead.versionN })
+/** Every message this parent may see that isn't deleted, newest first, with its current title and whether this parent has read it; or a poster's alone, or those with every word `typed`. */
+async function messageRows(parentId: string, { postedBy, typed = "" }: { postedBy?: string; typed?: string } = {}): Promise<ParentMessageRow[]> {
+  const rows = await db.select({ id: clubMessage.id, postedAt: clubMessage.postedAt, pinnedAt: clubMessage.pinnedAt, posterId: staffUser.id, poster: staffUser.name, readN: messageRead.versionN })
     .from(clubMessage).innerJoin(staffUser, eq(staffUser.id, clubMessage.postedBy))
     .leftJoin(messageRead, and(eq(messageRead.messageId, clubMessage.id), eq(messageRead.parentId, parentId)))
-    .where(and(isNull(clubMessage.deletedAt), await seenByParent(parentId), postedBy ? eq(clubMessage.postedBy, postedBy) : undefined))
+    .where(and(isNull(clubMessage.deletedAt), await seenByParent(parentId), postedBy ? eq(clubMessage.postedBy, postedBy) : undefined, foundBy(typed)))
     .orderBy(desc(clubMessage.postedAt), desc(clubMessage.id));
   if (!rows.length) return [];
   const versions = await db.select({ messageId: messageVersion.messageId, title: messageVersion.title, savedAt: messageVersion.savedAt, n: messageVersion.n, emailed: messageVersion.emailed })
@@ -58,15 +62,20 @@ async function messageRows(parentId: string, postedBy?: string): Promise<ParentM
   return rows.flatMap((r) => {
     const v = last.get(r.id);
     if (!v) return [];
-    const isNew = r.readN === null || r.readN < (lastEmailedEdit.get(r.id) ?? 0);
-    return [{ id: r.id, title: v.title, poster: { id: r.posterId, name: r.poster }, postedAt: r.postedAt, editedAt: v.n > 1 ? v.savedAt : null, isNew }];
+    return [{ id: r.id, title: v.title, poster: { id: r.posterId, name: r.poster }, postedAt: r.postedAt, editedAt: v.n > 1 ? v.savedAt : null, isNew: stillNew(r.readN, lastEmailedEdit.get(r.id)), pinned: r.pinnedAt !== null }];
   });
 }
 
-/** The Messages page: every message this parent may see, newest first, each with "new" for this parent. */
-export const myMessages = (parentId: string): Promise<ParentMessageRow[]> => messageRows(parentId);
+/**
+ * The Messages page: every message this parent may see, the pinned one first and the rest newest first, each with "new"
+ * for this parent. With words `typed` (typedSearch(), ./search.ts), those of them that have every one.
+ */
+export async function myMessages(parentId: string, typed = ""): Promise<ParentMessageRow[]> {
+  const rows = await messageRows(parentId, { typed });
+  return [...rows.filter((r) => r.pinned), ...rows.filter((r) => !r.pinned)];
+}
 
-/** Home's card: how many messages there are, how many this parent hasn't read, and the newest of those. */
+/** Home's card: how many messages there are, how many this parent hasn't read, and the newest of those, a pinned one or not. */
 export async function myMessagesSummary(parentId: string): Promise<{ total: number; fresh: number; newest: { id: string; title: string } | null }> {
   const rows = await messageRows(parentId);
   const fresh = rows.filter((r) => r.isNew);
@@ -116,14 +125,14 @@ async function markRead(parentId: string, messageId: string, versionN: number): 
  * their sign-in address) and the messages they posted that this parent may see, each with "new" for them. Only for
  * someone with at least one such message that isn't deleted: anyone else, a staff member who never posted or who posted
  * only to other families or their groups included, is null, so a parent can't
- * list the club's staff.
+ * list the club's staff. Newest first: a pin is for the whole list, not for one person's.
  */
 export async function staffProfile(parentId: string, staffId: unknown): Promise<{ name: string; email: string; messages: ParentMessageRow[] } | null> {
   if (!isUuid(staffId)) return null;
-  const messages = await messageRows(parentId, staffId);
+  const messages = await messageRows(parentId, { postedBy: staffId });
   if (!messages.length) return null;
   const [s] = await db.select({ name: staffUser.name, email: staffUser.email, contactEmail: staffUser.contactEmail }).from(staffUser).where(eq(staffUser.id, staffId));
-  return s ? { name: s.name, email: shownContactEmail(s), messages } : null;
+  return s ? { name: s.name, email: shownContactEmail(s), messages: messages.map((m) => ({ ...m, pinned: false })) } : null;
 }
 
 /**

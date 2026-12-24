@@ -30,6 +30,15 @@ describe("SMTP sender", () => {
     expect(m!.raw).toMatch(/Content-Type: text\/html/);
   });
 
+  it("says where an answer goes when the mail does, and nothing of it otherwise", async () => {
+    sink = await startMailSink({ secure: true, ...tls });
+    await sender(sink.port, "tls")({ ...msg, replyTo: "dana@club.example" });
+    await sender(sink.port, "tls")(msg);
+    expect(sink.messages[0]!.raw).toMatch(/^Reply-To: <?dana@club\.example>?\r?$/m);
+    expect(sink.messages[0]!.raw).toMatch(/^From: "?FZN Boosters"? <boosters@example\.org>/m);
+    expect(sink.messages[1]!.raw).not.toMatch(/reply-to/i);
+  });
+
   it("carries a file such as a calendar file as an attachment", async () => {
     sink = await startMailSink({ secure: true, ...tls });
     const calendar = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nSUMMARY:Car wash, rinse crew\r\nEND:VCALENDAR\r\n";

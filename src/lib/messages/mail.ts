@@ -7,6 +7,8 @@ import { clubMessageMail } from "@/lib/mail/messages";
 import { currentBrand, sendMail } from "@/lib/mail/send";
 import { mailWorking } from "@/lib/mail/settings";
 import { messagesEmailAllowed } from "@/lib/settings/messages";
+import { stopEmailsLink } from "@/lib/parents/message-emails";
+import { shownContactEmail } from "@/lib/staff/contact-email";
 import { guardianRowCounts, studentsRuleInForce } from "@/lib/parents/sessions";
 import { dealtOut } from "@/lib/groups/groups";
 import type { AppFamilyId } from "@/lib/families/ids";
@@ -39,19 +41,20 @@ const ACTOR: Actor = { door: "system", id: null, label: "club messages mail" };
 /**
  * Who a message is emailed to: the sign-in address of every parent who isn't blocked and has a guardian row that counts
  * at the gate (an active membership of an active family: guardianRowCounts()), so nobody is asked to open a message
- * they couldn't sign in to read, and who may see it (seenByParent(), ./audience.ts: a message for groups goes to its
+ * they couldn't sign in to read, who hasn't turned these emails off (`parent.message_emails`), and who may see it (seenByParent(), ./audience.ts: a message for groups goes to its
  * groups' families alone). With no message (null), who a message for everyone would go to. Each address once, however
- * many families it is in. The portal's own addresses, never QuickBooks'. `address` asks about that one alone.
+ * many families it is in, with whose it is: no two people hold one. The portal's own addresses, never QuickBooks'.
+ * `address` asks about that one alone.
  */
-async function recipients(messageId: string | null, { tx, address }: { tx?: Tx; address?: string } = {}): Promise<string[]> {
+async function recipients(messageId: string | null, { tx, address }: { tx?: Tx; address?: string } = {}): Promise<{ parentId: string; address: string }[]> {
   const rule = await studentsRuleInForce(tx);
   const q = tx ?? db;
   const email = sql<string>`lower(btrim(${parent.email}))`;
-  const canSignIn = and(eq(parent.blocked, false), address === undefined ? undefined : eq(email, address),
+  const canSignIn = and(eq(parent.blocked, false), eq(parent.messageEmails, true), address === undefined ? undefined : eq(email, address),
     exists(q.select({ id: guardian.id }).from(guardian).where(and(eq(guardian.parentId, parent.id), guardianRowCounts(rule)))));
-  const rows = messageId === null ? await q.selectDistinct({ email }).from(parent).where(canSignIn)
-    : await q.selectDistinct({ email }).from(parent).innerJoin(clubMessage, eq(clubMessage.id, messageId)).where(and(canSignIn, await seenByParent(parent.id, tx)));
-  return rows.map((r) => r.email).filter((e) => e.length > 0).sort();
+  const rows = messageId === null ? await q.select({ id: parent.id, email }).from(parent).where(canSignIn)
+    : await q.select({ id: parent.id, email }).from(parent).innerJoin(clubMessage, eq(clubMessage.id, messageId)).where(and(canSignIn, await seenByParent(parent.id, tx)));
+  return rows.filter((r) => r.email.length > 0).sort((a, b) => (a.email < b.email ? -1 : 1)).map((r) => ({ parentId: r.id, address: r.email }));
 }
 
 /**
@@ -65,14 +68,16 @@ export async function emailReach(messageId: string | null = null): Promise<numbe
 /**
  * For the form of a message to one family: how many of its guardians can sign in and so read it, by the rule its email
  * goes by, and how many addresses it would be emailed to; null while the club doesn't allow it, or with nobody to email.
+ * `allStopped`: the club allows it, and each of them has turned these emails off.
  */
-export async function familyReach(familyId: AppFamilyId): Promise<{ parents: number; addresses: number | null }> {
+export async function familyReach(familyId: AppFamilyId): Promise<{ parents: number; addresses: number | null; allStopped: boolean }> {
   const rule = await studentsRuleInForce();
-  const rows = await db.selectDistinct({ id: parent.id, email: sql<string>`lower(btrim(${parent.email}))` }).from(guardian)
+  const rows = await db.selectDistinct({ id: parent.id, emails: parent.messageEmails, email: sql<string>`lower(btrim(${parent.email}))` }).from(guardian)
     .innerJoin(parent, and(eq(parent.id, guardian.parentId), eq(parent.blocked, false)))
     .where(and(eq(guardian.familyId, familyId), guardianRowCounts(rule)));
-  const addresses = new Set(rows.map((r) => r.email).filter((e) => e.length > 0)).size;
-  return { parents: new Set(rows.map((r) => r.id)).size, addresses: addresses > 0 && (await messagesEmailAllowed()) ? addresses : null };
+  const addresses = new Set(rows.filter((r) => r.emails && r.email.length > 0).map((r) => r.email)).size;
+  const allowed = await messagesEmailAllowed();
+  return { parents: new Set(rows.map((r) => r.id)).size, addresses: addresses > 0 && allowed ? addresses : null, allStopped: allowed && rows.length > 0 && rows.every((r) => !r.emails) };
 }
 
 /**
@@ -86,7 +91,7 @@ export async function groupAddresses(): Promise<Map<string, number[]>> {
     .innerJoin(clubGroup, and(eq(clubGroup.id, clubGroupMember.groupId), eq(clubGroup.active, true)))
     .innerJoin(student, and(eq(student.id, clubGroupMember.studentId), eq(student.active, true)))
     .innerJoin(guardian, eq(guardian.familyId, student.familyId))
-    .innerJoin(parent, and(eq(parent.id, guardian.parentId), eq(parent.blocked, false)))
+    .innerJoin(parent, and(eq(parent.id, guardian.parentId), eq(parent.blocked, false), eq(parent.messageEmails, true)))
     .where(guardianRowCounts(rule));
   const some = rows.filter((r) => r.email.length > 0), number = dealtOut(some.map((r) => r.email));
   const out = new Map<string, number[]>();
@@ -101,7 +106,7 @@ export async function groupAddresses(): Promise<Map<string, number[]>> {
  * message is for.
  */
 export async function queueMail(tx: Tx, messageId: string, versionId: string): Promise<number> {
-  const addresses = await recipients(messageId, { tx });
+  const addresses = (await recipients(messageId, { tx })).map((r) => r.address);
   for (let i = 0; i < addresses.length; i += 1000) {
     await tx.insert(messageMail).values(addresses.slice(i, i + 1000).map((address) => ({ versionId, address }))).onConflictDoNothing();
   }
@@ -188,7 +193,7 @@ export function mailWords(c: MailCounts): string {
  */
 async function mailOf(versionId: string) {
   const [v] = await db.select({ id: messageVersion.id, n: messageVersion.n, emailed: messageVersion.emailed, title: messageVersion.title, body: messageVersion.body,
-    messageId: clubMessage.id, audience: clubMessage.audience, poster: staffUser.name, deletedAt: clubMessage.deletedAt })
+    messageId: clubMessage.id, audience: clubMessage.audience, posterId: staffUser.id, poster: staffUser.name, deletedAt: clubMessage.deletedAt })
     .from(messageVersion).innerJoin(clubMessage, eq(clubMessage.id, messageVersion.messageId)).innerJoin(staffUser, eq(staffUser.id, clubMessage.postedBy))
     .where(eq(messageVersion.id, versionId));
   if (!v || v.deletedAt) return null;
@@ -201,11 +206,20 @@ async function mailOf(versionId: string) {
   const walk = (blocks: typeof body.content) => { for (const b of blocks) { if (b.type === "image") inBody.add(b.attrs.attachment); else if (b.type === "bulletList" || b.type === "orderedList") for (const li of b.content) walk(li.content); } };
   walk(body.content);
   return {
-    messageId: v.messageId, update: v.n > 1 && v.emailed, oneFamily: v.audience === "family", poster: v.poster, title: v.title, body: bodyMail(body),
+    messageId: v.messageId, update: v.n > 1 && v.emailed, oneFamily: v.audience === "family", posterId: v.posterId, poster: v.poster, title: v.title, body: bodyMail(body),
     // The files a parent downloads: every file of the version but the pictures already shown, as lines, in the body.
     files: files.filter((f) => !inBody.has(f.id)).map((f) => f.name),
     link: `${env.APP_URL.replace(/\/+$/, "")}/messages/${v.messageId}`,
   };
+}
+
+/**
+ * Where an answer to the email goes: the address its poster shows families (their contact email, else their sign-in
+ * address), read just before each send. None for one who can no longer sign in: an answer then goes to the portal's own mailbox.
+ */
+async function answersTo(posterId: string): Promise<string | null> {
+  const [s] = await db.select({ email: staffUser.email, contactEmail: staffUser.contactEmail }).from(staffUser).where(and(eq(staffUser.id, posterId), eq(staffUser.status, "active")));
+  return s ? shownContactEmail(s) : null;
 }
 
 /** Reads one queued email again right before it is sent: none when it was sent, failed or dropped by a delete in the meantime. */
@@ -237,7 +251,7 @@ export function outageWaitMinutes(row: { nextTryAt: Date | null; createdAt: Date
  * once in 5, 15, then 60 minutes and uses up no address's tries. Two refused addresses and nothing sent also end the
  * batch, which may be a server refusing to relay. Who the message is for is asked again just before each email: an
  * address that is no longer the sign-in address of someone who may see it (their student left the group, they were
- * blocked, they sign in with another address) has its row dropped, unsent. A message deleted in the meantime sends nothing more: its queued rows
+ * blocked, they sign in with another address, they turned these emails off) has its row dropped, unsent. A message deleted in the meantime sends nothing more: its queued rows
  * are gone. Audited once per wake that sent, tried or dropped something, with counts, never an address. `now` is for tests.
  */
 export async function sendMessageMail(now: Date = new Date()): Promise<{ sent: number; failed: number; retrying: number }> {
@@ -261,12 +275,13 @@ export async function sendMessageMail(now: Date = new Date()): Promise<{ sent: n
       const m = mails.get(row.versionId);
       if (!m) continue; // its message was deleted: the delete drops its rows
       if (m === "stale") { await db.delete(messageMail).where(and(eq(messageMail.id, id), eq(messageMail.status, "queued"))); continue; }
-      if ((await recipients(m.messageId, { address: row.address })).length === 0) {
+      const [reader] = await recipients(m.messageId, { address: row.address });
+      if (!reader) {
         dropped++;
         await db.delete(messageMail).where(and(eq(messageMail.id, id), eq(messageMail.status, "queued")));
         continue;
       }
-      const out = await sendMail(clubMessageMail(brand, row.address, m), { purpose: m.update ? "club_message_update" : "club_message", actor: ACTOR });
+      const out = await sendMail(clubMessageMail(brand, row.address, { ...m, stop: stopEmailsLink(reader.parentId), replyTo: await answersTo(m.posterId) }), { purpose: m.update ? "club_message_update" : "club_message", actor: ACTOR });
       if (out.ok) {
         await db.update(messageMail).set({ status: "sent", sentAt: new Date(), reason: null, nextTryAt: null }).where(eq(messageMail.id, id));
         sent++;
