@@ -46,6 +46,7 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
   // A payment met by a product of the books chosen on its page (the slot `seasons.requirementBoxes`): the books' name, or null.
   const on = await accountingOn();
   const productOf = on?.slots["seasons.requirementBoxes"] && payments === "books" ? on.nouns?.books ?? on.name : null;
+  // A club whose members are their own families, with no student in the portal, is offered only requirements for each family: one for each student would be asked of nobody.
   // Bringing back lent items is asked of each student, and isn't there at all while lending is off.
   const perStudent = canChange ? !(await noStudentsToAsk()) : true;
   const kinds: KindChoice[] = REQUIREMENT_KINDS.filter((k) => k !== "return" || (parts.lending && perStudent)).map((k) => (k === "payment" && payments === "none"
@@ -56,7 +57,6 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
   const dated = season.steps.some((s) => s.startsOn !== null || s.endsOn !== null);
   // The current step follows the order of the steps, so one dated out of turn is passed over: staff are told which.
   const outOfOrder = stepsOutOfOrder(season.steps).map((i) => season.steps[i]!.name);
-  // A club whose members are their own families, with no student in the portal, is offered only requirements for each family: one for each student would be asked of nobody.
   // Said in place of the button, so nobody confirms a delete that would be refused.
   const kept = canChange ? await whySeasonIsKept(season) : null;
   // One asked of a list or of groups may be asked of nobody now: its row says so. With no family at all, every one is.
