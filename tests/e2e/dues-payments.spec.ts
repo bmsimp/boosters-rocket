@@ -102,7 +102,7 @@ test("the treasurer reads what families paid, and settles what needs a look", as
   await dialog.getByLabel("Show shirt").fill("10");
   await expect(dialog.getByText("Adds up to $100.00.")).toBeVisible();
   await dialog.getByRole("button", { name: "Save the refund" }).click();
-  await expect(page.getByText("Saved. What was refunded is owed again.")).toBeVisible();
+  await expect(page.getByText("Saved what the refund was for.")).toBeVisible();
   await expect(dialog).toHaveCount(0);
   await expect(look.getByRole("listitem")).toHaveCount(1);
   await pictures(page, "settled", project);

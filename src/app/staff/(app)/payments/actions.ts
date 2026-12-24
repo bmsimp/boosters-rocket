@@ -42,5 +42,5 @@ export const chooseRefundAction = staffAction("Finance.Dues.ReadWrite", async (c
   const r = await chooseRefund(id, given, stamp, op(ctx));
   if (!r.ok) return r;
   refresh();
-  return { ok: true, message: "Saved. What was refunded is owed again." };
+  return { ok: true, message: "Saved what the refund was for." };
 });

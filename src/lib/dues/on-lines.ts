@@ -12,8 +12,11 @@ import { lineWords } from "./rules";
 /** One payment of a line that came in: what was paid on this line, what of it was given back, and when. */
 export type PaidOnLine = { id: string; service: string; cents: number; refundedCents: number; at: string };
 /** The payment under way on a line. `others`: what else it is for, which closes with it. */
-export type UnderWay = { id: string; service: string; how: "open" | "clearing" | "short"; takenCents: number; totalCents: number; others: string[] };
+export type UnderWay = { id: string; service: string; how: "open" | "clearing" | "short"; takenCents: number; totalCents: number; others: string[]; /** Whose it is: a student may have moved to another family since. */ familyId: string };
 export type OnLine = { paid: PaidOnLine[]; underWay: UnderWay | null };
+
+/** What was paid online on a line and not given back. */
+export const paidCentsOf = (on: OnLine | null): number => (on?.paid ?? []).reduce((n, p) => n + p.cents - p.refundedCents, 0);
 
 /** By the family's or student's id as text; one with neither is left out. The oldest payment first. */
 export async function duesOnRequirement(requirementId: string, tx?: Tx): Promise<Map<string, OnLine>> {
@@ -26,7 +29,7 @@ export async function duesOnRequirement(requirementId: string, tx?: Tx): Promise
   for (const { line, payment: p } of rows) {
     const key = String(subjectOf(line)), on = out.get(key) ?? { paid: [], underWay: null }, service = serviceNameOf(p.plugin);
     if (p.state === "paid") on.paid.push({ id: p.id, service, cents: line.cents, refundedCents: line.refundedCents, at: p.paidAt!.toISOString() });
-    else on.underWay = { id: p.id, service, how: cameInShort(p) ? "short" : p.state === "clearing" ? "clearing" : "open", takenCents: p.takenCents ?? 0, totalCents: p.totalCents,
+    else on.underWay = { id: p.id, service, how: cameInShort(p) ? "short" : p.state === "clearing" ? "clearing" : "open", takenCents: p.takenCents ?? 0, totalCents: p.totalCents, familyId: String(p.familyId),
       others: beside.filter((l) => l.paymentId === p.id && l.id !== line.id).map((l) => lineWords(l.title, l.forName)) };
     out.set(key, on);
   }

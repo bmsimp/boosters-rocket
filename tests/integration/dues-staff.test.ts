@@ -209,6 +209,11 @@ describe("Needs a look", () => {
     await pay([campLine(5000, a2, "Azalea")]);
     expect((await look()).map((r) => [r.id, r.extraCents])).toEqual([[after, 6000]]);
     expect(await renderPage(DuesPaymentsPage as Page)).not.toContain("Scholarship secret");
+    // One the worker began to read before the waiver, and wrote after it, came in after it.
+    const [b1] = await studentsOf(b), slow = await pay([campLine(3000, b1!, "B")], { state: "open", familyId: b.identity.familyId, startedBy: b.identity.parentId }), began = new Date(Date.now() - 60_000);
+    await db.insert(requirementProgress).values({ requirementId: camp, studentId: b1!, waivedAt: new Date(Date.now() - 30_000), waivedReason: "x" });
+    await applyDues(slow, said(3000), began);
+    expect((await look()).map((r) => r.id).sort()).toEqual([after, slow].sort());
   });
 
   it("is on the newest of several payments of a line, and on an older one only for what is more than the newest took", async () => {
@@ -219,6 +224,7 @@ describe("Needs a look", () => {
     expect((await look()).map((r) => [r.id, r.extraCents])).toEqual([[recent, 5000]]);
     await db.update(requirementProgress).set({ paidCents: 15_000 }).where(eq(requirementProgress.requirementId, camp));
     expect((await look()).map((r) => [r.id, r.extraCents])).toEqual([[recent, 5000], [old, 4000]]);
+    expect(await renderPage(DuesPaymentsPage as Page)).toContain("$90.00 was paid online in all");
   });
 
   it("Keep the extra settles it once, changes nothing a family reads, and it comes back only when the extra grows", async () => {
@@ -232,6 +238,8 @@ describe("Needs a look", () => {
     expect(await audits("dues.payment.settled")).toMatchObject([{ actorId: admin.id, permission: "Finance.Dues.ReadWrite", targetId: id, after: { what: "extra_kept", cents: 1000 } }]);
     await db.update(requirementProgress).set({ paidCents: 12_000 }).where(eq(requirementProgress.requirementId, camp));
     expect((await look())[0]).toMatchObject({ extraCents: 2000 });
+    const grown = await renderPage(DuesPaymentsPage as Page);
+    for (const words of ["$10.00 extra was kept before.", "$20.00 more is extra."]) expect(grown).toContain(words);
     expect(await keepTheExtraAction(id, (await look())[0]!.stamp)).toMatchObject({ ok: true });
     expect((await linesOf(id))[0]!.keptCents).toBe(3000);
     // Refunded after it was kept: nothing is extra, and nothing is kept that isn't there.
@@ -262,7 +270,7 @@ describe("Needs a look", () => {
     for (const bad of [null, [], [{ line: c!.id, amount: "100" }, { line: c!.id, amount: "0" }], [{ line: "x", amount: "1" }]]) expect(await chooseRefundAction(id, row!.stamp, bad)).toMatchObject({ ok: false });
     expect(errorsOf(await chooseRefundAction(id, row!.stamp, [{ line: c!.id, amount: "100" }]))).toContain("Something changed");
     expect((await linesOf(id)).map((l) => l.refundedCents)).toEqual([0, 0]);
-    expect(await choose("$100.00", "")).toEqual({ ok: true, message: "Saved. What was refunded is owed again." });
+    expect(await choose("$100.00", "")).toEqual({ ok: true, message: "Saved what the refund was for." });
     expect([await look(), (await rowOf(a1)).words, (await wordsFor(a, CAMP))[0]]).toEqual([[], "$50.00 of $150.00 paid", "$100.00 left of $150.00"]);
     expect(await audits("dues.payment.settled")).toMatchObject([{ after: { what: "refund_split", lines: [{ refundedCents: 10_000 }, { refundedCents: 0 }] } }]);
     // A wrong choice is made again from the payment's row, and more refunded later asks again.
@@ -418,6 +426,12 @@ describe("Mark paid and a payment open online", () => {
     expect(errorsOf(await mark(a2))).toContain("Nothing is left to pay for");
   });
 
+  it("says it is another family's payment when the student has moved since", async () => {
+    await pay([campLine(6000)], { state: "open" });
+    await db.update(student).set({ familyId: b.identity.familyId }).where(eq(student.id, a1));
+    expect(await renderPage(ProgressPage as Page, { params: { requirementId: camp } })).toContain("Another family has a payment open on Test Pay, and this closes it.");
+  });
+
   it("for many leaves out lines paid or being paid online, and the page says so", async () => {
     await pay([campLine(6000)], { state: "open" });
     await pay([campLine(5000, a2, "Azalea")]);
@@ -448,7 +462,9 @@ describe("Mark paid and a payment open online", () => {
     held.dues!.cancels.set((await payment(id)).providerRef!, true);
     // It lands after the mark read that it is under way, and before what is paid is read.
     between.beforePaid = () => applyDues(id, said(6000), new Date());
-    expect(errorsOf(await mark(a1, "150"))).toContain("changed since you opened this page");
+    const shown = { creditCents: 0, paidCents: 0, closes: id };
+    expect(errorsOf(await markPaidAction(camp, tag, String(a1), shown, markInput("150")))).toContain("changed since you opened this page");
+    expect(held.dues!.cancelled).toEqual([]);
     expect([(await payment(id)).state, await marks()]).toEqual(["paid", []]);
     // The service's word holds the payment while the mark closes it: the close waits, and then finds it paid.
     const other = await pay([campLine(6000, a2, "Azalea")], { state: "open", providerRef: "ref-other" });

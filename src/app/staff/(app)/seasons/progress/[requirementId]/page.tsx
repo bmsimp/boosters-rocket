@@ -14,6 +14,7 @@ import { DataTable, type Column } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
 import { BulkResults, BulkSelect, Card, Drawer, Select } from "@/app/components/ui";
 import { formatMoney } from "@/lib/cents";
+import { paidCentsOf } from "@/lib/dues/on-lines";
 import { NOT_TRACKED_WORDS } from "@/lib/settings/payments";
 import { DownloadListButton } from "@/app/staff/(app)/download-list-button";
 import { familyProgressPage } from "@/app/staff/(app)/family-pages";
@@ -104,17 +105,18 @@ export default async function RequirementProgressPage({ params, searchParams }: 
   // Payments by hand (stage 5's slice P5b): Mark paid while the club tracks them so; a mark is undone whatever it tracks.
   const byHand = canChange && payments === "byHand", untracked = payments === "none";
   const owed = r.owedCents ? (r.owedCents / 100).toFixed(2) : "";
+  const hasOnline = (row: ProgressRow) => paidCentsOf(row.online) > 0 || Boolean(row.online?.underWay);
   // One amount fits all of these, so whoever has credit on it, or an online payment, is marked on their own.
-  const onItsOwn = (row: ProgressRow) => row.credit.length > 0 || row.online !== null;
+  const onItsOwn = (row: ProgressRow) => row.credit.length > 0 || hasOnline(row);
   const mayMark = (row: ProgressRow) => !row.paid && !row.metAt && !onItsOwn(row);
   // Nothing left, or a payment that can't be closed now: Mark paid would be refused.
   const canMark = (row: ProgressRow) => byHand && !row.metAt && row.leftCents !== 0 && (!row.online?.underWay || row.online.underWay.how === "open");
-  const unmarked = shown.filter(mayMark), leavesOut = { credit: shown.some((row) => !row.paid && row.credit.length > 0 && row.leftCents !== 0), online: shown.some((row) => !row.paid && row.online !== null && row.leftCents !== 0) };
+  const unmarked = shown.filter(mayMark), leavesOut = { credit: shown.some((row) => !row.paid && row.credit.length > 0 && row.leftCents !== 0), online: shown.some((row) => !row.paid && hasOnline(row) && row.leftCents !== 0) };
   const owedNow = (row: ProgressRow) => row.leftCents ?? r.owedCents ?? 0;
   /** What Mark paid does before it marks: the family's open payment is closed, with all it is for. */
   const closing = (row: ProgressRow) => {
     const open = row.online?.underWay;
-    return !open ? "" : ` The family has a payment open on ${open.service}, and this closes it.${open.others.length > 0 ? ` It is also for ${open.others.join(" and ")}, which they can pay again.` : ""}`;
+    return !open ? "" : ` ${open.familyId === String(row.familyId) ? "The family" : "Another family"} has a payment open on ${open.service}, and this closes it.${open.others.length > 0 ? ` It is also for ${open.others.join(" and ")}, which they can pay again.` : ""}`;
   };
   const acts = canChange || (canPutBack && rows.some((row) => row.credit.length > 0));
   const table = shown.length > 0 && <DataTable caption={typed ? `Matching "${typed}"` : `Every ${r.appliesTo === "family" ? "family" : "student"} it is asked of`} captionHidden
@@ -136,7 +138,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
                   ? <UndoPayment name={row.name} act={unmarkPaidAction.bind(null, r.id, rosterTag, String(row.id))} />
                   : canMark(row) && <Drawer param="mark" value={String(row.id)} label={`Mark ${row.name} paid`} size="sm"
                       description={`${r.title}${owedNow(row) > 0 ? `, ${formatMoney(owedNow(row))} ${row.leftCents === null ? "owed" : "left"}` : ""}. The family sees it as paid at once.${closing(row)}`}>
-                      <MarkPaidForm name={row.name} amount={owedNow(row) > 0 ? (owedNow(row) / 100).toFixed(2) : owed} today={today} act={markPaidAction.bind(null, r.id, rosterTag, String(row.id), { creditCents: row.credit.reduce((n, c) => n + c.cents, 0), paidCents: (row.online?.paid ?? []).reduce((n, p) => n + p.cents - p.refundedCents, 0), closes: row.online?.underWay?.id ?? null })} />
+                      <MarkPaidForm name={row.name} amount={owedNow(row) > 0 ? (owedNow(row) / 100).toFixed(2) : owed} today={today} act={markPaidAction.bind(null, r.id, rosterTag, String(row.id), { creditCents: row.credit.reduce((n, c) => n + c.cents, 0), paidCents: paidCentsOf(row.online), closes: row.online?.underWay?.id ?? null })} />
                     </Drawer>)}
                 {untracked ? null : row.waivedAt
                   ? <OneButton label="Remove waiver" pendingLabel="Removing…" act={removeWaiverAction.bind(null, r.id, rosterTag, String(row.id))} />

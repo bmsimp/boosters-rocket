@@ -33,7 +33,7 @@ function refundStart(row: DuesRow) {
 function RefundDrawer({ row, label }: { row: DuesRow; label: string }) {
   return (
     <Drawer param="refund" value={row.id} size="sm" variant={row.needs === "refund" ? "tonal" : "outlined"} title="What was the refund for?" label={<>{label}<span className="visually-hidden">: {row.family.name}</span></>}
-      description={`${row.family.name}: ${formatMoney(row.offCents)} of dues was refunded. What you put on each is owed again.`}>
+      description={`${row.family.name}: ${formatMoney(row.offCents)} of dues was refunded.`}>
       <RefundForm offCents={row.offCents} lines={refundStart(row)} save={chooseRefundAction.bind(null, row.id, row.stamp)} />
     </Drawer>
   );
@@ -45,16 +45,19 @@ function Why({ row }: { row: DuesRow }) {
   if (row.needs === "refund") return <>{row.service} says {formatMoney(row.refundedCents)} of {formatMoney(row.takenCents)} was refunded.</>;
   return <>{row.extra.map((e) => {
     const { why } = e, line = row.lines.find((l) => l.id === e.lineId)!, credit = e.creditCents > 0 && <>, {formatMoney(e.creditCents)} came off with fundraising credit</>;
-    const paid = <>{formatMoney(line.cents - line.refundedCents)} was paid on {row.service} on <LocalTime iso={row.paidAt!} dateOnly /></>;
+    const net = line.cents - line.refundedCents;
+    // Every payment on the line counts, so when there are others the sentence says them all.
+    const paid = why.kind !== "waived" && e.paidCents !== net ? <>{formatMoney(e.paidCents)} was paid online in all</> : <>{formatMoney(net)} came in on {row.service} on <LocalTime iso={row.paidAt!} dateOnly /></>;
     return (
       <span key={e.lineId}>
         {row.lines.length > 1 && <>For {line.words}: </>}
         {why.kind === "waived" ? <>{paid}, after it was waived on <LocalTime iso={why.at} dateOnly />. </>
           : why.kind === "marked" ? <>{paid}{credit}, and it was marked paid by hand{why.cents !== null && <> for {formatMoney(why.cents)}</>}{why.on && <> on <CalendarDate iso={why.on} /></>}. {formatMoney(e.owedCents)} was owed. </>
-          : <>{formatMoney(e.paidCents)} was paid online{credit}, and {formatMoney(e.owedCents)} is owed. </>}
+          : <>{paid}{credit}, and {formatMoney(e.owedCents)} is owed. </>}
+        {e.keptCents > 0 && <>{formatMoney(e.keptCents)} extra was kept before. </>}
       </span>
     );
-  })}{formatMoney(row.extraCents)} is extra. Refund it on {row.service}, or keep it.</>;
+  })}{formatMoney(row.extraCents)} {row.extra.some((e) => e.keptCents > 0) ? "more " : ""}is extra. Refund it on {row.service}, or keep it.</>;
 }
 
 function NeedsALook({ rows, mayOpen, maySettle }: { rows: DuesRow[]; mayOpen: boolean; maySettle: boolean }) {

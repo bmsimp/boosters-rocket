@@ -23,7 +23,7 @@ export type LineRow = typeof duesPaymentLine.$inferSelect;
 /** Why a line has more than was owed: marked paid by hand too, waived before it was paid, or the amounts alone. */
 export type ExtraWhy = { kind: "marked"; cents: number | null; on: string | null } | { kind: "waived"; at: string } | { kind: "over" };
 /** `owedCents`, `paidCents` and `creditCents`: the line's whole figures, from every payment on it, that `cents` was worked out from. */
-export type Extra = { lineId: string; cents: number; owedCents: number; paidCents: number; creditCents: number; why: ExtraWhy };
+export type Extra = { lineId: string; cents: number; owedCents: number; paidCents: number; creditCents: number; /** What staff kept of it before, which `cents` leaves out. */ keptCents: number; why: ExtraWhy };
 /** One payment with its lines, and what of it is extra and not kept. `needs`: what a person must settle; null for nothing. */
 export type DuesStanding = {
   payment: PaymentRow; lines: LineRow[]; extra: Extra[]; needs: "short" | "refund" | "extra" | null;
@@ -66,9 +66,10 @@ async function extras(paid: readonly { line: LineRow; payment: PaymentRow }[], t
     const afterWaiverCents = waivedAt === null ? 0 : theirs.filter((x) => x.payment.paidAt! > waivedAt).reduce((n, x) => n + netOf(x.line), 0);
     // A mark with no amount says the line was settled in full.
     const markedCents = r?.metAt ? r.paidCents ?? owedCents ?? 0 : 0;
-    let left = extraOn(owedCents, off, { markedCents, afterWaiverCents }) - theirs.reduce((n, x) => n + keptOf(x.line), 0);
+    const keptCents = theirs.reduce((n, x) => n + keptOf(x.line), 0);
+    let left = extraOn(owedCents, off, { markedCents, afterWaiverCents }) - keptCents;
     const why: ExtraWhy = r?.metAt ? { kind: "marked", cents: r.paidCents, on: r.paidOn } : afterWaiverCents > 0 ? { kind: "waived", at: waivedAt!.toISOString() } : { kind: "over" };
-    const figures = { owedCents: owedCents ?? 0, paidCents: off.paid?.cents ?? 0, creditCents: off.credit?.cents ?? 0 };
+    const figures = { owedCents: owedCents ?? 0, paidCents: off.paid?.cents ?? 0, creditCents: off.credit?.cents ?? 0, keptCents };
     for (const { line } of theirs.sort((x, y) => y.payment.paidAt!.getTime() - x.payment.paidAt!.getTime() || (x.payment.id < y.payment.id ? 1 : -1))) {
       const cents = Math.min(left, netOf(line) - keptOf(line));
       if (cents <= 0) continue;

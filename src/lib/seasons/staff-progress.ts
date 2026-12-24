@@ -24,7 +24,7 @@ import { coveredBy, loadSeasonFamilies, seasonFamilyAt, type SeasonFamily, type 
 import { creditOnPayment, type CreditOn } from "@/lib/fundraising/using";
 import { creditUsed } from "@/lib/fundraising/standings";
 import { closeForMark, payingNow } from "@/lib/dues/close-for-mark";
-import { duesOnRequirement, underWayFor, type OnLine } from "@/lib/dues/on-lines";
+import { duesOnRequirement, paidCentsOf, underWayFor, type OnLine } from "@/lib/dues/on-lines";
 import { paidOnline } from "@/lib/dues/standings";
 import { currentRosterTag, lockRosterAs, rosterMovedWords } from "./roster-lock";
 
@@ -118,7 +118,7 @@ export async function loadRequirementProgress(requirementId: string, amounts: "a
   const [families, { facts, recorded }, payments, marks, today, given, credit, online] = await Promise.all([loadSeasonFamilies(), everyonesFacts([setup.requirement], { amounts, parentId: null }),
     isPayment ? paymentTracking().then((p) => p.kind) : null, isPayment ? marksOf(setup.requirement.id) : new Map<string, Omit<Mark, "by"> & { byId: string | null }>(), clubToday(),
     setup.requirement.kind === "question" ? everyAnswer([setup.requirement.id]) : [],
-    isPayment ? creditOnPayment(setup.requirement.id) : { uses: new Map<string, CreditOn[]>(), left: new Map<string, number>(), ids: [] as SubjectId[] }, isPayment ? duesOnRequirement(setup.requirement.id) : new Map<string, OnLine>()]);
+    isPayment ? creditOnPayment(setup.requirement.id) : { uses: new Map<string, CreditOn[]>(), ids: [] as SubjectId[] }, isPayment ? duesOnRequirement(setup.requirement.id) : new Map<string, OnLine>()]);
   const who = await staffNames([...recorded.flatMap((r) => [r.metBy, r.waivedBy]), ...given.map((a) => a.answeredByStaff)]);
   const givenBy = new Map(given.map((a) => [String(subjectOf(a)), a]));
   const answerOf = (subject: SubjectId): Answer | null => answerFrom(setup.requirement.question, givenBy.get(String(subject)), who);
@@ -126,13 +126,18 @@ export async function loadRequirementProgress(requirementId: string, amounts: "a
     const m = marks.get(String(subject));
     return m ? { cents: m.cents, on: m.on, note: m.note, by: m.byId ? who.get(m.byId) ?? null : null } : null;
   };
+  // Worked out from the very credit and payments the row shows, since Mark paid sends those back to be checked.
+  const leftFor = (subject: SubjectId): number | null => {
+    const { owedCents } = setup.requirement, paid = paidCentsOf(online.get(String(subject)) ?? null), used = (credit.uses.get(String(subject)) ?? []).reduce((n, u) => n + u.cents, 0);
+    return payments === "byHand" && owedCents && paid + used > 0 ? leftOn(owedCents, { paid: { cents: paid, byOthers: 0 }, credit: { cents: used, byOthers: 0 } }) : null;
+  };
   const by = new Map(recorded.map((r) => [String(r.subjectId), r]));
   const covered = coveredBy(setup.requirement, families);
   const rows = covered.map((s): ProgressRow => {
     const line = lineFor(setup.requirement, s.id, facts), r = by.get(String(s.id));
     return { ...s, state: line.state, words: line.words, metAt: iso(r?.metAt ?? null), metBy: r?.metBy ? who.get(r.metBy) ?? null : null,
       waivedAt: iso(r?.waivedAt ?? null), waivedBy: r?.waivedBy ? who.get(r.waivedBy) ?? null : null, waivedReason: r?.waivedReason ?? null, paid: markOf(s.id),
-      credit: credit.uses.get(String(s.id)) ?? [], leftCents: credit.left.get(String(s.id)) ?? null, online: online.get(String(s.id)) ?? null, answer: answerOf(s.id) };
+      credit: credit.uses.get(String(s.id)) ?? [], leftCents: leftFor(s.id), online: online.get(String(s.id)) ?? null, answer: answerOf(s.id) };
   });
   // Recorded for someone not asked now: they left the roster, or a chosen list no longer names them.
   const shown = new Set(covered.map((s) => String(s.id)));

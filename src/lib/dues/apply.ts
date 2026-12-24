@@ -52,7 +52,8 @@ export async function applyDues(paymentId: string, said: DuesPaymentStanding, no
       return false;
     }
     if (live && !allBack) {
-      await tx.update(duesPayment).set({ state: "paid", takenCents: taken, paidAt: now, updatedAt: now }).where(eq(duesPayment.id, p.id));
+      // The moment it is written, not `now`, which a caller took before it asked the service: a waiver made meanwhile came first.
+      await tx.update(duesPayment).set({ state: "paid", takenCents: taken, paidAt: new Date(), updatedAt: now }).where(eq(duesPayment.id, p.id));
       await notUnderway(tx, p.id);
       await writeAudit({ actor: SYSTEM, action: "dues.payment.paid", ...target, before: { state: p.state }, after: { state: "paid", plugin: p.plugin, family: String(p.familyId), takenCents: taken } }, tx);
       await partBack(tx, p, taken, refunded, now);
