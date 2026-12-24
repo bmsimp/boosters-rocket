@@ -22,6 +22,7 @@ export async function portalSigninOn(sql: postgres.Sql): Promise<void> {
 
 export async function removeStaffSignin(sql: postgres.Sql): Promise<void> {
   await sql`DELETE FROM setting WHERE key = 'staff.portal_signin'`;
+  await sql`DELETE FROM staff_auth_passkey WHERE id = 'e2e-admin-key'`;
   await sql`DELETE FROM staff_auth_user WHERE id IN (SELECT auth_user_id FROM staff_user WHERE email IN (${NEWCOMER}, ${HOLDER}))`;
   await sql`DELETE FROM staff_user WHERE email IN (${NEWCOMER}, ${HOLDER})`;
   await sql`DELETE FROM rate_limit_event WHERE kind LIKE 'staff\\_%'`;
@@ -38,6 +39,10 @@ export async function looksRight(page: Page): Promise<void> {
   const open = (await page.locator("dialog:modal").count()) > 0;
   expect((await page.evaluate(layoutProblems, MIN_TARGET)).filter((p) => !(open && /still under .*dialog|nav\.tabs/.test(p.problem)))).toEqual([]);
 }
+
+/** The seed's own Admin with a passkey (one no browser holds): their session alone is no way to sign in, and a reset needs an Admin who has one. */
+export const seededAdminWithPasskey = (sql: postgres.Sql, origin: string) => sql`INSERT INTO staff_auth_passkey (id, user_id, credential_id, public_key, counter, device_type, backed_up, origin)
+  SELECT 'e2e-admin-key', user_id, 'e2e-admin-credential', 'none', 0, 'multiDevice', true, ${origin} FROM staff_auth_session WHERE id = 'e2e-staff-session' ON CONFLICT DO NOTHING`;
 
 /** The holder of a passkey, an Admin too. */
 export const holderIsAdmin = (sql: postgres.Sql) => sql`INSERT INTO role_assignment (role_id, staff_user_id) SELECT r.id, s.id FROM role r, staff_user s WHERE r.key = 'admin' AND s.email = ${HOLDER} ON CONFLICT DO NOTHING`;

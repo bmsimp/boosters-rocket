@@ -27,7 +27,7 @@ import { QUESTIONS, removeQuestions, seedQuestions } from "./questions-seed";
 import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
 import { e2ePort } from "./run-config";
 import { NO_SUCH_LINK } from "./signin-links";
-import { finishSetup, HOLDER, holderIsAdmin, holderOfAPasskey, NEWCOMER, NEWCOMER_PASSWORD, newcomerSignsIn, newcomerWithLink, portalSigninOn, removeStaffSignin, reopenSetup, resetLinkFor, seededStaffWithGoogle, seededStaffWithoutGoogle, staffAppCode } from "./staff-signin-seed";
+import { finishSetup, HOLDER, holderIsAdmin, holderOfAPasskey, NEWCOMER, NEWCOMER_PASSWORD, newcomerSignsIn, newcomerWithLink, portalSigninOn, removeStaffSignin, reopenSetup, resetLinkFor, seededAdminWithPasskey, seededStaffWithGoogle, seededStaffWithoutGoogle, staffAppCode } from "./staff-signin-seed";
 
 /**
  * Pictures for the owner to look at, not a check of pixels: the QuickBooks settings page and its Disconnect asking first, a
@@ -2665,6 +2665,7 @@ test("the ways back in to staff portal sign-in, for the owner to look at", async
   await portalSigninOn(sql);
   const visitor = await browser.newContext({ baseURL, viewport: info.project.use.viewport });
   try {
+    await seededAdminWithPasskey(sql, new URL(baseURL!).origin);
     const own = await visitor.newPage(), dialog = page.locator("dialog[open]");
     const look = async (on: typeof page, name: string) => {
       for (const scheme of SCHEMES) { await on.emulateMedia({ colorScheme: scheme }); await settle(on); await on.screenshot(shot(`staff-back-${name}-${scheme}`, info.project.name)); }

@@ -3,7 +3,7 @@ import { test, expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { startMailSink, type MailSink } from "../helpers/mail-sink";
 import { e2eMailPort } from "./run-config";
-import { finishSetup, HOLDER, holderIsAdmin, holderOfAPasskey, looksRight, NEWCOMER, NEWCOMER_PASSWORD, newcomerSignsIn, newcomerWithLink, portalSigninOn, removeStaffSignin, reopenSetup, staffAppCode, staffLinkHash } from "./staff-signin-seed";
+import { finishSetup, HOLDER, holderIsAdmin, holderOfAPasskey, looksRight, NEWCOMER, NEWCOMER_PASSWORD, newcomerSignsIn, newcomerWithLink, portalSigninOn, removeStaffSignin, reopenSetup, seededAdminWithPasskey, staffAppCode, staffLinkHash } from "./staff-signin-seed";
 import { staffSessionCookie } from "./staff-session";
 import { STAFF_SIGNIN_COPY as COPY } from "../../src/lib/staff/signin/copy";
 
@@ -100,6 +100,7 @@ test("an Admin resets someone's sign-in, which signs them out, and they set up a
   const theirs = await browser.newContext({ baseURL });
   const own = await theirs.newPage();
   await newcomerSignsIn(own, await newcomerWithLink(sql));
+  await seededAdminWithPasskey(sql, new URL(baseURL!).origin);
   await page.context().addCookies([staffSessionCookie()]);
   await page.goto("/staff/settings/staff");
   const row = page.locator(".staff-people > li", { hasText: "Noor Newcomer" });
