@@ -96,6 +96,11 @@ describe("every permission has words", () => {
     expect(withReadTwins(["Messages.Post.ReadWrite"])).toEqual(["Messages.Post.ReadWrite"]);
   });
 
+  it("has the dues payments' two a treasurer's role may be given, settling bringing seeing", () => {
+    for (const p of ["Finance.Dues.Read", "Finance.Dues.ReadWrite"] as const) expect(GRANTABLE).toContain(p);
+    expect(withReadTwins(["Finance.Dues.ReadWrite"]).sort()).toEqual(["Finance.Dues.Read", "Finance.Dues.ReadWrite"]);
+  });
+
   it("has the fundraising credit permission a custom role (a treasurer's) may be given, which brings the page credit is put back on", () => {
     expect(GRANTABLE).toContain("Finance.Credit.ReadWrite");
     expect(withReadTwins(["Finance.Credit.ReadWrite"]).sort()).toEqual(["Finance.Credit.ReadWrite", "Season.Progress.Read"]);
