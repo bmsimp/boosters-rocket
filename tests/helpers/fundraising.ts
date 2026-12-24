@@ -6,7 +6,7 @@ import { recordOfCustomer } from "./app-records";
 import { askGroups } from "./groups";
 
 /** The club's choice, written as an Admin's save leaves it. A test's club starts with nothing stored, which is Off. */
-export async function fundraisingCreditSet(way: "off" | "equal"): Promise<void> {
+export async function fundraisingCreditSet(way: "off" | "equal" | "family"): Promise<void> {
   await db.insert(setting).values({ key: FUNDRAISING_SETTING, value: { way } }).onConflictDoUpdate({ target: setting.key, set: { value: { way } } });
 }
 

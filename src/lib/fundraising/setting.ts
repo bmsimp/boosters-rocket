@@ -11,7 +11,7 @@ import type { AppFamilyId } from "@/lib/families/ids";
 import { RECORDS_LOCK } from "@/lib/families/records-lock";
 import { PAYMENTS_SETTING, paymentTracking } from "@/lib/settings/payments";
 import { PLUGINS_ON_KEY } from "@/plugins/types";
-import { CREDIT_SETTINGS, type CreditSetting } from "./rules";
+import { CREDIT_SETTINGS, TAX_TICK, type CreditSetting, type FundraiserWay } from "./rules";
 
 export type Op = { actor: Actor; ip: string | null };
 export type Refused = { ok: false; errors: string[] };
@@ -26,6 +26,8 @@ export const CREDIT_PERMISSION = "Finance.Credit.ReadWrite" as const;
 /** Why nothing is given or used now, in one sentence. */
 export const NOT_BY_HAND = "Fundraising credit works only while payments are tracked by hand, so nothing was changed.";
 export const NOTHING_NEW = "Fundraising credit is off, so nothing new can be given.";
+export const OTHER_WAY = "How the club gives credit was changed, so nothing was given. Reload the page.";
+export const NOT_TICKED = "Tick that you've asked, or that your club isn't a 501(c)(3), before you save.";
 export const CHANGED = "Something changed since you opened this page, so nothing was changed. Check the amounts, then try again.";
 export const GONE = "That isn't there any more. Reload the page.";
 
@@ -64,13 +66,18 @@ export async function lockRecords(tx: Tx): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(${RECORDS_LOCK})`);
 }
 
-/** lockRecords(), then the settings credit depends on. `give`: new credit, so the setting must be on too. Null when it may go on. */
-export async function lockToWrite(tx: Tx, what: "give" | "use"): Promise<Refused | null> {
+/**
+ * lockRecords(), then the settings credit depends on. `give`: something new, so the setting must be on too, either way;
+ * `equal` and `family`: new credit given that way, so the setting must be that one. Null when it may go on.
+ */
+export async function lockToWrite(tx: Tx, what: "give" | "use" | FundraiserWay): Promise<Refused | null> {
   await lockRecords(tx);
   if (!(await heldByHand(tx))) return refuse(NOT_BY_HAND);
   if (what === "use") return null;
   const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, FUNDRAISING_SETTING)).for("share");
-  return readWay(row) === "equal" ? null : refuse(NOTHING_NEW);
+  const way = readWay(row);
+  if (way === "off") return refuse(NOTHING_NEW);
+  return what === "give" || what === way ? null : refuse(OTHER_WAY);
 }
 
 /** Holds these families' balances until the transaction ends, by id, so two writes never wait on each other. */
@@ -80,10 +87,11 @@ export async function lockFamilies(tx: Tx, ids: readonly AppFamilyId[]): Promise
 
 /**
  * Saves the club's choice, audited with before and after in the same transaction. It changes nothing already given.
- * By family isn't built, so it is refused, and Equal shares can't be turned on while payments aren't tracked by hand.
+ * Neither way can be turned on while payments aren't tracked by hand. By family is a tax risk for the club, so a change to
+ * it, from either of the others, needs `asked`: the Admin ticked its line this time. The audit row keeps the line, with
+ * who and when.
  */
-export async function saveCreditSetting(way: CreditSetting, o: Op): Promise<Done<{ changed: boolean }>> {
-  if (way === "family") return refuse("Crediting each family for what it raised isn't available.");
+export async function saveCreditSetting(way: CreditSetting, asked: boolean, o: Op): Promise<Done<{ changed: boolean }>> {
   return db.transaction(async (tx) => {
     const byHand = await heldByHand(tx);
     await tx.insert(setting).values({ key: FUNDRAISING_SETTING, value: { way: "off" } }).onConflictDoNothing({ target: setting.key });
@@ -91,9 +99,10 @@ export async function saveCreditSetting(way: CreditSetting, o: Op): Promise<Done
     const before = readWay(row);
     if (before === way) return { ok: true as const, changed: false };
     if (way !== "off" && !byHand) return refuse(NOT_BY_HAND);
+    if (way === "family" && !asked) return refuse(NOT_TICKED);
     await tx.update(setting).set({ value: { way }, updatedAt: new Date() }).where(eq(setting.key, FUNDRAISING_SETTING));
     await writeAudit({ actor: o.actor, action: "fundraising.setting.changed", permission: FUNDRAISING_PERMISSION, targetType: "setting", targetId: FUNDRAISING_SETTING,
-      before: { way: before }, after: { way }, ip: o.ip }, tx);
+      before: { way: before }, after: { way, ...(way === "family" ? { ticked: TAX_TICK } : {}) }, ip: o.ip }, tx);
     return { ok: true as const, changed: true };
   });
 }

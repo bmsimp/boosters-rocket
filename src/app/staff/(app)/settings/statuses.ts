@@ -253,7 +253,8 @@ export const RAIL_STATUS: Record<PageKey, (items: readonly SettingsItem[]) => Pr
     return (await readerChoices()).some((p) => p.reader) ? { tone: "done", words: "On" } : { tone: "due", words: "Nobody can read" };
   },
   async fundraising() {
-    return (await creditSetting()) === "equal" ? { tone: "done", words: "Equal shares" } : { tone: "neutral", words: "Off" };
+    const way = await creditSetting();
+    return way === "off" ? { tone: "neutral", words: "Off" } : { tone: "done", words: way === "equal" ? "Equal shares" : "By family" };
   },
   async parts() {
     // Coming soon and off may be by choice, so none is gray, never amber.

@@ -34,7 +34,7 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Forms.Signature.ReadWrite": "Remind guardians to sign, and start an unfinished form again",
   "Finance.Dues.Read": "See every family's dues payments made online, and download them",
   "Finance.Dues.ReadWrite": "Settle dues payments made online: keep what was paid extra, or say what a refund was for",
-  "Finance.Credit.ReadWrite": "Add fundraisers, give families equal shares, and use their credit on payments",
+  "Finance.Credit.ReadWrite": "Add fundraisers, give families credit, and use it on payments",
   "Lent.Items.Read": "See what the club lends, and which students have it",
   "Lent.Items.ReadWrite": "Keep the list of what the club lends: add, change and retire items and pieces",
   "Volunteer.Credit.ReadWrite": "Add, remove and correct a family's volunteer credit",
