@@ -37,6 +37,9 @@ import { seedDuesPayment } from "../helpers/dues";
 import { FAMILY_A, FAMILY_B, seedSignedInParent, type SeededParent } from "../helpers/parent";
 import { seedSeason } from "../helpers/season";
 import { seedBagLine, seedStoreItem } from "../helpers/store";
+import { openPublicShop } from "../helpers/public-shop";
+import { checkoutShopAction, priceShopBagAction } from "@/app/shop/actions";
+import { shopOrderPath } from "@/lib/store/shop-link";
 import { relayForwardHeaders, seedRelayRegistered, seedSquareConnected, startSquareStub, STUB_MERCHANT, type SquareStub } from "../helpers/square-stub";
 
 let stub: SquareStub;
@@ -257,6 +260,22 @@ describe("checkout", () => {
     expect(await db.select().from(squarePaymentLink)).toEqual([expect.objectContaining({ squareOrderId: order!.providerRef, orderId: r.orderId, merchantId: STUB_MERCHANT })]);
   });
 
+  it("tells Square nothing of a buyer in the public shop: no note, no name, no email", async () => {
+    await bagged();
+    await db.update(storeItem).set({ publicShop: true });
+    await openPublicShop();
+    signedOut();
+    const [cap] = await db.select().from(storeOption).where(eq(storeOption.sourceId, "VARCAP"));
+    const picks = [{ optionId: cap!.id, quantity: 1 }], bag = await priceShopBagAction(picks);
+    if (!bag.ok || !bag.bag.open) throw new Error("not priced");
+    const r = await checkoutShopAction(picks, bag.bag.stamp, { name: "Dana Ortiz", email: "dana@example.net", pickupName: "Uncle Fennimore" }, crypto.randomUUID());
+    expect(r).toMatchObject({ ok: true });
+    const [o] = await db.select().from(storeOrder), sent = stub.calls.find((c) => c.path === "/v2/online-checkout/payment-links")!.body as { order: object; checkout_options: { redirect_url: string } };
+    expect(sent.order).toMatchObject({ reference_id: o!.id, line_items: [{ catalog_object_id: "VARCAP", quantity: "1" }] });
+    expect(sent.checkout_options.redirect_url).toContain(shopOrderPath(o!.id));
+    expect(JSON.stringify(sent)).not.toMatch(/"note"|Dana|dana|Fennimore/);
+  });
+
   it("refuses, closing the link and giving the bag back, when Square would charge another price", async () => {
     await bagged();
     stub.priceDrift = 100;
@@ -446,8 +465,8 @@ describe("sales tax (docs/superpowers/specs/2026-12-22-store-sales-tax-design.md
     }
     const { lines } = await ordersCsv("ready");
     expect(lines).toHaveLength(2);
-    expect(lines[0]!.trim()).toMatch(/\$2\.70"?,"?\$53\.70"?,"","?"?$/);
-    expect(lines[1]!.trim().replaceAll('"', "").split(",").slice(-4)).toEqual(["", "", "", ""]);
+    expect(lines[0]!.trim()).toMatch(/\$2\.70"?,"?\$53\.70"?,"?"?,"?"?,"?"?,"?Store"?$/);
+    expect(lines[1]!.trim().replaceAll('"', "").split(",").slice(-6)).toEqual(["", "", "", "", "", "Store"]);
   });
 
   it("says a tax already in the price is included, and nothing of tax when there was none", async () => {

@@ -100,6 +100,9 @@ export async function startStripeStub(): Promise<StripeStub> {
           object: "price", active: true, currency: "usd", type: "one_time", billing_scheme: "per_unit", created: 0, ...p })));
       }
       if (verb === "POST" && path === "/v1/checkout/sessions") {
+        // Stripe takes an expires_at of 30 minutes to 24 hours from the Session's making (docs.stripe.com/api/checkout/sessions/create), or none.
+        const ends = form.expires_at === undefined ? null : Number(form.expires_at) - Math.floor(Date.now() / 1000);
+        if (ends !== null && !(ends >= 30 * 60 && ends <= 24 * 3600)) return send(res, 400, refused("The `expires_at` timestamp must be between 30 minutes and 24 hours from Checkout Session creation."));
         let subtotal = 0;
         for (let i = 0; form[`line_items[${i}][price]`] !== undefined; i++) {
           const price = stub.prices.find((p) => p.id === form[`line_items[${i}][price]`] && p.active !== false);

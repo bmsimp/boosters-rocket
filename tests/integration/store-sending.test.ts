@@ -374,15 +374,15 @@ describe("the downloads", () => {
     expect(cells(await (await get(addressesRoute)).text())).toHaveLength(2);
   });
 
-  it("Download orders ends with Shipping and Sent on, on an order's first line only, and never holds an address", async () => {
+  it("Download orders has Shipping and Sent on before its last two columns, on an order's first line only, and never holds an address", async () => {
     const two = await seedStoreOrder({ familyId: a.identity.familyId, placedBy: a.identity.parentId, source: "teststore", payPlugin: "teststore", providerRef: "ref-two", ship: { cents: 1100, address: TO_A },
       lines: ["Test", "The family"].map((forName) => ({ optionId: sticker, itemName: "Window sticker", optionName: "One size", quantity: 1, priceCents: 400, forName })) });
     await markSentAction(two, USPS);
     const text = await (await get(downloadRoute, "?show=all")).text(), rows = cells(text);
-    expect(rows[0]!.slice(-2)).toEqual(["Shipping", "Sent on"]);
-    const of = rows.filter((r) => r[0] === two.slice(0, 8) || r.includes(two.slice(0, 8))).map((r) => r.slice(-2));
+    expect(rows[0]!.slice(-4, -2)).toEqual(["Shipping", "Sent on"]);
+    const of = rows.filter((r) => r[0] === two.slice(0, 8) || r.includes(two.slice(0, 8))).map((r) => r.slice(-4, -2));
     expect(of).toEqual([["$11.00", expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)], ["", ""]]);
-    expect(rows.find((r) => r.includes(mine.slice(0, 8)))!.slice(-2)).toEqual(["$8.00", ""]);
+    expect(rows.find((r) => r.includes(mine.slice(0, 8)))!.slice(-4, -2)).toEqual(["$8.00", ""]);
     for (const part of [...partsOf(TO_A), ...partsOf(TO_B)]) expect(text).not.toContain(part);
     expect(cells(await (await get(downloadRoute, "?show=ship")).text())).toHaveLength(3);
   });
