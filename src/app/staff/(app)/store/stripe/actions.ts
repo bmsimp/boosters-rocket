@@ -4,11 +4,11 @@ import { pluginAction, type StaffCtx } from "@/lib/guards";
 import { isUuid } from "@/lib/seasons/ids";
 import { syncCatalog } from "@/lib/store/sync";
 import { installedPlugin } from "@/plugins";
-import { connectOwnKey, disconnectStripe } from "@/plugins/stripe/connection";
+import { connectOwnKey, disconnectStripe, setSalesTax } from "@/plugins/stripe/connection";
 import { setStripeStock, STOCK_MAX } from "@/plugins/stripe/stock";
 
 // The Stripe store's presses (docs/superpowers/specs/2026-11-29-store-plugin-design.md, slice P2): connecting and
-// disconnecting the club's Stripe account, an Admin's alone (Settings.Store.ReadWrite), and the stock of each size and
+// disconnecting the club's Stripe account and turning Stripe Tax on and off, an Admin's alone (Settings.Store.ReadWrite), and the stock of each size and
 // reading products again (Store.Items.ReadWrite). Refused while Stripe isn't the club's store (pluginAction()). Every
 // argument comes from the browser and is checked here, whatever its type says, and again by the library.
 const SETTINGS = "Settings.Store.ReadWrite" as const;
@@ -27,6 +27,12 @@ async function readNow(ctx: StaffCtx): Promise<boolean> {
   return r.ok;
 }
 
+async function changeTax(ctx: StaffCtx, on: boolean): Promise<Done> {
+  const r = await setSalesTax(on, op(ctx, SETTINGS));
+  if (r.ok) { revalidatePath(STORE_SETTINGS); revalidatePath("/store", "layout"); }
+  return r;
+}
+
 /** The only way (issue #236): a key pasted from the club's own Stripe account, checked with Stripe and kept sealed. */
 export const connectOwnKeyAction = pluginAction("stripe", SETTINGS, async (ctx, key: unknown): Promise<Done> => {
   if (typeof key !== "string" || key.length > 300) return NOT_FROM_PAGE;
@@ -43,6 +49,12 @@ export const disconnectStripeAction = pluginAction("stripe", SETTINGS, async (ct
   if (r.ok) revalidatePath(STORE_SETTINGS);
   return r;
 });
+
+/** Stripe adds sales tax to orders from now on: refused unless Stripe says its tax setup is finished. */
+export const turnOnStripeTaxAction = pluginAction("stripe", SETTINGS, async (ctx): Promise<Done> => changeTax(ctx, true));
+
+/** Orders ask Stripe for no sales tax from now on; a payment page already made stays as it is. */
+export const turnOffStripeTaxAction = pluginAction("stripe", SETTINGS, async (ctx): Promise<Done> => changeTax(ctx, false));
 
 /** Reads Stripe's products and prices now, instead of within 15 minutes. */
 export const readStripeNowAction = pluginAction("stripe", ITEMS, async (ctx): Promise<Done> => {

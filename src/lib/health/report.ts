@@ -39,14 +39,15 @@ import { env } from "@/env";
 /**
  * What the staff Health page shows (v1 spec §14): one line per part of the portal, in plain words, each with when it
  * last worked. Admin only (Admin.Health.Read). It is the page to open after a restore or an update, to see that
- * nothing was silently left broken. It reads what the portal already records and calls nothing outside it.
+ * nothing was silently left broken. It reads what the portal already records and calls
+ * nothing outside it, but for a Stripe store with Stripe Tax on: that line asks Stripe whether its tax setup is finished.
  *
  * `/api/health` is something else: a bare up-or-down answer for Docker and the deploy script, which says nothing more.
  */
 export type HealthState = "ok" | "attention" | "off";
 export type HealthLine = {
   key: "database" | "worker" | "cleanup" | "quickbooks" | "money" | "mail" | "forms" | "parents" | "due_reminders" | "backup" | "version"
-    | "buyout_check" | "volunteer_reminders" | "volunteer_waitlist" | "breach_check" | "quickbooks_relay" | "quickbooks_calls" | "backup_agent" | "backup_offsite" | "store" | "staff_signin" | "push" | "square" | "email_words" | "student_health" | "outside_calendars";
+    | "buyout_check" | "volunteer_reminders" | "volunteer_waitlist" | "breach_check" | "quickbooks_relay" | "quickbooks_calls" | "backup_agent" | "backup_offsite" | "store" | "staff_signin" | "push" | "square" | "stripe" | "email_words" | "student_health" | "outside_calendars";
   title: string;
   /** "ok": working. "attention": something a person should look at. "off": not set up or switched off, which may be by choice. */
   state: HealthState;

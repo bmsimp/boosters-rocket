@@ -1,0 +1,1 @@
+ALTER TABLE "stripe_connection" ADD COLUMN "sales_tax" boolean DEFAULT false NOT NULL;

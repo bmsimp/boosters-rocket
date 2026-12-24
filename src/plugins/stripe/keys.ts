@@ -13,15 +13,21 @@ import { StripeError } from "./api";
 /** The labels the two secrets are sealed under: one may never be opened as the other. */
 export const STRIPE_AAD = { key: "stripe:key", webhook: "stripe:webhook" } as const;
 
-/** The account's key, opened to call Stripe. Throws `unauthorized` while nothing is connected, or the key can't be opened. */
-export async function stripeKey(): Promise<{ key: string; livemode: boolean; accountId: string }> {
+/** The account's key, opened to call Stripe, and whether orders ask for sales tax, in one read. Throws `unauthorized` while nothing is connected, or the key can't be opened. */
+export async function stripeKey(): Promise<{ key: string; livemode: boolean; accountId: string; salesTax: boolean }> {
   const [c] = await db.select().from(stripeConnection);
   if (!c?.way || !c.keyCiphertext || !c.keyKeyId || !c.accountId || c.livemode === null) throw new StripeError("unauthorized");
   try {
-    return { key: secretBox().open({ ciphertext: c.keyCiphertext, keyId: c.keyKeyId }, STRIPE_AAD.key), livemode: c.livemode, accountId: c.accountId };
+    return { key: secretBox().open({ ciphertext: c.keyCiphertext, keyId: c.keyKeyId }, STRIPE_AAD.key), livemode: c.livemode, accountId: c.accountId, salesTax: c.salesTax };
   } catch {
     throw new StripeError("unauthorized");
   }
+}
+
+/** Whether Stripe's page may add sales tax: the club's choice alone, for the words on a family's pages. Asks Stripe nothing. */
+export async function stripeAddsTax(): Promise<boolean> {
+  const [c] = await db.select({ way: stripeConnection.way, salesTax: stripeConnection.salesTax }).from(stripeConnection);
+  return Boolean(c?.way && c.salesTax);
 }
 
 /** The webhook endpoint's signing secret, and the mode its events must be of; null while there is none. */

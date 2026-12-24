@@ -11,7 +11,7 @@ import type { Plugin } from "../types";
  * The audit actions the Stripe store writes, beside the core store's. `store.connect.refused` is no longer written (the
  * connect through Boosters Rocket was removed, issue #236), but keeps its words so old rows still read.
  */
-const ACTIONS = ["store.connected", "store.disconnected", "store.connect.refused", "store.stock.set"] as const;
+const ACTIONS = ["store.connected", "store.disconnected", "store.connect.refused", "store.stock.set", "store.tax.changed"] as const;
 
 export const stripe = {
   key: "stripe",
@@ -32,7 +32,7 @@ export const stripe = {
   // The core's store job copies the catalog and reads orders back (src/lib/store/job.ts): the plugin has none of its own.
   jobs: [],
   runJobs: async () => [],
-  health: async () => [],
+  health: async () => (await import("@/plugins/stripe/health")).stripeHealthLines(),
   slots: {
     "store.catalog": {
       read: async () => (await import("@/plugins/stripe/catalog")).readStripeCatalog(),
@@ -40,6 +40,8 @@ export const stripe = {
     },
     "store.checkout": {
       begin: async (order) => (await import("@/plugins/stripe/checkout")).beginStripeCheckout(order),
+      // The club's choice of Stripe Tax, as kept: Stripe is asked nothing.
+      mayAddTax: async () => (await import("@/plugins/stripe/keys")).stripeAddsTax(),
     },
     "store.orders": {
       states: async (refs) => (await import("@/plugins/stripe/orders")).stripeStates(refs),

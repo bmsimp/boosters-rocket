@@ -1,6 +1,6 @@
 // Where the Stripe store's orders stand (slot `store.orders`, the store spec's section 4), read back from Stripe by
 // their Checkout Session ids, never taken from a notice: paid when the Session is complete and paid (its total, in US
-// dollars), refunded when its charge was refunded in full, expired when the Session expired, otherwise open (a payment
+// dollars, with the sales tax Stripe says is in it), refunded when its charge was refunded in full, expired when the Session expired, otherwise open (a payment
 // still clearing is open). `cancel` expires an unpaid Session so its page can no longer be paid. Read by the webhook
 // route, the worker and a family's Check again; it answers nothing about a family.
 import "server-only";
@@ -13,6 +13,18 @@ const AT_ONCE = 5;
 
 /** A payment that has failed for good: the family's bank debit refused, or the payment cancelled. */
 const FAILED = new Set(["requires_payment_method", "canceled"]);
+
+/**
+ * The sales tax in what a Session took (the store sales tax spec, section 5): Stripe's own `amount_tax`, in cents. Null,
+ * not known, for anything but a whole amount in US dollars, or when Stripe was asked for tax and hadn't worked it out;
+ * never 0 for those, and never worked out here.
+ */
+function taxOf(s: unknown): number | null {
+  const tax = str(s, "currency") === "usd" ? int(field(s, "total_details"), "amount_tax") : null;
+  if (tax === null || tax < 0) return null;
+  const auto = field(s, "automatic_tax");
+  return field(auto, "enabled") === true && str(auto, "status") !== "complete" ? null : tax;
+}
 
 /**
  * What one Session says, read with its payment expanded. Complete and paid (or needing no payment) is paid, at its
@@ -29,7 +41,7 @@ export function standingOf(s: unknown): StoreOrderStanding {
   // A total in another currency is never taken for dollars: it reads as nothing paid, so the order is never marked paid.
   const cents = str(s, "currency") === "usd" ? int(s, "amount_total") : 0;
   const refunded = field(field(pi, "latest_charge"), "refunded") === true;
-  return { state: refunded ? "refunded" : "paid", paidCents: cents };
+  return { state: refunded ? "refunded" : "paid", paidCents: cents, taxCents: taxOf(s) };
 }
 
 export async function stripeStates(refs: readonly string[]): Promise<Map<string, StoreOrderStanding>> {

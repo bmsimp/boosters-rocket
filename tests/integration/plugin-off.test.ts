@@ -11,10 +11,14 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 const outside = vi.hoisted(() => ({ asked: [] as string[] }));
 vi.mock("@/plugins/outside-calendars/fetch", () => ({ fetchCalendar: async (a: string) => { outside.asked.push(a); return { ok: false, code: "unreachable" }; } }));
 
+/** The Stripe store's one way out: counted, and leading nowhere. */
+const stripeAsked = vi.hoisted(() => ({ times: 0 }));
+vi.mock("@/plugins/stripe/api-base", () => ({ stripeApiBase: () => { stripeAsked.times++; return "http://127.0.0.1:9"; } }));
+
 import { asParent, asStaff, pageOutcome, renderPage, type Page } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
 import { eq } from "drizzle-orm";
-import { jobRun, outsideCalendar, qboConnection, setting } from "@/lib/db/schema";
+import { jobRun, outsideCalendar, qboConnection, setting, stripeConnection } from "@/lib/db/schema";
 import { BUYOUT_CHECK_MARK } from "@/lib/jobs/marks";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { healthReport } from "@/lib/health/report";
@@ -39,6 +43,8 @@ import OutsideCalendarsPage from "@/app/staff/(app)/settings/outside-calendars/p
 import OutsideCalendarPage from "@/app/staff/(app)/settings/outside-calendars/[id]/page";
 import * as calendarActions from "@/app/staff/(app)/settings/outside-calendars/actions";
 import { AccessDenied } from "@/lib/guards";
+import { turnOffStripeTaxAction, turnOnStripeTaxAction } from "@/app/staff/(app)/store/stripe/actions";
+import { installedPlugin } from "@/plugins";
 import QuickBooksSwitchPage from "@/app/staff/(app)/settings/quickbooks/switch/page";
 import CalendarPage from "@/app/(parent)/calendar/page";
 import OutsideEventPage from "@/app/(parent)/calendar/outside/[key]/page";
@@ -152,6 +158,21 @@ describe("Health", () => {
     for (const k of QUICKBOOKS_LINES) expect(off, k).not.toContain(k);
     expect(off.slice(0, 4)).toEqual(["database", "worker", "cleanup", "mail"]);
     expect(stub.calls).toEqual([]); // the page calls nothing outside the portal either way
+  });
+});
+
+describe("Stripe Tax, with a connection kept from before", () => {
+  it("has no Health line, takes no press and asks Stripe nothing while Stripe is off", async () => {
+    const sealed = secretBox().seal("a-key-kept", "stripe:key");
+    await db.insert(stripeConnection).values({ way: "own", accountId: "acct_1Kept", livemode: true, keyCiphertext: sealed.ciphertext, keyKeyId: sealed.keyId, salesTax: true });
+    await accountingOff();
+    stripeAsked.times = 0;
+    expect((await healthReport()).map((l) => l.key)).not.toContain("stripe");
+    for (const press of [turnOnStripeTaxAction, turnOffStripeTaxAction]) await expect(press()).rejects.toBeInstanceOf(AccessDenied);
+    // On for dues alone, with the store elsewhere, its line asks nothing either.
+    expect(await installedPlugin("stripe")!.health(new Date())).toEqual([]);
+    expect(stripeAsked.times).toBe(0);
+    expect((await db.select().from(stripeConnection))[0]!.salesTax).toBe(true);
   });
 });
 

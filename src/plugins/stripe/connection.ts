@@ -1,6 +1,6 @@
 // The Stripe plugin's connection (the store spec's slice P2): connecting the club's Stripe account with a key the club
-// pastes from its own account, the webhook endpoint the portal makes on that account, and Disconnect. One row,
-// stripe_connection. Since issue #236 that key is the only way: the connect through Boosters Rocket Connect (Stripe
+// pastes from its own account, the webhook endpoint the portal makes on that account, and Disconnect. The club's
+// choice of Stripe Tax for its orders (setSalesTax()) is kept with it. One row, stripe_connection. Since issue #236 that key is the only way: the connect through Boosters Rocket Connect (Stripe
 // Connect OAuth, whose access token Stripe now calls deprecated) was removed, and no call goes to the relay. The key
 // and the webhook's secret are sealed at once (secretBox(), under their own labels) and are never shown, returned by a
 // view, logged or audited: an audit row names the account id, the way and the mode. Stripe's words about the account
@@ -14,9 +14,12 @@ import { db, type Tx } from "@/lib/db/client";
 import { setting, storeOrder, stripeConnection } from "@/lib/db/schema";
 import { secretBox } from "@/lib/crypto/secret-box";
 import { STRIPE_AAD, stripeKey } from "./keys";
+import { SETUP_WORDS } from "./tax-words";
+import { taxPlaces, taxSettings } from "./tax-setup";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { duesUnderWay, holdNewDues, underWayWords } from "@/lib/dues/under-way";
 import { sourceText, STORE_WHERE_KEY } from "@/lib/store/rules";
+import { holdStoreWhere, storedWhere } from "@/lib/store/where";
 import { field, str, stripeCall, StripeError, STRIPE_ID, STRIPE_VERSION } from "./api";
 
 /** A Stripe key the account answers to, of the mode it is in: a secret key or a restricted key. */
@@ -54,6 +57,8 @@ async function lockedRow(tx: Tx) {
 /** What Store settings shows of the connection: never a key or a secret. */
 export type StripeView = {
   connected: boolean; accountId: string | null; accountName: string | null; livemode: boolean | null; webhook: boolean;
+  /** Orders ask Stripe Tax for sales tax: an Admin's choice. */
+  salesTax: boolean;
   /** Connected in the last two minutes: the step says so, taking the focus. */
   justConnected: boolean;
 };
@@ -62,7 +67,7 @@ export async function stripeView(now = Date.now()): Promise<StripeView> {
   const c = await readConnection();
   return {
     connected: Boolean(c?.way), accountId: c?.accountId ?? null, accountName: c?.accountName ?? null,
-    livemode: c?.livemode ?? null, webhook: Boolean(c?.webhookEndpointId),
+    livemode: c?.livemode ?? null, webhook: Boolean(c?.webhookEndpointId), salesTax: Boolean(c?.way && c.salesTax),
     justConnected: Boolean(c?.way && c.connectedAt && now - c.connectedAt.getTime() < 2 * 60_000),
   };
 }
@@ -119,7 +124,7 @@ async function keepConnected(tx: Tx, c: Connecting, op: StripeOp): Promise<boole
   const now = new Date();
   const set = {
     way: c.way, accountId: c.accountId, accountName: c.name, livemode: c.livemode, keyCiphertext: key.ciphertext, keyKeyId: key.keyId,
-    webhookEndpointId: c.webhook?.id ?? null, webhookSecretCiphertext: hook?.ciphertext ?? null, webhookSecretKeyId: hook?.keyId ?? null,
+    webhookEndpointId: c.webhook?.id ?? null, webhookSecretCiphertext: hook?.ciphertext ?? null, webhookSecretKeyId: hook?.keyId ?? null, salesTax: false,
     connectedAt: now, connectedBy: op.staffUserId, stateHash: null, stateStaffUserId: null, stateExpiresAt: null, refusal: null, refusalAt: null, updatedAt: now,
   };
   await tx.update(stripeConnection).set(set);
@@ -180,7 +185,7 @@ export async function disconnectStripe(op: StripeOp): Promise<Done> {
     if (dues) return { ok: false as const, errors: [dues] };
     await tx.update(stripeConnection).set({
       way: null, accountId: null, accountName: null, livemode: null, keyCiphertext: null, keyKeyId: null, webhookEndpointId: null, webhookSecretCiphertext: null,
-      webhookSecretKeyId: null, connectedAt: null, connectedBy: null, stateHash: null, stateStaffUserId: null, stateExpiresAt: null, refusal: null, refusalAt: null,
+      webhookSecretKeyId: null, salesTax: false, connectedAt: null, connectedBy: null, stateHash: null, stateStaffUserId: null, stateExpiresAt: null, refusal: null, refusalAt: null,
       updatedAt: new Date(),
     });
     await writeAudit({ actor: op.actor, action: "store.disconnected", permission: op.permission, ip: op.ip, targetType: "stripe_connection", targetId: "singleton",
@@ -190,4 +195,37 @@ export async function disconnectStripe(op: StripeOp): Promise<Done> {
   if (!r.ok) return r;
   if (r.was && key) await dropWebhook(key, r.was.webhookEndpointId);
   return { ok: true, message: r.message };
+}
+
+const NOT_THERE = "Stripe isn't connected as the club's store. Reload the page and try again.";
+
+/**
+ * Turns Stripe Tax on or off for the club's orders (the store sales tax spec, sections 3 and 4). Turning on asks Stripe
+ * first, outside any transaction, and is refused in the card's words unless its tax settings are ready; having no place
+ * where the club collects tax doesn't stop it. Turning off asks nothing. The write holds where the store is and the
+ * connection's row, and is refused when Stripe isn't the store or another account was connected meanwhile; a second
+ * press at once finds it done and writes nothing.
+ */
+export async function setSalesTax(on: boolean, op: StripeOp): Promise<Done> {
+  let asked: string | null = null, noPlace = false;
+  if (on) {
+    let c: Awaited<ReturnType<typeof stripeKey>>;
+    try { c = await stripeKey(); } catch { return { ok: false, errors: [NOT_THERE] }; }
+    const [settings, places] = await Promise.all([taxSettings(c.key), taxPlaces(c.key)]);
+    if (settings !== "active") return { ok: false, errors: [SETUP_WORDS[settings]] };
+    asked = c.accountId;
+    noPlace = places === "none";
+  }
+  return db.transaction(async (tx) => {
+    await holdStoreWhere(tx);
+    if ((await storedWhere(tx)) !== "stripe") return { ok: false as const, errors: [NOT_THERE] };
+    const [c] = await tx.select().from(stripeConnection).for("update");
+    if (!c?.way || (asked !== null && c.accountId !== asked)) return { ok: false as const, errors: [NOT_THERE] };
+    if (c.salesTax !== on) {
+      await tx.update(stripeConnection).set({ salesTax: on, updatedAt: new Date() });
+      await writeAudit({ actor: op.actor, action: "store.tax.changed", permission: op.permission, ip: op.ip, targetType: "stripe_connection", targetId: "singleton",
+        before: { plugin: "stripe", account: c.accountId, salesTax: c.salesTax }, after: { plugin: "stripe", account: c.accountId, salesTax: on } }, tx);
+    }
+    return { ok: true as const, message: !on ? "Stripe Tax is off." : noPlace ? "Stripe Tax is on. It adds no tax until Stripe has a place where the club collects it." : "Stripe Tax is on." };
+  });
 }

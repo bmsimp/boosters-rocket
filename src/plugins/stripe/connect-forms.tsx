@@ -1,8 +1,9 @@
 "use client";
-import { startTransition, useActionState, useEffect, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
-import { ActionOutcome, Button, TextInput } from "@/app/components/ui";
+import { usePageAnswer } from "@/app/components/page-answer";
+import { ActionOutcome, Button, ConfirmDialog, LinkButton, TextInput, type Confirmed } from "@/app/components/ui";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 
@@ -42,6 +43,50 @@ export function JustConnected({ message }: { message: string }) {
   const answer = useRef<HTMLDivElement>(null);
   useEffect(() => { answer.current?.focus(); }, []);
   return <ActionOutcome state={{ ok: true, message }} ref={answer} />;
+}
+
+/**
+ * Sales tax on Stripe's card (the store sales tax spec, section 3): what Stripe said when the page was drawn, and the
+ * presses that state offers. A press's answer is drawn by the PageAnswer around it (./step.tsx), so it stays, with the
+ * focus, when the button that was pressed is gone. After Check again the focus goes to the words, which may have changed.
+ */
+export function SalesTax({ words, note, setup, checkAgain, turn, consequence, turnOn, turnOff }: {
+  words: string; note: string | null; setup: string | null; checkAgain: boolean; turn: "on" | "off" | null; consequence: string;
+  turnOn: () => Promise<Done>; turnOff: () => Promise<Done>;
+}) {
+  const router = useRouter();
+  const say = usePageAnswer();
+  const state = useRef<HTMLParagraphElement>(null), asked = useRef(false);
+  const [checking, startCheck] = useTransition();
+  const [turning, startTurn] = useTransition();
+  useEffect(() => {
+    if (checking || !asked.current) return;
+    asked.current = false;
+    state.current?.focus();
+  }, [checking]);
+  const press = (act: () => Promise<Done>) => safely(act, { ok: false, errors: [ACTION_FAILED] } as Done);
+  const on = async (): Promise<Confirmed> => {
+    const r = await press(turnOn);
+    // A refusal is said in the dialog, which stays open.
+    if (r.ok) { say?.(r); router.refresh(); }
+    return r;
+  };
+  const off = () => { if (!turning) startTurn(async () => { say?.(await press(turnOff)); router.refresh(); }); };
+  const check = () => { if (!checking) { asked.current = true; startCheck(() => router.refresh()); } };
+  return (
+    <>
+      <p ref={state} tabIndex={-1}>{words}</p>
+      {note && <p>{note}</p>}
+      {(setup || checkAgain || turn) && (
+        <div className="row-actions">
+          {setup && <LinkButton variant="tonal" plain href={setup}>Open tax setup in Stripe</LinkButton>}
+          {checkAgain && <Button variant="outlined" busy={checking} onClick={check}>{checking ? "Checking…" : "Check again"}</Button>}
+          {turn === "on" && <ConfirmDialog label="Turn on Stripe Tax" busyLabel="Turning on…" variant="tonal" consequence={consequence} answerHere={false} act={on} />}
+          {turn === "off" && <Button variant="outlined" busy={turning} onClick={off}>{turning ? "Turning off…" : "Turn off Stripe Tax"}</Button>}
+        </div>
+      )}
+    </>
+  );
 }
 
 /** Read products from Stripe now: one press, its answer in place. */
