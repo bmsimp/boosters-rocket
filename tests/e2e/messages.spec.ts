@@ -495,11 +495,14 @@ test("staff pin a message in place of another and see who has opened it, a paren
     const card = parent.getByRole("region", { name: "Emails" });
     await card.getByRole("button", { name: "Save", exact: true }).click();
     await expect(card.getByText("Saved. We won't email you club messages anymore.")).toBeVisible();
+    // The box says what was saved, beside the answer.
+    await expect(parent.getByRole("checkbox", { name: "Email me club messages" })).not.toBeChecked();
     await checked(parent, "/display, the emails stopped");
     expect(await emailed()).toBe(false);
     await parent.getByRole("checkbox", { name: "Email me club messages" }).check();
     await card.getByRole("button", { name: "Save", exact: true }).click();
     await expect(card.getByText("Saved. We'll email you club messages.")).toBeVisible();
+    await expect(parent.getByRole("checkbox", { name: "Email me club messages" })).toBeChecked();
     expect(await emailed()).toBe(true);
 
     // The link in an email, on a browser with no session: opening it changes nothing, the press does.
