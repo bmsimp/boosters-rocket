@@ -249,7 +249,8 @@ describe("the worker's mail", () => {
     expect(mail.outbox).toEqual([]);
     const after = await rows();
     expect(after.map((r) => [r.status, r.tries])).toEqual(everyone.map(() => ["queued", 0]));
-    expect(after.filter((r) => r.reason !== null).map((r) => r.reason)).toEqual(["The mail server couldn't be reached. (ECONNREFUSED)"]);
+    // Each took its turn at being asked, the one that failed going behind the others.
+    expect(after.map((r) => r.reason)).toEqual(everyone.map(() => "The mail server couldn't be reached. (ECONNREFUSED)"));
     // Once the mail works, the next wake that is due sends every one.
     mail.down = false;
     await sendMessageMail(at(301));
