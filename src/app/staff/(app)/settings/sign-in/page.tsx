@@ -2,7 +2,7 @@ import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { providerSummaries, pendingOnlySummaries, PROVIDER_KEYS, type ProviderSummary } from "@/lib/auth/providers";
 import { PROVIDER_LABELS } from "@/app/components/sign-in-settings/labels";
-import { CalendarDate, Card, KeyValue, LinkButton, LocalTime, Notice, StateWords } from "@/app/components/ui";
+import { CalendarDate, Card, KeyValue, LinkButton, LocalTime, Notice, StateWords, StatusBadge } from "@/app/components/ui";
 import { MailWarning } from "../../mail-warning";
 import { seesMailWarning } from "../../mail-warning-rule";
 import { IntegrationHead } from "../integration-head";
@@ -64,8 +64,9 @@ export default async function SignInSettingsPage() {
       {/* Offered while it is off too, in a release that may turn it on (src/lib/staff/signin/release.ts). */}
       {(portal.on || portal.ready) && (
         <Card id="staff-portal" title="Portal sign-in" titleId="staff-portal-h">
-          <StateWords state={portal.on ? "done" : "todo"} words={!portal.on ? "Off" : portal.people === 0 ? "On. Nobody signs in this way yet."
+          {portal.on ? <StateWords state="done" words={portal.people === 0 ? "On. Nobody signs in this way yet."
             : `On. ${portal.people === 1 ? "1 person signs" : `${portal.people} people sign`} in this way.`} />
+            : <><p><StatusBadge tone="neutral">Off</StatusBadge></p><p>Staff can use a passkey, or a password and an authenticator app.</p></>}
           {portal.on && !outside ? <p>Set up Microsoft or Google before turning this off.</p>
             : <div className="settings-open"><PortalSwitch on={portal.on} people={portal.people} /></div>}
         </Card>

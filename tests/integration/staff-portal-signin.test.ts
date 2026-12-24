@@ -59,6 +59,7 @@ describe("turning portal sign-in on", () => {
     expect(await renderPage(IntegrationsPage as Page)).not.toContain("Portal sign-in");
     const card = await renderPage(SignInSettings as Page);
     expect(card).toContain("Turn on portal sign-in");
+    expect(card).toContain("Staff can use a passkey, or a password and an authenticator app.");
     expect(card).toContain("Off");
     expect(await audits("staff.portal_signin.on")).toEqual([]);
   });
