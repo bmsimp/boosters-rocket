@@ -14,6 +14,8 @@ import { stripeKey } from "./keys";
 import { taxSettings } from "./tax-setup";
 
 /** How long the payment page can be used: a little under Stripe's limit of a day, so it closes before the core's day is up. */
+/** A family is waiting for its answer, so the second look at the tax setup is a short one. */
+const TAX_WAIT_MS = 5000;
 const PAGE_MS = 23 * 3_600_000;
 const SORRY = "Stripe couldn't open a payment page just now. Your bag is as it was: try again in a few minutes.";
 const PRICES_MOVED = "Stripe's prices have changed since this page was drawn. Your bag is as it was: try again in a few minutes.";
@@ -60,7 +62,7 @@ export async function beginStripeCheckout(order: StoreCheckoutOrder, now = Date.
   } catch (e) {
     if (!(e instanceof StripeError && e.code === "refused")) return { ok: false, words: SORRY };
     // Stripe also refuses while its tax setup isn't finished, so with tax on that is asked before the prices are blamed.
-    const setup = salesTax ? await taxSettings(key) : "active";
+    const setup = salesTax ? await taxSettings(key, TAX_WAIT_MS) : "active";
     return { ok: false, words: setup === "active" ? PRICES_MOVED : setup === "pending" ? NOT_NOW : SORRY };
   }
   const id = str(s, "id"), url = str(s, "url");

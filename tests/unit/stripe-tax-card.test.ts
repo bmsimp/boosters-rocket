@@ -8,7 +8,8 @@ describe("what the card says of sales tax", () => {
   it("while off: the default, the setup not finished, a key that can't read it, and Stripe not answering", () => {
     const ready = taxCard(false, "active", "some", true);
     expect([ready.words, ready.note, buttons(ready)]).toEqual(["Not added to orders.", null, ["on"]]);
-    expect(taxCard(false, "active", "none", true)).toEqual(ready); // no place yet doesn't stop turning it on
+    // No place yet, or not known, doesn't stop turning it on.
+    for (const places of ["none", "unknown"] as const) expect(taxCard(false, "active", places, true)).toEqual(ready);
     const pending = taxCard(false, "pending", "none", true);
     expect([pending.words, buttons(pending)]).toEqual(["Stripe's tax setup isn't finished. Finish it in Stripe, then check again.", ["setup", "again"]]);
     const denied = taxCard(false, "denied", "denied", true);

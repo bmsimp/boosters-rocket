@@ -32,9 +32,10 @@ export function taxCard(on: boolean, settings: TaxSettings, places: TaxPlaces, l
     return { words: on ? "Stripe's tax setup isn't finished, so families can't check out. Finish it in Stripe, then check again." : SETUP_WORDS.pending,
       note: null, setup: stripePage("settings/tax", livemode), checkAgain: true, turn };
   }
+  // Off and ready, it can be turned on whether or not Stripe has a place yet, as the press allows.
+  if (!on && settings === "active") return { words: "Not added to orders.", note: null, setup: null, checkAgain: false, turn: "on" };
   if (settings === "denied" || places === "denied") return { words: SETUP_WORDS.denied, note: null, setup: null, checkAgain: false, turn };
   if (settings === "unknown" || places === "unknown") return { words: SETUP_WORDS.unknown, note: null, setup: null, checkAgain: true, turn };
-  if (!on) return { words: "Not added to orders.", note: null, setup: null, checkAgain: false, turn: "on" };
   if (places === "none") {
     return { words: "Stripe has no place where the club collects tax, so it adds none. Add one in Stripe.", note: null, setup: stripePage("tax/locations", livemode), checkAgain: false, turn };
   }

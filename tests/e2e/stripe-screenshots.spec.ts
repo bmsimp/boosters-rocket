@@ -37,6 +37,7 @@ const TAX_STATES = [
   { name: "on", on: true, says: "active_some", words: "Added by Stripe Tax." },
   { name: "on-no-place", on: true, says: "active_none", words: "Stripe has no place where the club collects tax, so it adds none. Add one in Stripe." },
   { name: "on-pending", on: true, says: "pending_some", words: "Stripe's tax setup isn't finished, so families can't check out. Finish it in Stripe, then check again." },
+  { name: "on-unreachable", on: true, says: "down_none", words: "Couldn't reach Stripe just now, so its tax setup isn't known." },
   { name: "on-denied", on: true, says: "denied_none", words: "This Stripe key can't read the club's tax setup. Connect a key that can." },
 ] as const;
 

@@ -203,24 +203,24 @@ const NOT_THERE = "Stripe isn't connected as the club's store. Reload the page a
  * Turns Stripe Tax on or off for the club's orders (the store sales tax spec, sections 3 and 4). Turning on asks Stripe
  * first, outside any transaction, and is refused in the card's words unless its tax settings are ready; having no place
  * where the club collects tax doesn't stop it. Turning off asks nothing. The write holds where the store is and the
- * connection's row, and is refused when Stripe isn't the store or another account was connected meanwhile; a second
+ * connection's row, and is refused when Stripe isn't the store or anything was connected meanwhile, the same account's other mode included; a second
  * press at once finds it done and writes nothing.
  */
 export async function setSalesTax(on: boolean, op: StripeOp): Promise<Done> {
-  let asked: string | null = null, noPlace = false;
+  let asked: { accountId: string; connectedAt: Date | null } | null = null, noPlace = false;
   if (on) {
     let c: Awaited<ReturnType<typeof stripeKey>>;
     try { c = await stripeKey(); } catch { return { ok: false, errors: [NOT_THERE] }; }
     const [settings, places] = await Promise.all([taxSettings(c.key), taxPlaces(c.key)]);
     if (settings !== "active") return { ok: false, errors: [SETUP_WORDS[settings]] };
-    asked = c.accountId;
+    asked = c;
     noPlace = places === "none";
   }
   return db.transaction(async (tx) => {
     await holdStoreWhere(tx);
     if ((await storedWhere(tx)) !== "stripe") return { ok: false as const, errors: [NOT_THERE] };
     const [c] = await tx.select().from(stripeConnection).for("update");
-    if (!c?.way || (asked !== null && c.accountId !== asked)) return { ok: false as const, errors: [NOT_THERE] };
+    if (!c?.way || (asked !== null && (c.accountId !== asked.accountId || c.connectedAt?.getTime() !== asked.connectedAt?.getTime()))) return { ok: false as const, errors: [NOT_THERE] };
     if (c.salesTax !== on) {
       await tx.update(stripeConnection).set({ salesTax: on, updatedAt: new Date() });
       await writeAudit({ actor: op.actor, action: "store.tax.changed", permission: op.permission, ip: op.ip, targetType: "stripe_connection", targetId: "singleton",

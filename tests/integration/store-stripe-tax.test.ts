@@ -20,6 +20,7 @@ import { installedPlugin, PLUGINS_ON_KEY } from "@/plugins/index";
 import { standingOf } from "@/plugins/stripe/orders";
 import { connectOwnKeyAction, disconnectStripeAction, turnOffStripeTaxAction, turnOnStripeTaxAction } from "@/app/staff/(app)/store/stripe/actions";
 import { POST as webhook } from "@/app/api/store/webhook/[key]/route";
+import { checkOrderAction } from "@/app/(parent)/store/actions";
 import BagPage from "@/app/(parent)/store/bag/page";
 import StoreOrderPage from "@/app/(parent)/store/orders/[orderId]/page";
 import StoreOrdersPage from "@/app/staff/(app)/store/orders/page";
@@ -144,11 +145,13 @@ describe("the choice", () => {
     expect(await changes()).toHaveLength(2);
   });
 
-  it("isn't turned on for another account connected while Stripe was asked", async () => {
+  it("isn't turned on for anything connected while Stripe was asked: another account, or the same one's other mode", async () => {
     ready();
-    stub.tax.meanwhile = async () => { await db.update(stripeConnection).set({ accountId: "acct_1Another" }); };
-    expect((await turnOnStripeTaxAction()).ok).toBe(false);
-    expect((await connection()).salesTax).toBe(false);
+    for (const now of [{ accountId: "acct_1Another" }, { livemode: false, connectedAt: new Date(Date.now() + 1000) }]) {
+      stub.tax.meanwhile = async () => { await db.update(stripeConnection).set(now); };
+      expect((await turnOnStripeTaxAction()).ok, JSON.stringify(now)).toBe(false);
+      expect((await connection()).salesTax).toBe(false);
+    }
     expect(await changes()).toEqual([]);
   });
 
@@ -311,6 +314,9 @@ describe("once paid", () => {
     expect(html).not.toContain("Any sales tax was added");
     asParent(b.identity);
     expect(await pageOutcome(StoreOrderPage as Page, { params: { orderId: o.id } })).toEqual({ notFound: true });
+    const before = await order(o.id);
+    await checkOrderAction(o.id);
+    expect(await order(o.id)).toEqual(before);
     asStaff(admin);
     const staff = await renderPage(StoreOrdersPage as Page);
     for (const w of ["$38.70", "$2.70 sales tax"]) expect(staff).toContain(w);
@@ -428,6 +434,6 @@ describe("Health", () => {
     stub.tax.fail = "hang";
     const from = Date.now();
     expect(await installedPlugin("stripe")!.health(new Date())).toEqual([]);
-    expect(Date.now() - from).toBeLessThan(10_000);
+    expect(Date.now() - from).toBeLessThan(6000);
   });
 });
