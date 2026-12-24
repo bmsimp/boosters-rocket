@@ -6,6 +6,9 @@ import type { StoreCodeKind } from "./rules";
 /** The one answer for a code that doesn't work for a family's bag, whatever the reason. */
 export const NO_CODE = "That code doesn't work for what's in your bag. Check it, or ask the club.";
 
+/** Said of sizes the books count, in an order a code leaves with nothing to pay: no sale would reach their count (the spec, section 6). */
+export const cantBeFree = (sizes: readonly string[]): string => `${listed([...new Set(sizes)], "and")} can't be free. Ask the club.`;
+
 /** The most an amount off may be: $1,000.00 (the table's check says the same). */
 const MAX_AMOUNT_CENTS = 100_000;
 /** The most orders a code may be limited to. */

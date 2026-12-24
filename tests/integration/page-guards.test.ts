@@ -726,6 +726,8 @@ const PARENT_CODE_ELSEWHERE = [
   "src/plugins/quickbooks/buyouts/writes.ts",
   // The portal store's QuickBooks checkout (the store spec, slice P3): reached by the parent's checkout and Check again.
   "src/plugins/quickbooks/store/writes.ts",
+  // Whether QuickBooks allows discounts, as last read, for the discount code in a family's bag (issue #467): one setting, no family.
+  "src/plugins/quickbooks/store/discounts.ts",
   "src/plugins/quickbooks/store/counts.ts",
   "src/app/components/parent-frame.tsx",
   "src/app/not-found.tsx",

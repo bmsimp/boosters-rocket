@@ -381,14 +381,21 @@ describe("staff's codes", () => {
 });
 
 describe("a store paid another way", () => {
-  it("has no Discount codes page or menu entry, no field, and no discount, and a code can't be made", async () => {
+  it.each(["square", "stripe"])("%s: has no Discount codes page or menu entry, no field, and no discount, and a code can't be made", async (where) => {
     const entry = async () => (await renderPage(StaffLayout)).includes("/staff/store/codes");
     await seedStoreCode({ words: "HOODIE5" });
     await inBag(a, hoodie);
     await type(a, "HOODIE5");
     asStaff(keeper);
     expect(await entry()).toBe(true);
-    await db.insert(setting).values({ key: "plugins.on", value: ["quickbooks"] }).onConflictDoUpdate({ target: setting.key, set: { value: ["quickbooks"] } });
+    // The store in Square or Stripe, or the portal's again. Its catalog has the same item, so the bag's line stands and only the code is in question.
+    const store = async (at: string) => {
+      const on = at === "portal" ? [] : [at];
+      await db.insert(setting).values({ key: "plugins.on", value: on }).onConflictDoUpdate({ target: setting.key, set: { value: on } });
+      await seedStoreWhere(at);
+      await db.update(storeItem).set({ source: at, sourceId: at === "portal" ? null : "ITEM1" }).where(eq(storeItem.id, hoodie.itemId));
+    };
+    await store(where);
     expect(await entry()).toBe(false);
     expect(await pageOutcome(DiscountCodesPage)).toEqual({ notFound: true });
     expect(await makeCodeAction(fields({ words: "NEW" }))).toEqual({ ok: false, errors: ["The club's store doesn't take discount codes now. Reload the page."] });
@@ -396,16 +403,16 @@ describe("a store paid another way", () => {
     expect(await bagOf(a)).toMatchObject({ discount: null, takesCode: false, stopped: null, totalCents: 3800 });
     expect((await putCodeInBagAction("HOODIE5")).ok).toBe(false);
     // The code still lies with the bag, and a checkout takes nothing off for it.
-    await db.update(setting).set({ value: [] }).where(eq(setting.key, "plugins.on"));
+    await store("portal");
     const seen = (await bagOf(a)).stamp;
-    await db.update(setting).set({ value: ["quickbooks"] }).where(eq(setting.key, "plugins.on"));
+    await store(where);
     expect(await checkoutAction(seen)).toMatchObject({ ok: false });
     expect(await db.select().from(storeOrder)).toEqual([]);
   });
 });
 
 /**
- * No checkout makes an order with both yet: codes work only at the booster table, and only a store service says what tax
+ * No checkout makes an order with both yet: codes work at the booster table and through QuickBooks, whose tax the portal doesn't show, and only a store service says what tax
  * it took. These orders are written straight to the table, so what reads one is right before a checkout can make it.
  */
 describe("an order with both a discount code and sales tax", () => {

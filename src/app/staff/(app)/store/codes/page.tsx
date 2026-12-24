@@ -4,10 +4,10 @@ import { PageAnswer } from "@/app/components/page-answer";
 import { CalendarDate } from "@/app/components/calendar-date";
 import { clubToday } from "@/lib/settings/club";
 import { offOf } from "@/lib/store/code-words";
-import { codesOffered } from "@/lib/store/codes";
+import { codesStanding } from "@/lib/store/codes";
 import { codesForStaff, type CodeItem, type StaffCode } from "@/lib/store/staff-codes";
-import { storeWhere } from "@/lib/store/where";
-import { Card, DataTable, Drawer, EmptyState, PageHeader, StatusBadge } from "@/app/components/ui";
+import { payWayOf, storeWhere } from "@/lib/store/where";
+import { Card, DataTable, Drawer, EmptyState, Notice, PageHeader, StatusBadge } from "@/app/components/ui";
 import { CodeForm, EndCode, type CodeFields } from "./code-form";
 import { changeCodeAction, endCodeAction, makeCodeAction } from "./actions";
 
@@ -19,16 +19,22 @@ const NEW: CodeFields = { words: "", kind: "amount", off: "", itemIds: null, end
 /**
  * Discount codes (docs/superpowers/specs/2026-12-22-store-discount-codes-design.md, section 3): every code, what it takes
  * off and how many orders used it, with Make a code and each running one's Change in a Drawer, and End this code behind
- * a confirm. Only while the club's store takes codes: the portal's own, paid at the booster table (slice C1); Not found
- * otherwise. It shows no family's data.
+ * a confirm. Only while the club's store has codes (codesStanding()): the portal's own paid at the booster table, or one
+ * paid through a plugin that can charge the lower total (QuickBooks, slice C3); Not found otherwise. While the books
+ * don't allow a discount, or haven't said, no family can use a code and a notice says what to do; staff still make
+ * them. It shows no family's data.
  */
 export default async function DiscountCodesPage() {
   await requireStaffPage("Store.Codes.ReadWrite");
-  if (!(await codesOffered(await storeWhere()))) notFound();
-  const [{ codes, items }, today] = await Promise.all([codesForStaff(), clubToday()]);
+  const w = await storeWhere(), standing = await codesStanding(w);
+  if (standing === "none") notFound();
+  const [{ codes, items }, today, way] = await Promise.all([codesForStaff(), clubToday(), payWayOf(w)]);
+  const books = way && way.kind !== "table" ? way.plugin.nouns?.books ?? way.plugin.name : "";
   return (
     <main className="wrap single"><PageAnswer head={<PageHeader title="Discount codes" lede="A family types a code in their bag, and their order costs less."
         actions={<Drawer param="make" value="code" label="Make a code" variant="filled" size="lg"><CodeForm start={NEW} items={items} today={today} fresh save={makeCodeAction} /></Drawer>} />}>
+      {standing === "off" && <Notice tone="warning" live="none">{books} isn&apos;t set to allow discounts, so codes don&apos;t work. Turn on Discount in {books}, under Sales. Then press Read items from {books} on Store items.</Notice>}
+      {standing === "unknown" && <Notice tone="warning" live="none">We haven&apos;t been able to check whether {books} allows discounts. Press Read items from {books} on Store items.</Notice>}
       <Card title="Codes" titleId="codes-h">
         {codes.length === 0 ? <EmptyState title="No codes yet.">Make the first one with Make a code.</EmptyState> : (
           <DataTable caption="Discount codes, running ones first" captionHidden rows={codes} rowKey={(c) => c.id} columns={[

@@ -163,10 +163,26 @@ export type StubQuirks = {
    * `repeat_request_id` says what it does.
    */
   replayRequestIds: boolean;
+  /**
+   * The sales tax a made invoice carries, in cents: on top of its lines less any discount, in `TotalAmt` and in
+   * `TxnTaxDetail.TotalTax`, as Intuit's invoice reference has them (read 2026-12-24). Null leaves the tax detail out.
+   */
+  invoiceTaxCents: number | null;
+  /**
+   * What a made invoice does with a discount line. `takes`: its amount comes off, as documented. The others are guesses,
+   * which no page of Intuit's says: `drops` makes the invoice without the line (a forum report has QuickBooks ignore
+   * it), and a code ("6000") refuses the invoice.
+   */
+  discountLine: "takes" | "drops" | (string & {});
+  /** A made invoice's TotalAmt, in cents, whatever its lines come to: a guess at QuickBooks working it out another way. */
+  invoiceTotalCents: number | null;
+  /** What a made invoice's TxnTaxDetail is, whatever its tax: for an answer the portal can't read. */
+  invoiceTaxDetail: unknown;
 };
 export const defaultQuirks = (): StubQuirks => ({ emptyKeeps: false, limits: {}, limitCode: "6000", checkEmail: false, staleCode: "5010", duplicateCode: "6240", fullNames: false,
   balances: false, inactiveWithBalance: "6220", inactiveWithActiveUnder: "800", parentVersionFollows: false, copyFamilyContact: false, invoiceLinkHost: "connect.intuit.com", linkNeedsEmail: true, keepPrivateNote: true,
-  invoiceEmailStatus: null, createDrops: [], emailFirstOnly: false, namesUnderParent: false, requireRequestId: true, replayRequestIds: false });
+  invoiceEmailStatus: null, createDrops: [], emailFirstOnly: false, namesUnderParent: false, requireRequestId: true, replayRequestIds: false,
+  invoiceTaxCents: null, discountLine: "takes", invoiceTotalCents: null, invoiceTaxDetail: undefined });
 
 /** The first field of a write's body longer than its limit, as "Object.Field" or "Field". */
 function overLimit(sent: Record<string, unknown>, limits: Record<string, number>): boolean {
@@ -319,16 +335,23 @@ export async function startQboStub(): Promise<QboStub> {
           return json(200, { Invoice: stored, time: new Date().toISOString() });
         }
         if (url.searchParams.has("operation") || sent.Id !== undefined) return json(400, fault("2010"));
-        // A buy-out's invoice has one line; a store order's one per order line (INVOICE_WRITES.storeCreate). The total is their sum.
-        const lines = (Array.isArray(sent.Line) ? sent.Line : []) as { Amount?: unknown }[];
-        if (typeof (sent.CustomerRef as { value?: unknown } | undefined)?.value !== "string" || lines.length === 0 || lines.some((l) => typeof l?.Amount !== "number")) return json(400, fault("2020"));
-        const line = { Amount: Math.round(lines.reduce((n, l) => n + (l.Amount as number) * 100, 0)) / 100 };
+        // A buy-out's invoice has one line; a store order's one per order line (INVOICE_WRITES.storeCreate), and one more
+        // for its discount. The total is the sales lines less the discount's, whose amount is positive, and any tax.
+        const asked = (Array.isArray(sent.Line) ? sent.Line : []) as { Amount?: unknown; DetailType?: unknown }[];
+        const isDiscount = (l: { DetailType?: unknown }) => l?.DetailType === "DiscountLineDetail";
+        const { discountLine, invoiceTaxCents, invoiceTotalCents, invoiceTaxDetail } = stub.quirks;
+        if (asked.some(isDiscount) && discountLine !== "takes" && discountLine !== "drops") return json(400, fault(discountLine));
+        const lines = discountLine === "drops" ? asked.filter((l) => !isDiscount(l)) : asked;
+        if (typeof (sent.CustomerRef as { value?: unknown } | undefined)?.value !== "string" || !lines.some((l) => !isDiscount(l)) || lines.some((l) => typeof l?.Amount !== "number")) return json(400, fault("2020"));
+        const before = Math.round(lines.reduce((n, l) => n + (isDiscount(l) ? -1 : 1) * (l.Amount as number) * 100, 0));
+        const line = { Amount: (invoiceTotalCents ?? before + (invoiceTaxCents ?? 0)) / 100 };
         const next = String(Math.max(5000, ...stub.invoices.map((i) => Number(i.Id)).filter((n) => !Number.isNaN(n))) + 1);
         const today = new Date().toISOString().slice(0, 10);
         const billed = typeof (sent.BillEmail as { Address?: unknown } | undefined)?.Address === "string" && (sent.BillEmail as { Address: string }).Address !== "";
         const payable = sent.AllowOnlineACHPayment === true || sent.AllowOnlineCreditCardPayment === true;
         const linked = stub.quirks.invoiceLinkHost !== null && (!stub.quirks.linkNeedsEmail || (billed && payable));
-        const made: Record<string, unknown> = { ...sent, Id: next, SyncToken: "0", DocNumber: next, TxnDate: today, DueDate: today, TotalAmt: line.Amount, Balance: line.Amount,
+        const made: Record<string, unknown> = { ...sent, Line: lines, ...(invoiceTaxCents === null ? {} : { TxnTaxDetail: { TotalTax: invoiceTaxCents / 100 } }),
+          ...(invoiceTaxDetail === undefined ? {} : { TxnTaxDetail: invoiceTaxDetail }), Id: next, SyncToken: "0", DocNumber: next, TxnDate: today, DueDate: today, TotalAmt: line.Amount, Balance: line.Amount,
           ...(linked ? { InvoiceLink: `https://${stub.quirks.invoiceLinkHost}/t/scs-v1-stub-${next}` } : {}), MetaData: { CreateTime: new Date().toISOString() } };
         if (!stub.quirks.keepPrivateNote) delete made.PrivateNote;
         if (stub.quirks.invoiceEmailStatus !== null) made.EmailStatus = stub.quirks.invoiceEmailStatus;

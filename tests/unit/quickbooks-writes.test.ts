@@ -281,9 +281,11 @@ const INVOICE_BODY = { qboCreateInvoice: "create", qboVoidInvoice: "void", qboCr
 // portal's requests sends one on its Pay link probe. After its second run the owner decided, the same day, that a
 // buy-out invoice carries the sign-in address of the guardian who chose it; nobody else gives one (the test below).
 // The store order's invoice (slice P3, named in its brief) adds a line's `Description` and `AllowOnlineCreditCardPayment`.
+// The line of what a discount code took off (issue #467, named in its brief) comes after its lines, in INVOICE_SPREADS alone.
 const INVOICE_BODY_FIELDS = ["CustomerRef", "Line", "DetailType", "Amount", "SalesItemLineDetail", "ItemRef", "Qty", "UnitPrice", "PrivateNote", "AllowOnlineACHPayment", "EmailStatus",
   "BillEmail", "Address",
-  "CustomerRef", "Line", "DetailType", "Amount", "Description", "SalesItemLineDetail", "ItemRef", "Qty", "UnitPrice", "PrivateNote", "AllowOnlineACHPayment", "AllowOnlineCreditCardPayment",
+  "CustomerRef", "Line", "DetailType", "Amount", "Description", "SalesItemLineDetail", "ItemRef", "Qty", "UnitPrice",
+  "DetailType", "Amount", "Description", "DiscountLineDetail", "PercentBased", "PrivateNote", "AllowOnlineACHPayment", "AllowOnlineCreditCardPayment",
   "EmailStatus", "BillEmail", "Address",
   "Id", "SyncToken"];
 
@@ -445,15 +447,19 @@ function invoiceWritesConstant(clientSource: string): string {
   const text = code(clientSource), at = text.indexOf("export const INVOICE_WRITES = {");
   return at < 0 ? "" : text.slice(at, text.indexOf("\n} as const;", at));
 }
-/** What is wrong with the invoice writes' bodies: a field that isn't on the list, any spread, a computed key, another endpoint. */
+/** The two spreads the bodies may have: a store order's lines, and after them its discount's one line, left out with none. */
+const INVOICE_SPREADS = ["...c.lines.map((l) => ({ DetailType: \"SalesItemLineDetail\",", "...(c.discount ? [{ DetailType: \"DiscountLineDetail\","];
+/** What is wrong with the invoice writes' bodies: a field that isn't on the list, any other spread, a computed key, another endpoint. */
 function invoiceBodyProblems(constant: string): string[] {
   const problems: string[] = [];
   if (!constant.includes(`path: "invoice",`)) problems.push("the path is not the invoice endpoint");
   if (!constant.includes(`voidOperation: "void",`)) problems.push("the void is not operation=void");
   const fields = [...constant.matchAll(/(?:^|[{\s(])["'`]?([A-Z]\w*)["'`]?\]?\s*:/g)].map((m) => m[1]!);
   if (fields.join() !== INVOICE_BODY_FIELDS.join()) problems.push(`the bodies carry ${fields.join(", ")}`);
-  if (constant.includes("...")) problems.push("a body spreads something in");
-  if (/\[[^\]]*\]\s*:/.test(constant)) problems.push("a body has a computed key");
+  const spreads = [...constant.matchAll(/\.\.\./g)].map((m) => constant.slice(m.index, m.index + 90));
+  if (spreads.length !== INVOICE_SPREADS.length || spreads.some((s, i) => !s.startsWith(INVOICE_SPREADS[i]!))) problems.push("a body spreads something in");
+  // A key stands after `{` or `,`: the discount's `[...] : []` is a choice of two lists, not one.
+  if (/[{,]\s*\[[^\]]*\]\s*:/.test(constant)) problems.push("a body has a computed key");
   if (!constant.includes("create: (c: InvoiceCreate) => ({") || !constant.includes("storeCreate: (c: StoreInvoiceCreate) => ({")
     || !constant.includes("void: (invoiceId: string, syncToken: string) => ({ Id: invoiceId, SyncToken: syncToken }),")) problems.push("a body is built from something else");
   if ([...constant.matchAll(/EmailStatus: "NotSet"/g)].length !== 2) problems.push("QuickBooks may email the invoice");
@@ -962,6 +968,10 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
         constant.replace(`path: "invoice",`, `path: "customer",`),
         constant.replace("PrivateNote:", `["PrivateNote"]:`),
         constant.replace(`voidOperation: "void",`, `voidOperation: "delete",`),
+        constant.replace("PercentBased: false }", "PercentBased: false, ...c.discount }"),
+        constant.replace("PercentBased: false }", "PercentBased: false, DiscountAccountRef: { value: c.orderId } }"),
+        constant.replace("PercentBased: false }", `PercentBased: false, [c.orderId]: 1 }`),
+        constant.replace("...(c.discount ? [", "...(c.extra ? ["),
       ];
       for (const source of refused) {
         expect(source, "the case didn't change the constant").not.toBe(constant);
