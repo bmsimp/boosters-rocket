@@ -9,13 +9,18 @@ const base = vi.hoisted(() => ({ url: "" }));
 vi.mock("@/plugins/stripe/api-base", () => ({ stripeApiBase: () => base.url }));
 vi.mock("@/lib/connect/address", () => ({ connectRelayUrl: () => base.url }));
 
-import { asStaff, signedOut } from "../helpers/signed-in";
+import { asStaff, renderPage, signedOut } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
 import { AccessDenied } from "@/lib/guards";
-import { auditLog, qboRelay, setting, storeItem, storeOption, storeOrder, stripeConnection } from "@/lib/db/schema";
+import { auditLog, qboRelay, setting, storeItem, storeOption, storeOrder, storeOrderAddress, stripeConnection } from "@/lib/db/schema";
 import { secretBox } from "@/lib/crypto/secret-box";
 import { addToBag, checkoutBag, type Shopper } from "@/lib/store/bag";
-import { myBag } from "@/lib/store/my-store";
+import { myBag, myOrder, myOrderAddress } from "@/lib/store/my-store";
+import { storeOrdersForStaff } from "@/lib/store/staff";
+import { saveShipping } from "@/lib/store/shipping-staff";
+import type { ShipAddress } from "@/lib/store/shipping-rules";
+import { stripeStates } from "@/plugins/stripe/orders";
+import StoreSettingsPage from "@/app/staff/(app)/settings/store/page";
 import { readBackOrders } from "@/lib/store/read-back";
 import { syncCatalog } from "@/lib/store/sync";
 import { storeWhere } from "@/lib/store/where";
@@ -27,8 +32,8 @@ import { signatureHolds } from "@/plugins/stripe/webhook";
 import { newRelayKey } from "@/lib/connect/sign";
 import { CONNECT_KEY_AAD } from "@/lib/connect/relay";
 import { resetDb, seedStaff } from "../helpers/db";
-import { FAMILY_A, seedSignedInParent, type SeededParent } from "../helpers/parent";
-import { seedStoreItem, seedStoreOrder, seedStoreWhere } from "../helpers/store";
+import { FAMILY_A, FAMILY_B, seedSignedInParent, type SeededParent } from "../helpers/parent";
+import { seedBagLine, seedShipping, seedStoreItem, seedStoreOrder, seedStoreWhere } from "../helpers/store";
 import { startStripeStub, type StripeStub } from "../helpers/stripe-stub";
 
 /**
@@ -300,6 +305,169 @@ describe("checking out on Stripe", () => {
       client_reference_id: null, url: null, livemode: true, payment_intent: "pi_table", refunded: false, form: {} });
     expect((await send(notice(sessionEvent("checkout.session.completed", "cs_test_tablesale")))).status).toBe(200);
     expect((await db.select().from(storeOrder).where(eq(storeOrder.id, id)))[0]!.state).toBe("waiting");
+  });
+});
+
+describe("shipping (docs/superpowers/specs/2026-12-22-store-shipping-design.md, slice H3)", () => {
+  const TO: ShipAddress = { name: "Parcel Person", line1: "12 Example Street", line2: "", city: "Springfield", state: "IL", zip: "62701" };
+  const orders = () => db.select().from(storeOrder);
+  const orderNow = async (id: string) => (await db.select().from(storeOrder).where(eq(storeOrder.id, id)))[0]!;
+  const sessions = () => [...stub.sessions.values()];
+  const optionOf = async (price: string) => (await db.select().from(storeOption).where(eq(storeOption.sourceId, price)))[0]!.id;
+  /** Shipping on at $8.00 and $3.00 a heavy piece: the pin ($5.00) can ship and the shirt ($18.00) is heavy. */
+  async function shipping() {
+    await connectedWithOwnKey();
+    await db.update(storeItem).set({ shown: true, ships: "yes" }).where(eq(storeItem.source, "stripe"));
+    await db.update(storeItem).set({ ships: "heavy" }).where(eq(storeItem.sourceId, "prod_Tee"));
+    await seedShipping({ on: true, flatCents: 800, heavyCents: 300 });
+  }
+  const add = async (p: SeededParent, price: string, quantity: number) => seedBagLine({ familyId: p.identity.familyId, optionId: await optionOf(price), quantity, addedBy: p.identity.parentId });
+  const ship = async (p: SeededParent, cents: number, to = TO) => checkoutBag(who(p), (await myBag(p.identity.familyId, await storeWhere())).stampToShip(cents), to);
+  async function shipped(p = a, to = TO) {
+    await add(p, "price_Pin", 1);
+    const r = await ship(p, 800, to);
+    if (!r.ok) throw new Error(r.errors.join(" "));
+    return { id: r.orderId, ref: (await orderNow(r.orderId)).providerRef! };
+  }
+
+  it("can be turned on, with nothing more to know about it", async () => {
+    await connectedWithOwnKey();
+    expect(await saveShipping({ on: true, flat: "8", heavy: "3" }, { actor: { door: "staff", id: admin.id, label: "admin" }, ip: null, permission: "Settings.Store.ReadWrite" })).toMatchObject({ ok: true });
+    asStaff(admin);
+    const page = await renderPage(StoreSettingsPage);
+    expect(page).toContain("Flat amount an order");
+    expect(page).not.toContain("change tax by address");
+  });
+
+  it.each([["light", [["price_Pin", 2]], 1000, 800], ["heavy", [["price_TeeYS", 2]], 3600, 1400], ["mixed", [["price_Pin", 1], ["price_TeeYS", 1]], 2300, 1100]] as const)(
+    "asks Stripe for the shipping of a %s bag apart from its items, and tells it no address", async (_name, pieces, items, cents) => {
+      await shipping();
+      for (const [price, n] of pieces) await add(a, price, n);
+      const r = await ship(a, cents);
+      expect(r.ok).toBe(true);
+      const [s] = sessions();
+      expect(s).toMatchObject({ status: "open", amount_subtotal: items, amount_total: items + cents, shipping: [cents] });
+      expect(s!.form).toMatchObject({ "shipping_options[0][shipping_rate_data][display_name]": "Shipping", "shipping_options[0][shipping_rate_data][fixed_amount][amount]": String(cents) });
+      expect(Object.keys(s!.form).filter((k) => /address|customer|automatic_tax|shipping_options\[1\]/.test(k))).toEqual([]);
+      const sent = JSON.stringify(stub.calls);
+      for (const part of [TO.name, TO.line1, TO.city, TO.zip]) expect(sent).not.toContain(part);
+      expect((await orders())[0]).toMatchObject({ state: "waiting", totalCents: items + cents, shipCents: cents });
+    });
+
+  it("sends a pickup order as before, and a free shipping as no shipping at all", async () => {
+    await shipping();
+    await add(a, "price_Pin", 1);
+    expect((await checkoutBag(who(a), await stampOf(a))).ok).toBe(true);
+    await seedShipping({ on: true, flatCents: 0, heavyCents: 300 });
+    await add(a, "price_Pin", 1);
+    expect((await ship(a, 0)).ok).toBe(true);
+    const id = (await orders()).map((o) => o.id), fields = ["mode", "client_reference_id", "success_url", "cancel_url", "submit_type", "expires_at", "line_items[0][price]", "line_items[0][quantity]", "metadata[portal_order]", "metadata[for]",
+      "payment_intent_data[metadata][portal_order]"];
+    expect(id).toHaveLength(2);
+    // Every field, in the order it was always sent in.
+    for (const s of sessions()) expect(Object.keys(s.form)).toEqual(fields);
+    expect((await orders()).map((o) => o.shipCents).sort()).toEqual([0, null]);
+  });
+
+  it.each([["missing", []], ["different", [700]], ["there twice", [800, 800]]] as const)("closes a page whose shipping is %s, and gives the bag back with no address kept", async (_name, made) => {
+    await shipping();
+    await add(a, "price_Pin", 1);
+    stub.shippingOverride = [...made];
+    expect(await ship(a, 800)).toEqual({ ok: false, errors: ["Stripe couldn't open a payment page just now. Your bag is as it was: try again in a few minutes. Nothing was charged; your bag is as it was."] });
+    expect(sessions().map((s) => s.status)).toEqual(["expired"]);
+    expect((await orders()).map((o) => o.state)).toEqual(["cancelled"]);
+    expect(await db.select().from(storeOrderAddress)).toEqual([]);
+    expect((await myBag(a.identity.familyId, await storeWhere())).lines).toHaveLength(1);
+  });
+
+  it("still says a price changed, even by exactly what the shipping costs", async () => {
+    await shipping();
+    await add(a, "price_Pin", 1);
+    stub.subtotalOverride = 1300;
+    const r = await ship(a, 800);
+    expect(r).toMatchObject({ ok: false, errors: [expect.stringContaining("Stripe's prices have changed since this page was drawn.")] });
+    expect(sessions().map((s) => s.status)).toEqual(["expired"]);
+  });
+
+  it("is refused by Stripe when a rate has no name or amount, as its reference says", async () => {
+    await connectedWithOwnKey();
+    const lacking: Record<string, string>[] = [{ "shipping_options[0][shipping_rate_data][display_name]": "Shipping" }, { "shipping_options[0][shipping_rate_data][fixed_amount][amount]": "800", "shipping_options[0][shipping_rate_data][fixed_amount][currency]": "usd" }];
+    for (const wrong of lacking) {
+      const res = await fetch(`${stub.base}/v1/checkout/sessions`, { method: "POST", headers: { authorization: `Bearer ${LIVE_KEY}` }, body: new URLSearchParams({ mode: "payment", ...wrong }) });
+      expect(res.status).toBe(400);
+    }
+  });
+
+  it("reads Paid and is in To ship once paid in full, never when short by the shipping, and leaves it when refunded", async () => {
+    await shipping();
+    const o = await shipped();
+    const toShip = async () => (await storeOrdersForStaff("ship")).map((x) => x.id);
+    stub.pay(o.ref, { amountTotal: 500 });
+    await send(notice(sessionEvent("checkout.session.completed", o.ref)));
+    expect((await orderNow(o.id)).state).toBe("waiting");
+    expect(await toShip()).toEqual([]);
+    stub.pay(o.ref, { amountTotal: 1300 });
+    // A forged notice changes nothing, though Stripe would now say paid.
+    expect((await send(notice(sessionEvent("checkout.session.completed", o.ref), { secret: "whsec_someoneelse000000" }))).status).toBe(404);
+    expect((await orderNow(o.id)).state).toBe("waiting");
+    await send(notice(sessionEvent("checkout.session.completed", o.ref)));
+    expect(await orderNow(o.id)).toMatchObject({ state: "paid", takenCents: 1300, shipCents: 800 });
+    expect(await toShip()).toEqual([o.id]);
+    stub.refund(o.ref);
+    await readBackOrders();
+    expect((await orderNow(o.id)).state).toBe("refunded");
+    expect(await toShip()).toEqual([]);
+  });
+
+  it("makes one order and one page for two presses at once", async () => {
+    await shipping();
+    await add(a, "price_Pin", 1);
+    const stamp = (await myBag(a.identity.familyId, await storeWhere())).stampToShip(800);
+    const r = await Promise.all([checkoutBag(who(a), stamp, TO), checkoutBag(who(a), stamp, TO)]);
+    expect(r.filter((x) => x.ok)).toHaveLength(1);
+    expect(await orders()).toHaveLength(1);
+    expect(sessions()).toHaveLength(1);
+    expect(await db.select().from(storeOrderAddress)).toHaveLength(1);
+  });
+
+  it("shows each family its own order and address alone", async () => {
+    await shipping();
+    const b = await seedSignedInParent(FAMILY_B);
+    const mine = await shipped(), theirs = await shipped(b, { ...TO, line1: "9 Other Road" });
+    expect(await myOrderAddress(a.identity.familyId, mine.id)).toEqual(TO);
+    expect(await myOrderAddress(a.identity.familyId, theirs.id)).toBeNull();
+    expect(await myOrder(a.identity.familyId, theirs.id)).toBeNull();
+    stub.pay(theirs.ref);
+    await send(notice(sessionEvent("checkout.session.completed", theirs.ref)));
+    expect([(await orderNow(mine.id)).state, (await orderNow(theirs.id)).state]).toEqual(["waiting", "paid"]);
+  });
+
+  it("lets Stripe be disconnected while a paid order waits to be sent, asks nothing of it then, and sees a refund once connected again", async () => {
+    await shipping();
+    const o = await shipped();
+    stub.pay(o.ref);
+    await readBackOrders();
+    expect(await disconnectStripeAction()).toEqual({ ok: true, message: "Stripe is disconnected." });
+    stub.refund(o.ref);
+    const calls = stub.calls.length;
+    // Paid long ago: only its waiting to be sent has it asked about.
+    await db.update(storeOrder).set({ paidAt: new Date(Date.now() - 200 * 86_400_000) }).where(eq(storeOrder.id, o.id));
+    expect(await readBackOrders()).toEqual({ asked: 1, changed: 0, failed: 0 });
+    expect(stub.calls).toHaveLength(calls);
+    expect((await storeOrdersForStaff("ship")).map((x) => x.id)).toEqual([o.id]);
+    await connectedWithOwnKey();
+    expect(await readBackOrders()).toEqual({ asked: 1, changed: 1, failed: 0 });
+    expect((await orderNow(o.id)).state).toBe("refunded");
+  });
+
+  it("still fails when Stripe refuses the key, or it can't be opened, so Health says so", async () => {
+    await shipping();
+    const o = await shipped();
+    stub.keys.delete(LIVE_KEY);
+    await expect(stripeStates([o.ref])).rejects.toMatchObject({ code: "unauthorized" });
+    expect((await readBackOrders()).failed).toBe(1);
+    await db.update(stripeConnection).set({ keyCiphertext: "not-a-sealed-key" });
+    await expect(stripeStates([o.ref])).rejects.toMatchObject({ code: "unauthorized" });
   });
 });
 

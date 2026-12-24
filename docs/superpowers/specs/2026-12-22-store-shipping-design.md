@@ -1,8 +1,7 @@
 # Shipping store orders to an address — design
 
 **Status:** draft for the owner's review (2026-12-22). Nothing is built until he merges it. His answers are in section 11.
-**Built:** slices H1 (issue #354) and H2 (issue #407), with no installed store that can charge for shipping, so no club sees
-them yet. H3 and H4 aren't built.
+**Built:** slices H1 (issue #354), H2 (issue #407) and H3 (issue #465: Stripe and Square). H4, QuickBooks, isn't built.
 **Issue:** [#354](https://github.com/bmsimp/boosters-rocket/issues/354). Research: [#317](https://github.com/bmsimp/boosters-rocket/issues/317), section 3d.
 **Builds on:** `2026-11-29-store-plugin-design.md`, sections 2 to 4 and 9, and `2026-11-28-email-templates-design.md`.
 **Changes, once built:** the store spec's section 7, where every order is picked up.

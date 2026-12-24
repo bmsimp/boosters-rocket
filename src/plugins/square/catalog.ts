@@ -16,7 +16,7 @@ const STOCK_AT_ONCE = 500;
 type Session = { environment: SquareEnvironment; token: string; locationId: string };
 
 /** Whether a catalog object is sold at this location: everywhere unless left out here, or only where it is named. */
-function atLocation(o: unknown, locationId: string): boolean {
+export function atLocation(o: unknown, locationId: string): boolean {
   const absent = list(field(o, "absent_at_location_ids")), present = list(field(o, "present_at_location_ids"));
   if (absent.includes(locationId)) return false;
   return field(o, "present_at_all_locations") === true || present.includes(locationId);

@@ -3,7 +3,7 @@ import { isValidElement, type ReactNode } from "react";
 import { asc, eq } from "drizzle-orm";
 
 // A store plugin for tests (tests/helpers/store.ts), handed to the core from outside, as in store.test.ts: here it can
-// charge for shipping (`ships`), which no installed plugin says yet.
+// charge for shipping (`ships`), as Stripe and Square can (their own proof is in store-stripe.test.ts and square.test.ts).
 const held = vi.hoisted(() => ({ store: null as null | import("../helpers/store").TestStore, on: false }));
 vi.mock("@/plugins/index", async (original) => {
   const real = await original<typeof import("@/plugins/index")>();
@@ -350,8 +350,8 @@ describe("staff", () => {
     expect(page.html).toContain("Flat amount an order");
   });
 
-  it("can't turn it on, nor see its settings, with any store the portal has today", async () => {
-    expect(INSTALLED.filter((p) => p.key !== "teststore" && p.slots["store.checkout"]?.ships)).toEqual([]);
+  it("can't turn it on, nor see its settings, with QuickBooks or the booster table; Stripe and Square can", async () => {
+    expect(INSTALLED.filter((p) => p.key !== "teststore" && p.slots["store.checkout"]?.ships).map((p) => p.key).sort()).toEqual(["square", "stripe"]);
     await seedShipping({ on: false, flatCents: 0, heavyCents: 0 });
     held.store!.ships = false;
     const admin = await seedStaff({ email: "admin@club.org", admin: true });
@@ -360,6 +360,13 @@ describe("staff", () => {
     const page = await pageOutcome(StoreSettingsPage);
     if (!("html" in page)) return expect.fail("the page must render");
     expect(page.html).not.toContain("Flat amount an order");
+    held.on = false;
+    await accountingOff();
+    await seedStoreWhere("portal");
+    expect((await saveShipping({ on: true, flat: "8", heavy: "3" }, op(admin.id))).ok).toBe(false);
+    const table = await pageOutcome(StoreSettingsPage);
+    if (!("html" in table)) return expect.fail("the page must render");
+    expect(table.html).not.toContain("Flat amount an order");
     expect((await db.select().from(storeOption)).length).toBeGreaterThan(0);
   });
 });
@@ -384,17 +391,20 @@ describe("shipping beside sales tax", () => {
     expect(taxed.shipping!.line).toBe(taxed.line);
   });
 
-  it("is never offered or checked out with a store that doesn't say it can charge for it, each installed one included", async () => {
+  it("is never offered or checked out with a store that can't charge for it: QuickBooks and the booster table; Stripe and Square can", async () => {
     await add(a, sticker, 1);
     asParent(a.identity);
     held.store!.ships = false;
     expect((await propsNow()).shipping).toBeNull();
     held.on = false;
-    // The real plugins, as installed: a club that had shipping on keeps the setting, and still nothing ships.
+    // The real plugins, as installed.
+    const offered: Record<string, string> = {};
+    const line = [{ itemName: "Window sticker", ships: "yes" as const, quantity: 1 }];
     for (const p of INSTALLED.filter((x) => x.key !== "teststore" && x.slots["store.checkout"])) {
-      expect(await bagShipping([{ itemName: "Window sticker", ships: "yes", quantity: 1 }], { kind: p.kind === "accounting" ? "accounting" : "provider", plugin: p })).toEqual({ kind: "none" });
+      offered[p.key] = (await bagShipping(line, { kind: p.kind === "accounting" ? "accounting" : "provider", plugin: p })).kind;
     }
-    expect(INSTALLED.filter((x) => x.slots["store.checkout"]).map((x) => x.key)).toEqual(expect.arrayContaining(["square", "stripe", "quickbooks"]));
+    expect(offered).toEqual({ quickbooks: "none", square: "offered", stripe: "offered" });
+    expect(await bagShipping(line, { kind: "table" })).toEqual({ kind: "none" });
   });
 });
 
@@ -426,8 +436,8 @@ describe("shipping beside a discount code", () => {
 });
 
 /**
- * No checkout makes an order with a code, shipping and sales tax yet: codes work only at the booster table, and no
- * installed plugin charges for shipping. These are written straight to the table, so what reads one is right before a
+ * No checkout makes an order with a code, shipping and sales tax yet: codes work only at the booster table, where nothing
+ * ships. These are written straight to the table, so what reads one is right before a
  * checkout can make it: two hoodies ($76.00), less HOODIE5's $5.00, with $5.00 shipping, $76.00 in all.
  */
 describe("an order with a discount code, shipping and sales tax", () => {
