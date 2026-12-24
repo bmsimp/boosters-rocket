@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach, beforeEach } from "vitest";
 import { asStaff, pageOutcome, renderPage } from "../helpers/signed-in";
 
 // QuickBooks is the stub: nothing here can reach Intuit.
@@ -12,7 +12,7 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, buyout, emailTemplateVersion, family, jobRun, parentAuthPasskey, qboConnection, qboCustomerType, qboRelay, role, roleAssignment, roleRule, setting, writeQueue } from "@/lib/db/schema";
+import { auditLog, buyout, emailTemplateVersion, family, jobRun, parentAuthPasskey, qboConnection, qboCustomerType, qboRelay, role, roleAssignment, roleRule, setting, staffAuthenticator, staffAuthPasskey, staffAuthUser, staffUser, writeQueue } from "@/lib/db/schema";
 import HealthPage from "@/app/staff/(app)/settings/health/page";
 import QuickBooksSettingsPage from "@/app/staff/(app)/settings/quickbooks/page";
 import QuickBooksSetupPage from "@/app/staff/(app)/settings/quickbooks/setup/page";
@@ -36,6 +36,8 @@ import { DUE_REMINDERS_KEY } from "@/lib/seasons/due-reminders";
 import { BREACH_MARK, markBreachCheck, readBreachMark } from "@/lib/parents/breach-mark";
 import { readRelayMark, RELAY_MARK } from "@/plugins/quickbooks/connection/relay";
 import { removeOldAddressPasskeys } from "@/lib/parents/signin-reset";
+import { PortalAddress } from "@/app/components/portal-address";
+import { addStaffPasskey, seedStaffPasskey, seedStaffPassword, storePortalSignin } from "../helpers/staff-door";
 import { seedPasskey } from "../helpers/passkey";
 import { seedAuthenticator } from "../helpers/authenticator";
 import { HEALTH_MARK } from "@/lib/student-health/job";
@@ -684,5 +686,89 @@ describe("the line for students' health details", () => {
     await markJob(HEALTH_MARK, "threw");
     expect((await says())!.state).toBe("attention");
     expect(await renderPage(HealthPage)).toContain("/staff/settings/student-health");
+  });
+});
+
+/**
+ * Staff passkeys after a change of the portal's address (the staff sign-in spec, section 8; issue #454): the counts on the
+ * Staff sign-in line, and the address box's sentence before a change. The address is really changed here: APP_URL, as a
+ * restart with a new one leaves it, with everything made at the old one.
+ */
+describe("staff passkeys and the portal's address", () => {
+  const was = env.APP_URL;
+  const moveTo = (address: string) => { Object.assign(env, { APP_URL: address }); };
+  beforeEach(async () => { await resetDb(); await storePortalSignin(true); });
+  afterEach(() => moveTo(was));
+  const person = async (name: string) => (await seedStaff({ email: `${name}@club.org`, name })).id;
+  const staffLine = async () => line(await healthReport(), "staff_signin");
+  const box = async () => /id="health-address-h"[\s\S]*?<\/section>/.exec((await renderPage(HealthPage)).replaceAll("&#x27;", "'"))![0];
+
+  it("counts, once the address has changed, what stopped, whose, and who has nothing else, by the last-Admin rule", async () => {
+    const pat = await person("Pat"), vic = await person("Vic"), una = await person("Una"), wes = await person("Wes"), off = await person("Off");
+    await seedStaffPasskey(pat);
+    const vics = await seedStaffPasskey(vic);
+    await addStaffPasskey((await seedStaffPassword(una)).authUserId);
+    const lost = await seedStaffPassword(wes);
+    await addStaffPasskey(lost.authUserId);
+    await seedStaffPasskey(off);
+    await db.update(staffUser).set({ status: "disabled" }).where(eq(staffUser.id, off));
+    expect(await staffLine()).toMatchObject({ state: "ok", notes: [], fix: null });
+
+    moveTo("https://new.example");
+    await addStaffPasskey(vics.authUserId, "https://new.example");
+    // One old only, one old and new, one old and a password with an app. Not the one turned off.
+    await db.delete(staffAuthUser).where(eq(staffAuthUser.id, lost.authUserId));
+    expect(await staffLine()).toMatchObject({ state: "attention", word: "Needs attention", fix: { href: "/staff/settings/staff", label: "Open staff settings" },
+      notes: ["3 people have 3 staff passkeys made at another address, so they don't work now. 1 of them has no other way in. Reset their sign-in in Settings, Staff."] });
+    // An app sealed under a key the portal no longer has is no way in.
+    await db.update(staffAuthenticator).set({ secretKeyId: "deadbeef" });
+    const before = await db.select().from(auditLog);
+    const said = await staffLine();
+    expect(said.notes).toEqual(["3 people have 3 staff passkeys made at another address, so they don't work now. 2 of them have no other way in. Reset each one's sign-in in Settings, Staff."]);
+    expect(JSON.stringify(said)).not.toMatch(/Pat|Vic|Una|Wes|Off|club\.org/);
+    expect(await db.select().from(auditLog)).toEqual(before);
+
+    // Pat and Una reset leaves Vic, who has another way in; with the old one removed there is nothing left to say.
+    for (const id of [pat, una]) {
+      const [p] = await db.select().from(staffUser).where(eq(staffUser.id, id));
+      await db.update(staffUser).set({ authUserId: null, status: "invited" }).where(eq(staffUser.id, id));
+      await db.delete(staffAuthUser).where(eq(staffAuthUser.id, p!.authUserId!));
+    }
+    expect(await staffLine()).toMatchObject({ state: "ok", word: "Working", fix: null, notes: ["1 person has 1 staff passkey made at another address, so it doesn't work now. They have another way in."] });
+    await db.delete(staffAuthPasskey).where(eq(staffAuthPasskey.id, vics.rowId));
+    expect(await staffLine()).toMatchObject({ state: "ok", notes: [] });
+  });
+
+  it("counts a passkey whose address was never recorded, and says when nobody has another way in", async () => {
+    const pat = await seedStaffPasskey(await person("Pat"), { origin: "https://old.example" });
+    await seedStaffPasskey(await person("Vic"), { origin: "https://old.example" });
+    await addStaffPasskey(pat.authUserId, null);
+    expect((await staffLine()).notes).toEqual(["2 people have 3 staff passkeys made at another address, so they don't work now. None of them has another way in. Reset each one's sign-in in Settings, Staff."]);
+  });
+
+  it("keeps the parents' count and the staff's apart", async () => {
+    await seedParentSettings(SIGNINS_ON);
+    await seedStaffPasskey(await person("Pat"), { origin: "https://old.example" });
+    expect(line(await healthReport(), "parents").notes.join()).not.toContain("passkey");
+    await resetDb(); await storePortalSignin(true); await seedParentSettings(SIGNINS_ON);
+    await seedPasskey((await seedParent({ name: "Ana", email: "ana@example.org" })).id, { origin: "https://old.example" });
+    const lines = await healthReport();
+    expect(line(lines, "staff_signin").notes).toEqual([]);
+    expect(line(lines, "parents").notes.join()).toContain("1 passkey of 1 person was made at an address other than the portal's address now");
+  });
+
+  it("the address box says how many a change would lock out, on Health alone and only when there are any", async () => {
+    await admin();
+    const una = await person("Una");
+    await addStaffPasskey((await seedStaffPassword(una)).authUserId);
+    expect(await box()).not.toContain("lock them out");
+    await seedStaffPasskey(await person("Pat"));
+    expect(await box()).toContain("1 staff member has only a passkey made at this address, so changing it would lock them out. Give them another way in first: reset their sign-in in Settings, Staff, and have them choose a password.");
+    await seedStaffPasskey(await person("Vic"));
+    expect(await box()).toContain("2 staff members have only a passkey made at this address, so changing it would lock them out. Give each of them another way in first:");
+    // Setup's box, drawn before the setup code is entered, is the shared one, which reads no person.
+    expect(await renderPage(PortalAddress)).not.toContain("staff member");
+    await storePortalSignin(false);
+    expect(await box()).not.toContain("lock them out");
   });
 });

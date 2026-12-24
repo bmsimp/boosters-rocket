@@ -46,6 +46,13 @@ export async function seedStaffPasskey(staffUserId: string, o: { counter?: numbe
   return { ...key, rowId, authUserId };
 }
 
+/** One more passkey on a sign-in account, made at the portal's address unless `origin` says another, or none recorded: its row's id. */
+export async function addStaffPasskey(authUserId: string, origin: string | null = STAFF_ORIGIN): Promise<string> {
+  const key = makePasskeyKey(), id = randomUUID();
+  await db.insert(staffAuthPasskey).values({ id, userId: authUserId, credentialID: key.id, publicKey: key.publicKey, counter: 0, deviceType: "multiDevice", backedUp: true, transports: "internal", origin, createdAt: new Date() });
+  return id;
+}
+
 export const STAFF_PASSWORD = "four plain words here";
 const hashed = new Map<string, Promise<string>>();
 /** The person set up with a password and an app, as finishStaffPassword() leaves them: the app's secret and the backup codes as shown. */

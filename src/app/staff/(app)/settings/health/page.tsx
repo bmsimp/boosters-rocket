@@ -1,6 +1,8 @@
 import { requireStaffPage } from "@/lib/guards";
 import { PortalAddress } from "@/app/components/portal-address";
 import { Notice } from "@/app/components/notice";
+import { staffPasskeyCounts } from "@/lib/staff/signin/old-passkeys";
+import { STAFF_OLD_PASSKEYS_COPY } from "@/lib/staff/signin/old-passkeys-copy";
 import { SettingsHeader } from "../back-to-settings";
 import { HealthLineWords, StateWord } from "./health-line";
 import { healthLines } from "../statuses";
@@ -15,7 +17,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function HealthPage() {
   const ctx = await requireStaffPage("Admin.Health.Read");
-  const lines = await healthLines();
+  const [lines, passkeys] = await Promise.all([healthLines(), staffPasskeyCounts()]);
   const attention = lines.filter((l) => l.state === "attention").length;
   return (
     <main className="wrap single">
@@ -34,6 +36,7 @@ export default async function HealthPage() {
 
       <section className="box" aria-labelledby="health-address-h"><h2 id="health-address-h">The portal&apos;s address</h2>
         <PortalAddress />
+        {passkeys !== null && passkeys.onlyHere > 0 && <Notice tone="info">{STAFF_OLD_PASSKEYS_COPY.address(passkeys.onlyHere)}</Notice>}
       </section>
       <SupportLine />
     </main>
