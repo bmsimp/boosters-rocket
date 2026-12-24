@@ -27,6 +27,8 @@ export const PERMISSIONS = [
   "Season.Progress.Read",          // see which families and students have met each requirement
   "Season.Progress.ReadWrite",     // tick checklist items off, answer a question for a family, and waive a requirement for a family or student
   "Finance.Balance.Read",          // see what every family owes and each family's invoices, and ask for every family to be read from QuickBooks again
+  "Finance.Dues.Read",             // see every family's dues payments made online, and download them (not Admin-only: a treasurer's role may hold it)
+  "Finance.Dues.ReadWrite",        // settle a dues payment that needs a person: keep what was paid over what is owed, or say what a refund was for
   "Finance.Credit.ReadWrite",      // fundraising credit: add fundraisers, give every family or student the same share, use families' balances on a payment, put it back and take it back; it shows every family's balance (not Admin-only)
   "Volunteer.Event.Read",          // see volunteer events and shifts, and who has signed up for each shift
   "Volunteer.Event.ReadWrite",     // create, change, copy and cancel events and shifts, and set the cancelling cut-off

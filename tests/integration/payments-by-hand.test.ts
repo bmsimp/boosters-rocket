@@ -196,7 +196,7 @@ describe("tracking payments by hand", () => {
     expect(await audits("season.payment.marked")).toHaveLength(2);
     // What isn't from the page changes nothing.
     expect(await markManyPaidAction(campId, tag, ["not an id"], mark())).toMatchObject({ ok: false });
-    expect(await markPaidAction(campId, tag, famB, 0, { amount: "1", paidOn: "2026-09-01", note: "", extra: "x" } as never)).toMatchObject({ ok: false });
+    expect(await markPaidAction(campId, tag, famB, { creditCents: 0, paidCents: 0, closes: null }, { amount: "1", paidOn: "2026-09-01", note: "", extra: "x" } as never)).toMatchObject({ ok: false });
     expect(await unmarkPaidAction(campId, tag, famB)).toMatchObject({ ok: true });
   });
 });
