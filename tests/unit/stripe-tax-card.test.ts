@@ -30,6 +30,12 @@ describe("what the card says of sales tax", () => {
     expect(buttons(taxCard(true, "active", "unknown", true))).toEqual(["again", "off"]);
   });
 
+  it("warns only while tax is on and families can't check out, or no place adds any", () => {
+    const cards = [["active", "some"], ["active", "none"], ["pending", "some"], ["denied", "some"], ["unknown", "some"]] as const;
+    expect(cards.map(([s, p]) => taxCard(true, s, p, true).warn)).toEqual([false, true, true, false, false]);
+    expect(cards.map(([s, p]) => taxCard(false, s, p, true).warn)).toEqual([false, false, false, false, false]);
+  });
+
   it("opens the settings when they aren't finished and the places when there is none, in the key's mode", () => {
     expect(taxCard(false, "pending", "none", true).setup).toBe("https://dashboard.stripe.com/settings/tax");
     expect(taxCard(false, "pending", "none", false).setup).toBe("https://dashboard.stripe.com/test/settings/tax");

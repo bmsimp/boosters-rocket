@@ -120,13 +120,15 @@ test("the Stripe store, for the owner to look at", async ({ page, context }, inf
     await page.screenshot(shot("stripe-order-waiting", info.project.name));
 
     // 5. Stripe Tax: every state of the card, light and dark for the two a club sees most, and what turning it on asks.
+    // Connected a while ago, so the answer to connecting no longer takes the focus and moves a phone's page.
+    await sql`UPDATE stripe_connection SET connected_at = now() - interval '1 day'`;
     for (const s of TAX_STATES) {
       const key = sealedKey(s.says);
       await sql`UPDATE stripe_connection SET sales_tax = ${s.on}, key_ciphertext = ${key.ciphertext}, key_key_id = ${key.keyId}`;
       for (const scheme of s.name === "off" || s.name === "on" ? ["light", "dark"] as const : ["light"] as const) {
         await page.emulateMedia({ colorScheme: scheme });
         await page.goto("/staff/settings/store");
-        await expect(page.getByText(s.words, { exact: true })).toBeVisible();
+        await expect(page.getByText(s.words)).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
         await settle(page);
         await page.screenshot(shot(`stripe-tax-${s.name}-${scheme}`, info.project.name));
@@ -138,6 +140,21 @@ test("the Stripe store, for the owner to look at", async ({ page, context }, inf
         await settle(page);
         await page.screenshot({ path: `test-results/screenshots/stripe-tax-dialog-${info.project.name}.png` });
         // Pressed for real, against the stand-in: the answer is drawn in the card, takes the focus, and the card follows.
+        // First with Stripe no longer ready: the card says so and has the buttons its words name.
+        const late = sealedKey("pending_none");
+        await sql`UPDATE stripe_connection SET key_ciphertext = ${late.ciphertext}, key_key_id = ${late.keyId}`;
+        await page.getByRole("dialog").getByRole("button", { name: "Turn on Stripe Tax" }).click();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expect(page.getByRole("alert").filter({ hasText: "Stripe's tax setup isn't finished." })).toBeFocused();
+        await expect(page.getByRole("link", { name: "Open tax setup in Stripe" })).toBeVisible();
+        await settle(page);
+        await page.screenshot(shot("stripe-tax-refused", info.project.name));
+        await sql`UPDATE stripe_connection SET key_ciphertext = ${key.ciphertext}, key_key_id = ${key.keyId}`;
+        await page.getByRole("button", { name: "Check again" }).click();
+        // The refusal goes, now that it is old, and the focus is on what the card says.
+        await expect(page.getByText("Not added to orders.").locator("..")).toBeFocused();
+        await expect(page.getByRole("alert").filter({ hasText: "isn't finished" })).toHaveCount(0);
+        await page.getByRole("button", { name: "Turn on Stripe Tax" }).click();
         await page.getByRole("dialog").getByRole("button", { name: "Turn on Stripe Tax" }).click();
         await expect(page.getByText("Stripe Tax is on.").locator("..")).toBeFocused();
         await expect(page.getByRole("button", { name: "Turn off Stripe Tax" })).toBeVisible();

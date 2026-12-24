@@ -3,7 +3,7 @@ import { startTransition, useActionState, useEffect, useRef, useState, useTransi
 import { usePathname, useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { usePageAnswer } from "@/app/components/page-answer";
-import { ActionOutcome, Button, ConfirmDialog, LinkButton, TextInput, type Confirmed } from "@/app/components/ui";
+import { ActionOutcome, Button, ConfirmDialog, LinkButton, Notice, TextInput, type Confirmed } from "@/app/components/ui";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 
@@ -45,18 +45,23 @@ export function JustConnected({ message }: { message: string }) {
   return <ActionOutcome state={{ ok: true, message }} ref={answer} />;
 }
 
+/** How sales tax stands: a warning while it is on and can't do its work, a plain line otherwise. */
+export function TaxWords({ words, warn }: { words: string; warn: boolean }) {
+  return warn ? <Notice tone="warning" live="none">{words}</Notice> : <p>{words}</p>;
+}
+
 /**
  * Sales tax on Stripe's card (the store sales tax spec, section 3): what Stripe said when the page was drawn, and the
  * presses that state offers. A press's answer is drawn by the PageAnswer around it (./step.tsx), so it stays, with the
  * focus, when the button that was pressed is gone. After Check again the focus goes to the words, which may have changed.
  */
-export function SalesTax({ words, note, setup, checkAgain, turn, consequence, turnOn, turnOff }: {
-  words: string; note: string | null; setup: string | null; checkAgain: boolean; turn: "on" | "off" | null; consequence: string;
+export function SalesTax({ words, warn, note, setup, checkAgain, turn, consequence, turnOn, turnOff }: {
+  words: string; warn: boolean; note: string | null; setup: string | null; checkAgain: boolean; turn: "on" | "off" | null; consequence: string;
   turnOn: () => Promise<Done>; turnOff: () => Promise<Done>;
 }) {
   const router = useRouter();
   const say = usePageAnswer();
-  const state = useRef<HTMLParagraphElement>(null), asked = useRef(false);
+  const state = useRef<HTMLDivElement>(null), asked = useRef(false);
   const [checking, startCheck] = useTransition();
   const [turning, startTurn] = useTransition();
   useEffect(() => {
@@ -66,16 +71,16 @@ export function SalesTax({ words, note, setup, checkAgain, turn, consequence, tu
   }, [checking]);
   const press = (act: () => Promise<Done>) => safely(act, { ok: false, errors: [ACTION_FAILED] } as Done);
   const on = async (): Promise<Confirmed> => {
-    const r = await press(turnOn);
-    // A refusal is said in the dialog, which stays open.
-    if (r.ok) { say?.(r); router.refresh(); }
-    return r;
+    // A refusal is said in the card too, and closes the dialog: the card drawn again has the buttons its words name.
+    say?.(await press(turnOn));
+    router.refresh();
+    return { ok: true, message: "" };
   };
   const off = () => { if (!turning) startTurn(async () => { say?.(await press(turnOff)); router.refresh(); }); };
-  const check = () => { if (!checking) { asked.current = true; startCheck(() => router.refresh()); } };
+  const check = () => { if (!checking) { say?.(null); asked.current = true; startCheck(() => router.refresh()); } };
   return (
     <>
-      <p ref={state} tabIndex={-1}>{words}</p>
+      <div ref={state} tabIndex={-1}><TaxWords words={words} warn={warn} /></div>
       {note && <p>{note}</p>}
       {(setup || checkAgain || turn) && (
         <div className="row-actions">

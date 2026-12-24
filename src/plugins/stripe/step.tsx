@@ -8,7 +8,7 @@ import { PageAnswer } from "@/app/components/page-answer";
 import { duesUnderWay, underWayWords } from "@/lib/dues/under-way";
 import { connectOwnKeyAction, disconnectStripeAction, turnOffStripeTaxAction, turnOnStripeTaxAction } from "@/app/staff/(app)/store/stripe/actions";
 import { stripeView } from "./connection";
-import { JustConnected, OwnKeyForm, SalesTax } from "./connect-forms";
+import { JustConnected, OwnKeyForm, SalesTax, TaxWords } from "./connect-forms";
 import { stripeKey } from "./keys";
 import { taxPlaces, taxSettings } from "./tax-setup";
 import { taxCard, TURN_ON_CONSEQUENCE, type TaxCard } from "./tax-words";
@@ -51,14 +51,19 @@ export async function stripeStep({ canChange }: { canChange: boolean }) {
             <PageAnswer head={<h3>Sales tax</h3>}>
               <SalesTax {...tax} consequence={TURN_ON_CONSEQUENCE} turnOn={turnOnStripeTaxAction} turnOff={turnOffStripeTaxAction} />
             </PageAnswer>
-          ) : <><h3>Sales tax</h3><p>{tax.words}</p>{tax.note && <p>{tax.note}</p>}</>}
+          ) : <><h3>Sales tax</h3><TaxWords words={tax.words} warn={tax.warn} />{tax.note && <p>{tax.note}</p>}</>}
         </div>
-        {canChange && (dues ? <p className="hint">{dues}</p> : (
-          <>
-            <p>{DISCONNECT_CONSEQUENCE}</p>
-            <ConfirmDialog label="Disconnect Stripe" busyLabel="Disconnecting…" consequence={DISCONNECT_CONSEQUENCE} act={disconnectStripeAction} />
-          </>
-        ))}
+        {canChange && (
+          <div className="stack">
+            <h3>Disconnect Stripe</h3>
+            {dues ? <p className="hint">{dues}</p> : (
+              <>
+                <p>{DISCONNECT_CONSEQUENCE}</p>
+                <ConfirmDialog label="Disconnect Stripe" busyLabel="Disconnecting…" consequence={DISCONNECT_CONSEQUENCE} act={disconnectStripeAction} />
+              </>
+            )}
+          </div>
+        )}
       </div>
     );
   }
@@ -69,7 +74,7 @@ export async function stripeStep({ canChange }: { canChange: boolean }) {
       <p>Connect with a secret key from the club&apos;s Stripe account. Stripe shows a live key only once, so copy it here as soon as you make it.</p>
       <div className="row-actions">
         <Drawer param="stripe" value="own-key" label="Use the club's own Stripe key" variant="filled"
-          description="The portal keeps the key sealed and uses it only to read products and open payment pages.">
+          description="The portal keeps the key sealed and uses it only to read products and the club's tax setup, and to open payment pages.">
           <OwnKeyForm save={connectOwnKeyAction} />
         </Drawer>
       </div>
