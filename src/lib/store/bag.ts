@@ -19,8 +19,8 @@ import { isUuid } from "@/lib/seasons/ids";
 import { formatMoney } from "@/lib/cents";
 import type { StoreAnswer, StoreCheckoutAnswer, StoreCheckoutDiscount, StoreCountsBefore } from "@/plugins/types";
 import { discountOver, moveStock } from "./apply";
-import { codeInBag, codesOffered, codeTyped, discountFor, type Discount } from "./codes";
-import { NO_CODE } from "./code-words";
+import { cantBeFree, codeInBag, codesOffered, codeTyped, discountFor, type Discount } from "./codes";
+import { cantBeFreeWords, NO_CODE } from "./code-words";
 import { forChoices, myBag } from "./my-store";
 import { bagStamp, leftOf, MAX_BAG_LINES, MAX_QUANTITY, splitDiscount, STORE_WHERE_KEY } from "./rules";
 import { bagShipping, removeAddressOf } from "./shipping";
@@ -283,11 +283,9 @@ export async function checkoutBag(who: Shopper, seenStamp: string, shipTo: ShipA
     if (stamp !== seenStamp) return { ok: false, errors: [`Your bag changed since you opened it. The total is now ${formatMoney(totalCents)}. Check it, then check out again.`] };
     // Nothing left to pay: paid as it is placed, by nobody's mark (the discount codes spec, section 6).
     const free = discount !== null && totalCents === 0;
-    // A count its source keeps moves only with an order the source hears of, and it is told nothing of a free one: the
-    // next read would offer the pieces again.
-    const keepsCount = w.kind === "provider" && w.plugin.slots["store.catalog"]?.keepsCount === true;
-    const cantBeFree = free ? options.filter((r) => r.o.stockAtSource || (keepsCount && r.o.stock !== null)) : [];
-    if (cantBeFree.length) return { ok: false, errors: cantBeFree.map((r) => `${r.item.name}, ${r.o.name} can't be free. Ask the club.`) };
+    // The bag says so first (myBag()); a count can start being kept in between.
+    const notFree = free ? options.filter((r) => cantBeFree(w, r.o)) : [];
+    if (notFree.length) return { ok: false, errors: [cantBeFreeWords(notFree.map((r) => `${r.item.name}, ${r.o.name}`))] };
     const split = discount && splitDiscount(discount.cents, out.map((l) => ({ cents: l.priceCents * l.quantity, on: discount.itemIds === null || discount.itemIds.includes(l.itemId) })));
     const [order] = await tx.insert(storeOrder).values({
       familyId: who.familyId, placedBy: who.parentId, source, state: free ? "paid" : way.kind === "table" ? "table" : "waiting", totalCents, shipCents,

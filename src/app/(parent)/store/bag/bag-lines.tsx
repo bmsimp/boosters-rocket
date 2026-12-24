@@ -23,12 +23,14 @@ const failed = { ok: false as const, errors: [ACTION_FAILED] };
  * aria-disabled while busy, never disabled. With shipping offered, Pick it up or Ship it sits above the total; Ship it
  * opens the address, checked here by the rules the server checks it by again.
  */
-export function BagLines({ lines, totalCents, stamp, ready, totalLabel, button, line, code, takesCode, stopped, shipping, putCode, removeCode, setQuantity, startShipTo, checkout }: {
+export function BagLines({ lines, totalCents, stamp, ready, totalLabel, button, line, code, takesCode, stopped, cantBeFree, shipping, putCode, removeCode, setQuantity, startShipTo, checkout }: {
   lines: Line[]; totalCents: number; stamp: string; ready: boolean; totalLabel: string; button: string; line: string;
   /** The discount code that works for this bag: its line and what it takes off. */
   code: { line: string; cents: number } | null;
   /** The field for a code is drawn, with the word of one kept with the bag that doesn't work now. */
   takesCode: boolean; stopped: string | null;
+  /** Why a bag with nothing left to pay can't be ordered to pick up, said before the button is pressed. */
+  cantBeFree: string | null;
   shipping: Shipping;
   putCode: (typed: string) => Promise<Done>; removeCode: () => Promise<Done>;
   setQuantity: (lineId: string, quantity: number) => Promise<Done>;
@@ -76,6 +78,9 @@ export function BagLines({ lines, totalCents, stamp, ready, totalLabel, button, 
     });
   };
   const blocked = lines.filter((l) => l.problem !== null);
+  // Shipping leaves something to pay, so the store service hears of the order after all.
+  const notFree = ship ? null : cantBeFree;
+  const canPay = ready && notFree === null;
   return (
     <>
       <List label="In your bag" className="store-bag">
@@ -130,10 +135,11 @@ export function BagLines({ lines, totalCents, stamp, ready, totalLabel, button, 
           {blocked.some((l) => l.problem?.kind === "short") ? ", or lower the quantity where fewer are left," : ""} to check out{blocked.some((l) => l.problem?.kind === "online_only") ? ", or ask the club" : ""}.
         </Notice>
       )}
+      {notFree !== null && <Notice tone="warning" live="none">{notFree}</Notice>}
       {answer && !(aboutCode && takesCode) && <ActionOutcome state={answer} ref={focus} />}
       <div className="stack">
-        <p><Button size="lg" busy={pending} aria-disabled={!ready || undefined} onClick={() => (ready ? pay() : undefined)}>{pending ? "One moment…" : ship ? ship.button : button}</Button></p>
-        {(ship ? ship.line : line) && <p className="hint">{ship ? ship.line : line}</p>}
+        <p><Button size="lg" busy={pending} aria-disabled={!canPay || undefined} onClick={() => (canPay ? pay() : undefined)}>{pending ? "One moment…" : ship ? ship.button : button}</Button></p>
+        {notFree === null && (ship ? ship.line : line) && <p className="hint">{ship ? ship.line : line}</p>}
       </div>
     </>
   );

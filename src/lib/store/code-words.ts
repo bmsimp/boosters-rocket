@@ -6,6 +6,13 @@ import type { StoreCodeKind } from "./rules";
 /** The one answer for a code that doesn't work for a family's bag, whatever the reason. */
 export const NO_CODE = "That code doesn't work for what's in your bag. Check it, or ask the club.";
 
+/** Said for sizes a code can't make free, each as "Band hoodie, Medium": in the bag before it is pressed, and by the checkout. */
+export function cantBeFreeWords(sizes: readonly string[]): string {
+  const each = [...new Set(sizes)];
+  const what = each.length <= 2 ? each.join(" and ") : `${each.length} sizes in your bag`;
+  return `${what} can't be free. Remove the code to pay for ${each.length === 1 ? "it" : "them"}, or ask the club.`;
+}
+
 /** The most an amount off may be: $1,000.00 (the table's check says the same). */
 const MAX_AMOUNT_CENTS = 100_000;
 /** The most orders a code may be limited to. */

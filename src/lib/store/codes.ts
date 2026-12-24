@@ -22,6 +22,14 @@ export async function codesOffered(w: StoreWhere, tx?: Tx): Promise<boolean> {
   return way.kind === "table" ? w.kind === "portal" : way.plugin.slots["store.checkout"]?.takesCodes === true;
 }
 
+/**
+ * Whether a size can't be part of a free order: its source keeps its count, which moves only with an order the source
+ * hears of, and it is told nothing of a free one. The next read would offer the pieces again.
+ */
+export function cantBeFree(w: StoreWhere, size: { stock: number | null; stockAtSource: boolean }): boolean {
+  return size.stockAtSource || (size.stock !== null && w.kind === "provider" && w.plugin.slots["store.catalog"]?.keepsCount === true);
+}
+
 /** Whether any code is running: all a parent's page is told of the club's codes. */
 export async function anyCodeRunning(tx?: Tx): Promise<boolean> {
   const [row] = await (tx ?? db).select({ id: storeCode.id }).from(storeCode)

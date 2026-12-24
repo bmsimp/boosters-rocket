@@ -283,6 +283,7 @@ describe.each(SERVICES)("a discount code with the store in $name", (s) => {
     expect(page).toContain("Place your order");
     expect(page).toContain("There&#x27;s nothing to pay.");
     expect(page).not.toContain("before tax");
+    expect(page).not.toContain("can&#x27;t be free");
     const calls = [stripe.calls.length, square.calls.length];
     const r = await press(a);
     const [o] = await orders();
@@ -465,7 +466,15 @@ describe("on Square alone", () => {
     await put(a, s.small); await put(a, s.other);
     await type(a, "ALLOFIT");
     const calls = square.calls.length;
-    expect(await press(a)).toEqual({ ok: false, errors: ["Band <b>T-shirt</b>, Youth M can't be free. Ask the club."] });
+    // Said in the bag, before anything is pressed.
+    const words = "Band <b>T-shirt</b>, Youth M can't be free. Remove the code to pay for it, or ask the club.";
+    expect((await bagOf(a)).cantBeFree).toBe(words);
+    const page = await renderPage(BagPage as Page);
+    expect(page).toContain("Youth M can&#x27;t be free. Remove the code to pay for it, or ask the club.");
+    expect(page).not.toContain("There&#x27;s nothing to pay.");
+    expect(page).toMatch(/<button[^>]*aria-disabled="true"[^>]*>(<[^>]+>)*Place your order/);
+    // And refused by the server for a press that comes anyway.
+    expect(await press(a)).toEqual({ ok: false, errors: [words] });
     expect(square.calls).toHaveLength(calls);
     expect(await orders()).toEqual([]);
     expect(await bagOf(a)).toMatchObject({ totalCents: 0, discount: { words: "ALLOFIT" } });

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { bagStamp, discountOf, leftOf, offerUpTo, orderWords, priceFrom, sourceText, splitDiscount, taxOf, MAX_QUANTITY } from "@/lib/store/rules";
 import { payWords } from "@/lib/store/where";
 import type { Plugin } from "@/plugins/types";
-import { codeSentence, typedOff } from "@/lib/store/code-words";
+import { cantBeFreeWords, codeSentence, typedOff } from "@/lib/store/code-words";
 
 describe("the store's rules", () => {
   it("says what is left of a size, never below 0, and offers no more than that", () => {
@@ -118,6 +118,11 @@ describe("a discount code's words", () => {
     for (const raw of ["", "0", "-5", "1000.01", "5.001", "five", "1e3", "10%"]) expect(typedOff("amount", raw), raw).toBeNull();
     for (const [raw, n] of [["10", 10], ["100%", 100], ["1", 1]] as const) expect(typedOff("percent", raw), raw).toBe(n);
     for (const raw of ["", "0", "101", "12.5", "-1", "$5"]) expect(typedOff("percent", raw), raw).toBeNull();
+  });
+  it("says which sizes can't be free, each once, and counts more than two", () => {
+    expect(cantBeFreeWords(["Band hoodie, Medium", "Band hoodie, Medium"])).toBe("Band hoodie, Medium can't be free. Remove the code to pay for it, or ask the club.");
+    expect(cantBeFreeWords(["Band hoodie, Medium", "Cap, One size"])).toBe("Band hoodie, Medium and Cap, One size can't be free. Remove the code to pay for them, or ask the club.");
+    expect(cantBeFreeWords(["A, S", "B, S", "C, S"])).toBe("3 sizes in your bag can't be free. Remove the code to pay for them, or ask the club.");
   });
   it("says what a code will do", () => {
     const say = (kind: "amount" | "percent", off: string, items: string[] | null, onceEach = true) => codeSentence({ kind, off, items, onceEach });

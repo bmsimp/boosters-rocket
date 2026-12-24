@@ -1877,7 +1877,13 @@ for (const svc of [
       await sql`UPDATE store_bag_code SET code_id = ${free} WHERE family_id = ${own!.family_id}`;
       await page.goto("/store/bag");
       await expect(page.getByRole("button", { name: "Place your order" })).toBeVisible();
-      await picture("bag-free");
+      if (svc.key === "square") {
+        // Square counts these sizes, and never hears of a free order: the bag says so before the button is pressed.
+        await expect(page.getByText(/can't be free\. Remove the code to pay for/)).toBeVisible();
+        await expect(page.getByText("There's nothing to pay.")).toHaveCount(0);
+        for (const scheme of SCHEMES) { await page.emulateMedia({ colorScheme: scheme }); await picture(`bag-not-free-${scheme}`); }
+        await page.emulateMedia({ colorScheme: "light" });
+      } else await picture("bag-free");
 
       // Two shirts, $38.00, less SHIRT5's $5.00.
       await sql`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, code_id, code_words, discount_cents, pay_plugin, provider_ref, pay_url, created_at)
