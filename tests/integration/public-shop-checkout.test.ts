@@ -97,11 +97,12 @@ describe("the bag", () => {
 
   it("refuses arguments that aren't the page's, reading nothing", async () => {
     const id = hoodie.optionIds[0]!;
+    const asked = "That didn't go through. Reload the page and try again.";
     const bad: unknown[] = [null, "x", {}, [null], [{ optionId: id }], [{ optionId: "nope", quantity: 1 }], [{ optionId: id, quantity: 0 }], [{ optionId: id, quantity: 11 }], [{ optionId: id, quantity: 1.5 }],
       [{ optionId: id, quantity: "1" }], [{ optionId: id, quantity: 1, priceCents: 1 }], [{ optionId: id, quantity: 1 }, { optionId: id, quantity: 1 }], Array.from({ length: 31 }, () => ({ optionId: press(), quantity: 1 }))];
     for (const b of bad) {
       expect(await priceShopBagAction(b), JSON.stringify(b)).toMatchObject({ ok: false });
-      expect(await checkoutShopAction(b, "stamp", DANA, press()), JSON.stringify(b)).toMatchObject({ ok: false });
+      expect(await checkoutShopAction(b, "stamp", DANA, press()), JSON.stringify(b)).toEqual({ ok: false, errors: [asked] });
     }
     const picks = [{ optionId: id, quantity: 1 }], { stamp } = await bagOf(picks);
     for (const [s, about, p] of [[1, DANA, press()], ["a b", DANA, press()], [stamp, null, press()], [stamp, { ...DANA, familyId: "x" }, press()], [stamp, { name: "A", email: "a@b.co" }, press()],
@@ -176,9 +177,11 @@ describe("checking out", () => {
     const id = press(), picks = [{ optionId: hoodie.optionIds[0]!, quantity: 1 }], { stamp } = await bagOf(picks);
     const both = await Promise.all([buy({ picks, stamp, id }), buy({ picks, stamp, id })]);
     const o = await theOrder();
-    const answers = [`https://store.example/pay/${o.id}`, shopOrderPath(o.id)]; // the second may come before the first has its page
-    for (const r of both) expect(r.ok && answers.includes(r.go)).toBe(true);
-    expect(both.some((r) => r.ok && r.go === answers[0])).toBe(true);
+    const answers = [`https://store.example/pay/${o.id}`];
+    // The second may come before the first has its page: it is told to press again, and loses nothing.
+    const opening = { ok: false, errors: ["We're still opening the payment page. Wait a moment, then press again."], again: true };
+    for (const r of both) expect([{ ok: true, go: answers[0] }, opening]).toContainEqual(r);
+    expect(both).toContainEqual({ ok: true, go: answers[0] });
     expect(await buy({ picks, stamp, id })).toEqual({ ok: true, go: answers[0] });
     expect(await option()).toMatchObject({ held: 1 });
     // Closed since: the press still finds its own order, not a new one.
@@ -244,7 +247,19 @@ describe("checking out", () => {
     expect(await audits("store.checkout.limited")).toMatchObject([{ door: "system", actorId: null, ip: "198.51.100.7" }]);
     expect(await orders()).toEqual([]);
     fromIp("198.51.100.8");
-    expect(await buy()).toMatchObject({ ok: true });
+    const id = press(), first = await buy({ id });
+    expect(first).toMatchObject({ ok: true });
+    // Over the limit since, the press whose answer was lost still gets its own order, and no other is made.
+    for (let i = 0; i < 4; i++) await buy({ stamp: "old" });
+    expect(await buy()).toMatchObject({ errors: [expect.stringContaining("several tries")] });
+    expect(await buy({ id })).toEqual(first);
+    expect(await orders()).toHaveLength(1);
+    // One IPv6 connection holds a whole /64: moving about in it is still one.
+    for (let i = 1; i <= 5; i++) { fromIp(`2001:db8:7:9::${i}`); await buy({ stamp: "old" }); }
+    fromIp("2001:db8:7:9:aaaa::6");
+    expect(await buy()).toMatchObject({ errors: [expect.stringContaining("several tries")] });
+    fromIp("2001:db8:7:a::1");
+    expect(await buy({ stamp: "old" })).toMatchObject({ errors: [expect.stringContaining("Your bag changed")] });
     fromIp("");
     for (let i = 0; i < 7; i++) expect(await buy({ stamp: "old" })).toMatchObject({ errors: [expect.stringContaining("Your bag changed")] });
   });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { CLIENT_IP_STAMP, clientIpFrom, stampClientIp, withClientIp } from "@/lib/request";
+import { CLIENT_IP_STAMP, clientIpFrom, networkOf, stampClientIp, withClientIp } from "@/lib/request";
 import { env, DEFAULT_CLIENT_IP_HEADER } from "@/env";
 
 const h = (init: Record<string, string>) => new Headers(init);
@@ -121,5 +121,18 @@ describe("the address handed to Better Auth", () => {
   it("copies headers that arrive wrapped, keeping every one", () => {
     const out = stampClientIp(wrapped(h({ cookie: "a=b; c=d", "user-agent": "Phone", "cf-connecting-ip": "203.0.113.7" })));
     expect(Object.fromEntries(out.entries())).toEqual({ cookie: "a=b; c=d", "user-agent": "Phone", "cf-connecting-ip": "203.0.113.7", [CLIENT_IP_STAMP]: "203.0.113.7" });
+  });
+});
+
+describe("networkOf", () => {
+  it("counts an IPv4 address as itself, and an IPv6 one with the rest of its /64", () => {
+    for (const ip of ["203.0.113.7", "::ffff:203.0.113.7"]) expect(networkOf(ip)).toBe("203.0.113.7");
+    const mine = "2001:db8:7:9::/64";
+    for (const ip of ["2001:db8:7:9::1", "2001:db8:7:9:aaaa:bbbb:cccc:dddd", "2001:0db8:0007:0009:0:0:0:1", "2001:db8:7:9::198.51.100.7", "2001:db8:7:9:a::"]) expect(networkOf(ip), ip).toBe(mine);
+    expect(networkOf("2001:db8:7:a::1")).toBe("2001:db8:7:a::/64");
+    expect(networkOf("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(networkOf("::1")).toBe("0:0:0:0::/64");
+    // An IPv4 address written as IPv6 in hex is one address, never everyone's.
+    expect(networkOf("::ffff:cb00:7107")).not.toBe(networkOf("::ffff:cb00:7108"));
   });
 });

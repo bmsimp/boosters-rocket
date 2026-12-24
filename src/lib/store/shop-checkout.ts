@@ -11,6 +11,7 @@ import { db, type Tx } from "@/lib/db/client";
 import { setting, storeBuyer, storeOrder } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { normalizeEmail } from "@/lib/email";
+import { networkOf } from "@/lib/request";
 import { takeRateLimit } from "@/lib/parents/rate-limit";
 import { closeWithoutPage, payingOn, placeOrder, type Placed } from "./place";
 import { openShop } from "./public-shop";
@@ -70,36 +71,41 @@ export function checkBuyer(typed: Record<BuyerField, string>): { ok: true; buyer
   return email === null || Object.keys(fields).length > 0 ? { ok: false, fields } : { ok: true, buyer: { name, email, pickupName: pickupName || null } };
 }
 
-export type ShopCheckout = { ok: true; go: string } | { ok: false; errors: string[] };
+/** `again`: the same press may be sent again, and gets the order it already made. */
+export type ShopCheckout = { ok: true; go: string } | { ok: false; errors: string[]; again?: true };
 const CLOSED: ShopCheckout = { ok: false, errors: ["The shop isn't open right now. Nothing was ordered."] };
 const BUSY: ShopCheckout = { ok: false, errors: ["The shop is busy. Try again in a few minutes."] };
 const TOO_MANY: ShopCheckout = { ok: false, errors: ["There have been several tries to check out from your connection. Try again in an hour."] };
 const NOT_MADE: ShopCheckout = { ok: false, errors: ["We couldn't open a payment page for that order. Nothing was charged; your bag is as it was. Try again."] };
 
+const OPENING: ShopCheckout = { ok: false, errors: ["We're still opening the payment page. Wait a moment, then press again."], again: true };
+
 /** Buyers' checkouts go one at a time while an order is written: so the count of those waiting holds, and one press sent twice makes one order. */
 const lockShop = (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('store_public_checkout'))`);
 
-/** What a press already made: its payment page while it waits there, its own page otherwise. */
-async function madeBy(tx: Tx, pressId: string): Promise<ShopCheckout | null> {
+/** What a press already made: its payment page while it waits there, its own page otherwise. While the service is still making that page, the press is to be sent again. */
+async function madeBy(tx: Pick<Tx, "select">, pressId: string): Promise<ShopCheckout | null> {
   const [o] = await tx.select({ id: storeOrder.id, state: storeOrder.state, payUrl: storeOrder.payUrl }).from(storeBuyer).innerJoin(storeOrder, eq(storeOrder.id, storeBuyer.orderId)).where(eq(storeBuyer.pressId, pressId));
   if (!o) return null;
   if (o.state === "cancelled") return NOT_MADE;
-  return { ok: true, go: o.state === "waiting" && o.payUrl ? o.payUrl : shopOrderPath(o.id) };
+  if (o.state === "waiting") return o.payUrl ? { ok: true, go: o.payUrl } : OPENING;
+  return { ok: true, go: shopOrderPath(o.id) };
 }
 
 /**
  * Checks out a buyer's bag as one order. `seenStamp` is the bag's as priceShopBag() gave it, so a price changed since
  * refuses the press with the new total. `pressId` is the page's own random id of this press: the same one again gets the
- * first order's answer. Limited per IP address before anything is read (not when the address is unknown), and to
+ * first order's answer. Limited per connection (networkOf()) before anything is read (not when the address is unknown), and to
  * SHOP_WAITING_MAX orders waiting at once. Where the store is and whether the shop is open are both read FOR SHARE, and
  * Store settings changes each FOR UPDATE, so once a close or a move commits no new order is made.
  */
 export async function checkoutShop(o: { picks: readonly ShopPick[]; seenStamp: string; buyer: Buyer; pressId: string; ip: string | null }): Promise<ShopCheckout> {
   const { picks, buyer, ip } = o;
   if (ip !== null) {
-    const take = await takeRateLimit("shop_checkout_ip", ip);
+    const take = await takeRateLimit("shop_checkout_ip", networkOf(ip));
     if (take === "first_refusal") await writeAudit({ actor: SHOP_ACTOR, action: "store.checkout.limited", ip });
-    if (take !== "taken") return TOO_MANY;
+    // Over the limit, a press whose answer was lost still finds the order it made, and nothing new is made.
+    if (take !== "taken") return (await madeBy(db, o.pressId)) ?? TOO_MANY;
   }
   const placed = await db.transaction(async (tx): Promise<Placed | ShopCheckout> => {
     await holdStoreWhere(tx);

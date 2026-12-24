@@ -33,7 +33,7 @@ export const priceShopBagAction = beforeSignInAction(async (_ctx, bag: unknown):
 });
 
 /** Checks out the browser's bag for the buyer named, and answers where to pay. */
-export const checkoutShopAction = beforeSignInAction(async (ctx, bag: unknown, seenStamp: unknown, about: unknown, pressId: unknown): Promise<{ ok: true; go: string } | { ok: false; errors: string[]; fields?: BuyerErrors }> => {
+export const checkoutShopAction = beforeSignInAction(async (ctx, bag: unknown, seenStamp: unknown, about: unknown, pressId: unknown): Promise<{ ok: true; go: string } | { ok: false; errors: string[]; fields?: BuyerErrors; again?: true }> => {
   const picks = picksFrom(bag);
   if (!picks || picks.length === 0 || typeof seenStamp !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(seenStamp) || !isUuid(pressId)
     || !plain(about, BUYER_FIELDS) || !BUYER_FIELDS.every((f) => typeof about[f] === "string" && (about[f] as string).length <= 400)) return NOT_FROM_PAGE;
