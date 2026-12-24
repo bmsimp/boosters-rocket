@@ -79,11 +79,20 @@ describe("who has had a piece", () => {
     expect(html.indexOf("About this piece")).toBeLessThan(html.indexOf("Who has had it"));
   });
 
-  it("puts the later of two loans of one day first, and the open one above a loan lent after it", async () => {
-    await back(await lend(AURELIO)); await back(await lend(BARNABY)); await back(await lend(AZALEA));
+  it("puts the later of two loans of one day first, and goes by the day lent, not by when each was saved", async () => {
+    const one = await lend(AURELIO); await back(one);
+    const two = await lend(BARNABY); await back(two);
+    const three = await lend(AZALEA); await back(three);
     expect((await history())!.map((r) => r[0])).toEqual([AZALEA.name, BARNABY.name, AURELIO.name]);
-    await ago(await lend(BARNABY), 30);
-    expect((await history())!.map((r) => [r[0], r[2]])).toEqual([[BARNABY.name, "Still out"], [AZALEA.name, `Returned ${today}`], [BARNABY.name, `Returned ${today}`], [AURELIO.name, `Returned ${today}`]]);
+    await ago(one, 5); await ago(two, 20); await ago(three, 10);
+    expect((await history())!.map((r) => r[0])).toEqual([AURELIO.name, AZALEA.name, BARNABY.name]);
+  });
+
+  it("puts the open loan above one lent after it", async () => {
+    const returned = await lend(AURELIO); await back(returned); await ago(returned, 5);
+    const open = await lend(BARNABY); await ago(open, 30);
+    await db.update(lentLoan).set({ createdAt: new Date(Date.now() - 30 * 86_400_000) }).where(eq(lentLoan.id, open));
+    expect((await history())!.map((r) => [r[0], r[2]])).toEqual([[BARNABY.name, "Still out"], [AURELIO.name, `Returned ${today}`]]);
   });
 
   it("leaves an undone loan out, and draws no box for a piece whose only loan was undone or that nobody has had", async () => {
