@@ -1,8 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
 import postgres from "postgres";
-import { layoutProblems, MIN_TARGET } from "./a11y-checks";
-import { NEWCOMER, NEWCOMER_PASSWORD, newcomerSignsIn, newcomerWithLink, portalSigninOn, removeStaffSignin, seededStaffWithGoogle, seededStaffWithoutGoogle, staffAppCode } from "./staff-signin-seed";
+import { looksRight, NEWCOMER, NEWCOMER_PASSWORD, newcomerSignsIn, newcomerWithLink, portalSigninOn, removeStaffSignin, seededStaffWithGoogle, seededStaffWithoutGoogle, staffAppCode } from "./staff-signin-seed";
 import { staffSessionCookie } from "./staff-session";
 import { STAFF_SIGNIN_COPY as COPY } from "../../src/lib/staff/signin/copy";
 import { STAFF_ACCOUNT_COPY as MINE } from "../../src/lib/staff/signin/account-copy";
@@ -18,15 +16,6 @@ const sql = postgres(process.env.DATABASE_URL!);
 test.beforeEach(async () => { await removeStaffSignin(sql); await portalSigninOn(sql); });
 test.afterEach(async () => { await removeStaffSignin(sql); });
 test.afterAll(async () => { await sql.end(); });
-
-async function looksRight(page: Page) {
-  // A button fades from its busy look to its own: its colors are measured once it is there.
-  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
-  expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
-  // An open dialog lies over the page on purpose, so the page's end and the tab bar under it are no finding.
-  const open = (await page.locator("dialog:modal").count()) > 0;
-  expect((await page.evaluate(layoutProblems, MIN_TARGET)).filter((p) => !(open && /still under .*dialog|nav\.tabs/.test(p.problem)))).toEqual([]);
-}
 
 test("a set-up link adds a passkey, and the passkey signs in to the staff pages", async ({ page, context }) => {
   const token = await newcomerWithLink(sql);
