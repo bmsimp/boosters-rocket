@@ -6,6 +6,7 @@
  */
 import type { RequirementKind } from "@/lib/db/schema";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
+import type { ReturnOf } from "@/lib/lent/return-rules";
 
 /**
  * Who a requirement is asked of, by the app's own id: a family for a per-family requirement, a student for a
@@ -39,6 +40,8 @@ export type RequirementFields = {
   covers: "everyone" | "chosen" | "groups";
   /** Payment only, tracked by hand: what each family or student owes, in cents; null (or left out) for no amount. */
   owedCents?: number | null;
+  /** Bringing back lent items only: what it asks for. */
+  returnOf?: ReturnOf | null;
 };
 
 export type Requirement = RequirementFields & {

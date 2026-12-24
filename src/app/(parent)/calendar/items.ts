@@ -10,7 +10,7 @@ import type { AgendaItem, MonthItem } from "./views";
  * are handed what these return.
  */
 
-const DUE_KIND_WORDS: Record<string, string> = { form: "Form", payment: "Payment", volunteer: "Volunteering", checklist: "Checklist", question: "Question", lent: "Lent items" };
+const DUE_KIND_WORDS: Record<string, string> = { form: "Form", payment: "Payment", volunteer: "Volunteering", checklist: "Checklist", question: "Question", lent: "Lent items", return: "Lent items" };
 const STATE_TONE = { done: "done", waived: "neutral", todo: "due" } as const;
 
 /** Where an item opens: a club event its own page, a sign-up Volunteer, a due date what it is due for. */

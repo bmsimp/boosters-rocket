@@ -636,6 +636,8 @@ const PARENT_CODE_ELSEWHERE = [
   // What the session family's students were lent, for Family and Calendar, and how it is said (the lent items spec, slice L4).
   "src/lib/lent/my-lent.ts",
   "src/lib/lent/family-words.ts",
+  "src/lib/lent/out-counts.ts",
+  "src/lib/lent/return-rules.ts",
   // A parent's own requests for another guardian of the session's family, and the words of an answered one (issue #275).
   "src/lib/parents/guardian-requests.ts",
   "src/lib/parents/guardian-request-words.ts",

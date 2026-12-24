@@ -69,7 +69,7 @@ themselves.
 - v1: sign-in, a family roster the portal keeps, linked to the club's customers in QuickBooks
   when the club uses it, balances and open invoices with pay links (or payments marked by hand), parent contact edits, seasonal commitment forms with
   signature tracking, admin-configured season steps holding requirements (forms, payments,
-  volunteering, checklist items, questions with set choices), volunteer sign-up with shifts, self check-in and paid buy-outs,
+  volunteering, checklist items, questions with set choices, lent items to bring back), volunteer sign-up with shifts, self check-in and paid buy-outs,
   staff permissions, and an audit log. A full volunteer shift has a waitlist (since 2026-12-22). A
   club that turns lending on keeps a list of the uniforms and instruments it lends (since 2026-12-22).
 - Not v1: medical forms, student logins.

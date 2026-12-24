@@ -15,6 +15,7 @@ import { paymentTracking } from "@/lib/settings/payments";
 import { clubToday } from "@/lib/settings/club";
 import { partsInUse, type PartsInUse } from "@/lib/settings/parts";
 import { toCents } from "@/lib/cents";
+import { isReturnOf, RETURN_LABELS, type ReturnOf } from "@/lib/lent/return-rules";
 import { KIND_LABELS, isAvailableKind } from "./kinds";
 import { MAX_OWED_CENTS } from "./by-hand";
 import { isCalendarDate, type AmountUnit, type AppliesTo, type Requirement } from "./progress";
@@ -22,7 +23,7 @@ import { toRequirement, type RequirementRow } from "./recorded";
 import { everyAnswer, everyCover } from "./everyone";
 import { checkQuestion, type QuestionInput } from "./question";
 import { groupsStand } from "@/lib/groups/groups";
-import { candidatesFor, loadSeasonFamilies, type SeasonSubject } from "./subjects";
+import { candidatesFor, loadSeasonFamilies, noStudentsToAsk, type SeasonSubject } from "./subjects";
 import { lockRosterAs, rosterMovedWords } from "./roster-lock";
 
 export type SeasonOp = { actor: Actor; ip: string | null; permission?: string };
@@ -39,9 +40,12 @@ export const PAYMENTS_NOT_TRACKED = "The club doesn't track payments, so a payme
 /** Said when a form or volunteering requirement is asked for while that part is coming soon (src/lib/settings/parts.ts). */
 export const FORMS_COMING_SOON = "Forms are set to coming soon, so a form can't be added. An Admin can change that in Settings, on the Forms, volunteering and lending page.";
 export const VOLUNTEERING_COMING_SOON = "Volunteering is set to coming soon, so a volunteering requirement can't be added. An Admin can change that in Settings, on the Forms, volunteering and lending page.";
+/** Said when bringing back lent items is asked for while lending is off, or of each family. */
+export const LENDING_IS_OFF = "Lending is off, so this can't be added. An Admin can turn it on in Settings, on the Forms, volunteering and lending page.";
+export const RETURN_PER_STUDENT = "Bringing back lent items is asked of each student, not of each family.";
 
-/** Whether a kind of requirement belongs to a part the club has set to coming soon. */
-const comingSoonKind = (kind: RequirementKind, parts: PartsInUse) => (kind === "form" && !parts.forms) || (kind === "volunteer" && !parts.volunteering);
+/** Whether a kind of requirement belongs to a part the club has set to coming soon, or to lending while it is off. */
+const partIsOff = (kind: RequirementKind, parts: PartsInUse) => (kind === "form" && !parts.forms) || (kind === "volunteer" && !parts.volunteering) || (kind === "return" && !parts.lending);
 
 /**
  * An amount of money as staff type it ("150", "$150.00", "1,250.5"), in cents; null when it isn't one, or is 0 or less.
@@ -148,7 +152,7 @@ const cleanName = (raw: string, what: string, max: number): { ok: true; value: s
 /**
  * A new season: with no steps, with the template steps, or copied from the last season made. A copy takes the steps
  * and the requirements with their settings, chosen lists and active groups (a payment's product, a buy-out's price, a form's template
- * and reminder schedule, a question's help and choices among them), and leaves out every date, tick, waiver and answer. A copied payment counts invoices from
+ * and reminder schedule, a question's help and choices, which lent items come back among them), and leaves out every date, tick, waiver and answer. A copied payment counts invoices from
  * the day the copy is made, so last season's invoices for the same product don't make it read "Paid". A new season
  * is never the current one: staff say when parents should see it.
  */
@@ -175,16 +179,16 @@ export async function createSeason(rawName: string, start: "empty" | "template" 
     let copied = 0;
     const forms: { from: string; to: string }[] = [];
     // While the club doesn't track payments, no payment requirement can be added, a copy's included.
-    // Nor, while forms or volunteering is coming soon, one of that kind.
+    // Nor, while forms or volunteering is coming soon, or lending is off, one of that kind.
     const untracked = (await paymentTracking(tx)).kind === "none", parts = await partsInUse(tx);
     for (const [i, source] of (from?.steps ?? []).entries()) {
       const target = steps.find((s) => s.position === i)!;
-      for (const [position, r] of source.requirements.filter((x) => (!untracked || x.kind !== "payment") && !comingSoonKind(x.kind, parts)).entries()) {
+      for (const [position, r] of source.requirements.filter((x) => (!untracked || x.kind !== "payment") && !partIsOff(x.kind, parts)).entries()) {
         const [row] = await tx.insert(requirement).values({ stepId: target.id, kind: r.kind, title: r.title, required: r.required, appliesTo: r.appliesTo,
           amount: r.amount, amountUnit: r.amountUnit, dueOn: null, covers: r.covers, position,
           itemQboId: keptOf.get(r.id)?.itemQboId ?? null, buyoutUnitCents: keptOf.get(r.id)?.buyoutUnitCents ?? null, owedCents: keptOf.get(r.id)?.owedCents ?? null,
           countInvoicesFrom: r.kind === "payment" ? today : null,
-          form: keptOf.get(r.id)?.form ?? null, formReminders: keptOf.get(r.id)?.formReminders ?? null, question: keptOf.get(r.id)?.question ?? null }).returning({ id: requirement.id });
+          form: keptOf.get(r.id)?.form ?? null, formReminders: keptOf.get(r.id)?.formReminders ?? null, question: keptOf.get(r.id)?.question ?? null, returnOf: r.returnOf ?? null }).returning({ id: requirement.id });
         // The chosen list goes as it is: the same app records, whoever is on the roster now.
         const chosen = r.covers === "chosen" ? await tx.select({ familyId: requirementCover.familyId, studentId: requirementCover.studentId }).from(requirementCover).where(eq(requirementCover.requirementId, r.id)) : [];
         if (chosen.length) await tx.insert(requirementCover).values(chosen.map((c) => ({ requirementId: row!.id, familyId: c.familyId, studentId: c.studentId })));
@@ -375,7 +379,7 @@ const recordedFor = async (requirementIds: string[], tx: Tx): Promise<number> =>
   return n?.n ?? 0;
 };
 const requirementFacts = (r: RequirementRow) => ({ kind: r.kind, title: r.title, required: r.required, appliesTo: r.appliesTo, amount: r.amount, amountUnit: r.amountUnit, dueOn: r.dueOn, covers: r.covers,
-  ...(r.owedCents !== null ? { owedCents: r.owedCents } : {}), ...(r.countInvoicesFrom !== null ? { countInvoicesFrom: r.countInvoicesFrom } : {}), ...(r.question !== null ? { question: r.question } : {}) });
+  ...(r.owedCents !== null ? { owedCents: r.owedCents } : {}), ...(r.countInvoicesFrom !== null ? { countInvoicesFrom: r.countInvoicesFrom } : {}), ...(r.question !== null ? { question: r.question } : {}), ...(r.returnOf !== null ? { returnOf: r.returnOf } : {}) });
 /** "1 family has", "4 students have": how many answered, in words. */
 const answerers = (n: number, appliesTo: AppliesTo) => `${n} ${appliesTo === "family" ? (n === 1 ? "family has" : "families have") : n === 1 ? "student has" : "students have"}`;
 
@@ -416,9 +420,9 @@ export async function removeStep(stepId: string, o: SeasonOp): Promise<Done> {
 
 /* ---- Requirements ---- */
 
-/** `question`: a question's help and choices, which every question has and no other kind does. */
-export type RequirementInput = { title: string; required: boolean; amount: number | null; amountUnit: AmountUnit | null; dueOn: string | null; question?: QuestionInput | null };
-type CheckedRequirement = Omit<RequirementInput, "question"> & { question: QuestionSetting | null };
+/** `question`: a question's help and choices, and `returnOf`: which lent items come back. Each is had by its own kind, always, and by no other. */
+export type RequirementInput = { title: string; required: boolean; amount: number | null; amountUnit: AmountUnit | null; dueOn: string | null; question?: QuestionInput | null; returnOf?: ReturnOf | null };
+type CheckedRequirement = Omit<RequirementInput, "question" | "returnOf"> & { question: QuestionSetting | null; returnOf: ReturnOf | null };
 export type NewRequirementInput = RequirementInput & { kind: RequirementKind; appliesTo: AppliesTo };
 
 function checkRequirement(kind: RequirementKind, input: RequirementInput, before: QuestionSetting | null): { ok: true; value: CheckedRequirement } | Refused {
@@ -429,13 +433,16 @@ function checkRequirement(kind: RequirementKind, input: RequirementInput, before
   if (kind !== "question" && input.question) return refuse("Only a question has choices.");
   const question = kind === "question" ? checkQuestion(input.question ?? { help: null, choices: [] }, before) : null;
   if (question && !question.ok) return question;
+  if (kind !== "return" && input.returnOf) return refuse("Only bringing back lent items says what has to come back.");
+  if (kind === "return" && !isReturnOf(input.returnOf)) return refuse("Say what has to come back: everything, uniforms or instruments.");
+  const returnOf = input.returnOf ?? null;
   if (kind !== "volunteer") {
     if (input.amount !== null || input.amountUnit !== null) return refuse(`Only a volunteering requirement has an amount.`);
-    return { ok: true, value: { title: title.value, required: input.required, amount: null, amountUnit: null, dueOn, question: question?.value ?? null } };
+    return { ok: true, value: { title: title.value, required: input.required, amount: null, amountUnit: null, dueOn, question: question?.value ?? null, returnOf } };
   }
   if (input.amount === null || !Number.isInteger(input.amount) || input.amount < 1 || input.amount > AMOUNT_MAX) return refuse(`Say how much volunteering: a whole number from 1 to ${AMOUNT_MAX}.`);
   if (input.amountUnit !== "shifts" && input.amountUnit !== "hours") return refuse("Say whether the amount is in shifts or in hours.");
-  return { ok: true, value: { title: title.value, required: input.required, amount: input.amount, amountUnit: input.amountUnit, dueOn, question: null } };
+  return { ok: true, value: { title: title.value, required: input.required, amount: input.amount, amountUnit: input.amountUnit, dueOn, question: null, returnOf } };
 }
 
 /**
@@ -468,11 +475,14 @@ export async function addRequirement(stepId: string, input: NewRequirementInput,
   // While the club doesn't track payments (src/lib/settings/payments.ts), none can be added.
   if (input.kind === "payment" && (await paymentTracking()).kind === "none") return refuse(PAYMENTS_NOT_TRACKED);
   // Nor while its part is coming soon; requirements already saved are untouched.
-  if (input.kind === "form" || input.kind === "volunteer") {
+  if (input.kind === "form" || input.kind === "volunteer" || input.kind === "return") {
     const parts = await partsInUse();
-    if (comingSoonKind(input.kind, parts)) return refuse(input.kind === "form" ? FORMS_COMING_SOON : VOLUNTEERING_COMING_SOON);
+    if (partIsOff(input.kind, parts)) return refuse(input.kind === "form" ? FORMS_COMING_SOON : input.kind === "volunteer" ? VOLUNTEERING_COMING_SOON : LENDING_IS_OFF);
   }
   if (input.appliesTo !== "family" && input.appliesTo !== "student") return refuse("Say whether it is for each family or each student.");
+  // A piece is lent to a student, so this kind is asked of each student alone, and not at all where there is none to ask.
+  if (input.kind === "return" && input.appliesTo !== "student") return refuse(RETURN_PER_STUDENT);
+  if (input.kind === "return" && (await noStudentsToAsk())) return refuse("The portal has no students yet, so there is nobody to ask this of.");
   const checked = checkRequirement(input.kind, input, null);
   if (!checked.ok) return checked;
   // A new payment counts invoices from the day it is made: an older one for the same product was for something else.
@@ -491,7 +501,8 @@ export async function addRequirement(stepId: string, input: NewRequirementInput,
 }
 
 /**
- * A requirement's title, whether it is required, its amount, its due date and, for a question, its help and choices.
+ * A requirement's title, whether it is required, its amount, its due date and, for a question, its help and choices,
+ * or, for bringing back lent items, what it asks for: every answer follows that at once, and a waiver stays.
  * Its kind and who it applies to stay as they were made. A choice someone picked can't be taken out: its words can be
  * fixed, which fixes them on every answer. Gives back the question as saved, with each new choice's id.
  */
@@ -598,14 +609,16 @@ export async function removeRequirement(requirementId: string, o: SeasonOp): Pro
 }
 
 /** A requirement's settings in a few words, for a list: "Checklist item · Required · Each student". */
-export function describeRequirement(r: Pick<Requirement, "kind" | "required" | "appliesTo" | "amount" | "amountUnit">): string {
-  return [KIND_LABELS[r.kind], r.required ? "Required" : "Optional", r.appliesTo === "family" ? "Each family" : "Each student", ...amountWords(r)].join(" · ");
+export function describeRequirement(r: Pick<Requirement, "kind" | "required" | "appliesTo" | "amount" | "amountUnit" | "returnOf">): string {
+  return [KIND_LABELS[r.kind], r.required ? "Required" : "Optional", r.appliesTo === "family" ? "Each family" : "Each student", ...askWords(r)].join(" · ");
 }
 
 /** The same without who it is asked of, for a table with a column for that: "Volunteering · Required · 10 hours". */
-export function describeRequirementAlone(r: Pick<Requirement, "kind" | "required" | "amount" | "amountUnit">): string {
-  return [KIND_LABELS[r.kind], r.required ? "Required" : "Optional", ...amountWords(r)].join(" · ");
+export function describeRequirementAlone(r: Pick<Requirement, "kind" | "required" | "amount" | "amountUnit" | "returnOf">): string {
+  return [KIND_LABELS[r.kind], r.required ? "Required" : "Optional", ...askWords(r)].join(" · ");
 }
 
+/** What it asks for, past its kind: an amount of volunteering, or which lent items come back. */
+const askWords = (r: Pick<Requirement, "amount" | "amountUnit" | "returnOf">) => (r.returnOf ? [RETURN_LABELS[r.returnOf]] : amountWords(r));
 const amountWords = (r: Pick<Requirement, "amount" | "amountUnit">) =>
   (r.amount !== null && r.amountUnit ? [`${r.amount} ${r.amount === 1 ? r.amountUnit.replace(/s$/, "") : r.amountUnit}`] : []);
