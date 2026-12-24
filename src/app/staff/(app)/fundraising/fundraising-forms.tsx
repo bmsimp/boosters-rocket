@@ -3,7 +3,7 @@ import { startTransition, useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { usePageAnswer } from "@/app/components/page-answer";
-import { ActionOutcome, BulkSelect, Button, Card, ConfirmDialog, DataTable, EmptyState, Select, TextInput, useBulkSelection, type Column } from "@/app/components/ui";
+import { ActionOutcome, BulkSelect, Button, Card, ConfirmDialog, DataTable, EmptyState, Notice, Select, TextInput, useBulkSelection, type Column } from "@/app/components/ui";
 import { isSelected } from "@/app/components/ui/selection";
 import { formatMoney } from "@/lib/cents";
 import { typedCents } from "@/lib/dues/rules";
@@ -100,7 +100,7 @@ export function CreditsForm({ fundraiserId, name, leftCents, families, stamp, gi
   const check = () => { setRefused(null); setChecked(true); const at = wrong[0] ?? giving[0] ?? boxes[0]; if (at) document.getElementById(boxId(at.id))?.focus(); };
   const change = ({ id, name: called }: FamilyBox) => (e: { target: { value: string } }) => { const v = e.target.value; setTyped((old) => ({ ...old, [id]: { name: called, amount: v } })); setRefused(null); if (wrong.length === 0) setChecked(false); };
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (problem) check(); }}>
+    <form className="credits-form" onSubmit={(e) => { e.preventDefault(); if (problem) check(); }}>
       {families.length === 0 && !given ? <EmptyState title="Every family has a credit from this fundraiser." /> : <Card description="An empty box gives that family nothing.">
         <DataTable caption="A credit for each family" captionHidden rows={boxes} rowKey={(b) => b.id} columns={[
           { key: "family", header: "Family", rowHeader: true, cell: (b) => <>{b.name}{b.students && <span className="when">{b.students}</span>}</> },
@@ -111,7 +111,7 @@ export function CreditsForm({ fundraiserId, name, leftCents, families, stamp, gi
       </Card>}
       {(families.length > 0 || refused || given) && <div className="credits-foot">
         {said && <ActionOutcome state={refused ?? { ok: false, errors: [said] }} />}
-        {gone.length > 0 && <p>No longer listed, so left out: {gone.join(", ")}.</p>}
+        {gone.length > 0 && <Notice tone="warning">No longer listed, so left out: {gone.join(", ")}.</Notice>}
         {families.length > 0 && !(said && over && !refused) && <p>These credits come to <b className="num">{formatMoney(total)}</b>. {over ? <><b className="num">{formatMoney(total - leftCents)}</b> more than is left.</> : <><b className="num">{formatMoney(leftCents - total)}</b> stays with the club.</>}</p>}
         {families.length === 0 ? null : problem ? <Button type="submit" size="lg">{label}</Button> : (
           <ConfirmDialog label={label} title={`Give credits from ${name}?`} variant="filled" size="lg" busyLabel="Giving…" answerHere={false}

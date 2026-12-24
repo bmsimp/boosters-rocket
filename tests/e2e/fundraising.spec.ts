@@ -159,8 +159,9 @@ test("By family is turned on past its tax warning, credits are typed and given, 
   await save.click();
   await expect(page.getByText("Tick that you've asked, or that your club isn't a 501(c)(3), before you save.")).toBeVisible();
   await pictures(page, "family-setting-refused", project);
-  // Another choice empties the tick, so it is asked again.
+  // The answer goes once what it is about changes, and another choice empties the tick, so it is asked again.
   await tick.check();
+  await expect(page.getByText("before you save.")).toHaveCount(0);
   await page.getByRole("radio", { name: /^Equal shares/ }).check();
   await expect(tick).toHaveCount(0);
   await page.getByRole("radio", { name: /^By family/ }).check();
@@ -197,6 +198,8 @@ test("By family is turned on past its tax warning, credits are typed and given, 
   await expect(foot.getByText("These credits come to $1,000.01. $0.01 more than is left.")).toBeVisible();
   await other.fill("25.50");
   await pictures(page, "family-give-typed", project, false);
+  // On a phone the box is under its label, as wide as the row.
+  if (project === "phone") expect((await mine.boundingBox())!.width).toBeGreaterThan(280);
   // The total changes under the page: the press is refused, and what was typed stays.
   await sql`UPDATE fundraiser SET raised_cents = 90000 WHERE name = ${NAME}`;
   await page.getByRole("button", { name: "Give 2 credits" }).click();

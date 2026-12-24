@@ -1179,7 +1179,10 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 :is(.who-came-foot, .credits-foot) { position: sticky; bottom: 0; z-index: 5; display: grid; gap: var(--s3); justify-items: start; margin-top: var(--s4); padding: var(--s3) var(--s4); border-radius: var(--shape-l) var(--shape-l) 0 0; background: var(--card); box-shadow: var(--shadow-3); }
 :is(.who-came-foot, .credits-foot) > * { margin: 0; }
 @media (max-width: 1199.98px) { html:has(nav.staff-tabs) :is(.who-came-foot, .credits-foot) { bottom: calc(80px + env(safe-area-inset-bottom)); } }
-.credit-box { max-width: 14rem; }
+.credits-form { margin-top: var(--s4); }
+.credit-box { max-width: 14rem; gap: 0; }
+.credit-box .field-error { margin-top: 6px; }
+@media (max-width: 839.98px) { .credits-form .table td:has(.credit-box) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; } .credit-box { max-width: none; } }
 .home-coming-up > p { margin-top: var(--s2); }
 .home-coming-up .calendar-cancelled .list-title { text-decoration: line-through; text-decoration-thickness: 1px; }
 /* ---- End of Calendar ---- */
