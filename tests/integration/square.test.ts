@@ -274,6 +274,13 @@ describe("checkout", () => {
     expect(sent.order).toMatchObject({ reference_id: o!.id, line_items: [{ catalog_object_id: "VARCAP", quantity: "1" }] });
     expect(sent.checkout_options.redirect_url).toContain(shopOrderPath(o!.id));
     expect(JSON.stringify(sent)).not.toMatch(/"note"|Dana|dana|Fennimore/);
+    // Left unpaid, it closes after 30 minutes, once Square says the link and its order are cancelled.
+    const deleted = () => stub.calls.filter((c) => c.method === "DELETE" && c.path.startsWith("/v2/online-checkout/payment-links/"));
+    const state = async () => (await db.select().from(storeOrder))[0]!.state, at = (min: number) => new Date(o!.createdAt.getTime() + min * 60_000);
+    await readBackOrders(at(29));
+    expect([await state(), deleted().length]).toEqual(["waiting", 0]);
+    await readBackOrders(at(31));
+    expect([await state(), deleted().length]).toEqual(["expired", 1]);
   });
 
   it("refuses, closing the link and giving the bag back, when Square would charge another price", async () => {
