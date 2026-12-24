@@ -1762,15 +1762,21 @@ export const formReminderRound = pgTable("form_reminder_round", {
   createdAt: created(),
 }, (t) => [uniqueIndex("form_reminder_round_uq").on(t.requirementId, t.onDate), index("form_reminder_round_created_ix").on(t.createdAt)]);
 
+/** Why a document is to be withdrawn. `not_asked_for` and `never_finished` are found when an Admin turns the service off. */
+export const WITHDRAWAL_REASONS = ["student_moved", "signer_gone", "signed_in_portal", "not_asked_for", "never_finished"] as const;
+export type WithdrawalReason = (typeof WITHDRAWAL_REASONS)[number];
+
 /**
- * A document to withdraw in its signing service after a transaction that could not call it (a student moved to another
- * family): deleted when nobody had signed it, cancelled when someone had. The worker does it and removes the row.
+ * A document to withdraw in its signing service after a transaction that could not call it, and why: deleted when
+ * nobody had signed it, cancelled when someone had. The worker does it and removes the row. Written only by
+ * leaveToWithdraw() (src/lib/forms/withdrawals.ts).
  */
 export const formWithdrawal = pgTable("form_withdrawal", {
   signedIn: text("signed_in").$type<SignedIn>().notNull(),  // the signing plugin's key
   documentId: text("document_id").notNull(),
   anySigned: boolean("any_signed").notNull(),
-  tries: integer("tries").notNull().default(0),
+  tries: integer("tries").notNull().default(0),             // the times the service answered and refused: silence counts none
+  reason: text("reason", { enum: WITHDRAWAL_REASONS }).notNull().default("student_moved"), // the default is for rows queued before the column
   createdAt: created(),
 }, (t) => [primaryKey({ name: "form_withdrawal_pk", columns: [t.signedIn, t.documentId] })]);
 

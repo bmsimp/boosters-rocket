@@ -758,6 +758,7 @@ DocuSeal, aren't built and have no rows yet. Tests are in `tests/`, named by fil
 | F.13 | An Admin turns a signing service on under Signing on Integrations, and off from its page; while it is off its pages, webhook, Health line and settings row are not there (section 5) | Built | `src/lib/settings/turn-signing.ts`; `turn-signing.test.ts`; `plugin-off.test.ts` |
 | F.14 | Off is refused in words while a form waits, is being sealed, has evidence not kept, or a document is still to withdraw; signed forms stay and still count; the dialog says how many forms use it (section 5) | Built | `turn-signing.test.ts` |
 | F.16 | A service that is gone for good can be turned off anyway, its dialog saying what is lost: unfinished forms start over, a signed one still counts (section 5, "Turned off anyway") | Built | `turnOffSigningAnyway()`, `src/lib/settings/turn-signing.ts`; `turn-signing.test.ts` |
+| F.17 | A document left for the worker to withdraw waits out an outage, and its audit row says why it was queued (issue #478) | Built | `src/lib/forms/withdrawals.ts`, `src/lib/signed-forms/evidence-job.ts`; `forms-withdrawals.test.ts` |
 | F.15 | Documenso's own hosted service, tried by hand (section 5, slice 6) | Not done | Owner check: `docs/runbooks/before-the-first-family.md`, part 4 |
 
 ## Club files

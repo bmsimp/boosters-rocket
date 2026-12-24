@@ -84,6 +84,8 @@ export type DocumensoStub = {
   auditEntries: number;
   /** Documents whose sealed PDFs come out different from the next download on: a stored file that changed. */
   alterSealed: Set<string>;
+  /** Documents Documenso reads but won't delete or cancel: each such call is answered with HTTP 400. */
+  refuseToWithdraw: Set<string>;
   /** The bytes a download of this item's sealed PDF gives now, for a test to hash. */
   sealedBytes(envelopeId: string, position?: number): Buffer;
   originalBytes(envelopeId: string, position?: number): Buffer;
@@ -124,7 +126,7 @@ export async function startDocumensoStub(): Promise<DocumensoStub> {
   let nextRecipient = 100, nextField = 1000, generation = 0;
   const stub = { token: `api_${randomBytes(12).toString("hex")}`, calls: [], envelopes: new Map(), sealing: "auto", sealWhenAsked: true, sealAsks: 0, healthy: true,
     failNext: 0, rateLimitNext: 0, drop: false, delayMs: 0, failPathOnce: null, beforeAnswer: null,
-    breakDownloadOnce: null, sealedSize: 2048, auditEntries: 12, alterSealed: new Set<string>() } as unknown as DocumensoStub;
+    breakDownloadOnce: null, sealedSize: 2048, auditEntries: 12, alterSealed: new Set<string>(), refuseToWithdraw: new Set<string>() } as unknown as DocumensoStub;
   const now = () => new Date().toISOString();
   const recipientOf = (envelope: StubEnvelope, who: string | number) => {
     const r = envelope.recipients.find((x) => (typeof who === "number" ? x.id === who : x.email.toLowerCase() === who.toLowerCase()));
@@ -190,7 +192,7 @@ export async function startDocumensoStub(): Promise<DocumensoStub> {
     generation++;
     stub.calls.length = 0; stub.envelopes.clear(); stub.sealing = "auto"; stub.sealWhenAsked = true; stub.sealAsks = 0; stub.healthy = true;
     stub.failNext = 0; stub.rateLimitNext = 0; stub.drop = false; stub.delayMs = 0; stub.failPathOnce = null; stub.beforeAnswer = null;
-    stub.breakDownloadOnce = null; stub.sealedSize = 2048; stub.auditEntries = 12; stub.alterSealed.clear(); renders = 0;
+    stub.breakDownloadOnce = null; stub.sealedSize = 2048; stub.auditEntries = 12; stub.alterSealed.clear(); stub.refuseToWithdraw.clear(); renders = 0;
   };
   // Made-up PDFs: a PDF's header, then bytes that follow from the document and the item, padded to the size asked for.
   const pdf = (seed: string, size: number) => {
@@ -346,6 +348,7 @@ export async function startDocumensoStub(): Promise<DocumensoStub> {
         else if (envelope.status === "PENDING" && allSigned(envelope)) { stub.sealAsks++; if (stub.sealWhenAsked) stub.seal(envelope.id); }
         return send(200, { success: true, id: envelope.id, recipients: envelope.recipients.map(shown) });
       }
+      if ((path === "/envelope/cancel" || path === "/envelope/delete") && stub.refuseToWithdraw.has(envelope.id)) return refused(400, "Cannot withdraw this document");
       if (path === "/envelope/cancel") {
         if (envelope.status === "COMPLETED") return refused(400, "Cannot cancel a completed document");
         envelope.status = "CANCELLED"; envelope.completedAt = now(); envelope.updatedAt = now(); // a cancelled document has a completedAt too

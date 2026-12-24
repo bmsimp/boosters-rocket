@@ -12,10 +12,11 @@
 import "server-only";
 import { and, eq, isNotNull } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
-import { formWithdrawal, signatureConsent, signatureRequest, signedFormEvidence, type RequestSigner, type SignatureRequestState, type SignedIn } from "@/lib/db/schema";
+import { signatureConsent, signatureRequest, signedFormEvidence, type RequestSigner, type SignatureRequestState, type SignedIn } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { NO_DOCUMENT } from "./requests";
+import { leaveToWithdraw } from "./withdrawals";
 import { endSignatures } from "./words";
 
 /** What becomes of one of the student's requests. */
@@ -60,7 +61,7 @@ export async function formsForMovedStudent(tx: Tx, o: { studentId: AppStudentId;
       await tx.update(signatureRequest).set({ ...NO_DOCUMENT, familyId, preparingAt: null, evidenceOwed: false, updatedAt: now }).where(eq(signatureRequest.id, row.id));
       await endSignatures(tx, row.id, now);
       await tx.delete(signatureConsent).where(eq(signatureConsent.requestId, row.id));
-      if (plan.withdraw) await tx.insert(formWithdrawal).values(plan.withdraw).onConflictDoNothing();
+      if (plan.withdraw) await leaveToWithdraw(tx, { ...plan.withdraw, reason: "student_moved" });
     }
     await writeAudit({ actor, action: "forms.request.moved", targetType: "signature_request", targetId: row.id, ip: o.ip ?? null,
       before: { familyId: String(fromFamilyId), studentId: String(studentId), state: row.state, documentId: row.documentId },

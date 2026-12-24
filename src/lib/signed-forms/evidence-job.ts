@@ -18,6 +18,7 @@ import { RECORDS_LOCK } from "@/lib/families/records-lock";
 import { evidenceConsent, evidenceSigners, linksReadable, namesOf } from "@/lib/forms/evidence-names";
 import { FORMS_WORKER, requestRecords } from "@/lib/forms/requests";
 import { signingReady, type Signing } from "@/lib/forms/service";
+import { WITHDRAWAL_WORDS } from "@/lib/forms/withdrawals";
 import { signingProvider } from "@/plugins";
 import type { SigningEvidence } from "@/plugins/types";
 import { sendOwedCopies } from "./copies";
@@ -26,6 +27,9 @@ import { EVIDENCE_LATE_MS, nextEvidenceTry } from "./rules";
 export const EVIDENCE_JOB = "forms.evidence";
 /** One wake fetches the evidence of this many forms at most, the longest waiting first. */
 export const EVIDENCE_PER_WAKE = 5;
+
+/** The service couldn't be reached, or won't take the portal's key: nothing about one document, and the next would fare the same. */
+const noAnswer = (code: string): boolean => code === "unreachable" || code === "timeout" || code === "unauthorized";
 
 export const sha256 = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
 
@@ -127,8 +131,8 @@ export type EvidenceRun = { fetched: number; stored: number; failed: number; mis
 
 /**
  * One wake's share: nothing but the copies while no signing service is on and connected. The evidence of up to EVIDENCE_PER_WAKE forms, the longest
- * waiting first; then the guardians' copies owed for evidence already kept; then any document a moved student left to
- * withdraw. A service that can't be reached, or refuses its key, ends the fetching for this wake.
+ * waiting first; then the guardians' copies owed for evidence already kept; then any document left to
+ * withdraw. A service that can't be reached, or refuses its key, ends the fetching, and the withdrawing, for this wake.
  */
 export async function runEvidenceJob(now: Date = new Date()): Promise<EvidenceRun> {
   const run: EvidenceRun = { fetched: 0, stored: 0, failed: 0, mismatches: 0, copies: { sent: 0, failed: 0, skipped: 0 }, withdrawn: 0 };
@@ -152,7 +156,7 @@ export async function runEvidenceJob(now: Date = new Date()): Promise<EvidenceRu
       if (!got.ok) {
         run.failed++;
         await noteFailure(row, got.code, now);
-        if (got.code === "unreachable" || got.code === "timeout" || got.code === "unauthorized") break;
+        if (noAnswer(got.code)) break;
         continue;
       }
       try {
@@ -171,11 +175,12 @@ export async function runEvidenceJob(now: Date = new Date()): Promise<EvidenceRu
 }
 
 /**
- * Withdraws the documents a moved student's forms left behind (formsForMovedStudent). Each is read first, since the
- * move planned from what the portal last stored: one the service has sealed since is never deleted or cancelled (it is
+ * Withdraws the documents left to the worker (leaveToWithdraw()), each with why. Each is read first, since it was
+ * queued from what the portal last stored: one the service has sealed since is never deleted or cancelled (it is
  * left there and audited for staff, form.document.withdraw.kept); one that can't be signed any more needs
- * nothing; otherwise it is deleted while nobody has signed it and cancelled once anyone has. A withdrawal that still
- * fails after ten wakes is audited as failed, with its code, and dropped: never recorded as done.
+ * nothing; otherwise it is deleted while nobody has signed it and cancelled once anyone has. A service that gives no
+ * answer ends the pass and counts no try, so an outage is waited out however long it is. A document it answers about and
+ * refuses eleven times is audited as failed, with its code, and dropped: never recorded as done.
  */
 async function withdrawLeftDocuments(signing: Signing): Promise<number> {
   const rows = await db.select().from(formWithdrawal).where(eq(formWithdrawal.signedIn, signing.key)).orderBy(asc(formWithdrawal.createdAt)).limit(EVIDENCE_PER_WAKE);
@@ -190,17 +195,18 @@ async function withdrawLeftDocuments(signing: Signing): Promise<number> {
       const { state, anySigned } = read.value;
       how = state === "complete" ? "kept_complete" : state === "gone" || state === "declined" ? "already_gone" : w.anySigned || anySigned ? "cancel" : "delete";
       if (how === "cancel" || how === "delete") {
-        const withdrawn = await signing.service.withdraw(w.documentId, how, { reason: "Started again for another family" });
+        const withdrawn = await signing.service.withdraw(w.documentId, how, { reason: WITHDRAWAL_WORDS[w.reason] });
         if (!withdrawn.ok && withdrawn.code === "not_found") how = "already_gone";
         else if (!withdrawn.ok) failure = withdrawn.code;
       }
     }
+    if (failure !== null && noAnswer(failure)) break;
     if (failure !== null && w.tries < 10) { await db.update(formWithdrawal).set({ tries: w.tries + 1 }).where(one); continue; }
     await db.transaction(async (tx) => {
       await tx.delete(formWithdrawal).where(one);
       const action = failure !== null ? "form.document.withdraw.failed" : how === "kept_complete" ? "form.document.withdraw.kept" : "form.document.withdraw";
       await writeAudit({ actor: FORMS_WORKER, action, targetType: "envelope", targetId: w.documentId,
-        after: { signedIn: w.signedIn, reason: "student_moved", ...(failure !== null ? { error: failure, tries: w.tries + 1 } : { how }) } }, tx);
+        after: { signedIn: w.signedIn, reason: w.reason, ...(failure !== null ? { error: failure, tries: w.tries + 1 } : { how }) } }, tx);
     });
     if (failure === null) done++;
   }

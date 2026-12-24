@@ -1,9 +1,10 @@
 import "server-only";
 import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { formWithdrawal, setting, signatureRequest } from "@/lib/db/schema";
+import { setting, signatureRequest } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { CLAIM_MS, NO_DOCUMENT, requestRecords } from "@/lib/forms/requests";
+import { leaveToWithdraw } from "@/lib/forms/withdrawals";
 import { loadMatrix } from "@/lib/signed-forms/matrix";
 import { pluginsOn, signingPlugins, signingProvider } from "@/plugins";
 import { PLUGINS_ON_KEY, type TurnOffBlocker } from "@/plugins/types";
@@ -175,7 +176,7 @@ async function withdrawAbandoned(tx: Tx, key: string, shown: string[], now: Date
   const asked = new Set(shown);
   for (const row of rows) {
     if (row.state === "waiting" && (asked.has(row.id) || row.signers.some((s) => s.signedAt !== null))) continue;
-    await tx.insert(formWithdrawal).values({ signedIn: key, documentId: row.documentId!, anySigned: false }).onConflictDoNothing();
+    await leaveToWithdraw(tx, { signedIn: key, documentId: row.documentId!, anySigned: false, reason: row.state === "waiting" ? "not_asked_for" : "never_finished" });
     await tx.update(signatureRequest).set({ ...NO_DOCUMENT, preparingAt: null, updatedAt: new Date() }).where(eq(signatureRequest.id, row.id));
     await writeAudit({ actor: o.actor, action: "form.document.withdraw", permission: TURN_ON_PERMISSION, targetType: "signature_request", targetId: row.id, ip: o.ip,
       before: { state: row.state, documentId: row.documentId, signedIn: key, ...requestRecords(row) }, after: { reason: row.state === "waiting" ? "No longer asked for, and nobody had signed" : "Never finished being made" } }, tx);
