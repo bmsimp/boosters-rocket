@@ -203,7 +203,7 @@ test("By family is turned on past its tax warning, credits are typed and given, 
   await expect(dialog.getByText("2 families get $85.50 of credit in all.")).toBeVisible();
   await pictures(page, "family-give-ask", project, false);
   await dialog.getByRole("button", { name: "Give 2 credits" }).click();
-  await expect(dialog.getByText(/^Something changed since you opened this page/)).toBeVisible();
+  await expect(dialog.getByText("Something changed since you opened this page")).toBeVisible();
   await pictures(page, "family-give-refused", project, false);
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(mine).toHaveValue("60");
