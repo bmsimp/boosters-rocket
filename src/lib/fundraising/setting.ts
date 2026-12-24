@@ -51,7 +51,7 @@ export async function fundraisingShown(): Promise<boolean> {
 export const stampOf = (shown: readonly unknown[]): string => createHash("sha256").update(JSON.stringify(shown)).digest("base64url").slice(0, 24);
 
 /** Holds how the club tracks payments as it is until the transaction ends, and says whether it is by hand. */
-async function heldByHand(tx: Tx): Promise<boolean> {
+export async function heldByHand(tx: Tx): Promise<boolean> {
   await tx.select({ key: setting.key }).from(setting).where(eq(setting.key, PLUGINS_ON_KEY)).for("share");
   await tx.select({ key: setting.key }).from(setting).where(eq(setting.key, PAYMENTS_SETTING)).for("share");
   return (await paymentTracking(tx)).kind === "byHand";

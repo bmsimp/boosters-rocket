@@ -9,7 +9,7 @@ import { getRosterSource, SOURCE_KEY } from "@/plugins/quickbooks/books/source";
 import { seedGuardian, seedParent, seedParentSession } from "./db";
 import { SIGNINS_ON, addToCache, fam, par, seedParentSettings, seedShape, stu } from "./roster-cache";
 import { TRIP_DEPOSIT_ITEM, seedTwoFamilySeason, type FamilySeason } from "./season";
-import { seedTwoFamilyLent, type FamilyLent } from "./lent";
+import { seedTwoFamilyLent, seedTwoFamilyLost, type FamilyLent, type FamilyLost } from "./lent";
 import { seedTwoFamilyFundraising, type FamilyCredit } from "./fundraising";
 import { seedTwoFamilyVolunteering, type FamilyVolunteer } from "./volunteer";
 import { seedTwoFamilyForms, type FamilyForms } from "./forms";
@@ -85,6 +85,7 @@ export type SeededParent = {
   calendar?: FamilyCalendar & { everyoneId: string };
   /** With seedTwoFamilies(): the piece lent to this family's first student, back in 20 days (tests/helpers/lent.ts). */
   lent?: FamilyLent;
+  lost?: FamilyLost;
   /** With seedTwoFamilies(): the club store, open, with this family's paid order and bag (tests/helpers/store.ts). */
   store?: FamilyStore;
   /** With seedTwoFamilies(): this family's own fee, part of it paid online, and that payment (tests/helpers/dues.ts). */
@@ -339,6 +340,10 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   const lent = await seedTwoFamilyLent({ studentQboId: FAMILY_A.students[0]!.qboId }, { studentQboId: FAMILY_B.students[0]!.qboId });
   a.lent = lent.a; a.markers.push(...lent.a.markers); a.season.staffOnly.push(...lent.a.staffOnly);
   b.lent = lent.b; b.markers.push(...lent.b.markers); b.season.staffOnly.push(...lent.b.staffOnly);
+  // And one that student lost, which the family was asked to pay for.
+  const lost = await seedTwoFamilyLost(seasons.season.stepIds["Wrap-up"]!, messages.staffId, { studentQboId: FAMILY_A.students[0]!.qboId }, { studentQboId: FAMILY_B.students[0]!.qboId });
+  a.lost = lost.a; a.markers.push(...lost.a.markers); a.season.page.push(lost.a.title); a.season.staffOnly.push(...lost.a.staffOnly);
+  b.lost = lost.b; b.markers.push(...lost.b.markers); b.season.page.push(lost.b.title); b.season.staffOnly.push(...lost.b.staffOnly);
   // The club store, open: the same two items for both, and each family's own paid order and bag, whose totals are its.
   const store = await seedTwoFamilyStore({ familyId: a.identity.familyId, parentId: a.identity.parentId }, { familyId: b.identity.familyId, parentId: b.identity.parentId });
   a.store = store.a; a.markers.push(...store.a.markers); a.season.staffOnly.push(...store.a.staffOnly);

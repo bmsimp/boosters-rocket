@@ -3,7 +3,7 @@ import { startTransition, useActionState, useState, useTransition } from "react"
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { usePageAnswer } from "@/app/components/page-answer";
-import { ActionOutcome, Button, ChoiceGroup, ConfirmDialog, TextArea, TextInput } from "@/app/components/ui";
+import { ActionOutcome, Button, ChoiceGroup, ConfirmDialog, Select, TextArea, TextInput } from "@/app/components/ui";
 import { ITEM_NAME_MAX, LENT_OWNERS, LENT_SORTS, NOTE_MAX, NUMBER_MAX, OWNER_WORDS, SERIAL_MAX, SIZE_MAX, SORT_WORDS, numbersFrom, piecesWords } from "@/lib/lent/rules";
 
 // The Lent items pages' forms and presses (docs/superpowers/specs/2026-12-22-lent-items-design.md, section 2). Each is
@@ -95,6 +95,43 @@ export function Retire({ label, consequence, cancelLabel, act }: { label: string
   const say = usePageAnswer();
   return <ConfirmDialog label={label} consequence={consequence} cancelLabel={cancelLabel} busyLabel="Retiring…" answerHere={false}
     act={async () => { const r = await act(); if (r.ok) say?.(r); return r; }} />;
+}
+
+/** Mark as lost: asked first. It charges nothing. `piece`: "marching jacket 114"; `whose`: "Maya's". */
+export function MarkLost({ piece, whose, act }: { piece: string; whose: string; act: () => Promise<Done> }) {
+  const say = usePageAnswer();
+  return <ConfirmDialog label="Mark as lost" title={`Mark ${piece} as lost?`} consequence={`It leaves ${whose} list, and nothing is charged.`} cancelLabel="Keep it as lent" busyLabel="Marking…" variant="outlined" answerHere={false}
+    act={async () => { const r = await act(); if (r.ok) say?.(r); return r; }} />;
+}
+
+/** Put 114 back in use, where a charge may stand: asked first, in words about the charge, which this leaves as it is. */
+export function PutBack({ label, warning, act }: { label: string; warning: string; act: () => Promise<Done> }) {
+  const say = usePageAnswer();
+  return <ConfirmDialog label={label} consequence={warning} cancelLabel="Keep it as lost" busyLabel="Saving…" variant="filled" answerHere={false}
+    act={async () => { const r = await act(); if (r.ok) say?.(r); return r; }} />;
+}
+
+export type AskStart = { title: string; amount: string; stepId: string };
+
+/** What the family of a lost piece's student is asked to pay: its title, the amount and the step it goes in. Sent, its Drawer is gone, so the answer is the page's. */
+export function AskToPayForm({ initial, steps, label, ask }: { initial: AskStart; steps: { id: string; name: string }[]; label: string; ask: (f: AskStart) => Promise<Done> }) {
+  const say = usePageAnswer();
+  const [f, setF] = useState(initial);
+  const set = (k: keyof AskStart) => (e: { target: { value: string } }) => setF((old) => ({ ...old, [k]: e.target.value }));
+  const [state, run, pending] = useActionState(async () => {
+    const r = await safely(() => ask(f), failed);
+    if (r.ok) say?.(r);
+    return r;
+  }, null);
+  return (
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!pending) startTransition(() => run()); }}>
+      <TextInput id="ask-title" label="Title" hint="The family sees it." maxLength={120} value={f.title} onChange={set("title")} autoComplete="off" />
+      <TextInput id="ask-amount" label="Amount" inputMode="decimal" maxLength={20} value={f.amount} onChange={set("amount")} autoComplete="off" />
+      <Select id="ask-step" label="Step" value={f.stepId} onChange={set("stepId")}>{steps.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
+      {state && !state.ok && <ActionOutcome state={state} />}
+      <p><Button type="submit" size="lg" busy={pending}>{pending ? "Asking…" : label}</Button></p>
+    </form>
+  );
 }
 
 /** Remove, for an item or a piece added by mistake: its page goes with it, so the press leads to `goTo`. */

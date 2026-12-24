@@ -27,7 +27,7 @@ const refuse = (...errors: string[]): Refused => ({ ok: false, errors });
 export const ITEM_GONE = "That item isn't on the list any more. Reload the page.";
 export const PIECE_GONE = "That piece isn't on the list any more. Reload the page.";
 export const LENDING_OFF = `Lending is turned off, so nothing was saved. An Admin can turn it on in ${PARTS_PLACE}.`;
-const ITEM_RETIRED = "This item is retired, so it can't be changed.";
+export const ITEM_RETIRED = "This item is retired, so it can't be changed.";
 
 /** Whether lending is on, held as it is until this transaction ends: turning it off waits for the write, or the write for it. */
 export async function lendingHeld(tx: Tx): Promise<boolean> {
@@ -93,7 +93,7 @@ export async function itemForStaff(id: unknown): Promise<{ item: ItemRow; pieces
   return { item, pieces: rows.map((r) => ({ id: r.id, number: r.number, size: r.size, state: r.state, lentTo: lentToOf(r, today) })).sort(byNumber), everLent: ever.length > 0 };
 }
 
-export type StaffPiece = PieceRow & { itemId: string; itemName: string; itemActive: boolean; serialNumber: string | null; staffNote: string | null; everLent: boolean };
+export type StaffPiece = PieceRow & { itemId: string; itemName: string; itemActive: boolean; replacementCents: number | null; serialNumber: string | null; staffNote: string | null; everLent: boolean };
 
 /** One piece, or null for any other id. */
 export async function pieceForStaff(id: unknown): Promise<StaffPiece | null> {
@@ -101,14 +101,14 @@ export async function pieceForStaff(id: unknown): Promise<StaffPiece | null> {
   const today = await clubToday();
   const [r] = await db.select({
     id: lentPiece.id, number: lentPiece.number, size: lentPiece.size, state: lentPiece.state, serialNumber: lentPiece.serialNumber, staffNote: lentPiece.staffNote,
-    itemId: lentItem.id, itemName: lentItem.name, itemActive: lentItem.active, ...loanPick,
+    itemId: lentItem.id, itemName: lentItem.name, itemActive: lentItem.active, replacementCents: lentItem.replacementCents, ...loanPick,
   }).from(lentPiece).innerJoin(lentItem, eq(lentItem.id, lentPiece.itemId))
     .leftJoin(lentLoan, and(eq(lentLoan.pieceId, lentPiece.id), isNull(lentLoan.endedOn)))
     .leftJoin(student, eq(student.id, lentLoan.studentId)).leftJoin(family, eq(family.id, student.familyId))
     .where(eq(lentPiece.id, id));
   if (!r) return null;
   return { id: r.id, number: r.number, size: r.size, state: r.state, serialNumber: r.serialNumber, staffNote: r.staffNote,
-    itemId: r.itemId, itemName: r.itemName, itemActive: r.itemActive, lentTo: lentToOf(r, today), everLent: await everLent(db, [r.id]) };
+    itemId: r.itemId, itemName: r.itemName, itemActive: r.itemActive, replacementCents: r.replacementCents, lentTo: lentToOf(r, today), everLent: await everLent(db, [r.id]) };
 }
 
 // ---- Items ----
