@@ -132,7 +132,7 @@ test("a piece is marked as lost, its family is asked to pay in a second press, a
   await expect(page.getByRole("dialog").getByText("Xochitl's family was asked to pay for it. That payment stays until you remove it from the season.")).toBeVisible();
   await pictures(page, "asked-back", project, false);
   await page.getByRole("dialog").getByRole("button", { name: "Put 214 back in use" }).click();
-  await expect(said("Number 214 is ready to lend. Xochitl's family was asked to pay for it. That payment stays until you remove it from the season.")).toBeFocused();
+  await expect(said("Number 214 is ready to lend. The payment Xochitl's family was asked for stays until you remove it from the season.")).toBeFocused();
   await expect(page.getByRole("button", { name: "Set aside for repair" })).toBeVisible();
   expect((await sql`SELECT 1 FROM requirement r JOIN lent_loan l ON l.id = r.lent_loan_id WHERE l.piece_id = ${ids.piece}`).length).toBe(1);
 });

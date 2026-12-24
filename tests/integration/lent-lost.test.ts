@@ -300,7 +300,7 @@ describe("asking the family to pay", () => {
     expect(await markPaidAction(r!.id, await currentRosterTag(), who, { creditCents: 0, paidCents: 0, closes: null }, { amount: "185", paidOn: await clubToday(), note: "" })).toMatchObject({ ok: true });
     expect((await db.select().from(requirementProgress).where(eq(requirementProgress.requirementId, r!.id)))[0]).toMatchObject({ paidCents: 18_500 });
     // Said in the answer too, since the page may have been opened before anyone was asked.
-    expect(await putBackInUseAction(loan)).toEqual({ ok: true, message: "Number 114 is ready to lend. Aurelio's family was asked to pay for it. That payment stays until you remove it from the season." });
+    expect(await putBackInUseAction(loan)).toEqual({ ok: true, message: "Number 114 is ready to lend. The payment Aurelio's family was asked for stays until you remove it from the season." });
     expect(await madeFor(loan)).toHaveLength(1);
     await db.update(student).set({ familyId: b.identity.familyId }).where(eq(student.id, await studentRecord(AURELIO!.qboId)));
     expect(await mine(a, "Marching jacket 114")).toBeUndefined();

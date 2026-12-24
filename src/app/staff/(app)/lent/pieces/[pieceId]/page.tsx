@@ -55,7 +55,10 @@ export default async function LentPiecePage({ params }: { params: Promise<{ piec
           : free && p.state === "set_aside" ? <PiecePress key="back" label={`Put ${p.number} back in use`} variant="filled" act={move.bind(null, "back_in_use")} /> : undefined} />}>
         {mayAsk && <p className="hint">{"steps" in lost.ask ? "You check the amount before the family is asked." : lost.ask.why}</p>}
         {lost?.asked && lost.payments === "byHand" && can(ctx.effective, "Season.Steps.Read") && (
-          <p className="link-line">{lost.called}&apos;s family was asked to pay for {p.number}. <Link href={`/staff/seasons/${lost.asked.seasonId}/requirements/${lost.asked.requirementId}`}>See the payment</Link></p>
+          <div>
+            <p>{lost.called}&apos;s family was asked to pay for {p.number}.</p>
+            <Link className="link-line" href={`/staff/seasons/${lost.asked.seasonId}/requirements/${lost.asked.requirementId}`}>See the payment</Link>
+          </div>
         )}
         {!mayChange && <Notice tone="info" live="none">Only staff who may keep the lent items can change them.</Notice>}
         {mayChange && !p.itemActive && <Notice tone="info" live="none">{p.itemName} is retired, so its pieces can&apos;t be changed.</Notice>}

@@ -122,7 +122,7 @@ export async function putBackInUse(loanId: string, o: LentOp): Promise<Done> {
     await writeAudit({ actor: o.actor, action: "lent.loan.found", permission: o.permission, targetType: "student", targetId: l.studentId, ip: o.ip,
       before: { student: l.student, loanId: l.id, ...said(l.piece), state: "lost" }, after: { state: "ready" } }, tx);
     const owed = (await paymentTracking(tx)).kind === "byHand" && (await askedFor(tx, l.id)).length > 0;
-    return { ok: true as const, message: `Number ${l.piece.number} is ready to lend.${owed ? ` ${calledWords(l.student)}'s family was asked to pay for it. That payment stays until you remove it from the season.` : ""}` };
+    return { ok: true as const, message: `Number ${l.piece.number} is ready to lend.${owed ? ` The payment ${calledWords(l.student)}'s family was asked for stays until you remove it from the season.` : ""}` };
   });
 }
 
