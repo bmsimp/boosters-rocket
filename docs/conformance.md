@@ -56,13 +56,13 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
 | Club files | 10 | 0 | 0 | 0 | 0 |
 | Lent items | 18 | 0 | 0 | 0 | 1 |
-| Dues paid online | 10 | 0 | 0 | 0 | 0 |
+| Dues paid online | 18 | 0 | 0 | 0 | 0 |
 | Groups for messages | 8 | 0 | 0 | 0 | 0 |
 | Messages to one family | 10 | 0 | 0 | 0 | 0 |
 | Scheduled messages | 10 | 0 | 0 | 0 | 0 |
 | Finding, pinning and stopping messages | 10 | 0 | 0 | 0 | 0 |
 | Fundraising credit | 14 | 0 | 0 | 0 | 0 |
-| **All** | **453** | **6** | **3** | **22** | **9** |
+| **All** | **461** | **6** | **3** | **22** | **9** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -839,8 +839,9 @@ named by file; those of `lent-items.test.ts` unless another is named.
 
 ## Dues paid online
 
-`docs/superpowers/specs/2026-12-21-online-dues-payment-design.md`, its slice D1, proved with a test plugin: no installed
-service takes dues yet. Slices D2 to D4 (Stripe with the fee and the email, Square, the staff page) have no rows yet.
+`docs/superpowers/specs/2026-12-21-online-dues-payment-design.md`, its slices D1 and D4, proved with a test plugin: no
+installed service takes dues yet. Slices D2 and D3 (Stripe with the fee and the email, and Square) have no rows yet. Tests of P.11 on are in
+`dues-staff.test.ts` unless named.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
@@ -854,6 +855,14 @@ service takes dues yet. Slices D2 to D4 (Stripe with the fee and the email, Squa
 | P.8 | The service is chosen in one audited write, beside the store's; no change, and no Disconnect, while a payment isn't finished (4, 6) | Built | `setDuesService()`; `dues.test.ts` "which service takes dues" |
 | P.9 | A requirement, step or season with a dues payment can't be removed (4) | Built | `src/lib/seasons/setup.ts`; `dues.test.ts` "a requirement, step or season with a dues payment…" |
 | P.10 | A payment stays with the family that made it when the student moves; it counts for the student, and the new family never reads that anyone paid (6, the owner 2026-12-23) | Built | `partStanding()`; `dues.test.ts` "a student moves to another family" |
+| P.11 | Dues payments lists every payment, the newest first, a season at a time, there only while a service is chosen or a payment exists; each opening audited (3) | Built | `src/lib/dues/staff.ts`; "is there while a service is chosen…", "lists one season's payments…" |
+| P.12 | Download payments: the season shown, for the treasurer, with formulas made text (3) | Built | `payments/download/route.ts`; "downloads what the page shows…" |
+| P.13 | Paid more than was owed is found from marks, credit, a lowered amount and a waiver, and Keep the extra settles it once (3) | Built | `extraOn()`, `looks.ts`, `settle.ts`; "Needs a look"; `fundraising-rules.test.ts` |
+| P.14 | A part refund of several lines is placed by staff, and what is placed is owed again (3) | Built | `chooseRefund()`; "a part refund of several lines asks what it was for…" |
+| P.15 | A short payment is listed, marks nothing paid, and closes once its refund is read (3) | Built | `cameInShort()`; "a short payment is listed with what came in…" |
+| P.16 | The staff home says how many need a look, a count alone, to those who may read them (3) | Built | `src/app/staff/(app)/dues-home.ts`; "someone who may only read sees it without the buttons…" |
+| P.17 | Mark paid closes the family's open payment at the service first, and is refused when it can't be closed or came in meanwhile (3) | Built | `closeForMark()`, `markPaid()`; "Mark paid and a payment open online" |
+| P.18 | The progress page says what was paid online, on which service and when, with no Undo for it; parents' words don't change (3) | Built | `on-lines.ts`; "the progress page and what parents read" |
 
 ## Groups for messages
 

@@ -105,7 +105,7 @@ const DISABLED_REASONS = ["no_active_students", "removed", "inactive", "family_i
  * from the third, Home offers a passkey no more and Sign-in settings is the place to add one (open question 31). Kept
  * by everything that ends or resets a person's sign-in, a staff reset included; never shown, sent to the browser or
  * audited.
- * `message_emails` (migration 0113): whether the person gets club messages by email, on until they turn it off, on
+ * `message_emails` (migration 0114): whether the person gets club messages by email, on until they turn it off, on
  * Display or from an email's own link (src/lib/parents/message-emails.ts). Theirs alone, for every family they guard;
  * every other email, and a push, goes whatever it says.
  */
@@ -1181,7 +1181,7 @@ export const requirementAnswer = pgTable("requirement_answer", {
  * the dues and the online fee (0 until the fee is built). Its state moves only forward: open, clearing (a bank payment on its way), then paid or closed
  * unpaid; a paid one may become refunded. `taken_cents` and `refunded_cents` are what the service said it took and gave
  * back when it was last read, never worked out here: an open one with `taken_cents` arrived short, and is never paid.
- * `settled_at` and `settled_by` are for what staff settle (slice D4). Kept (KEPT_TABLES); no QuickBooks id is in it.
+ * `settled_at` and `settled_by` say who last settled what needed a person on it, and when (src/lib/dues/settle.ts). Kept (KEPT_TABLES); no QuickBooks id is in it.
  */
 export const duesPayment = pgTable("dues_payment", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -1231,6 +1231,7 @@ export const duesPaymentLine = pgTable("dues_payment_line", {
   forName: text("for_name"),
   cents: integer("cents").notNull(),
   refundedCents: integer("refunded_cents").notNull().default(0),
+  keptCents: integer("kept_cents").notNull().default(0), // paid over what is owed, and staff kept it (docs/agents/dues.md, "Needs a look")
   underway: boolean("underway").notNull(),
   position: integer("position").notNull(),
   createdAt: created(),
@@ -1243,6 +1244,7 @@ export const duesPaymentLine = pgTable("dues_payment_line", {
   index("dues_payment_line_student_ix").on(t.studentId),
   check("dues_payment_line_one_subject", sql`num_nonnulls(${t.familyId}, ${t.studentId}) = 1`),
   check("dues_payment_line_cents", sql`${t.cents} > 0 and ${t.refundedCents} >= 0 and ${t.refundedCents} <= ${t.cents}`),
+  check("dues_payment_line_kept", sql`${t.keptCents} >= 0 and ${t.keptCents} <= ${t.cents}`),
 ]);
 
 /**

@@ -25,12 +25,25 @@ export type CameOff = { paid?: { cents: number; byOthers: number }; credit?: { c
 export const leftOn = (owedCents: number, { paid, credit }: CameOff): number => Math.max(0, owedCents - (credit?.cents ?? 0) - (paid?.cents ?? 0));
 
 /**
+ * How much more than was owed a line has, which leftOn() can't say since it stops at zero: what was marked by hand, the
+ * credit used and what was paid online, less the amount, and never more than was paid online. The one rule for it
+ * (docs/agents/dues.md, "Needs a look"). On a waived line, what came in after the waiver is extra, and what was paid before
+ * isn't. With no amount set, nobody has said how much is too much.
+ */
+export function extraOn(owedCents: number | null, off: CameOff, by: { markedCents: number; afterWaiverCents: number }): number {
+  if (!owedCents) return 0;
+  const paid = off.paid?.cents ?? 0;
+  return Math.min(paid, Math.max(by.markedCents + (off.credit?.cents ?? 0) + paid - owedCents, by.afterWaiverCents, 0));
+}
+
+/**
  * How a payment tracked by hand reads with a part of it paid online (docs/superpowers/specs/2026-12-21-online-dues-payment-design.md,
  * section 4) or taken off by fundraising credit (docs/superpowers/specs/2026-12-22-fundraising-credit-design.md, sections 2
  * and 3): met once nothing is left (leftOn()), "$90.00 left of $150.00" before that, with the credit beside it. With no
  * amount on it any more, nobody has said how much is enough. To a parent (`reader`), what another family paid or had
  * taken off before the student moved to this one counts, and the words say only what is owed now, never that anyone
- * paid (the owner, 2026-12-23). To staff, credit is said in the line itself.
+ * paid (the owner, 2026-12-23). To staff, what was paid online is said ("$60.00 of
+ * $150.00 paid"), and credit in the line itself.
  */
 export function partStanding(r: Pick<RequirementFields, "owedCents">, off: CameOff, reader: "parent" | "staff"): Standing {
   const paid = off.paid ?? { cents: 0, byOthers: 0 }, credit = off.credit ?? { cents: 0, byOthers: 0 };
@@ -42,6 +55,7 @@ export function partStanding(r: Pick<RequirementFields, "owedCents">, off: CameO
   const left = leftOn(r.owedCents, off), mine = credit.cents - (reader === "parent" ? credit.byOthers : 0);
   if (left === 0) return mine >= r.owedCents && paid.cents === 0 ? PAID_WITH_CREDIT : PAID;
   if (reader === "staff" && mine > 0) return { met: false, words: `${formatMoney(mine)} fundraising credit, ${formatMoney(left)} left` };
+  if (reader === "staff") return { met: false, words: `${formatMoney(paid.cents)} of ${formatMoney(r.owedCents)} paid` };
   const standing = others > 0 ? owedStanding({ owedCents: left }) : { met: false, words: `${formatMoney(left)} left of ${formatMoney(r.owedCents)}` };
   return reader === "parent" && mine > 0 ? { ...standing, creditCents: mine } : standing;
 }

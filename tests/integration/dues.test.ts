@@ -467,7 +467,7 @@ describe("a student moves to another family", () => {
     expect(await words(id)).toBe("$40.00 owed");
     // Staff read the whole of it.
     const staffReads = await loadRequirementProgress(season.requirementIds[CAMP]!, "all");
-    expect(JSON.stringify(staffReads)).toContain("$40.00 left of $150.00");
+    expect(JSON.stringify(staffReads)).toContain("$110.00 of $150.00 paid");
   });
 
   it("once paid in full: Paid, and with no amount set the new family reads as if nothing was paid", async () => {

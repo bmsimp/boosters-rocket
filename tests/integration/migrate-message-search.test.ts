@@ -11,7 +11,7 @@ import { scratchDatabase } from "../setup/database-url";
 import { dropScratchDatabase, makeScratchDatabase } from "../setup/worker-databases";
 
 /**
- * Migration 0113 (messages next, issue #279): a version saved before it gets the very text a save writes today
+ * Migration 0114 (messages next, issue #279): a version saved before it gets the very text a save writes today
  * (searchText(), src/lib/messages/search.ts), every parent goes on getting club messages by email, and nothing is pinned.
  */
 const { name: NAME, url: DB_URL } = scratchDatabase("migrate_msg_search");
@@ -44,7 +44,7 @@ const VERSIONS: { title: string; body: MessageBody }[] = [
   { title: "Empty", body: { type: "doc", content: [] } },
 ];
 
-describe("migration 0113: messages can be found, pinned and not emailed", { timeout: 60_000 }, () => {
+describe("migration 0114: messages can be found, pinned and not emailed", { timeout: 60_000 }, () => {
   beforeAll(async () => {
     await makeScratchDatabase("migrate_msg_search");
     await migrateWith(migrationsBefore("message_pin_search_emails"));

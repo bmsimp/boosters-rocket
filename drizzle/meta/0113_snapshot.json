@@ -1,5 +1,5 @@
 {
-  "id": "43ae5dcd-ef22-4429-801d-5dde3583e383",
+  "id": "13597bd5-36c7-47cd-94e7-20c67af6d59b",
   "prevId": "6304cf06-6559-4f86-908d-9e5d49ed9b1b",
   "version": "7",
   "dialect": "postgresql",
@@ -2618,37 +2618,9 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
-        },
-        "pinned_at": {
-          "name": "pinned_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pinned_by": {
-          "name": "pinned_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
-        "message_one_pinned_uq": {
-          "name": "message_one_pinned_uq",
-          "columns": [
-            {
-              "expression": "(\"pinned_at\" is not null)",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"message\".\"pinned_at\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "message_family_ix": {
           "name": "message_family_ix",
           "columns": [
@@ -2727,14 +2699,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "message_pinned_by_with_at": {
-          "name": "message_pinned_by_with_at",
-          "value": "(\"message\".\"pinned_by\" is null) = (\"message\".\"pinned_at\" is null)"
-        },
-        "message_family_never_pinned": {
-          "name": "message_family_never_pinned",
-          "value": "\"message\".\"pinned_at\" is null or \"message\".\"audience\" <> 'family'"
-        },
         "message_family_with_audience": {
           "name": "message_family_with_audience",
           "value": "(\"message\".\"audience\" = 'family') = (\"message\".\"family_id\" is not null) or (\"message\".\"family_id\" is null and \"message\".\"deleted_at\" is not null)"
@@ -3063,6 +3027,13 @@
           "notNull": true,
           "default": 0
         },
+        "kept_cents": {
+          "name": "kept_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "underway": {
           "name": "underway",
           "type": "boolean",
@@ -3254,6 +3225,10 @@
         "dues_payment_line_cents": {
           "name": "dues_payment_line_cents",
           "value": "\"dues_payment_line\".\"cents\" > 0 and \"dues_payment_line\".\"refunded_cents\" >= 0 and \"dues_payment_line\".\"refunded_cents\" <= \"dues_payment_line\".\"cents\""
+        },
+        "dues_payment_line_kept": {
+          "name": "dues_payment_line_kept",
+          "value": "\"dues_payment_line\".\"kept_cents\" >= 0 and \"dues_payment_line\".\"kept_cents\" <= \"dues_payment_line\".\"cents\""
         }
       },
       "isRLSEnabled": false
@@ -6793,13 +6768,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "search_text": {
-          "name": "search_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
         }
       },
       "indexes": {
@@ -7414,13 +7382,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
-        },
-        "message_emails": {
-          "name": "message_emails",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
         },
         "created_at": {
           "name": "created_at",

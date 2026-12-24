@@ -41,7 +41,7 @@ What this covers: messages staff post to every family, to chosen groups of stude
 
 ## One message pinned to the top (issue #279)
 
-- **Stored** as `message.pinned_at` with `pinned_by` (migration `0113_message_pin_search_emails`; a check holds them together). A unique index allows one pinned row in the club, and a check refuses one to a single family.
+- **Stored** as `message.pinned_at` with `pinned_by` (migration `0114_message_pin_search_emails`; a check holds them together). A unique index allows one pinned row in the club, and a check refuses one to a single family.
 - **Anyone who may post** may pin one and take it down (`pinMessage()`, `unpinMessage()`, `staff.ts`; `pin-message.tsx`), its poster or not. One to a single family has no button and is refused as an unknown id is, whoever asks. One for groups may be pinned, and only those it is for meet it.
 - **It replaces only the one the press was told of.** The button sends the id its dialog named (`replaces`, null for none); when another is pinned by then, nothing changes and the answer names it. Both writes take one advisory lock first, so two people at once get one pinned message and an answer each.
 - **First in the parents' Messages and the staff list, and nowhere else.** The poster's profile and Home's card stay newest first. It queues no email and no push, and makes nothing new again.

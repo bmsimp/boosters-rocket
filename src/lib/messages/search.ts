@@ -13,7 +13,7 @@ export const SEARCH_AFTER = 10;
 export const SEARCH_MAX = 100;
 
 /**
- * Text as it is compared: no accents, no capitals, one space between words. Migration 0113 does exactly this in SQL to
+ * Text as it is compared: no accents, no capitals, one space between words. Migration 0114 does exactly this in SQL to
  * the versions saved before it, and tests/integration/migrate-message-search.test.ts holds the two together: change one
  * and every stored `search_text` needs filling again.
  */
