@@ -229,7 +229,8 @@ families see the copy. After a failure it tries again in 1 hour, then in 6, then
 ## Stripe
 
 Shown only while the club's store is in Stripe, Stripe Tax is on and Stripe says its tax setup isn't finished. There is
-no line when all is well, or when Stripe doesn't answer within 3 seconds.
+no line when all is well, when Stripe doesn't answer within 3 seconds, or when the club's Stripe key can't read the tax
+setup, which Stripe's card on Settings, Store says.
 
 - **"Needs attention"**, "Stripe can't work out sales tax, so families can't check out.": press **Open Settings, Store**,
   then **Open tax setup in Stripe** on Stripe's card. Finish what Stripe asks for, often the club's address, and press

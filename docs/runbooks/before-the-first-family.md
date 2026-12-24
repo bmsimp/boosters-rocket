@@ -947,13 +947,16 @@ Only if the club will have Stripe add sales tax, still in test mode, before that
   **Pass:** Stripe's page asks for the address and shows the tax before you pay; the order reads **Paid** with the same
   tax and total as Stripe's page; and Store orders shows the tax under the total. Record this one on
   [#181](https://github.com/bmsimp/boosters-rocket/issues/181). **If not:** note what each page says.
-- **6c. Try the odd ones.** Buy one item whose price in Stripe already includes tax; set a pickup place on a clothing
+- **6c. Try the odd ones.** Buy one item whose price in Stripe has no tax behavior, with no default set in Stripe's tax
+  settings; buy one whose price already includes tax; set a pickup place on a clothing
   product in Stripe and buy it with an address in another town; and type an address Stripe can't place.
-  **Pass:** the first goes through, and the order says its total includes the tax; the second is taxed for the pickup
-  place; the third is refused or put right on Stripe's own page, with nothing charged. **If not:** note which one and
-  what Stripe's page said.
-- **6d. Try a restricted key and an unfinished setup.** Connect a restricted key without Stripe's `tax_settings_read`
-  permission, then one with it. If Stripe lets you undo its tax setup (its head office address), do so with tax on and
+  **Pass:** the first goes through; the second does too, and its order says its total includes the tax; the third is
+  taxed for the pickup place; the last is refused or put right on Stripe's own page, with nothing charged. **If not:** note which one and
+  what Stripe's page said. If the first is refused, "Stripe's prices have changed" is the wrong thing to tell a family:
+  say so on [#181](https://github.com/bmsimp/boosters-rocket/issues/181) before a club uses this.
+- **6d. Try a restricted key and an unfinished setup.** With no order waiting, press
+  **Disconnect Stripe** and connect a restricted key that did checks 4 and 5 but lacks Stripe's `tax_settings_read`
+  permission; then disconnect again and connect one with it. If Stripe lets you undo its tax setup (its head office address), do so with tax on and
   check out. **Pass:** the first says the key can't read the club's tax setup, and the second can turn tax on; the
   checkout is refused with "The club's store can't take payments right now", and Health has a Stripe line.
   **If not:** note the words shown. Connecting another key turns Stripe Tax off: turn it on again after.
