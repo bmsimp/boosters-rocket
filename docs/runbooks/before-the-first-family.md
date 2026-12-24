@@ -914,6 +914,12 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
    order of an untaxed item says nothing of tax; Store orders has it under **Ready to pick up**; and
    the other family's Store page doesn't show it. In Square, the order names the student by first name only, and no
    family name or email the portal sent. **If not:** press **Check again** on the order, and note what it says.
+   Then ship one. Put one sales tax on every item in Square. In Settings, Store, tick **Families can have orders
+   shipped** at $8.00, and in Store items mark an item **Can ship**. Buy it with **Ship it**, and pay.
+   **Pass:** Square's page shows the item, Shipping $8.00 and one tax on both, once each, and asks for no address; the
+   order reads **Paid** with the same total and tax, and is in **To ship**. In Square, the order holds no address.
+   Then take the tax off one item in Square and ship another order. **Pass:** the shipping has no tax.
+   **If not:** note what Square's page and order show for shipping and tax, and don't turn shipping on for families.
 3. **Refund one, and leave one unpaid.** Refund the paid order in Square. Make another order and don't pay it.
    **Pass:** the first reads refunded within 15 minutes; the second closes after a day, its page says nothing was
    charged, its pieces can be bought again, and its old payment page takes no payment. **If not:** note which part
@@ -931,6 +937,14 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
    **Pass:** Stripe's page shows the portal's total; it brings you back to the order, which reads **Paid**; the count is
    now 1; and the other family sees nothing of it. In Stripe, the payment carries no family name or email but what was
    typed on Stripe's page. **If not:** press **Check again**, and note what it says.
+   Then ship one: tick **Families can have orders shipped** at $8.00 and mark an item **Can ship**, as in
+   check 2, and buy it with **Ship it**. **Pass:** Stripe's page shows Shipping $8.00 and asks for no shipping address, and the order reads
+   **Paid** at the portal's total and is in **To ship**. **If not:** when you press pay and read "Stripe's prices
+   have changed", either Stripe counts shipping in its subtotal, or it refused the request. Stripe's own request log
+   (Developers, Logs) says which: note it, and leave shipping off.
+   Do the same with a restricted key (`rk_test_`), and note which permissions it needed for shipping.
+   Once the portal can use Stripe Tax, do it again with Stripe Tax on. **Pass:** the tax is for the parcel's address,
+   not the billing address.
 6. **Refund one, and leave one unpaid**, as in check 3, in Stripe. **Pass** and **If not** are the same. Then, with
    nothing waiting, **Disconnect Stripe** and connect the club's live key before families pay: test mode takes no money.
    A Stripe order carries no sales tax, even with Stripe Tax on; ask the treasurer whether that will do.

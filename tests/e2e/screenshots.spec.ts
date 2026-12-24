@@ -1826,6 +1826,92 @@ test("the Square store, for the owner to look at", async ({ page, context }, inf
 });
 
 /**
+ * Shipping paid on Square and on Stripe (docs/superpowers/specs/2026-12-22-store-shipping-design.md, slice H3), for the
+ * owner to look at: Store settings with Ship orders on, the bag with Ship it chosen, and a paid order to ship, on each.
+ * The seed's portal store is turned into each service's for this test alone and put back after, whatever happens.
+ * Nothing calls either service: no press is made but choosing Ship it, which reads the portal's own records.
+ */
+test("shipping on Square and Stripe, for the owner to look at", async ({ page, context }, info) => {
+  test.setTimeout(120_000);
+  page.setDefaultTimeout(10_000);
+  const [where] = await sql`SELECT value FROM setting WHERE key = 'store.where'`;
+  const [on] = await sql`SELECT value FROM setting WHERE key = 'plugins.on'`;
+  const [shipping] = await sql`SELECT value FROM setting WHERE key = 'store.shipping'`;
+  const items = await sql`SELECT id, ships FROM store_item WHERE source = 'portal'`;
+  const [own] = await sql`SELECT family_id, placed_by FROM store_order WHERE id = ${E2E_STORE.ownPaid}`;
+  const order = "57a0e000-0000-4000-8000-0000000000d2";
+  const picture = async (name: string) => {
+    await settle(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), name).toBeLessThanOrEqual(0);
+    await page.screenshot(shot(name, info.project.name));
+  };
+  const clearOrder = async () => {
+    await sql`DELETE FROM store_order_address WHERE order_id = ${order}`;
+    await sql`DELETE FROM store_order_line WHERE order_id = ${order}`;
+    await sql`DELETE FROM store_order WHERE id = ${order}`;
+  };
+  const staffCookies = await context.cookies();
+  await clearOrder();
+  try {
+    await sql`INSERT INTO setting (key, value) VALUES ('store.shipping', ${sql.json({ on: true, flatCents: 800, heavyCents: 300 })})
+      ON CONFLICT (key) DO UPDATE SET value = excluded.value`;
+    // Connected: a page reads each row, never its key (stand-ins here), and asks the service nothing.
+    await sql`INSERT INTO square_connection (id, token_mode, token_environment, merchant_id, merchant_name, location_id, location_name, access_token_ciphertext, access_token_key_id, connected_at)
+      VALUES ('singleton', 'relay', 'production', 'MLE2ESELLER', 'FZN Band Boosters', 'LE2EMAIN', 'Booster table', 'not-a-token', 'none', now())`;
+    await sql`INSERT INTO stripe_connection (id, way, account_id, account_name, livemode, key_ciphertext, key_key_id, connected_at)
+      VALUES ('singleton', 'own', 'acct_e2eBoosters', 'FZN Band Boosters', true, 'not-a-key', 'none', now())`;
+    for (const service of ["square", "stripe"] as const) {
+      const name = service === "square" ? "Square" : "Stripe";
+      await sql`UPDATE setting SET value = ${sql.json({ where: service })} WHERE key = 'store.where'`;
+      await sql`UPDATE setting SET value = ${sql.json([...(on!.value as string[]).filter((k) => k !== "square" && k !== "stripe"), service])} WHERE key = 'plugins.on'`;
+      await sql`UPDATE store_item SET source = ${service}, source_id = 'SHIPITEM' || substr(md5(id::text), 1, 12), ships = 'yes' WHERE id = ANY(${items.map((i) => i.id as string)})`;
+      await sql`UPDATE store_option SET source_id = 'SHIPVAR' || substr(md5(id::text), 1, 12) WHERE item_id = ANY(${items.map((i) => i.id as string)})`;
+      // Paid there, the tax Square added on the items and the shipping; Stripe adds none.
+      await sql`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, ship_cents, pay_plugin, provider_ref, paid_at, taken_cents, tax_cents)
+        VALUES (${order}, ${own!.family_id}, ${own!.placed_by}, ${service}, 'paid', 4000, 800, ${service}, 'E2ESHIPPEDORDER', now(), ${service === "square" ? 4300 : 4000}, ${service === "square" ? 300 : null})`;
+      await sql`INSERT INTO store_order_line (order_id, option_id, item_name, option_name, for_name, quantity, price_cents)
+        VALUES (${order}, ${E2E_STORE.hoodieAdultM}, 'Band hoodie', 'Adult M', 'Xochitl', 1, 3200)`;
+      await sql`INSERT INTO store_order_address (order_id, name, line1, line2, city, state, zip) VALUES (${order}, 'Zelda Quetzalcoatl', '12 Example Street', 'Apt 4', 'Springfield', 'IL', '62701')`;
+
+      await context.clearCookies();
+      await context.addCookies(staffCookies);
+      for (const scheme of SCHEMES) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.goto("/staff/settings/store");
+        await expect(page.getByRole("heading", { name: "Shipping" })).toBeVisible();
+        await expect(page.getByText("Square doesn't change tax by address.")).toHaveCount(service === "square" ? 1 : 0);
+        await picture(`${service}-ship-settings-${scheme}`);
+      }
+      await context.addCookies([parentSessionCookie()]);
+      for (const scheme of SCHEMES) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.goto("/store/bag");
+        await page.getByRole("radio", { name: /^Ship it/ }).check();
+        await expect(page.getByLabel("ZIP code")).toBeVisible();
+        await expect(page.getByRole("button", { name: new RegExp(`^Pay .*on ${name}$`) })).toBeVisible();
+        await picture(`${service}-ship-bag-${scheme}`);
+        await page.goto(`/store/orders/${order}`);
+        await expect(page.getByText("12 Example Street").first()).toBeVisible();
+        await picture(`${service}-ship-order-${scheme}`);
+      }
+      await clearOrder();
+    }
+  } finally {
+    await clearOrder();
+    for (const i of items) {
+      await sql`UPDATE store_option SET source_id = NULL WHERE item_id = ${i.id}`;
+      await sql`UPDATE store_item SET source = 'portal', source_id = NULL, ships = ${i.ships} WHERE id = ${i.id}`;
+    }
+    await sql`DELETE FROM square_connection`;
+    await sql`DELETE FROM stripe_connection`;
+    if (shipping) await sql`UPDATE setting SET value = ${sql.json(shipping.value as object)} WHERE key = 'store.shipping'`;
+    else await sql`DELETE FROM setting WHERE key = 'store.shipping'`;
+    await sql`UPDATE setting SET value = ${sql.json(where!.value as object)} WHERE key = 'store.where'`;
+    await sql`UPDATE setting SET value = ${sql.json(on!.value as string[])} WHERE key = 'plugins.on'`;
+  }
+});
+
+/**
  * The public shop, slice S1 (docs/superpowers/specs/2026-12-22-public-shop-design.md), for the owner to look at: the shop
  * and an item with no sign-in, light and dark, the not-found and the closed shop, and Store items with its Public shop
  * column, two rows ticked and the press's Drawer open. The shop is open for this test alone; nothing is saved.

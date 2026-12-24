@@ -19,7 +19,7 @@ in", as the sign-in release built them; and, for how the portal connects to Quic
 for accounting as a plugin, `docs/superpowers/specs/2026-11-28-accounting-plugin-design.md` (rows A.1 to A.30); and,
 for the club store, `docs/superpowers/specs/2026-11-29-store-plugin-design.md` (the S rows), with its sales tax as
 `docs/superpowers/specs/2026-12-22-store-sales-tax-design.md` has it and its shipping as
-`docs/superpowers/specs/2026-12-22-store-shipping-design.md` has it (slices H1 and H2); for forms signed in
+`docs/superpowers/specs/2026-12-22-store-shipping-design.md` has it (slices H1 to H3); for forms signed in
 the portal, `docs/superpowers/specs/2026-12-21-signing-design.md` (rows F.1 to F.10); and, for students' health details,
 `docs/superpowers/specs/2026-12-21-health-details-design.md` (the H rows); and, for staff who sign in with a passkey or a
 password the portal keeps, `docs/superpowers/specs/2026-12-21-staff-portal-sign-in-design.md` (the SP rows).
@@ -666,12 +666,12 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 
 ### Shipping
 
-`docs/superpowers/specs/2026-12-22-store-shipping-design.md`, its slices H1 (issue #354) and H2 (issue #407). No installed store
-can charge for shipping yet, so a test plugin pays. Stripe and Square (H3) and QuickBooks (H4) have no rows yet.
+`docs/superpowers/specs/2026-12-22-store-shipping-design.md`, its slices H1 (issue #354), H2 (issue #407) and H3
+(issue #465). In S.70 to S.87 a test plugin pays; S.88 to S.92 are Stripe and Square, against stand-ins. QuickBooks (H4) has no rows yet.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
-| S.70 | The club turns shipping on and sets its two amounts, an Admin alone, $0.00 to $100.00 each, and only where the store can charge for it (3, 6) | Built | `saveShipping()` (`src/lib/store/shipping-staff.ts`); `store-shipping.test.ts` "an Admin alone sets the amounts…", "can't turn it on, nor see its settings, with any store the portal has today" |
+| S.70 | The club turns shipping on and sets its two amounts, an Admin alone, $0.00 to $100.00 each, and only where the store can charge for it (3, 6) | Built | `saveShipping()` (`src/lib/store/shipping-staff.ts`); `store-shipping.test.ts` "an Admin alone sets the amounts…", "can't turn it on, nor see its settings, with QuickBooks or the booster table…" |
 | S.71 | Staff say which items can ship and which are heavy, many at once; pickup only to start (3) | Built | `setItemShips()`; `store-shipping.test.ts` "change which items can ship, many at once…" |
 | S.72 | The family chooses pickup or shipping, offered only when the whole bag can go, and gives a US address that starts as their own (2, 7) | Built | `bagShipping()` (`src/lib/store/shipping.ts`), `checkAddress()`; `store-shipping.test.ts` "offer the choice…", "refuses to ship an item that can only be picked up…", "checks the address again on the server…", "never ships an order paid at the booster table"; `tests/unit/store-shipping-rules.test.ts` |
 | S.73 | A flat amount an order and the extra for each heavy piece, the server's own; a change since the bag was drawn refuses with the new total (4, 8) | Built | `shipCents()`, `bagStamp()`; `store-shipping.test.ts` "charges the right amount for a %s bag…", "refuses an amount or a choice the family wasn't shown…" |
@@ -684,6 +684,11 @@ can charge for shipping yet, so a test plugin pays. Stripe and Square (H3) and Q
 | S.85 | Download addresses, and Shipping and Sent on in Download orders, which never holds an address (3, 7) | Built | `orders/addresses/route.ts`; `store-sending.test.ts` "Download addresses holds each order to send on a line…", "Download orders ends with Shipping and Sent on…" |
 | S.86 | The family reads when it was sent, by whom and its number, linked to USPS, UPS or FedEx alone; no address in any audit row, nor shown to another family (2, 7) | Built | `trackingLink()`; `store-sending.test.ts` "says when, by whom and its number…", "is never another family's…" |
 | S.87 | An order refunded late, its notice missed, leaves To ship, and its address goes as any refunded order's (5) | Built | `readBackOrders()`; `store-sending.test.ts` "is read back while it waits to be sent…" |
+| S.88 | Stripe and Square charge an order's shipping under the word "Shipping", are never told the address, and ask the family for none (6, 7) | Built; owner check: a shipped sandbox order on each (#181) | `shippingFields()` (`src/plugins/stripe/shipping.ts`, `src/plugins/square/shipping.ts`); `tests/unit/store-shipping-services.test.ts`; `store-stripe.test.ts` "sends a pickup order as before…"; `square.test.ts` the same |
+| S.89 | A payment page whose shipping is missing, different or doubled is closed, the bag given back and the address removed, even when added tax hides it; a changed price still says so (6) | Built; owner check: whether Stripe counts shipping in its subtotal | `shippingAsAsked()`, `subtotalDue()`; `store-stripe.test.ts` "closes a page whose shipping is %s…", "still says a price changed…"; `square.test.ts` "closes a page whose shipping is %s…", "closes a page whose shipping or items lack the tax asked for…" |
+| S.90 | On Square, shipping carries the taxes that are on every item sold there, and no item is taxed twice; Store settings says Square doesn't change tax by address (6) | Built; owner check: Square's sandbox | `taxesOnEveryItem()`; `square.test.ts` "puts a tax that is on every item on the shipping too…", "leaves a tax only some items have off the shipping", "can be turned on, and Store settings says…" |
+| S.91 | An order short by its shipping is never paid; one paid in full is Paid and in To ship (6) | Built | `square.test.ts` and `store-stripe.test.ts` "reads Paid and is in To ship once paid in full…" |
+| S.92 | Disconnecting works while paid orders wait to be sent, and a refund is seen once the same account is connected again; a refused key is still a failure | Built | `stripeStates()`, `squareOrderStates()`; `store-stripe.test.ts` "lets Stripe be disconnected while a paid order waits…", "still fails when Stripe refuses the key…"; `square.test.ts` "lets Square be disconnected…" |
 
 ## Students' health details
 

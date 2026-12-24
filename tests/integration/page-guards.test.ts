@@ -626,6 +626,7 @@ const PARENT_CODE_ELSEWHERE = [
   // family's checkout and Check again reach through the store's slots (the store spec's slice P2): no family's data.
   "src/plugins/stripe/keys.ts",
   "src/plugins/stripe/checkout.ts",
+  "src/plugins/stripe/shipping.ts",
   "src/plugins/stripe/orders.ts",
   "src/plugins/stripe/api.ts",
   "src/lib/push/mine.ts",

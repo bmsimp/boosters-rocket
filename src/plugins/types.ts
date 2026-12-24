@@ -781,12 +781,14 @@ export type Slots = {
     mayAddTax?(): Promise<boolean>;
     /**
      * Whether it can charge an order's shipping (docs/superpowers/specs/2026-12-22-store-shipping-design.md, section 6).
-     * Left out: it can't, so a club paid through it is offered no shipping. No installed plugin says so yet: Square and
-     * Stripe do in slice H3, QuickBooks in H4. One that says so checks, in `begin()`, that the shipping on what the source
+     * Left out: it can't, so a club paid through it is offered no shipping. Square and Stripe say so;
+     * QuickBooks doesn't (slice H4). One that says so checks, in `begin()`, that the shipping on what the source
      * made is the portal's, and closes the page when it isn't: added sales tax can hide a missing amount from the check of
      * what was paid.
      */
     ships?: true;
+    /** One sentence or two an Admin should know before shipping through it, drawn on Store settings' Shipping card. Left out: none. */
+    shipsNote?: string;
   };
   /**
    * Where orders stand at the source (the store spec, section 4), by its own ids: each id it knows, with its state.
