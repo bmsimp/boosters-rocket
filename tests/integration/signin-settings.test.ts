@@ -48,7 +48,7 @@ import { askAgainCodeAction, askAgainPasswordAction, askSetupLinkAction, changeP
 import { resetDb, seedParentSession, seedWorkingMail } from "../helpers/db";
 import { FAMILY_A, FAMILY_B, PROVEN_PASSWORD, identityNow, proveRecently, seedParentIn, seedSignedInParent, type SeededParent } from "../helpers/parent";
 import { seedParentSettings } from "../helpers/roster-cache";
-import { codeMailed } from "../helpers/parent-door";
+import { codeMailed, ensurePassword } from "../helpers/parent-door";
 import { seedEmailChange } from "../helpers/email-change";
 import { linkRows, mintLink, seedCode, seedDevice, seedPassword } from "../helpers/signin-links";
 import { appCode, authenticatorRows, backupCodeRows, seedAuthenticator, seedBackupCodes, wrongAppCode } from "../helpers/authenticator";
@@ -1283,7 +1283,7 @@ describe("the Passkeys box, drawn (slice SI-7b)", () => {
     await proveRecently(a.identity);
     asParent(a.identity);
     const box = passkeysBox(await renderPage(SignInSettingsPage));
-    expect(COPY.passkeyRemoveLastAppWordsStrict).toBe("This is your only passkey. If you remove it, each time you sign in we'll ask for your password and then the code from your authenticator app.");
+    expect(COPY.passkeyRemoveLastAppWordsStrict).toBe("This is your only passkey. If you remove it, each time you sign in we'll ask for the code from your authenticator app.");
     expect(box).toContain(html(COPY.passkeyRemoveLastAppWordsStrict));
     expect(box).not.toContain(html(COPY.passkeyRemoveLastAppWords));
     expect(box).toContain(">Remove<");
@@ -1383,6 +1383,7 @@ describe("Sign-in settings at Strict (slice SI-10b)", () => {
 
   it("the Family page says how they sign in at Strict", async () => {
     const a = await seedSignedInParent(FAMILY_A);
+    await ensurePassword(a.identity.email);
     await seedAuthenticator(a.identity.parentId);
     await seedParentSettings({ level: "strict" });
     asParent(a.identity);

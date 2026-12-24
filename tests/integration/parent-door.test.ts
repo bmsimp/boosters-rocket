@@ -424,6 +424,8 @@ describe("the parent door", () => {
       "/portal-account/microsoft/start": { window: 60, max: 180 }, "/portal-account/microsoft": { window: 60, max: 180 },
       // Signing in with one (issue #423).
       "/portal-account/google/sign-in": { window: 60, max: 180 }, "/portal-account/microsoft/sign-in": { window: 60, max: 180 },
+      // Setting up with one, from a set-up link's page (issue #443).
+      "/portal-account/google/set-up": { window: 60, max: 180 }, "/portal-account/microsoft/set-up": { window: 60, max: 180 },
     });
     expect((o.rateLimit as { enabled?: boolean } | undefined)?.enabled).toBeUndefined(); // Better Auth's default: on only in production
   });
@@ -476,7 +478,7 @@ describe("the parent door", () => {
     const reachable = ["/get-session", "/sign-out", "/portal-password/check", "/portal-code/resend", "/portal-code/check", "/portal-app/check",
       "/portal-passkey/check", "/passkey/generate-authenticate-options", "/passkey/generate-register-options", "/portal-passkey/add",
       "/portal-passkey/again", "/portal-account/google/start", "/portal-account/google", "/portal-account/microsoft/start", "/portal-account/microsoft",
-      "/portal-account/google/sign-in", "/portal-account/microsoft/sign-in", "/ok", "/error"];
+      "/portal-account/google/sign-in", "/portal-account/microsoft/sign-in", "/portal-account/google/set-up", "/portal-account/microsoft/set-up", "/ok", "/error"];
     // Path-parameter routes can't be listed in disabledPaths (it matches exact paths). Neither can do anything here:
     // there are no social providers to call back to, and /reset-password/:token only redirects with a reset row of
     // Better Auth's own verification table, which the portal never writes: a person's password is set and reset by the

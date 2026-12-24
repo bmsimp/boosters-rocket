@@ -12,7 +12,7 @@ const APP_LEFTOVERS = "Only the entry from the set-up you finished works, so you
 
 export const ENROLMENT_COPY = {
   title: "One more step",
-  lede: "The club now asks everyone for a passkey or an authenticator app as well as a password. It takes a minute, and you only do it once.",
+  lede: "The club now asks everyone for a passkey or an authenticator app too. It takes a minute, and you only do it once.",
   passkeyTitle: "Use a passkey",
   passkeyWhat: "A passkey signs you in with Face ID, your fingerprint, Windows Hello or your password manager. No code to type.",
   passkeyAdd: "Add a passkey",
@@ -20,7 +20,7 @@ export const ENROLMENT_COPY = {
   /** A browser with no WebAuthn, or the page at an address passkeys don't belong to: the app is the way. */
   passkeyNotHere: "This browser can't add a passkey. You can set up an authenticator app instead.",
   appTitle: "Use an authenticator app",
-  appWhat: "An app like Google or Microsoft Authenticator shows a new 6-digit code every 30 seconds. You'll enter it after your password each time you sign in.",
+  appWhat: "An app like Google or Microsoft Authenticator shows a new 6-digit code every 30 seconds. You'll enter it each time you sign in.",
   appSetUp: "Set up an authenticator app",
   appSetUpBusy: "Starting…",
   /** Under the set-up's QR code and key, in place of Sign-in settings' words, whose time is the asking-again window's. */
@@ -30,7 +30,7 @@ export const ENROLMENT_COPY = {
   appSetupReplaced: `You started a newer set-up in another window. Finish it there, or start again here. ${APP_LEFTOVERS}`,
   appSetupDoneElsewhere: `Your authenticator app is already set up, from another window. Please reload this page to carry on. ${APP_LEFTOVERS}`,
   donePasskey: "Done. Next time you sign in, use your passkey.",
-  doneApp: "Done. Next time you sign in, enter your password and then a code from your app.",
+  doneApp: "Done. Next time you sign in, we'll ask for a code from your app.",
   /** The backup codes beside a first passkey, as this page says it: nothing here asks again. */
   backupCodesKeepPasskey: "Each code works once, in place of your passkey, when you sign in. If you lose the device with your passkey, they're how you get in, so keep them safe somewhere else, like on paper. We won't show them again.",
   saved: "I've saved my backup codes somewhere safe",

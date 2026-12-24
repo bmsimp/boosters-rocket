@@ -428,8 +428,8 @@ how each rule is built is `docs/agents/sign-in.md`. The pages are `/sign-in`, `/
 
 ## Parents sign in with Google or Microsoft
 
-`docs/superpowers/specs/2026-12-21-parent-google-microsoft-sign-in-design.md`, by its slices (section 7). Slices 1
-to 3 are built; what it doesn't name isn't.
+`docs/superpowers/specs/2026-12-21-parent-google-microsoft-sign-in-design.md`, by its slices (section 7). All four
+slices are built.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
@@ -437,13 +437,13 @@ to 3 are built; what it doesn't name isn't.
 | G.2 | Apps of their own, never the staff ones (section 4) | Built | Saving a parents' app refuses the staff app's client ID; a staff save isn't held to it. `saveProvider()` (`src/lib/auth/providers.ts`); `parent-provider-settings.test.ts` "refuses the staff sign-in app, before asking Google", "refuses the staff sign-in app, before the check and if it is saved during one" |
 | G.3 | Each has its steps, its values and a check; a secret is sealed, and never reaches a page or an audit row (section 4) | Built | `checkParentGoogle()` (`src/lib/auth/provider-checks.ts`); `parent-provider-settings.test.ts` "checks, seals and saves, audited in words that hold no secret", "saves nothing Google refuses" |
 | G.4 | Google's page says a home page and a privacy policy are needed, and that the club gives its own (section 4) | Built | `parent-provider-settings.test.ts` "say what the club needs first" |
-| G.5 | An on and off switch for each, audited; turning one off says first how many parents use only it, and keeps every connection and session (sections 4 and 5) | Built | `switchAccounts()` (`src/lib/parents/account-switch.ts`); `account-switch.test.ts` "turns each on and off, audited with before and after", "two at once lose neither", "turning off keeps every connection and session" |
-| G.6 | A signed-in parent connects an account and disconnects it, with the ten-minute proof; another person's account is refused without saying so; the only way in can't be disconnected (sections 2, 3 and 6) | Built | `src/lib/auth/parent-account-trip.ts`, `src/lib/parents/connected-accounts.ts`; `connected-accounts.test.ts`, `connected-accounts-pages.test.ts`, `tests/e2e/connected-accounts.spec.ts` |
+| G.5 | An on and off switch for each, audited; turning one off says first how many parents use only it, and keeps every connection and session (sections 4 and 5) | Built | `switchAccounts()` (`src/lib/parents/account-switch.ts`); `account-switch.test.ts` "turns each on and off, audited with before and after", "two at once lose neither", "turning off keeps every connection and session"; the count goes by `ways-in.ts`: `ways-in.test.ts` "counts a parent whose only other way is a passkey from an earlier address" |
+| G.6 | A signed-in parent connects an account and disconnects it, with the ten-minute proof; another person's account is refused without saying so; the only way in can't be disconnected (sections 2, 3 and 6) | Built | `src/lib/auth/parent-account-trip.ts`, `src/lib/parents/connected-accounts.ts`; `connected-accounts.test.ts`, `connected-accounts-pages.test.ts`, `tests/e2e/connected-accounts.spec.ts`; the only way in, a passkey's too: `src/lib/parents/ways-in.ts`, `ways-in.test.ts` "the last way in is never taken away" |
 | G.7 | Each new connection is emailed to the parent (section 2) | Built | `accountConnected` (`src/lib/email-templates/catalog.ts`); `connected-accounts.test.ts`, `mail-templates.test.ts` |
 | G.8 | A changed sign-in email and an Admin's reset disconnect, each telling the parent by email (a changed email by one of its own, the owner's answer of 2026-12-23); signing out everywhere, a password change, a block and Strict don't (section 5) | Built | `moveSigninEmail()` and `resetSignin()`, both through `dropConnectedAccounts()`; `connected-accounts.test.ts` |
 | G.9 | A parent's page tells staff which kind is connected, never its address (section 4) | Built | `src/app/staff/(app)/parents/[id]/page.tsx`; `connected-accounts-pages.test.ts` |
-| G.10 | A connected account signs its parent in, in the password's place and never a passkey's or an authenticator app's; every refusal is one sentence (sections 1, 3, 5 and 6) | Built | `src/lib/parents/account-signin.ts`, `signinStands()` (`signin-codes.ts`); `account-signin.test.ts`, `tests/e2e/account-sign-in.spec.ts` |
-| G.11 | The set-up page's buttons, and connecting by a matching Google address (section 2) | Missing | Slice 4 |
+| G.10 | A connected account signs its parent in, in the password's place and never a passkey's or an authenticator app's; every refusal is one sentence (sections 1, 3, 5 and 6) | Built | `src/lib/parents/account-signin.ts`, `signinStands()` (`signin-codes.ts`); `account-signin.test.ts`, `tests/e2e/account-sign-in.spec.ts`; the first time, both ways: `account-first-time.test.ts` |
+| G.11 | The set-up page's buttons, and connecting by a matching Google address (section 2) | Built | `src/lib/parents/account-first-time.ts`, `src/app/sign-in/setup-accounts.tsx`; `account-first-time.test.ts`, `doors.test.ts` "with Google and Microsoft on", `tests/e2e/account-set-up.spec.ts` |
 
 ## Accounting as a plugin
 

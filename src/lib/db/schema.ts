@@ -393,7 +393,7 @@ export const parentConnectedAccount = pgTable("parent_connected_account", {
   provider: text("provider").$type<"google" | "microsoft">().notNull(),
   accountId: text("account_id").notNull(),
   shownEmail: text("shown_email"),
-  how: text("how").$type<"settings">().notNull(),
+  how: text("how").$type<"settings" | "set_up_link" | "matching_address">().notNull(),
   createdAt: created(),
   lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
 }, (t) => [

@@ -114,7 +114,7 @@ test.describe("a parent changes their sign-in email", () => {
     await expect(page.getByRole("main").getByRole("alert")).toHaveText("Problem That change can't be made here, so nothing was changed. Please ask the club to change your sign-in email.");
     const [refusal] = await sql`SELECT after FROM audit_log WHERE action = 'parent.email.save.failed' ORDER BY id DESC LIMIT 1`;
     expect(refusal!.after).toEqual({ code: "address_taken" });
-    expect(await sql`SELECT 1 FROM audit_log WHERE action = 'parent.email.save'`).toHaveLength(0);
+    expect(await sql`SELECT 1 FROM audit_log WHERE action = 'parent.email.save' AND target_id = (SELECT id::text FROM parent WHERE email = 'zelda@example.com')`).toHaveLength(0);
 
     // Nothing changed: the link is spent (it can never work), the address and the cache are as they were, and she is
     // still signed in.

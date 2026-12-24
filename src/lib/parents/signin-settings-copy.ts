@@ -173,6 +173,9 @@ export const SIGNIN_SETTINGS_COPY = {
   passkeyRemoved: "That passkey is removed. If your phone or computer still offers it, it won't work here any more.",
   /** Before the press, beside the last passkey (open question 33), at Standard. */
   passkeyRemoveLastWords: "This is your only passkey. If you remove it, your backup codes stop working too, and when you sign in on a new device, we'll email you a code again.",
+  /** The same for a parent with no password, whose account signs them in: no code is ever emailed to them. */
+  passkeyRemoveLastWordsAccount: "This is your only passkey. If you remove it, your backup codes stop working too.",
+  passkeyRemovedLastAccount: "That passkey is removed, and your backup codes no longer work.",
   passkeyRemoveLastAppWords: "This is your only passkey. If you remove it, when you sign in on a new device, we'll ask for the code from your authenticator app.",
   passkeyRemovedLast: "That passkey is removed, and your backup codes no longer work. When you sign in on a new device, we'll email you a code again.",
   passkeyRemovedLastApp: "That passkey is removed. When you sign in on a new device, we'll ask for the code from your authenticator app.",
@@ -180,8 +183,8 @@ export const SIGNIN_SETTINGS_COPY = {
    * The same two beside an app, at Strict (slice SI-10b): no remembered device stands in for a step there
    * (checkPasswordSignin()), so the app's code is asked at every sign-in.
    */
-  passkeyRemoveLastAppWordsStrict: "This is your only passkey. If you remove it, each time you sign in we'll ask for your password and then the code from your authenticator app.",
-  passkeyRemovedLastAppStrict: "That passkey is removed. Each time you sign in, we'll ask for your password and then the code from your authenticator app.",
+  passkeyRemoveLastAppWordsStrict: "This is your only passkey. If you remove it, each time you sign in we'll ask for the code from your authenticator app.",
+  passkeyRemovedLastAppStrict: "That passkey is removed. Each time you sign in, we'll ask for the code from your authenticator app.",
   /** Under Strict the last second factor stays (open question 33): add another first. */
   passkeyRemoveStrict: "The club asks everyone for a second step, so you can't remove your only one. Add another passkey or an authenticator app first.",
   passkeyNotFound: "That passkey isn't one of yours now. Please reload this page.",
@@ -246,7 +249,9 @@ export const SIGNIN_SETTINGS_COPY = {
 export const ACCOUNT_COPY = {
   /** Named for the rows the card shows: "Google", or "Google and Microsoft". */
   title: (names: readonly string[]) => names.join(" and "),
-  what: (names: readonly string[]) => `Sign in with ${names.length === 1 ? names[0] : "one of these"} instead of your password.`,
+  what: (names: readonly string[], hasPassword: boolean) => `Sign in with ${names.length === 1 ? names[0] : "one of these"}${hasPassword ? " instead of your password" : ""}.`,
+  /** In the buttons' place, for someone with no password: the "Your password" card above has the way to one. */
+  passwordFirst: "To connect or disconnect an account, choose a password first.",
   connectedSince: "Connected since",
   notConnected: "Not connected",
   /** Beside a connected account whose provider the club has turned off: the connection is kept. */
@@ -258,6 +263,8 @@ export const ACCOUNT_COPY = {
   disconnect: (name: string) => `Disconnect ${name}`,
   disconnectBusy: "Disconnecting…",
   disconnected: (name: string) => `${name} is disconnected.`,
+  /** Added when the club's Google sign-in would connect that account again by its address (disconnectMyAccount()). */
+  connectsAgain: "Signing in with that account again can connect it again.",
   onlyWayIn: "Choose a password first, so you can still sign in.",
   /** Before a confirmed change of sign-in email, to a person with one or both connected, in place of the page's own words. */
   emailChange: (email: string, names: string) => `You sign in with ${email} now. Once you say yes, sign in again with the new address; the club's records update too, and your ${names} will be disconnected.`,
@@ -271,6 +278,22 @@ export const accountOutcomeWords = (name: string): Record<AccountOutcome, string
 });
 /** "Google account", or "Google and Microsoft accounts". */
 export const accountsNamed = (names: readonly string[]) => `${names.join(" and ")} account${names.length === 1 ? "" : "s"}`;
+
+const either = (names: readonly string[]) => names.join(" or ");
+/**
+ * How a parent with no password signs in, when they have a passkey that works here or a connected account in use (the spec
+ * of 2026-12-21, slice 4), in place of the words that say they need a password first. Null when they have neither.
+ */
+export function withoutPassword(f: { app: boolean; passkey: boolean; strict: boolean; accounts: readonly string[] }): { how: string; everywhereThen: string; everywhereNext: string } | null {
+  const account = f.accounts.length > 0 ? `your ${either(f.accounts)} account` : null;
+  if (!account) return f.passkey ? { how: "You sign in with your passkey. You haven't chosen a password.", everywhereThen: "Then you sign in again with your passkey.", everywhereNext: "Sign in again with your passkey." } : null;
+  const second = f.passkey ? (f.app ? "your passkey or the code from your authenticator app" : "your passkey") : f.app ? "the code from your authenticator app" : null;
+  const again = `${f.passkey ? "with your passkey, or " : ""}with ${account}${second ? ` and then ${second}` : ""}`;
+  return {
+    how: `You sign in with ${account}${second ? `, and we also ask for ${second}${f.strict ? " every time" : " on a new device"}` : ""}. ${f.passkey ? "You can also use just your passkey." : "You haven't chosen a password."}`,
+    everywhereThen: `Then you sign in again ${again}.`, everywhereNext: `Sign in again ${again}.`,
+  };
+}
 
 /** Said in place of "Add a passkey" when the page was reached at an address other than APP_URL's origin (slice SI-7b). */
 export const passkeysAddedOnlyAt = (origin: string) => `Passkeys can be added only at ${origin}. Go there to add one.`;

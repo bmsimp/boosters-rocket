@@ -282,12 +282,20 @@ describe("mail messages", () => {
   });
 
   it("says a changed sign-in email disconnected the account, one or both, and how to connect again", () => {
-    const m = (providers: string[]) => accountsDisconnectedMessage(b, "ana@example.com", { providers, contact: "treasurer@boosters.example.org" });
+    const m = (providers: string[]) => accountsDisconnectedMessage(b, "ana@example.com", { providers, passwordFirst: null, contact: "treasurer@boosters.example.org" });
     expect(m(["Google"]).subject).toBe("Your Google account was disconnected from FZN <Band> Boosters");
     for (const line of ["Your sign-in email for FZN <Band> Boosters changed, so your Google account was disconnected.", "To use it again, sign in and connect it in Sign-in settings.",
       "Didn't expect this? Write to treasurer@boosters.example.org."]) expect(m(["Google"]).text).toContain(line);
     expect(m(["Google", "Microsoft"]).subject).toBe("Your Google and Microsoft accounts were disconnected from FZN <Band> Boosters");
     expect(m(["Google", "Microsoft"]).text).toContain("To use them again, sign in and connect them in Sign-in settings.");
+    expect(m(["Google"]).text).not.toContain("password");
+  });
+
+  it("and to someone with no password, to choose one first: where, or at Strict from the club", () => {
+    const m = (passwordFirst: { page: string } | { askClub: true }) => accountsDisconnectedMessage(b, "ana@example.com", { providers: ["Google"], passwordFirst, contact: null });
+    expect(m({ page: "https://p.example/sign-in/password" }).text).toContain(`You haven't chosen a password yet, so do that first, from "Set up or reset my password" at https://p.example/sign-in/password.`);
+    expect(m({ askClub: true }).text).toContain("You haven't chosen a password yet, so ask the club for a link to choose one first.");
+    for (const x of [m({ page: "https://p.example/sign-in/password" }), m({ askClub: true })]) expect(x.text).toContain("To use it again, sign in and connect it in Sign-in settings.");
   });
 
   it("a reset says the accounts it disconnected, and nothing of them when there were none", () => {

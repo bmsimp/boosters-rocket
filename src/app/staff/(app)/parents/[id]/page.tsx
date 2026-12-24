@@ -10,6 +10,7 @@ import { Card, DataTable, EmptyState, KeyValue, List, ListRow, LocalTime, Notice
 import { DetailsForm, NameForm, NoteAction, OneButton, ResetSigninForm, SigninEmailForm } from "../forms";
 import { askSigninEmailAction, blockAction, cancelSigninEmailAction, changeSigninEmailAction, unblockAction, resendWelcomeAction, renamePersonAction, resetSigninAction, savePersonDetailsAction } from "../actions";
 import { GuardianChange } from "../guardian-change";
+import { waysIn } from "@/lib/parents/ways-in";
 import { accessTone } from "../access-state";
 import { familyPage } from "@/app/staff/(app)/family-pages";
 import { lifeWords } from "@/lib/parents/link-delivery";
@@ -71,10 +72,13 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   const familyPages = !pagesStand ? [] : p.families.flatMap((f) => (!f.previousCompany && f.open && f.familyId !== null && f.pageStands ? [{ key: f.guardianId, id: f.familyId, name: f.familyName }] : []));
   // Whether a Google or Microsoft account is connected, never its address (the spec of 2026-12-21, section 4).
   const accounts = (await connectedProviders(p.parentId)).map((a) => ACCOUNT_NAMES[a]);
+  // With no password, what they sign in with instead, while it works: an account the club has on, or a passkey.
+  const ways = p.hasPassword ? null : await waysIn(p.parentId);
+  const instead = !ways ? null : ways.accounts.length > 0 ? ways.accounts.map((a) => ACCOUNT_NAMES[a]).join(" or ") : ways.passkey ? "a passkey" : null;
   // When they last signed in, their password and their welcome: shown to every reader of the page.
   const signinFacts = [
     { key: "signin", label: "Last signed in", value: p.lastSigninAt ? <LocalTime iso={p.lastSigninAt} /> : "Never" },
-    { key: "password", label: "Password", value: p.hasPassword ? "Chosen" : "Not chosen yet" },
+    { key: "password", label: "Password", value: p.hasPassword ? "Chosen" : instead ? `Not chosen. Signs in with ${instead}.` : "Not chosen yet" },
     ...(accounts.length > 0 ? [{ key: "accounts", label: "Connected account", value: accounts.join(" and ") }] : []),
     // Owed while welcomed before: the mail an Admin asked for on the parents' settings page, with a link to choose a password.
     { key: "welcome", label: "Welcome email", value: p.welcomedAt ? <>Sent <LocalTime iso={p.welcomedAt} />{p.welcomeOwed ? ". An email with a link to choose a password is waiting to be sent" : null}</>
@@ -92,7 +96,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
               // made inactive in the portal with no link has no page to open (stage 3's slice 9d).
               { key: "family", header: "Family", rowHeader: true, cell: (f) => (f.previousCompany || f.familyId === null || !f.pageStands ? f.familyName
                 : <Link href={familyPage(f.familyId)}>{f.familyName}</Link>) },
-              { key: "access", header: "Sign-in", cell: (f) => <StatusBadge tone={accessTone(f.kind, p.hasPassword)}>{f.words}</StatusBadge> },
+              { key: "access", header: "Sign-in", cell: (f) => <StatusBadge tone={accessTone(f.kind, p.wayIn)}>{f.words}</StatusBadge> },
               ...(books ? [{ key: "books", header: `In ${books.books}`, cell: (f: PersonFamily) => {
                 const said = inBooks.get(f.guardianId) ?? `Nothing in ${books.books} for this membership.`;
                 const item = kept.get(f.guardianId);
@@ -155,6 +159,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
             <Notice tone="warning" live="none">Blocked{p.blockedAt ? <> <LocalTime iso={p.blockedAt} /></> : null}. Reason: {p.blockedReason ?? "none recorded"}</Notice>
             <p>{p.hasPassword
               ? "They can sign in again with their old password, to each family still open to them. Remembered devices stay forgotten, and links from before the block don't work."
+              : instead ? `They can sign in again with ${instead}, to each family still open to them. Remembered devices stay forgotten, and links from before the block don't work.`
               : "They can sign in again to each family still open to them once they choose a password. Links from before the block don't work, so resend the welcome after unblocking. Remembered devices stay forgotten."}</p>
             <OneButton label="Unblock" pendingLabel="Unblocking…" act={unblockAction.bind(null, p.parentId)} />
           </>

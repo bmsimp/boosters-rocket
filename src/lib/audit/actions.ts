@@ -195,6 +195,7 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "parent.email_change_request": "Email change asked for",
   "parent.hold.decided": "Held address decided",
   "parent.account.connected": "A parent connected a Google or Microsoft account to their sign-in",
+  "parent.account.setup_link_used": "A parent used a set-up link with the Google or Microsoft account they had connected",
   "parent.account.disconnected": "A parent's Google or Microsoft account was disconnected from their sign-in",
   "parent.authenticator.setup_started": "A parent began setting up an authenticator app in sign-in settings",
   "parent.authenticator.confirm_wrong": "A wrong code from an authenticator app while setting it up",

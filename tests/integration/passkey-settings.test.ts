@@ -291,7 +291,7 @@ describe("renaming and removing", () => {
     await seedParentSettings({ level: "strict" });
     await proveNow(s.sessionId);
     expect(await removeMyPasskey(s.ctx, k.rowId)).toEqual({ ok: true, message: COPY.passkeyRemovedLastAppStrict });
-    expect(COPY.passkeyRemovedLastAppStrict).toBe("That passkey is removed. Each time you sign in, we'll ask for your password and then the code from your authenticator app.");
+    expect(COPY.passkeyRemovedLastAppStrict).toBe("That passkey is removed. Each time you sign in, we'll ask for the code from your authenticator app.");
     expect(await passkeyRows(ana.id)).toEqual([]);
   });
 

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { safely } from "@/app/components/action-error";
 import { LocalTime } from "@/app/components/local-time";
 import { ActionOutcome, Button, List, ListRow, TextInput } from "@/app/components/ui";
-import { SIGNIN_SETTINGS_COPY as COPY, passkeysAddedOnlyAt } from "@/lib/parents/signin-settings-copy";
+import { ACCOUNT_COPY, SIGNIN_SETTINGS_COPY as COPY, passkeysAddedOnlyAt } from "@/lib/parents/signin-settings-copy";
 import { newBackupCodesAction, removePasskeyAction, renamePasskeyAction } from "./actions";
 import { BackupCodesShown, CodesSaved, addPasskeyHere } from "./passkey-add";
 import { passkeysAddIn } from "./passkey-adding";
@@ -31,8 +31,8 @@ type CodesResult = { ok: true; message: string; codes: string[] } | { ok: false;
  * a passkey can be added; reached at any other address, the box says so in place of the add press). Since slice SI-10b,
  * under Strict, backup codes shown here stay until the parent ticks that they saved them and presses Done (CodesSaved).
  */
-export function PasskeyBox({ email, passkeys, proved, hasPassword, strict, app, backupCodesLeft, portalOrigin }: { email: string; passkeys: ShownPasskey[]; proved: boolean;
-  hasPassword: boolean; strict: boolean; app: boolean; backupCodesLeft: number; portalOrigin: string }) {
+export function PasskeyBox({ email, passkeys, proved, hasPassword, strict, onlyWayIn = false, app, backupCodesLeft, portalOrigin }: { email: string; passkeys: ShownPasskey[]; proved: boolean;
+  hasPassword: boolean; strict: boolean; onlyWayIn?: boolean; app: boolean; backupCodesLeft: number; portalOrigin: string }) {
   const router = useRouter();
   const [provedHere, setProvedHere] = useState(false);
   const [where, setWhere] = useState<"here" | "unsupported" | "elsewhere">("here");
@@ -106,7 +106,9 @@ export function PasskeyBox({ email, passkeys, proved, hasPassword, strict, app, 
   const last = passkeys.length === 1;
   // Before the press, beside the last passkey (open question 33): what the second step will be afterwards.
   const lastWords = !last ? null : app ? (strict ? COPY.passkeyRemoveLastAppWordsStrict : COPY.passkeyRemoveLastAppWords)
-    : strict ? COPY.passkeyRemoveStrict : COPY.passkeyRemoveLastWords;
+    : strict ? COPY.passkeyRemoveStrict : hasPassword ? COPY.passkeyRemoveLastWords : COPY.passkeyRemoveLastWordsAccount;
+  // With no password and no account that works, their last passkey stays: the server refuses it in the same words.
+  const stays = last && onlyWayIn;
 
   return (
     <div className="stack">
@@ -131,7 +133,7 @@ export function PasskeyBox({ email, passkeys, proved, hasPassword, strict, app, 
                   <Button size="sm" variant="text" aria-disabled={busy !== null || undefined}
                     ref={(el: HTMLButtonElement | null) => { if (el) renameButtons.current.set(k.id, el); else renameButtons.current.delete(k.id); }}
                     onClick={() => { setNewName(k.name ?? ""); setRenaming(k.id); }}>{COPY.passkeyRename}<span className="visually-hidden"> {k.name ?? COPY.passkeyNoName}</span></Button>
-                  {canChange && !(last && strict && !app) && (
+                  {canChange && !(last && strict && !app) && !stays && (
                     <Button size="sm" variant="danger" busy={busy === `remove:${k.id}`} aria-disabled={busy !== null || undefined} onClick={() => void remove(k.id)}>
                       {busy === `remove:${k.id}` ? COPY.passkeyRemoveBusy : COPY.passkeyRemove}<span className="visually-hidden"> {k.name ?? COPY.passkeyNoName}</span>
                     </Button>
@@ -150,7 +152,7 @@ export function PasskeyBox({ email, passkeys, proved, hasPassword, strict, app, 
                       </div>
                     </form>
                   )}
-                  {canChange && lastWords && <p className="help">{lastWords}</p>}
+                  {canChange && lastWords && <p className="help">{stays ? ACCOUNT_COPY.onlyWayIn : lastWords}</p>}
                 </>
               )} />
           ))}
