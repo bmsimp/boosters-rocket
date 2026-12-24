@@ -55,7 +55,7 @@ const VISITS: Record<string, Visit[]> = {
   "/staff/lent/[itemId]": [{ path: `/staff/lent/${E2E_LENT.jacket}` }, { path: `/staff/lent/${E2E_LENT.plume}` }],
   "/staff/lent/in": [{ path: "/staff/lent/in" }, { path: "/staff/lent/in?q=102" }, { path: "/staff/lent/in?q=999" }],
   "/staff/lent/out": [{ path: "/staff/lent/out" }, { path: `/staff/lent/out?item=${E2E_LENT.jacket}&item=${E2E_LENT.trombone}` }],
-  "/staff/lent/pieces/[pieceId]": [{ path: `/staff/lent/pieces/${E2E_LENT.late}` }, { path: `/staff/lent/pieces/${E2E_LENT.setAside}` }],
+  "/staff/lent/pieces/[pieceId]": [{ path: `/staff/lent/pieces/${E2E_LENT.late}` }, { path: `/staff/lent/pieces/${E2E_LENT.setAside}` }, { path: `/staff/lent/pieces/${E2E_LENT.hadBefore}` }],
   "/staff/messages/[id]": [{ path: `/staff/messages/${E2E_MESSAGE.id}` }],
   "/staff/messages/[id]/readers": [{ path: `/staff/messages/${E2E_MESSAGE.id}/readers` }],
   "/staff/messages/scheduled/[id]": [{ path: `/staff/messages/scheduled/${E2E_SCHEDULED.id}` }],

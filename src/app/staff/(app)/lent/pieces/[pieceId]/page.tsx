@@ -2,13 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
-import { pieceForStaff } from "@/lib/lent/items";
+import { pieceForStaff, pieceLoans, type PastLoan } from "@/lib/lent/items";
 import { calledWords } from "@/lib/lent/hand-out";
 import { lostPiece, type LostPiece } from "@/lib/lent/lost";
 import { pieceMidWords } from "@/lib/lent/rules";
 import { partInUse } from "@/lib/settings/parts";
 import { PageAnswer } from "@/app/components/page-answer";
-import { Card, Drawer, KeyValue, Notice, PageHeader } from "@/app/components/ui";
+import { CalendarDate, Card, DataTable, Drawer, KeyValue, Notice, PageHeader } from "@/app/components/ui";
 import { askToPayAction, changePieceAction, markLostAction, movePieceAction, putBackInUseAction, removePieceAction, takeBackAction } from "../../actions";
 import { AskToPayForm, MarkLost, PieceForm, PiecePress, PutBack, Remove, Retire } from "../../lent-forms";
 import { BackBy, WhereItIs } from "../../where-it-is";
@@ -21,13 +21,15 @@ export const dynamic = "force-dynamic";
  * and note for staff, changed in a Drawer; Take back and Mark as lost while it is lent, Set aside for repair and Retire while it is ready, Put it back in use while
  * it is set aside or lost, and Remove while it was never lent. A lost piece says who had it last and, while payments are
  * tracked by hand, offers to ask their family to pay (docs/agents/lent-items.md, "Lost"). Not found while lending is off.
- * Not audited: it names at most the one student who has the piece, or had it last, as the item's page does.
+ * Who has had it lists every loan but those undone, and is only for reading. Not audited: the list is the piece's, it
+ * names students of many families, as the item's page does, and it shows no one family's data.
  */
 export default async function LentPiecePage({ params }: { params: Promise<{ pieceId: string }> }) {
   const ctx = await requireStaffPage("Lent.Items.Read");
   if (!(await partInUse("lending"))) notFound();
   const p = await pieceForStaff((await params).pieceId);
   if (!p) notFound();
+  const loans = await pieceLoans(p.id);
   const mayChange = can(ctx.effective, "Lent.Items.ReadWrite"), mayEdit = mayChange && p.itemActive;
   const free = mayEdit && p.lentTo === null, ready = free && p.state === "ready";
   const move = movePieceAction.bind(null, p.id);
@@ -75,6 +77,7 @@ export default async function LentPiecePage({ params }: { params: Promise<{ piec
             ]} />
           )}
         </Card>
+        {loans.length > 0 && <Card title="Who has had it" titleId="had-h"><Loans loans={loans} /></Card>}
         {(ready || (free && !p.everLent)) && (
           <Card title={!ready ? "Remove" : p.everLent ? "Retire" : "Retire or remove"} titleId="end-h"
             description={!ready ? "For a piece added by mistake." : p.everLent ? "For a piece that is worn out or gone." : "Retire a piece that is worn out or gone. Remove one added by mistake."}>
@@ -87,6 +90,17 @@ export default async function LentPiecePage({ params }: { params: Promise<{ piec
         )}
       </PageAnswer>
     </main>
+  );
+}
+
+/** Who has had the piece, one row for each loan. A row has no id of its own to give the page: its place in the list is its key. */
+function Loans({ loans }: { loans: PastLoan[] }) {
+  return (
+    <DataTable caption="Loans of this piece" captionHidden rows={loans.map((l, i) => ({ ...l, key: String(i) }))} rowKey={(l) => l.key} columns={[
+      { key: "student", header: "Student", rowHeader: true, cell: (l) => <>{l.student}{l.family && `, ${l.family}`}{!l.active && ", no longer active"}</> },
+      { key: "lent", header: "Lent", cell: (l) => <CalendarDate iso={l.lentOn} /> },
+      { key: "ended", header: "Ended", cell: (l) => (l.ended ? <>{l.ended.how === "lost" ? "Lost" : "Returned"} <CalendarDate iso={l.ended.on} /></> : "Still out") },
+    ]} />
   );
 }
 
