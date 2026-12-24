@@ -54,20 +54,22 @@ export async function nameTheClub(page: Page): Promise<void> {
 /** Steps 3 and 4: mail through the sink on `port`, tested, and no accounting system, up to step 5. */
 export async function mailAndBooks(page: Page, port: number): Promise<void> {
   await step(page, "Step 3: Outgoing mail");
-  await page.getByLabel("Host").fill("127.0.0.1");
-  await page.getByLabel("Port").fill(String(port));
-  await page.getByLabel("Security").selectOption("tls");
-  await page.getByLabel("Username").fill("sender");
-  await page.getByLabel(/^Password/).fill("sink-password");
-  await page.getByLabel("From address").fill("boosters@e2e.example.org");
+  // By field name: "Port" as a label is also in every "portal" on the page.
+  const field = (name: string) => page.locator(`main [name="${name}"]`);
+  await field("host").fill("127.0.0.1");
+  await field("port").fill(String(port));
+  await field("security").selectOption("tls");
+  await field("username").fill("sender");
+  await field("password").fill("sink-password");
+  await field("from").fill("boosters@e2e.example.org");
   await press(page, "Save");
-  await page.getByLabel("Send a test email to").fill("someone@example.org");
+  await field("to").fill("someone@example.org");
   await press(page, "Send test email");
   const next = page.getByRole("button", { name: "Next: your books" });
   await expect(next).toBeEnabled({ timeout: 20_000 });
   await next.click();
   await step(page, "Step 4: Your books");
-  await page.getByRole("radio", { name: /No accounting system/ }).check();
+  await page.locator('main input[name="books"][value="none"]').check();
   await press(page, "Next: first Admin");
   await step(page, "Step 5: First Admin");
 }

@@ -4,7 +4,7 @@ import postgres from "postgres";
 import { startMailSink, type MailSink } from "../helpers/mail-sink";
 import { mailAndBooks, nameTheClub, newClub, press, step, unlockSetup } from "./new-club-seed";
 import { e2eMailPort } from "./run-config";
-import { looksRight, NEWCOMER, NEWCOMER_PASSWORD, staffAppCode } from "./staff-signin-seed";
+import { HOLDER, looksRight, NEWCOMER, NEWCOMER_PASSWORD, staffAppCode } from "./staff-signin-seed";
 import { STAFF_SIGNIN_COPY as COPY } from "../../src/lib/staff/signin/copy";
 
 /**
@@ -100,7 +100,14 @@ for (const way of ["passkey", "password"] as const) {
     // The next person is added by a set-up link, and portal sign-in, the only way in, can't be turned off.
     await page.goto("/staff/settings/staff");
     await expect(main).toContainText("Add a second Admin");
+    const add = page.locator("form", { has: page.getByRole("button", { name: "Add and email a set-up link" }) });
+    await add.locator('[name="name"]').fill("Hollis Holder");
+    await add.locator('[name="email"]').fill(HOLDER);
+    await add.getByRole("button", { name: "Add and email a set-up link" }).click();
+    await expect(main).toContainText("Hasn't set up yet. Link emailed");
+    expect(sink.messages.some((m) => m.to.includes(HOLDER))).toBe(true);
     await page.goto("/staff/settings/sign-in");
+    await expect(main).toContainText("Set up Microsoft or Google before turning this off.");
     await expect(page.getByRole("button", { name: /Turn off portal sign-in/ })).toHaveCount(0);
   });
 }
