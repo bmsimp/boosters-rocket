@@ -82,7 +82,8 @@ const HELPING: FieldDef = { id: "helping", label: "Who's helping, and where", sa
 const SHIFT_CONTACT: FieldDef = { id: "shiftContact", label: "Event contact", sample: "Dana Reyes (dana@lakesideband.org)" };
 
 export type VolunteerDueWords = { title: string; whoMust: string; standing: string };
-export type RequirementDueWords = { title: string; forName: string | null; standing: string };
+/** A requirement and where it stands, or (`lent`) a lent piece to bring back and what the family calls the student who has it. */
+export type RequirementDueWords = { title: string; forName: string | null; standing: string; lent?: undefined } | { title: string; forName: string; lent: true };
 /** A message's body as bodyMail() drew it (src/lib/messages/body.ts): plain text, and HTML with every piece of text escaped. */
 export type ClubMessageBody = { text: string; html: string };
 
@@ -657,9 +658,9 @@ export const volunteerDue: EmailDef<VolunteerDueData> = {
   sample: (b) => ({ familyName: FAMILY_NAME.sample, dueWords: DUE.sample, daysLeft: 7, items: [{ title: "Volunteer 6 hours", standing: "2 of 6 hours done", whoMust: "Any guardian can help" }], link: sampleLink(b, "/volunteer") }),
 };
 
-type RequirementDueData = FamilyNamed & { dueWords: string; daysLeft: number; items: RequirementDueWords[]; season: string; payments: string | null };
+type RequirementDueData = FamilyNamed & { dueWords: string; daysLeft: number; items: RequirementDueWords[]; /** Null when only lent pieces are due: the season page shows none. */ season: string | null; payments: string | null; /** The Family page, when a lent piece is among them. */ family?: string | null };
 export const requirementDue: EmailDef<RequirementDueData> = {
-  key: "requirement_due", group: "Season and messages", title: "Something's due", sentWhen: "Before a payment, checklist item or question is due.",
+  key: "requirement_due", group: "Season and messages", title: "Something's due", sentWhen: "Before a payment, checklist item, question or lent piece is due.",
   fields: [...COMMON, FAMILY_NAME, DUE, DAYS_LEFT, { id: "whatsDue", label: "What's due", sample: "Band fee" }],
   values: (d, b) => ({ ...common(b), familyName: familyNameOf(d), due: d.dueWords, daysLeft: String(d.daysLeft), whatsDue: d.items.length === 1 ? d.items[0]!.title : `${d.items.length} things for the club` }),
   fixed: [
@@ -667,10 +668,11 @@ export const requirementDue: EmailDef<RequirementDueData> = {
       const one = o.items.length === 1;
       return lines([`A friendly reminder: ${one ? "something" : "a few things"} the club asks of your family ${one ? "is" : "are"} due ${o.dueWords}, ${o.daysLeft} days from now.`]);
     } },
-    { id: "items", label: "the list of what's due", render: (o) => lines(o.items.map((i) => `${i.title}${i.forName ? ` for ${i.forName}` : ""}: ${i.standing}.`)) },
-    { id: "links", label: "the links to Payments and the season", render: (o) => lines([
+    { id: "items", label: "the list of what's due", render: (o) => lines(o.items.map((i) => i.lent ? `${i.title}, for ${i.forName}: bring it back.` : `${i.title}${i.forName ? ` for ${i.forName}` : ""}: ${i.standing}.`)) },
+    { id: "links", label: "the links to Payments, Family and the season", render: (o) => lines([
       ...(o.payments ? [`You can see what's owed and pay on the Payments page: ${o.payments}`] : []),
-      `Everything the club asks this season is here: ${o.season}`,
+      ...(o.family ? [`You can see what your students have here: ${o.family}`] : []),
+      ...(o.season ? [`Everything the club asks this season is here: ${o.season}`] : []),
     ]) },
   ],
   links: true,

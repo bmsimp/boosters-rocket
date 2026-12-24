@@ -313,7 +313,9 @@ describe("the pages", () => {
     expect(first).toContain("Marching jacket (4 ready to lend)");
     expect(first).toContain("Brass (1 student)");
     expect(first).not.toContain("Old line");
-    expect(first).not.toMatch(/remind|field-error/i);
+    // The date's hint says what a date does (slice L4).
+    expect(first).toContain("Families are reminded 14 and 3 days before. Leave it empty if there isn&#x27;t a date.");
+    expect(first).not.toContain("field-error");
     const item = jacket.itemId;
     expect(await page({ since: "1", group: "", back: "" })).toContain("Choose at least one item.");
     const past = await page({ item, group: brass!.id, back: daysAfter(await clubToday(), -1) });
