@@ -1242,8 +1242,8 @@ export const duesPaymentLine = pgTable("dues_payment_line", {
 ]);
 
 /**
- * The reminders before a required payment's, checklist item's or question's due date (src/lib/seasons/due-reminders.ts), one row
- * per email: to one guardian of one family, about that family's requirements due on `due_on`, sent 14 or 3 days before
+ * The reminders before a required payment's, checklist item's or question's due date, or a lent piece's back-by date
+ * (src/lib/seasons/due-reminders.ts), one row per email: to one guardian of one family, about what is due on `due_on`, sent 14 or 3 days before
  * it (`kind`). Claimed before it is sent, so two wakes never send it twice; `outcome` is null while the send is under
  * way, and a failed one may be claimed again after a while. The family is the app's own record. Deleted after a year by
  * the daily clean-up.

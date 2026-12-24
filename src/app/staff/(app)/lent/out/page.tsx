@@ -44,7 +44,7 @@ function WhatToHandOut({ asked, wrong, offers, since }: { asked: HandOutAsked; w
               <option value="">Everyone</option>
               {offers.groups.map((g) => <option key={g.id} value={g.id} disabled={g.students === 0}>{g.name} ({g.students} {g.students === 1 ? "student" : "students"})</option>)}
             </Select>
-            <TextInput id="back" name="back" type="date" label="Back by" hint="Leave it empty if there isn't a date." defaultValue={asked.back} error={wrong.back} />
+            <TextInput id="back" name="back" type="date" label="Back by" hint="Families are reminded 14 and 3 days before. Leave it empty if there isn't a date." defaultValue={asked.back} error={wrong.back} />
             <p><Button type="submit" size="lg">Start handing out</Button></p>
           </form>
         )}

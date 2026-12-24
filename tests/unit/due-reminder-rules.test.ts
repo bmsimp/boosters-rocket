@@ -136,4 +136,18 @@ describe("the email", () => {
     expect(one.text).toContain("something the club asks of your family is due Saturday, March 13, 2027, 3 days from now.");
     expect(one.text).not.toContain("/payments");
   });
+
+  it("says a lent piece in words of its own: alone, with the way to Family and no season; with a requirement, both", () => {
+    const at = { dueWords: "Saturday, March 13, 2027", daysLeft: 3, payments: null, family: "https://portal.example.org/family" };
+    const jacket = { title: "Marching jacket 114", forName: "Maya", lent: true as const };
+    const alone = requirementDueMessage(b, "ana@example.com", { ...at, season: null, items: [jacket] });
+    expect(alone.subject).toBe("Due Saturday, March 13, 2027: Marching jacket 114");
+    expect(alone.text).toContain("Marching jacket 114, for Maya: bring it back.");
+    expect(alone.text).toContain("You can see what your students have here: https://portal.example.org/family");
+    expect(alone.text).not.toMatch(/this season|null/);
+    const both = requirementDueMessage(b, "ana@example.com", { ...at, season: "https://portal.example.org/season", items: [{ title: "Medical form", forName: null, standing: "Not done yet" }, jacket] });
+    expect(both.subject).toBe("Due Saturday, March 13, 2027: 2 things for the club");
+    expect(both.text).toMatch(/Medical form: Not done yet\.\s+Marching jacket 114, for Maya: bring it back\./);
+    expect(both.text).toMatch(/\/family\s+Everything the club asks this season is here: https:\/\/portal\.example\.org\/season/);
+  });
 });

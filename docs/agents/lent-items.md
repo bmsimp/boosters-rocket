@@ -1,6 +1,6 @@
 # Lent items
 
-What this covers: the uniforms and instruments the club lends to students: items, their numbered pieces, who has each one, and the switch that turns lending on. The design is `docs/superpowers/specs/2026-12-22-lent-items-design.md`. Built so far: slice L1, the list; L2, Hand out with its swap and Undo, a family's Lent items box and the words before a press that makes someone inactive; and L3, Take back with its Undo, many pieces at once, back-by dates changed, and the staff home's line. "Who has had it" on a piece's page is in no slice yet. Parents see nothing of it (L4), and no requirement asks for things back (L5, which adds `requirement.return_of`).
+What this covers: the uniforms and instruments the club lends to students: items, their numbered pieces, who has each one, and the switch that turns lending on. The design is `docs/superpowers/specs/2026-12-22-lent-items-design.md`. Built so far: slice L1, the list; L2, Hand out with its swap and Undo, a family's Lent items box and the words before a press that makes someone inactive; L3, Take back with its Undo, many pieces at once, back-by dates changed, and the staff home's line; and L4, what a family sees and the reminders before a back-by date. "Who has had it" on a piece's page is in no slice yet. No requirement asks for things back (L5, which adds `requirement.return_of`).
 
 It is the core's, not a plugin: it asks no outside service for anything and stands on students and seasons.
 
@@ -46,6 +46,14 @@ It is the core's, not a plugin: it asks no outside service for anything and stan
 - `src/lib/lent/on-records.ts`. A family's page has the **Lent items** box (`familyLent()`, `roster/[id]/family-lent.tsx`), with and without the books, after the page's `roster.family.read` row, for `Lent.Items.Read`. None of it is drawn with nothing lent.
 - **Every press that makes a student or a family inactive hands its form `<LentNote />`** (`roster/lent-note.tsx`), Accounting links' take of the books' inactive included: how many pieces they still have, and of which items, whatever the reader may see of the list. The press goes through and the loans stay open. `tests/unit/health-forgotten.test.ts` finds a form without it.
 
+## What a family sees
+
+- **`myLent(familyId)` (`src/lib/lent/my-lent.ts`, parent code) is the one read.** It takes the session's family (the link's own row for the calendar link) and answers the open loans of its active students; nothing for a family that isn't active, or while lending is off. No parent page takes a piece's or a loan's id. It never answers who else had a piece, a staff note, a serial number, a cost, a count or a piece's state: a new field there is a decision named in a brief. A student who moves family takes their pieces along.
+- Its words and order are `family-words.ts`, pure and parent code too: a student's first name, or the whole name where two of the family's share one. `byNumber` lives there, and `rules.ts`, which is staff only, passes it on.
+- **Family** has a box for the club's things and one for the school's (`LentBoxes`, `family-boxes.tsx`), each only with something in it. A date that has passed stays as it is, with no "Late".
+- **Calendar** has one line for a student and a day, counted and never named (`docs/agents/calendar.md`).
+- **The reminders** are the season's (`docs/agents/seasons.md`): `piecesDueBack()` (`due-back.ts`, staff and worker only) gives `src/lib/seasons/due-reminders.ts` every piece still out that goes back 14 or 3 days from now, and they join the family's one email of that day. A new date is a new day to remind of; a piece given a day whose email has gone waits for the next one.
+
 ## Who may, and the audit
 
 - `Lent.Items.Read` sees the list and which students have what; `Lent.Items.ReadWrite` changes it and brings the first. Neither is Admin only. They show a student's name, never a guardian's contact details.
@@ -56,4 +64,4 @@ It is the core's, not a plugin: it asks no outside service for anything and stan
 
 `/staff/lent` (the items, retired ones apart; `?add=item`), `/staff/lent/[itemId]` (its pieces; `?show=lent|late|ready`, `?add=pieces`, `?change=item`) `/staff/lent/pieces/[pieceId]` (`?change=piece`), `/staff/lent/out` (Hand out, the list's main button once a piece is ready) and `/staff/lent/in` (Take back, beside it while anything is lent), in `src/app/staff/(app)/lent/`. The buttons on a piece follow where it is: Set aside for repair and Retire while it is ready, Put 114 back in use while it is set aside, Take back while it is lent. No button is drawn for a slice not built.
 
-Tests: `tests/integration/lent-items.test.ts`, `lent-hand-out.test.ts`, `lent-take-back.test.ts`, `tests/unit/lent-rules.test.ts`, `tests/e2e/lent-hand-out.spec.ts`, `lent-take-back.spec.ts`; helpers in `tests/helpers/lent.ts` (`lending(true)` first: a test's club starts with it off); the browser seed in `tests/e2e/lent-seed.ts`.
+Tests: `tests/integration/lent-parents.test.ts` (what a family sees), `due-reminders.test.ts` (the reminders), `tests/unit/lent-family-words.test.ts`, `tests/integration/lent-items.test.ts`, `lent-hand-out.test.ts`, `lent-take-back.test.ts`, `tests/unit/lent-rules.test.ts`, `tests/e2e/lent-hand-out.spec.ts`, `lent-take-back.spec.ts`; helpers in `tests/helpers/lent.ts` (`lending(true)` first: a test's club starts with it off, but `seedTwoFamilies()` turns it on and dates its loans from the real today, so a test with fixed days turns it off); the browser seed in `tests/e2e/lent-seed.ts`.
