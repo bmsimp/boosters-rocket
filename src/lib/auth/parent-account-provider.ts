@@ -6,6 +6,7 @@ import "server-only";
 import { google, microsoft } from "better-auth/social-providers";
 import { verifyProviderIdToken } from "better-auth/oauth2";
 import { decodeJwt } from "jose";
+import { normalizeEmail } from "@/lib/email";
 import type { AccountProvider } from "@/lib/parents/account-providers";
 import { createEntraAssertionGetter } from "./client-assertion";
 import { parentReturnAddress } from "./parent-provider-address";
@@ -34,8 +35,11 @@ export async function accountAddress(provider: AccountProvider, t: { state: stri
   return url.href;
 }
 
-/** The account that came back: the provider's fixed id for it, and the address it shows, which is only ever a label. */
-export type CameBack = { accountId: string; shownEmail: string | null };
+/**
+ * The account that came back: the provider's fixed id for it, the address it shows, which is only ever a label, and
+ * `vouched`, the address Google itself answers for (vouchedAddress()), the one address that may name a person.
+ */
+export type CameBack = { accountId: string; shownEmail: string | null; vouched: string | null };
 
 /** A claim as text, or null: empty, too long, or holding a control character (Postgres refuses a NUL). */
 const text = (v: unknown, most: number): string | null => (typeof v === "string" && v.trim() !== "" && v.length <= most && !/\p{Cc}/u.test(v) ? v.trim() : null);
@@ -45,6 +49,18 @@ function idOf(provider: AccountProvider, claims: Record<string, unknown>): strin
   if (provider === "google") return text(claims.sub, 255);
   const tid = text(claims.tid, 64), oid = text(claims.oid, 64);
   return tid && oid ? `${tid}:${oid}`.toLowerCase() : null;
+}
+
+/**
+ * The address Google answers for, as the portal keeps addresses, or null: the token says it is verified, and it is Gmail's
+ * own or in a Google Workspace (`hd`). Any other address was only ever confirmed once, and may be someone else's by now.
+ * Plain ASCII only, so no letter that lower-cases into another makes a match. Microsoft answers for none.
+ */
+function vouchedAddress(provider: AccountProvider, claims: Record<string, unknown>): string | null {
+  const raw = provider === "google" && claims.email_verified === true ? text(claims.email, 320) : null;
+  const address = raw && /^[\x21-\x7e]+$/.test(raw) ? normalizeEmail(raw) : null;
+  if (!address) return null;
+  return ["gmail.com", "googlemail.com"].includes(address.slice(address.lastIndexOf("@") + 1)) || text(claims.hd, 255) !== null ? address : null;
 }
 
 /**
@@ -62,7 +78,7 @@ export async function accountThatCameBack(provider: AccountProvider, t: { code: 
     if (!idToken || !(await verifyProviderIdToken(with_, idToken, t.nonce))) return null;
     const claims = decodeJwt(idToken) as Record<string, unknown>;
     const accountId = idOf(provider, claims);
-    return accountId ? { accountId, shownEmail: text(claims.email, 320) ?? text(claims.preferred_username, 320) } : null;
+    return accountId ? { accountId, shownEmail: text(claims.email, 320) ?? text(claims.preferred_username, 320), vouched: vouchedAddress(provider, claims) } : null;
   } catch {
     return null;
   }

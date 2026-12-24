@@ -13,7 +13,7 @@ import { verifyAssertion, verifyRegistration } from "./passkey-check";
 import { addMyPasskey, mayAddPasskey, type Adder } from "@/lib/parents/passkey-settings";
 import type { AccountProvider } from "@/lib/parents/account-providers";
 import { refusedAccount } from "@/lib/parents/account-signin";
-import { finishAccountTrip, signInAddress, startAccountSignin, startAccountTrip, type TripEnd } from "./parent-account-trip";
+import { finishAccountTrip, signInAddress, startAccountSetup, startAccountSignin, startAccountTrip, type TripEnd } from "./parent-account-trip";
 import { env } from "@/env";
 import { provePasskeyAgain } from "@/lib/parents/asking-again";
 
@@ -97,13 +97,17 @@ async function finishAccountSignin(ctx: GenericEndpointContext, { signIn: r, nex
 
 /**
  * A parent's own Google or Microsoft account (the spec of 2026-12-21; parent-account-trip.ts): connecting one (`start`), for
- * the session the request carries and no other, and signing in with one (`sign-in`), with none. A press answers the address
- * to go to and sets the round trip's cookie, which says which of the two it was; the one return is a plain page load, so it
+ * the session the request carries and no other, signing in with one (`sign-in`), with none, and setting up with one from a
+ * set-up link (`set-up`), for the link's person and no other. A press answers the address to go to and sets the round
+ * trip's cookie, which says which of the three it was; the one return is a plain page load, so it
  * always answers a redirect. Connecting makes no session; signing in ends in the one finish (finishAccountSignin()).
  */
 const accountSignin = (provider: AccountProvider) => createAuthEndpoint(`/portal-account/${provider}/sign-in`, {
   method: "POST", body: z.object({ next: z.string().max(MAX_RETURN_PATH).optional() }),
 }, async (ctx) => ctx.json(await startAccountSignin(ctx, provider, ctx.body.next, ipOf(ctx))));
+const accountSetup = (provider: AccountProvider) => createAuthEndpoint(`/portal-account/${provider}/set-up`, {
+  method: "POST", body: z.object({ token: z.string().max(200) }),
+}, async (ctx) => ctx.json(await startAccountSetup(ctx, provider, ctx.body.token, ipOf(ctx))));
 const accountStart = (provider: AccountProvider) => createAuthEndpoint(`/portal-account/${provider}/start`, { method: "POST" }, async (ctx) =>
   ctx.json(await startAccountTrip(ctx, adderOf(await getSessionFromCtx(ctx).catch(() => null) as LibrarySession), provider, ipOf(ctx))));
 const accountReturn = (provider: AccountProvider) => createAuthEndpoint(`/portal-account/${provider}`, {
@@ -321,9 +325,11 @@ export const parentCodePlugin = () => ({
     }),
     portalGoogleStart: accountStart("google"),
     portalGoogleSignin: accountSignin("google"),
+    portalGoogleSetup: accountSetup("google"),
     portalGoogleReturn: accountReturn("google"),
     portalMicrosoftStart: accountStart("microsoft"),
     portalMicrosoftSignin: accountSignin("microsoft"),
+    portalMicrosoftSetup: accountSetup("microsoft"),
     portalMicrosoftReturn: accountReturn("microsoft"),
     // A set-up link's sign-in (the sign-in release, slice SI-3a): the link form's action has set the password and holds
     // the proof of what it spent (choosePasswordFromLink(), password-set.ts), and finishes the sign-in here, through the

@@ -24,7 +24,7 @@ export function SignIns({ familyId, signins, links, changes, addable, inQuickBoo
   const columns: Column<FamilySignin>[] = [
     { key: "name", header: "Person", rowHeader: true, cell: (s) => (links ? <Link href={`/staff/parents/${s.parentId}`}>{s.name}</Link> : s.name) },
     { key: "email", header: "Email", cell: (s) => s.email },
-    { key: "words", header: "Sign-in", cell: (s) => <StatusBadge tone={accessTone(s.kind, s.hasPassword)}>{s.words}</StatusBadge> },
+    { key: "words", header: "Sign-in", cell: (s) => <StatusBadge tone={accessTone(s.kind, s.wayIn)}>{s.words}</StatusBadge> },
     // Where QuickBooks stands for the guardian's own Parent customer (stage 3's slice 9h), in words.
     ...(inQuickBooks ? [{ key: "quickbooks", header: "In QuickBooks", cell: (s: FamilySignin) => inQuickBooks.get(s.guardianId) ?? "Nothing in QuickBooks for this membership." }] : []),
     ...(changes ? [{ key: "change", header: "Change", quiet: true, cell: (s: FamilySignin) => <GuardianChange name={s.name} removeLabel={`Remove ${s.name} from this family`} guardianId={s.guardianId} open={s.open} reinstatable={s.reinstatable} /> }] : []),

@@ -12,6 +12,7 @@ import { getParentSettings, parentDoorClosed } from "./settings";
 import { enterableGuardianRows, hasRowThatCounts, studentsRuleInForce } from "./sessions";
 import { RESEND_AFTER_MS } from "./signin-codes";
 import { heldLink } from "./link-state";
+import { anyWayIn, waysIn } from "./ways-in";
 import { holdSigninLink, linkSentWithin, LINK_LIFE_MS } from "./signin-links";
 import { deliverHeldLink, lifeWords, passwordLink, personBy, portalAddress, type HeldLink, type LinkPerson } from "./link-delivery";
 
@@ -189,10 +190,10 @@ async function prepare(parentId: string, kind: Kind, by: Sender): Promise<Prepar
       if (parentDoorClosed(settings) || !counts || live.authUserId === null) return { go: false, why: "no_access" };
     }
     const mail: Mail = kind.worker && row.welcomedAt !== null ? "choose_password" : "welcome";
-    if (mail === "choose_password" && live.hasPassword) {
-      // A press mail for someone who has chosen a password since the press: nothing to choose, so it isn't sent.
+    if (mail === "choose_password" && (live.hasPassword || anyWayIn(await waysIn(live.id, tx)))) {
+      // A press mail for someone who has set up since the press, with a password or an account: it isn't sent.
       await tx.update(parent).set({ welcomeOwed: false, welcomeTriedAt: null, updatedAt: new Date() }).where(eq(parent.id, live.id));
-      await writeAudit({ actor: by.actor, action: "parent.welcome.skipped", targetType: "parent", targetId: live.id, after: { to: live.email, mail, reason: "has_password" }, ip: by.ip }, tx);
+      await writeAudit({ actor: by.actor, action: "parent.welcome.skipped", targetType: "parent", targetId: live.id, after: { to: live.email, mail, reason: live.hasPassword ? "has_password" : "has_way_in" }, ip: by.ip }, tx);
       return { go: false, why: "skipped" };
     }
     const strict = settings.level === "strict";

@@ -276,9 +276,9 @@ describe("the return (/portal-account/:provider)", () => {
     await refusedReturn(q, c, "blocked");
     expect(idp.asked).toEqual([]);
     // And under the person's lock, for what changes while the provider answers.
-    expect(await connectMyAccount(a.ctx, "google", { accountId: "g-1", shownEmail: null })).toEqual({ ok: false, reason: "blocked" });
+    expect(await connectMyAccount(a.ctx, "google", { accountId: "g-1", shownEmail: null, vouched: null })).toEqual({ ok: false, reason: "blocked" });
     await db.update(parent).set({ blocked: false }).where(eq(parent.id, ana.id)); await proofAgo(a.sessionId, 11);
-    expect(await connectMyAccount(a.ctx, "google", { accountId: "g-1", shownEmail: null })).toEqual({ ok: false, reason: "not_proved" });
+    expect(await connectMyAccount(a.ctx, "google", { accountId: "g-1", shownEmail: null, vouched: null })).toEqual({ ok: false, reason: "not_proved" });
     expect(await rows()).toEqual([]);
   });
 
@@ -290,7 +290,7 @@ describe("the return (/portal-account/:provider)", () => {
     expect(await connect(c, G1)).toBe("refused");
     expect(await refusals()).toEqual([[ana.id, { reason: "held_by_another", connecting: "google" }], [cleo.id, { reason: "held_by_another", connecting: "google" }]]);
     expect((await rows()).map((r) => r.parentId)).toEqual([ben.id]);
-    const raced = await Promise.all([connectMyAccount(a.ctx, "google", { accountId: "g-9", shownEmail: null }), connectMyAccount(c.ctx, "google", { accountId: "g-9", shownEmail: null })]);
+    const raced = await Promise.all([connectMyAccount(a.ctx, "google", { accountId: "g-9", shownEmail: null, vouched: null }), connectMyAccount(c.ctx, "google", { accountId: "g-9", shownEmail: null, vouched: null })]);
     expect(raced.filter((r) => r.ok)).toHaveLength(1);
     expect((await rows()).filter((r) => r.accountId === "g-9")).toHaveLength(1);
   });
