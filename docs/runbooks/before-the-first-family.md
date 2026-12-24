@@ -997,13 +997,14 @@ for two payments with amounts:
     **Pass:** Square's page has a line for each, with a first name and no family name; its total is the portal's, with no
     tax, tip, coupon or reward asked for; it brings you back, and the payment reads as in within 15 minutes. The other
     family's Pay your dues hasn't changed. **If not:** press **Check again**, and note the words and Health's Square line.
-14. **Pay a part, and refund.** As the other family, pay part of one line, then pay two lines in one payment. In Square,
-    refund the first payment of check 13 in full, and part of the payment of two lines.
-    **Pass:** the part leaves the rest owed; within 15 minutes the full refund makes both its lines owed again, and the
-    part refund is on **Dues payments** under what needs a look, asking what it was for, with the right two amounts.
+14. **Pay a part, and refund.** As the other family, pay part of one line, then two lines in one payment. In Square,
+    refund the payment of check 13 in full, exactly half of the part payment, and part of the payment of two lines.
+    **Pass:** the part leaves the rest owed; within 15 minutes the full refund makes both its lines owed again, half the part
+    payment is owed again and no more, and the refund on two lines is on **Dues payments** under what needs a look,
+    asking what it was for, with the right two amounts.
     **If not:** note the amounts on Dues payments and in Square. Half refunded must never read as all of it.
 15. **Cancel one, decline one, and leave one.** Start a payment, copy Square's page address, and press **Cancel this
-    payment**. Start another, try a test card that is declined, then cancel it too. Start a third and leave it.
+    payment**. Start another, try a test card that is declined three times, then cancel it too. Start a third and leave it.
     **Pass:** the first two close with nothing charged and their old pages take no payment; the third closes after a
     day. **If not:** note which stayed open, and what its Square page says.
 16. **Pay with a fee.** Set an **Online payment fee**, and pay one line.

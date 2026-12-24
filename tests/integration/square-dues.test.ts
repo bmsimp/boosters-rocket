@@ -229,8 +229,8 @@ describe("reading back", () => {
     expect((await wordsFor(a, CAMP))[0]).toBe("Paid");
   });
 
-  it.each([false, true])("a refund makes the line owed again, a part of it only its part, whether or not Square lowers the payment's amount (%s)", async (lowers) => {
-    stub.refundLowersAmount = lowers;
+  it.each(["nothing", "payment", "all"] as const)("a refund makes the line owed again, a part of it only its part, whatever it lowers at Square (%s)", async (lowers) => {
+    stub.refundLowers = lowers;
     const p = await started(a, [[CAMP, "150"]]);
     const paid = stub.pay(p.providerRef!, 15000);
     await checkDuesAction(p.id);
@@ -264,6 +264,33 @@ describe("reading back", () => {
     stub.payments.get(paid)!.order_id = order.id;
     delete (order.tenders![0] as { payment_id?: string }).payment_id;
     expect((await payments.states([p.providerRef!])).get(p.providerRef!)).toEqual({ state: "paid", takenCents: 15000, refundedCents: 0 });
+  });
+
+  it("a refund before the portal first reads the payment is still a refund of all that was paid", async () => {
+    stub.refundLowers = "all";
+    const p = await started(a, [[CAMP, "150"]]);
+    stub.refund(stub.pay(p.providerRef!, 15000), 5000);
+    await checkDuesAction(p.id);
+    expect(await row(p.id)).toMatchObject({ state: "paid", takenCents: 15000, refundedCents: 5000 });
+  });
+
+  it("refunds that don't add up to the payment are left for Health to say, never guessed", async () => {
+    const p = await started(a, [[CAMP, "150"]]);
+    const paid = stub.pay(p.providerRef!, 15000);
+    stub.refund(paid, 5000);
+    stub.payments.get(paid)!.amount_money = { amount: 12000, currency: "USD" };
+    expect(await payments.states([p.providerRef!])).toEqual(new Map());
+    expect((await db.select().from(squareConnection))[0]!.lastError).toBe("dues_unreadable");
+  });
+
+  it("one payment Square doesn't find doesn't keep another family's from being read", async () => {
+    const lost = await started(a, [[CAMP, "150"]]), fine = await started(b, [[CAMP, "150"]]);
+    stub.payments.delete(stub.pay(lost.providerRef!, 15000));
+    stub.pay(fine.providerRef!, 15000);
+    await readBackDues();
+    expect((await row(lost.id)).state).toBe("open");
+    expect((await row(fine.id)).state).toBe("paid");
+    expect(await payments.cancel(lost.providerRef!)).toBe(false);
   });
 
   it("a failure at Square is thrown, never read as unpaid or closed", async () => {
@@ -349,6 +376,14 @@ describe("closing a payment", () => {
     expect(await cancelDuesAction(p.id)).toEqual({ ok: true, message: "This payment is canceled." });
     expect((await row(p.id)).state).toBe("closed");
     expect((await started(a, [[CAMP, "150"]])).id).not.toBe(p.id);
+  });
+
+  it("many declined cards don't strand a payment: the next try that goes through is paid", async () => {
+    const p = await started(a, [[CAMP, "150"]]);
+    for (let i = 0; i < 25; i++) stub.pay(p.providerRef!, 15000, "FAILED");
+    stub.pay(p.providerRef!, 15000);
+    await checkDuesAction(p.id);
+    expect((await row(p.id)).state).toBe("paid");
   });
 
   it("one paid just before Cancel is paid, not closed", async () => {

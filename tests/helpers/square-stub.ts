@@ -30,8 +30,8 @@ export type SquareStub = {
   taxes: Map<string, { percent: number; included?: boolean }>;
   /** A tax the club set to apply to custom amounts too, in percent: on a named amount only when the order asks for taxes. `always` breaks that rule, for a total the portal must refuse. */
   customTax: { percent: number; always?: boolean } | null;
-  /** Whether a part refund lowers the payment's own amount, as Square's guide to refunds says and its reference doesn't. */
-  refundLowersAmount: boolean;
+  /** What a part refund lowers: nothing, as Square's reference has it, the payment's own amount, as its guide to refunds says, or its total and its tender's too, which no page rules out. */
+  refundLowers: "nothing" | "payment" | "all";
   /** A status every Square API request answers instead, once. */
   failNext: number | null;
   /** Run once before the seller is read back (/v2/merchants/me): something changing while a connect is under way. */
@@ -82,11 +82,11 @@ export function stubCatalog(): Record<string, unknown>[] {
 export async function startSquareStub(): Promise<SquareStub> {
   let n = 0;
   const stub = {
-    calls: [], merchant: {}, locations: [], objects: [], counts: [], orders: new Map(), payments: new Map(), links: new Map(), taxes: new Map(), customTax: null, refundLowersAmount: false, priceDrift: 0, failNext: null, codes: new Set(),
+    calls: [], merchant: {}, locations: [], objects: [], counts: [], orders: new Map(), payments: new Map(), links: new Map(), taxes: new Map(), customTax: null, refundLowers: "nothing", priceDrift: 0, failNext: null, codes: new Set(),
     relay: { publicKey: null, issued: new Map(), started: [] },
   } as unknown as SquareStub;
   const fill = () => {
-    stub.taxes = new Map(); stub.customTax = null; stub.refundLowersAmount = false;
+    stub.taxes = new Map(); stub.customTax = null; stub.refundLowers = "nothing";
     stub.calls = [];
     stub.merchant = { id: STUB_MERCHANT, business_name: "FZN Band Boosters", country: "US", language_code: "en-US", currency: "USD", status: "ACTIVE", main_location_id: STUB_LOCATION };
     stub.locations = [
@@ -100,10 +100,13 @@ export async function startSquareStub(): Promise<SquareStub> {
   };
   fill();
   stub.reset = fill;
+  /** What each payment was made for, whatever a refund lowers. */
+  const made = new Map<string, number>();
   stub.pay = (orderId, cents, status = "COMPLETED", source = "CARD") => {
     const order = stub.orders.get(orderId)!;
     if (order.state === "CANCELED") throw new Error("the page of a canceled order takes no payment");
     const id = `PAY${++n}`;
+    made.set(id, cents);
     stub.payments.set(id, { id, status, order_id: orderId, location_id: order.location_id, amount_money: { amount: cents, currency: "USD" }, total_money: { amount: cents, currency: "USD" }, source_type: source });
     order.tenders = [...(order.tenders ?? []), { id, payment_id: id, amount_money: { amount: cents, currency: "USD" } }];
     // Square: DRAFT until it is paid, then OPEN. What a declined card leaves isn't documented: a tender here, the harder case.
@@ -114,7 +117,12 @@ export async function startSquareStub(): Promise<SquareStub> {
   stub.refund = (paymentId, cents) => {
     const p = stub.payments.get(paymentId)!;
     p.refunded_money = { amount: cents, currency: "USD" };
-    if (stub.refundLowersAmount) p.amount_money = { amount: (p.total_money as { amount: number }).amount - cents, currency: "USD" };
+    if (stub.refundLowers === "nothing") return;
+    const left = { amount: made.get(paymentId)! - cents, currency: "USD" };
+    p.amount_money = left;
+    if (stub.refundLowers === "payment") return;
+    p.total_money = left;
+    for (const t of stub.orders.get(p.order_id as string)!.tenders ?? []) if (t.id === paymentId) t.amount_money = left;
   };
 
   const priceOf = (variationId: string): number | null => {
