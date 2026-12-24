@@ -42,8 +42,9 @@ function RefundDrawer({ row, label }: { row: DuesRow; label: string }) {
 
 /** Why a payment needs a person, and what to do at the service. */
 function Why({ row }: { row: DuesRow }) {
-  if (row.needs === "short") return <>Only {formatMoney(row.takenCents)} of {formatMoney(row.totalCents)} came in on {row.service}, so nothing is marked paid. Refund it on {row.service}. Then the family can pay again, or you can mark it paid.</>;
+  if (row.needs === "short") return <>Only {formatMoney(row.takenCents)} of {formatMoney(row.totalCents)} came in on {row.service}, so nothing is marked paid. Refund it on {row.service}, then the family can pay again or you can mark it paid.</>;
   if (row.needs === "refund") return <>{row.service} says {formatMoney(row.refundedCents)} of {formatMoney(row.takenCents)} was refunded.</>;
+  const kept = row.extra.reduce((n, e) => n + e.keptCents, 0);
   return <>{row.extra.map((e) => {
     const { why } = e, line = row.lines.find((l) => l.id === e.lineId)!, credit = e.creditCents > 0 && <>, {formatMoney(e.creditCents)} came off with fundraising credit</>;
     const net = line.cents - line.refundedCents;
@@ -53,21 +54,20 @@ function Why({ row }: { row: DuesRow }) {
       <span key={e.lineId}>
         {row.lines.length > 1 && <>For {line.words}: </>}
         {why.kind === "waived" ? <>{paid}, after it was waived on <LocalTime iso={why.at} dateOnly />. </>
-          : why.kind === "marked" ? <>{paid}{credit}, and it was marked paid by hand{why.cents !== null && <> for {formatMoney(why.cents)}</>}{why.on && <> on <CalendarDate iso={why.on} /></>}. {formatMoney(e.owedCents)} was owed. </>
-          : <>{paid}{credit}, and {formatMoney(e.owedCents)} is owed. </>}
-        {e.keptCents > 0 && <>{formatMoney(e.keptCents)} extra was kept before. </>}
+          : why.kind === "marked" ? <>{paid}{credit}, and {why.cents === null ? "it" : formatMoney(why.cents)} was marked paid by hand{why.on && <> on <CalendarDate iso={why.on} /></>}, for the {formatMoney(e.owedCents)} owed. </>
+          : <>{paid}{credit}, for the {formatMoney(e.owedCents)} owed now. </>}
       </span>
     );
-  })}{formatMoney(row.extraCents)} {row.extra.some((e) => e.keptCents > 0) ? "more " : ""}is extra. Refund it on {row.service}, or keep it.</>;
+  })}{kept > 0 && <>{formatMoney(kept)} extra was kept before, and </>}{formatMoney(row.extraCents)} {kept > 0 ? "more " : ""}is extra: refund it on {row.service}, or keep it.</>;
 }
 
-function NeedsALook({ rows, mayOpen, maySettle }: { rows: DuesRow[]; mayOpen: boolean; maySettle: boolean }) {
+function NeedsALook({ rows, maySettle }: { rows: DuesRow[]; maySettle: boolean }) {
   return (
     <Card title="Needs a look" titleId="look-h" description={maySettle ? undefined : "Only staff who may settle dues payments can keep an extra or say what a refund was for."}>
       <List label="Payments that need a look" className="list-under">
         {rows.map((r) => (
           <ListRow key={r.id} status={{ tone: "due", words: r.needs === "short" ? "Came in short" : r.needs === "refund" ? "Refunded in part" : "Paid more than was owed" }}
-            title={<><FamilyName row={r} link={mayOpen} />, {whatFor(r)}</>} amount={formatMoney(r.duesCents)} detail={<p><Why row={r} /></p>}
+            title={`${r.family.name}, ${whatFor(r)}`} detail={<p><Why row={r} /></p>}
             action={!maySettle || r.needs === "short" ? undefined : r.needs === "refund" ? <RefundDrawer row={r} label="Choose what it was for" /> : (
               <RowPress label="Keep the extra" name={r.family.name} title={`Keep the extra ${formatMoney(r.extraCents)}?`} cancelLabel="Not now" busyLabel="Keeping…" variant="tonal"
                 consequence="What the family owes and sees stays the same." act={keepTheExtraAction.bind(null, r.id, r.stamp)} />
@@ -111,7 +111,7 @@ export default async function DuesPaymentsPage({ searchParams }: { searchParams:
   return (
     <main className="wrap single"><PageAnswer head={<PageHeader title="Dues payments" lede="What families paid online."
       actions={payments.length > 0 ? <LinkButton variant="outlined" plain href={`/staff/payments/download${query}`}>Download payments</LinkButton> : undefined} />}>
-      {needsALook.length > 0 && <NeedsALook rows={needsALook} mayOpen={mayOpen} maySettle={maySettle} />}
+      {needsALook.length > 0 && <NeedsALook rows={needsALook} maySettle={maySettle} />}
       <Card title={season ? season.name : "Payments"} titleId="payments-h">
         {payments.length === 0 ? <EmptyState title="No payments yet." /> : <DataTable caption="Dues payments, the newest first" captionHidden rows={payments} rowKey={(r) => r.id} columns={columns} />}
       </Card>

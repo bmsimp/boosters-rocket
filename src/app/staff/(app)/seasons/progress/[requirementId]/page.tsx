@@ -113,10 +113,11 @@ export default async function RequirementProgressPage({ params, searchParams }: 
   const canMark = (row: ProgressRow) => byHand && !row.metAt && row.leftCents !== 0 && (!row.online?.underWay || row.online.underWay.how === "open");
   const unmarked = shown.filter(mayMark), leavesOut = { credit: shown.some((row) => !row.paid && row.credit.length > 0 && row.leftCents !== 0), online: shown.some((row) => !row.paid && hasOnline(row) && row.leftCents !== 0) };
   const owedNow = (row: ProgressRow) => row.leftCents ?? r.owedCents ?? 0;
-  /** What Mark paid does before it marks: the family's open payment is closed, with all it is for. */
+  /** What the press does: the family sees it as paid, and an open payment is closed first, with all it is for. */
   const closing = (row: ProgressRow) => {
     const open = row.online?.underWay;
-    return !open ? "" : ` ${open.familyId === String(row.familyId) ? "The family" : "Another family"} has a payment open on ${open.service}, and this closes it.${open.others.length > 0 ? ` It is also for ${open.others.join(" and ")}, which they can pay again.` : ""}`;
+    const closes = open && `, and ${open.familyId === String(row.familyId) ? "their" : "another family's"} open payment on ${open.service} closes.${open.others.length > 0 ? ` It was also for ${open.others.join(" and ")}, which they can pay again.` : ""}`;
+    return `The family sees it as paid at once${closes ?? "."}`;
   };
   const acts = canChange || (canPutBack && rows.some((row) => row.credit.length > 0));
   const table = shown.length > 0 && <DataTable caption={typed ? `Matching "${typed}"` : `Every ${r.appliesTo === "family" ? "family" : "student"} it is asked of`} captionHidden
@@ -137,7 +138,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
                 {r.kind === "payment" && (row.paid
                   ? <UndoPayment name={row.name} act={unmarkPaidAction.bind(null, r.id, rosterTag, String(row.id))} />
                   : canMark(row) && <Drawer param="mark" value={String(row.id)} label={`Mark ${row.name} paid`} size="sm"
-                      description={`${r.title}${owedNow(row) > 0 ? `, ${formatMoney(owedNow(row))} ${row.leftCents === null ? "owed" : "left"}` : ""}. The family sees it as paid at once.${closing(row)}`}>
+                      description={`${r.title}${owedNow(row) > 0 ? `, ${formatMoney(owedNow(row))} ${row.leftCents === null ? "owed" : "left"}` : ""}. ${closing(row)}`}>
                       <MarkPaidForm name={row.name} amount={owedNow(row) > 0 ? (owedNow(row) / 100).toFixed(2) : owed} today={today} act={markPaidAction.bind(null, r.id, rosterTag, String(row.id), { creditCents: row.credit.reduce((n, c) => n + c.cents, 0), paidCents: paidCentsOf(row.online), closes: row.online?.underWay?.id ?? null })} />
                     </Drawer>)}
                 {untracked ? null : row.waivedAt

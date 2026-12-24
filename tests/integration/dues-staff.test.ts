@@ -182,7 +182,7 @@ describe("Needs a look", () => {
     const [row, ...more] = await look();
     expect([row!.id, row!.needs, row!.extraCents, more.length]).toEqual([id, "extra", 1000, 0]);
     const html = await renderPage(DuesPaymentsPage as Page);
-    for (const words of ["Needs a look", "Paid more than was owed", "Keep the extra", "$10.00 is extra. Refund it on Test Pay, or keep it."]) expect(html.replaceAll("<!-- -->", "")).toContain(words);
+    for (const words of ["Needs a look", "Paid more than was owed", "Keep the extra", "was marked paid by hand", "for the $150.00 owed.", "$10.00 is extra: refund it on Test Pay, or keep it."]) expect(html.replaceAll("<!-- -->", "")).toContain(words);
     expect(html.indexOf("Needs a look")).toBeLessThan(html.indexOf("Dues payments, the newest first"));
   });
 
@@ -239,7 +239,7 @@ describe("Needs a look", () => {
     await db.update(requirementProgress).set({ paidCents: 12_000 }).where(eq(requirementProgress.requirementId, camp));
     expect((await look())[0]).toMatchObject({ extraCents: 2000 });
     const grown = await renderPage(DuesPaymentsPage as Page);
-    for (const words of ["$10.00 extra was kept before.", "$20.00 more is extra."]) expect(grown).toContain(words);
+    for (const words of ["$10.00 extra was kept before, and $20.00 more is extra: refund it"]) expect(grown).toContain(words);
     expect(await keepTheExtraAction(id, (await look())[0]!.stamp)).toMatchObject({ ok: true });
     expect((await linesOf(id))[0]!.keptCents).toBe(3000);
     // Refunded after it was kept: nothing is extra, and nothing is kept that isn't there.
@@ -369,7 +369,7 @@ describe("Mark paid and a payment open online", () => {
   it("closes the open payment at the service first, then marks the line, audited as the staff member's for Mark paid", async () => {
     const id = await pay([campLine(6000)], { state: "open" }), { providerRef } = await payment(id);
     held.dues!.cancels.set(providerRef!, true);
-    expect((await renderPage(ProgressPage as Page, { params: { requirementId: camp } })).replaceAll("<!-- -->", "")).toContain("The family has a payment open on Test Pay, and this closes it.");
+    expect((await renderPage(ProgressPage as Page, { params: { requirementId: camp } })).replaceAll("<!-- -->", "")).toContain("The family sees it as paid at once, and their open payment on Test Pay closes.");
     expect(await mark(a1)).toMatchObject({ ok: true });
     expect([held.dues!.cancelled, (await payment(id)).state, (await marks()).length]).toEqual([[providerRef], "closed", 1]);
     const rows = await audits("dues.payment.closed");
@@ -402,7 +402,7 @@ describe("Mark paid and a payment open online", () => {
     held.dues!.cancels.set((await payment(id)).providerRef!, true);
     expect(errorsOf(await mark(a1, "150", { closes: null }))).toContain("Reload the page to see what would close.");
     expect((await payment(id)).state).toBe("open");
-    expect((await renderPage(ProgressPage as Page, { params: { requirementId: camp } })).replaceAll("<!-- -->", "")).toContain("It is also for Family membership, which they can pay again.");
+    expect((await renderPage(ProgressPage as Page, { params: { requirementId: camp } })).replaceAll("<!-- -->", "")).toContain("It was also for Family membership, which they can pay again.");
     expect(await mark(a1)).toMatchObject({ ok: true });
     expect((await linesOf(id)).map((l) => l.underway)).toEqual([false, false]);
   });
@@ -429,7 +429,7 @@ describe("Mark paid and a payment open online", () => {
   it("says it is another family's payment when the student has moved since", async () => {
     await pay([campLine(6000)], { state: "open" });
     await db.update(student).set({ familyId: b.identity.familyId }).where(eq(student.id, a1));
-    expect(await renderPage(ProgressPage as Page, { params: { requirementId: camp } })).toContain("Another family has a payment open on Test Pay, and this closes it.");
+    expect(await renderPage(ProgressPage as Page, { params: { requirementId: camp } })).toContain("The family sees it as paid at once, and another family&#x27;s open payment on Test Pay closes.");
   });
 
   it("for many leaves out lines paid or being paid online, and the page says so", async () => {
