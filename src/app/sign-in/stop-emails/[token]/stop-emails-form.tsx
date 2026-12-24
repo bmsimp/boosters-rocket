@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useEffect, useRef } from "react";
 import { safely } from "@/app/components/action-error";
-import { ActionOutcome, Button, Notice } from "@/app/components/ui";
+import { ActionOutcome, Button, LinkButton, Notice } from "@/app/components/ui";
 import { MESSAGE_EMAILS_COPY as COPY } from "@/lib/parents/message-emails-copy";
 import { stopMessageEmailsAction } from "../../password-actions";
 
@@ -13,7 +13,7 @@ export function StopEmailsBody({ token, usable }: { token: string; usable: boole
     safely(() => stopMessageEmailsAction(token), { ok: false as const, errors: [COPY.failed] }), null);
   const title = <h1 className="page-title">{COPY.title}</h1>;
   if (result?.ok) return <>{title}<Stopped message={result.message} /></>;
-  if (!usable) return <>{title}<Notice tone="info">{COPY.linkNoGood}</Notice></>;
+  if (!usable) return <>{title}<Notice tone="info">{COPY.linkNoGood}</Notice><p><LinkButton size="lg" href="/display">{COPY.openDisplay}</LinkButton></p></>;
   return (
     <>
       {title}

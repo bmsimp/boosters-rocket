@@ -247,6 +247,7 @@ describe("the link at the end of each email", () => {
       expect(stopLinkWorks(bad)).toBe(false);
       const page = await renderPage(StopEmailsPage, { params: { token: bad } });
       expect(page).toContain(COPY.linkNoGood.replaceAll("'", "&#x27;"));
+      expect(page).toMatch(/<a [^>]*href="\/display"[^>]*>Open Display</);
       expect(page).not.toContain("<form");
       expect(await stopMessageEmailsAction(bad)).toEqual(refusal);
     }

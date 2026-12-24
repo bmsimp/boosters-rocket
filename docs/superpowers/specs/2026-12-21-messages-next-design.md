@@ -117,8 +117,8 @@ New or changed, approved with this spec.
 | Display, Emails card | "Email me club messages". "You can always read them here." |
 | Email, first line | One family only: "Dana Reyes posted a message for your family." |
 | Email, last line | "Stop these emails" |
-| Stop page | "Club message emails", "You'll still find every message in the portal.", button "Stop these emails", then "Done. We won't email you club messages anymore." |
-| Stop page, bad link | "This link doesn't work. You can turn these emails off in the portal, under Display." |
+| Stop page | "Club message emails", "You'll still find every message in the portal.", button "Stop these emails", then "We won't email you club messages anymore." (in a notice that starts with "Done") |
+| Stop page, bad link | "This link doesn't work. You can turn these emails off in the portal, under Display.", button "Open Display" |
 
 The words for groups are in the groups spec and its mock.
 

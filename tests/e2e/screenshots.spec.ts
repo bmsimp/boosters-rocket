@@ -3804,7 +3804,7 @@ test("a pinned message, finding one, who opened it and stopping the emails, for 
     await expect(link.getByRole("button", { name: "Stop these emails" })).toBeVisible();
     await both(link, "message-stop-emails");
     await link.getByRole("button", { name: "Stop these emails" }).click();
-    await expect(link.getByText("Done. We won't email you club messages anymore.")).toBeVisible();
+    await expect(link.getByText("We won't email you club messages anymore.")).toBeVisible();
     await both(link, "message-stop-emails-done");
     await link.goto("/sign-in/stop-emails/sample");
     await expect(link.getByText("This link doesn't work. You can turn these emails off in the portal, under Display.")).toBeVisible();
