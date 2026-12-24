@@ -224,17 +224,26 @@ describe("the calendar", () => {
   const sequence = (event: string | undefined) => Number(/^SEQUENCE:(\d+)/m.exec(event ?? "")?.[1]);
   const OWN = `${UNIFORM} due for ${AURELIO!.name}`;
 
-  it("shows the requirement's date and leaves out only what it speaks for, in the calendar link too", async () => {
-    await lend("uniform", AURELIO!, 20); await lend("instrument", AURELIO!, 20);
+  it("shows the requirement's date and leaves out only what it speaks for, in the calendar link too, each family's its own", async () => {
+    await lend("uniform", AURELIO!, 20); await lend("instrument", AURELIO!, 20); await lend("uniform", BARNABY!, 20);
     const before = await feed(a);
     expect(eventWith(before, "Aurelio: 2 things to bring back")).toBeDefined();
-    await dueIn(20, { updatedAt: new Date(Date.now() + 5000) });
+    await dueIn(20);
     expect(await lines(a)).toEqual(expect.arrayContaining([[OWN, "To do", "/family"], ["Aurelio: 1 thing to bring back", "To do", "/family"]]));
     const after = await feed(a), event = eventWith(after, "Aurelio: 1 thing to bring back");
     expect(eventWith(after, OWN)).toBeDefined();
-    expect(sequence(event)).toBeGreaterThan(sequence(eventWith(before, "Aurelio: 2 things to bring back")));
+    // Another line than the one that counted both, so no calendar app holds the old count against it; and back to the first when nothing speaks.
+    const uid = (e: string | undefined) => /^UID:(.*)$/m.exec(e ?? "")?.[1];
+    expect(uid(event)).toBeDefined();
+    expect(uid(event)).not.toBe(uid(eventWith(before, "Aurelio: 2 things to bring back")));
+    await dueIn(21);
+    const again = eventWith(await feed(a), "Aurelio: 2 things to bring back");
+    expect([uid(again), sequence(again)]).toEqual([uid(eventWith(before, "Aurelio: 2 things to bring back")), sequence(eventWith(before, "Aurelio: 2 things to bring back"))]);
+    await dueIn(20);
     for (const never of [...b.markers, "Secretive", "QR52", UNIFORM + " due for " + BARNABY!.name]) expect(after).not.toContain(never);
-    expect(await feed(b)).not.toContain("Aurelio");
+    const theirs = await feed(b);
+    expect(eventWith(theirs, `${UNIFORM} due for ${BARNABY!.name}`)).toBeDefined();
+    for (const never of [...a.markers, "Aurelio", "to bring back"]) expect(theirs).not.toContain(never);
   });
 
   it("speaks when optional and when waived, and leaves another day's piece its own line", async () => {

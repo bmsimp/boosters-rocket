@@ -11,7 +11,8 @@ export const isReturnOf = (v: unknown): v is ReturnOf => typeof v === "string" &
 export const RETURN_LABELS: Record<ReturnOf, string> = { everything: "Everything", uniform: "Uniforms", instrument: "Instruments" };
 
 /** The sort of an item, as lent_item.sort holds it. */
-export type SortLent = "uniform" | "instrument" | "other";
+export const SORTS_LENT = ["uniform", "instrument", "other"] as const;
+export type SortLent = (typeof SORTS_LENT)[number];
 /** How many pieces of each sort one student has out. */
 export type OutCounts = Record<SortLent, number>;
 
@@ -25,7 +26,7 @@ const NOUNS: Record<ReturnOf, { one: string; many: string; none: string }> = {
 };
 /** How it stands for a student with these pieces out: met once nothing it asks for is out. It names no item. */
 export function returnStanding(of: ReturnOf, out: OutCounts | undefined): { met: boolean; words: string } {
-  const n = out ? (Object.keys(out) as SortLent[]).reduce((sum, sort) => sum + (asksForSort(of, sort) ? out[sort] : 0), 0) : 0;
+  const n = out ? SORTS_LENT.reduce((sum, sort) => sum + (asksForSort(of, sort) ? out[sort] : 0), 0) : 0;
   const noun = NOUNS[of];
   return n === 0 ? { met: true, words: `${noun.none} to bring back` } : { met: false, words: `${n} ${n === 1 ? noun.one : noun.many} to bring back` };
 }

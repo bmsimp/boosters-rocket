@@ -16,7 +16,7 @@ import type { AppFamilyId } from "@/lib/families/ids";
 import { activeFamilyOf, studentsStillIn } from "@/lib/families/session-family";
 import { bringBackWords } from "@/lib/lent/family-words";
 import { myLent, type MyLentRow } from "@/lib/lent/my-lent";
-import { ownLines, type ReturnAsked } from "@/lib/lent/return-rules";
+import { ownLines, SORTS_LENT, type ReturnAsked } from "@/lib/lent/return-rules";
 import { loadMySeason } from "@/lib/seasons/my-season";
 import type { LineState } from "@/lib/seasons/progress";
 import { isUuid } from "@/lib/seasons/ids";
@@ -114,13 +114,11 @@ async function signupsFor(who: CalendarReader, from: string, to: string): Promis
 
 const latest = (...at: Date[]): Date => new Date(Math.max(...at.map((d) => d.getTime())));
 
-/** A return requirement asked of one of the family's students, and when staff last changed it. */
-type Asked = ReturnAsked & { changedAt: Date };
 /**
  * The family's due dates on these days, from its own standing in the current season: done, waived or to do, in words;
  * and `returns`, what it asks its students to bring back, which speaks for the pieces due the same day (bringBackFor()).
  */
-async function dueDatesFor(who: CalendarReader, from: string, to: string): Promise<{ due: DueItem[]; returns: Asked[] }> {
+async function dueDatesFor(who: CalendarReader, from: string, to: string): Promise<{ due: DueItem[]; returns: ReturnAsked[] }> {
   const season = await loadMySeason(who);
   if (!season) return { due: [], returns: [] };
   const lines = season.steps.flatMap((step) => [
@@ -132,9 +130,9 @@ async function dueDatesFor(who: CalendarReader, from: string, to: string): Promi
   const dates = ids.length === 0 ? [] : await db.select({ id: requirement.id, dueOn: requirement.dueOn, returnOf: requirement.returnOf, createdAt: requirement.createdAt, updatedAt: requirement.updatedAt })
     .from(requirement).where(inArray(requirement.id, ids));
   const byId = new Map(dates.map((d) => [d.id, d]));
-  const returns = lines.flatMap(({ l, subject }): Asked[] => {
+  const returns = lines.flatMap(({ l, subject }): ReturnAsked[] => {
     const r = byId.get(l.requirementId);
-    return r?.returnOf ? [{ studentId: subject, returnOf: r.returnOf, dueOn: r.dueOn, required: l.required, waived: l.state === "waived", changedAt: r.updatedAt }] : [];
+    return r?.returnOf ? [{ studentId: subject, returnOf: r.returnOf, dueOn: r.dueOn, required: l.required, waived: l.state === "waived" }] : [];
   });
   const seen = new Set<string>();
   const due = lines.flatMap(({ l, title, subject }, n) => {
@@ -164,23 +162,21 @@ async function pluginDatesFor(familyId: AppFamilyId, from: string, to: string): 
 
 /**
  * The days the family's lent pieces go back: one line for each student and day, gone once nothing of that day is out. It
- * leaves out the pieces a return requirement due that day speaks for (ownLines()): that due date is on the calendar.
+ * leaves out the pieces a return requirement due that day speaks for (ownLines()): that due date is on the calendar. The
+ * record says which sorts are left out, so a line keeps its identity, and its version only goes up, while they stay the
+ * same: a calendar app sees another line when a requirement starts or stops speaking, never an old version of this one.
  */
-async function bringBackFor(familyId: AppFamilyId, from: string, to: string, returns: readonly Asked[]): Promise<DueItem[]> {
+async function bringBackFor(familyId: AppFamilyId, from: string, to: string, returns: readonly ReturnAsked[]): Promise<DueItem[]> {
   const days = new Map<string, { on: string; pieces: MyLentRow[] }>();
   for (const p of ownLines(await myLent(familyId), returns, "calendar")) {
     if (p.backBy === null || p.backBy < from || p.backBy > to) continue;
-    const record = `lent:${p.studentId}:${p.backBy}`, day = days.get(record) ?? { on: p.backBy, pieces: [] };
+    const spokenFor = SORTS_LENT.filter((sort) => ownLines([{ ...p, sort }], returns, "calendar").length === 0);
+    const record = ["lent", p.studentId, p.backBy, ...spokenFor].join(":"), day = days.get(record) ?? { on: p.backBy, pieces: [] };
     day.pieces.push(p);
     days.set(record, day);
   }
-  return [...days].map(([record, { on, pieces }], n) => {
-    // A changed requirement can change the count, so the line's version for the calendar file goes up with it too.
-    const { studentId, modified, sequence } = pieces[0]!;
-    const later = Math.max(0, ...returns.filter((r) => String(r.studentId) === studentId).map((r) => r.changedAt.getTime() - modified.getTime()));
-    return { type: "due" as const, key: `lent-${n}`, title: bringBackWords(pieces[0]!.call, pieces.length), requirementKind: "lent",
-      state: "todo" as const, stateWords: STATE_WORDS.todo, href: "/family", record, sequence: sequence + Math.floor(later / 1000), modified: new Date(modified.getTime() + later), ...allDayOn(on) };
-  });
+  return [...days].map(([record, { on, pieces }], n) => ({ type: "due" as const, key: `lent-${n}`, title: bringBackWords(pieces[0]!.call, pieces.length), requirementKind: "lent",
+    state: "todo" as const, stateWords: STATE_WORDS.todo, href: "/family", record, sequence: pieces[0]!.sequence, modified: pieces[0]!.modified, ...allDayOn(on) }));
 }
 
 const order = (a: CalendarItem, b: CalendarItem) =>
