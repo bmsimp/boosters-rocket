@@ -139,12 +139,12 @@ test("the Stripe store, for the owner to look at", async ({ page, context }, inf
         await page.screenshot({ path: `test-results/screenshots/stripe-tax-dialog-${info.project.name}.png` });
         // Pressed for real, against the stand-in: the answer is drawn in the card, takes the focus, and the card follows.
         await page.getByRole("dialog").getByRole("button", { name: "Turn on Stripe Tax" }).click();
-        await expect(page.getByText("Stripe Tax is on.", { exact: true })).toBeVisible();
+        await expect(page.getByText("Stripe Tax is on.").locator("..")).toBeFocused();
         await expect(page.getByRole("button", { name: "Turn off Stripe Tax" })).toBeVisible();
         await settle(page);
         await page.screenshot(shot("stripe-tax-turned-on", info.project.name));
         await page.getByRole("button", { name: "Turn off Stripe Tax" }).click();
-        await expect(page.getByText("Stripe Tax is off.", { exact: true })).toBeVisible();
+        await expect(page.getByText("Stripe Tax is off.").locator("..")).toBeFocused();
       }
     }
 
