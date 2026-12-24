@@ -1908,7 +1908,7 @@ test("buying in the public shop, and staff's side of it, for the owner to look a
     for (const scheme of SCHEMES) {
       await shop.emulateMedia({ colorScheme: scheme });
       await shop.goto("/shop/bag");
-      await expect(shop.getByText("$82.00")).toBeVisible();
+      await expect(shop.getByRole("button", { name: "Pay $82.00 on Stripe" })).toBeVisible();
       await settle(shop);
       await shop.screenshot(shot(`shop-bag-${scheme}`, name));
     }
@@ -1922,7 +1922,7 @@ test("buying in the public shop, and staff's side of it, for the owner to look a
     await shop.getByLabel("Your name", { exact: true }).fill("Marisol Vandermeer");
     await shop.getByLabel("Email", { exact: true }).fill("marisol@example.org");
     await pay.click();
-    await expect(shop.getByText("$83.00")).toBeVisible();
+    await expect(shop.getByText("The total is now $83.00")).toBeVisible();
     await settle(shop);
     await shop.screenshot(shot("shop-bag-refused", name));
 
