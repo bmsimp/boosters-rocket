@@ -77,9 +77,13 @@ describe("Square", () => {
     const asked = { cents: 800, taxIds: ["TAXA"] };
     expect(squareAsAsked(made([charge()]), asked)).toBe(true);
     for (const wrong of [made([]), made([charge(), charge()]), made([charge({ amount_money: usd(700) })]), made([charge({ amount_money: usd(800, "CAD") })]), made([charge({ applied_taxes: [] })]),
-      made([charge({ applied_taxes: [{ tax_uid: "gone" }] })]), made([charge()], ["auto", "s"]), made([charge({ applied_taxes: [{ tax_uid: "s" }, { tax_uid: "auto" }] })]), {}, null]) {
+      made([charge({ applied_taxes: [{ tax_uid: "gone" }] })]), made([charge()], ["auto", "s"]), made([charge()], []), made([charge()], ["auto", "unknown"]), made([charge({ applied_taxes: [{ tax_uid: "s" }, { tax_uid: "auto" }] })]), {}, null]) {
       expect(squareAsAsked(wrong, asked), JSON.stringify(wrong)).toBe(false);
     }
+    // One untaxed item: the shipping has no tax, so none may come back on it, while the items keep their own.
+    const untaxed = { cents: 800, taxIds: [] };
+    expect(squareAsAsked(made([charge({ applied_taxes: [] })]), untaxed)).toBe(true);
+    expect(squareAsAsked(made([charge()]), untaxed)).toBe(false);
     expect(squareAsAsked({}, null)).toBe(true);
   });
 });

@@ -939,8 +939,9 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
    typed on Stripe's page. **If not:** press **Check again**, and note what it says.
    Then ship one: turn on **Ship orders** at $8.00 and mark an item **Can ship**, as in check 2, and buy it with
    **Ship it**. **Pass:** Stripe's page shows Shipping $8.00 and asks for no shipping address, and the order reads
-   **Paid** at the portal's total and is in **To ship**. **If not:** "Stripe's prices have changed" when you press pay
-   means Stripe counts shipping in its subtotal: note it, and leave shipping off.
+   **Paid** at the portal's total and is in **To ship**. **If not:** when you press pay and read "Stripe's prices
+   have changed", either Stripe counts shipping in its subtotal, or it refused the request. Stripe's own request log
+   (Developers, Logs) says which: note it, and leave shipping off.
    Do the same with a restricted key (`rk_test_`), and note which permissions it needed for shipping.
    Once the portal can use Stripe Tax, do it again with Stripe Tax on. **Pass:** the tax is for the parcel's address,
    not the billing address.

@@ -5,7 +5,8 @@
 // Square is told nothing else: no email, no family name. The page is Square's: no card reaches the portal.
 //
 // The link is checked before it is used: its order must be at this location, carry this reference, and price every
-// line and the shipping (./shipping.ts) as the portal does, or it is deleted and the family told that a price changed. Called by the core's checkout
+// line as the portal does, or it is deleted and the family told that a price changed. Shipping that isn't the portal's
+// (./shipping.ts) deletes it too, with the words for any other failure. Called by the core's checkout
 // (src/lib/store/bag.ts) after its own transaction has made the order and held its stock.
 import "server-only";
 import { db } from "@/lib/db/client";

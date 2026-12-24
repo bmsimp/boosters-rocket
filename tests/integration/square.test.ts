@@ -537,8 +537,8 @@ describe("shipping (docs/superpowers/specs/2026-12-22-store-shipping-design.md, 
     await seedShipping({ on: true, flatCents: 800, heavyCents: 300 });
   }
   /** One tax of 10% in Square, on every item but those named. */
-  function taxed(...but: string[]) {
-    stub.objects.push(stubTax("TAXSTATE", "10"));
+  function taxed(percent = "10", ...but: string[]) {
+    stub.objects.push(stubTax("TAXSTATE", percent));
     for (const o of stub.objects) if (o.type === "ITEM" && !but.includes(String(o.id))) (o.item_data as { tax_ids?: string[] }).tax_ids = ["TAXSTATE"];
   }
   async function shipped(p = a, to = TO) {
@@ -547,8 +547,8 @@ describe("shipping (docs/superpowers/specs/2026-12-22-store-shipping-design.md, 
     if (!r.ok) throw new Error(r.errors.join(" "));
     return { id: r.orderId, ref: (await row(r.orderId)).providerRef! };
   }
-  const refusedWhole = async () => {
-    expect((await db.select().from(storeOrder)).map((o) => o.state)).toEqual(["cancelled"]);
+  const refusedWhole = async (orders = 1) => {
+    expect((await db.select().from(storeOrder)).map((o) => o.state)).toEqual(Array(orders).fill("cancelled"));
     expect(await db.select().from(storeOrderAddress)).toEqual([]);
     expect(await db.select().from(squarePaymentLink)).toEqual([]);
     expect(stub.links.size).toBe(0);
@@ -613,29 +613,32 @@ describe("shipping (docs/superpowers/specs/2026-12-22-store-shipping-design.md, 
 
   it("leaves a tax only some items have off the shipping", async () => {
     await shipping();
-    taxed("ITEMSHIRT");
+    taxed("10", "ITEMSHIRT");
     const o = await shipped();
     expect(sentOrder()).not.toHaveProperty("taxes");
     expect(stub.dueOn(o.ref)).toBe(2450);
   });
 
-  it.each([["missing", []], ["different", [700]], ["there twice", [800, 800]]] as const)("closes a page whose shipping is %s, whatever tax was added, and gives the bag back with no address kept", async (_name, made) => {
+  it.each([["missing", []], ["different", [700]], ["there twice", [800, 800]]] as const)("closes a page whose shipping is %s, even when the tax added covers it, and gives the bag back with no address kept", async (_name, made) => {
     await shipping();
-    taxed();
+    taxed("60"); // $9.00 on the cap: more than the $8.00 of shipping, so the total alone would look paid
     await add(a, "VARCAP", 1);
     stub.shippingOverride = [...made];
     expect(await ship(a, 800)).toEqual(NOT_NOW);
     await refusedWhole();
   });
 
-  it("closes a page whose shipping lacks the tax asked for, and still says when a price changed", async () => {
+  it("closes a page whose shipping or items lack the tax asked for, and still says when a price changed", async () => {
     await shipping();
     taxed();
     await add(a, "VARCAP", 1);
     stub.dropShippingTax = true;
     expect(await ship(a, 800)).toEqual(NOT_NOW);
     await refusedWhole();
-    stub.dropShippingTax = false; stub.priceDrift = 800; stub.shippingOverride = [];
+    stub.dropShippingTax = false; stub.dropItemTax = true;
+    expect(await ship(a, 800)).toEqual(NOT_NOW);
+    await refusedWhole(2);
+    stub.dropItemTax = false; stub.priceDrift = 800; stub.shippingOverride = [];
     expect(await ship(a, 800)).toMatchObject({ ok: false, errors: [expect.stringContaining("A price just changed in Square.")] });
   });
 

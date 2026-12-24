@@ -32,6 +32,8 @@ export type SquareStub = {
   shippingOverride: number[] | null;
   /** Leave the tax asked for off the shipping, as if Square passed over it. */
   dropShippingTax: boolean;
+  /** Square puts none of the catalog's taxes on the items, though the order asks: what naming a tax beside them might do. */
+  dropItemTax: boolean;
   /** Refuse the catalog's second page: it can't be read whole. */
   failSecondPage: boolean;
   /** A status every Square API request answers instead, once. */
@@ -88,12 +90,12 @@ export function stubCatalog(): Record<string, unknown>[] {
 export async function startSquareStub(): Promise<SquareStub> {
   let n = 0;
   const stub = {
-    calls: [], merchant: {}, locations: [], objects: [], counts: [], orders: new Map(), payments: new Map(), links: new Map(), taxes: new Map(), priceDrift: 0, failNext: null, shippingOverride: null, dropShippingTax: false, failSecondPage: false, codes: new Set(),
+    calls: [], merchant: {}, locations: [], objects: [], counts: [], orders: new Map(), payments: new Map(), links: new Map(), taxes: new Map(), priceDrift: 0, failNext: null, shippingOverride: null, dropShippingTax: false, dropItemTax: false, failSecondPage: false, codes: new Set(),
     relay: { publicKey: null, issued: new Map(), started: [] },
   } as unknown as SquareStub;
   const fill = () => {
     stub.taxes = new Map();
-    stub.shippingOverride = null; stub.dropShippingTax = false; stub.failSecondPage = false;
+    stub.shippingOverride = null; stub.dropShippingTax = false; stub.dropItemTax = false; stub.failSecondPage = false;
     stub.calls = [];
     stub.merchant = { id: STUB_MERCHANT, business_name: "FZN Band Boosters", country: "US", language_code: "en-US", currency: "USD", status: "ACTIVE", main_location_id: STUB_LOCATION };
     stub.locations = [
@@ -212,7 +214,7 @@ export async function startSquareStub(): Promise<SquareStub> {
             const cost = l.base_price_money.amount * Number(l.quantity), t = auto ? stub.taxes.get(l.catalog_object_id) : undefined;
             const part = !t ? 0 : t.included ? Math.round(cost - cost / (1 + t.percent / 100)) : Math.round((cost * t.percent) / 100);
             sum += cost; tax += part; if (!t?.included) added += part;
-            const own = auto ? taxIdsOf(l.catalog_object_id) : [];
+            const own = auto && !stub.dropItemTax ? taxIdsOf(l.catalog_object_id) : [];
             for (const id of own) if (!taxes.some((x) => x.uid === `auto-${id}`)) taxes.push({ uid: `auto-${id}`, catalog_object_id: id, scope: "LINE_ITEM", auto_applied: true });
             const uids = [...own.map((id) => `auto-${id}`), ...everywhere.map((x) => x.uid)];
             if (uids.length) Object.assign(l, { applied_taxes: taxed(cost, uids).applied_taxes });

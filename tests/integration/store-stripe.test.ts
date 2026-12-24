@@ -389,7 +389,7 @@ describe("shipping (docs/superpowers/specs/2026-12-22-store-shipping-design.md, 
     expect(sessions().map((s) => s.status)).toEqual(["expired"]);
   });
 
-  it("is refused by Stripe when a rate has no name or amount, as its reference says", async () => {
+  it("the stub refuses a rate with no name or amount, as Stripe's reference says", async () => {
     await connectedWithOwnKey();
     const lacking: Record<string, string>[] = [{ "shipping_options[0][shipping_rate_data][display_name]": "Shipping" }, { "shipping_options[0][shipping_rate_data][fixed_amount][amount]": "800", "shipping_options[0][shipping_rate_data][fixed_amount][currency]": "usd" }];
     for (const wrong of lacking) {
