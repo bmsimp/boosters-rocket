@@ -22,7 +22,7 @@ export function PublicShopCard({ open, pickUp, items, missing, service, address,
   const say = (r: Done) => { setState(r); requestAnimationFrame(() => answer.current?.focus()); };
   const run = (act: () => Promise<Done>) => { if (!pending) start(async () => say(await safely(act, { ok: false, errors: [ACTION_FAILED] } as Done))); };
   // A confirm shows its own refusal; what went through is said here, as the card changes with it.
-  const asked = (act: () => Promise<Done>) => async (): Promise<Done> => { setState(null); const r = await act(); if (r.ok) say(r); return r; };
+  const asked = async (act: () => Promise<Done>): Promise<Done> => { setState(null); const r = await act(); if (r.ok) say(r); return r; };
   const sold = `${items} ${items === 1 ? "item is" : "items are"} sold there.`;
   const lacks = missing === "connection" ? <Notice tone="warning" live="none">{open ? `${service} isn't connected, so nobody can pay. Connect it above.` : `Connect ${service} above first, so buyers can pay.`}</Notice>
     : missing === "items" ? <Notice tone="info" live="none">No item is sold there yet.<div className="box-foot"><LinkButton variant="tonal" href="/staff/store/items">Choose items</LinkButton></div></Notice> : null;
@@ -35,9 +35,9 @@ export function PublicShopCard({ open, pickUp, items, missing, service, address,
       {open && <p><Button variant="tonal" busy={pending} onClick={() => run(() => save(words))}>{pending ? "Saving…" : "Save how to pick up"}</Button></p>}
       {!open && missing === null && (words.trim() === "" ? <p><Button onClick={() => { say({ ok: false, errors: ["Say how buyers pick up their orders first."] }); }}>Open the shop</Button></p>
         : <ConfirmDialog label="Open the shop" title="Open the public shop?" variant="filled" cancelLabel="Keep it closed" busyLabel="Opening…" answerHere={false}
-            consequence="Anyone with the address can buy the items you chose for it." act={asked(() => openShop(words))} />)}
+            consequence="Anyone with the address can buy the items you chose for it." act={() => asked(() => openShop(words))} />)}
       {open && <ConfirmDialog label="Close the shop" title="Close the public shop?" variant="outlined" cancelLabel="Keep it open" busyLabel="Closing…" answerHere={false}
-        consequence="Nobody can place a new order there. Orders already placed carry on." act={asked(closeShop)} />}
+        consequence="Nobody can place a new order there. Orders already placed carry on." act={() => asked(closeShop)} />}
       {state && <ActionOutcome state={state} ref={answer} />}
     </div>
   );
