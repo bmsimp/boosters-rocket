@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
-import { openRegistration, type Match, type RegisteredGuardian, type RegistrationShownToStaff } from "@/lib/registration/staff";
+import { openRegistration, type AddMail, type Match, type RegisteredGuardian, type RegistrationShownToStaff } from "@/lib/registration/staff";
 import { booksNouns } from "@/plugins";
 import { PageAnswer } from "@/app/components/page-answer";
 import { Card, KeyValue, LinkButton, List, ListRow, LocalTime, PageHeader } from "@/app/components/ui";
@@ -18,13 +18,19 @@ const matchWords = (m: Match) => (m.same === "family_name" ? { title: `${m.famil
   : m.same === "student_name" ? { title: `${m.who} is a student of ${m.family.name}`, meta: "The same name." }
   : { title: `${m.who} is a guardian of ${m.family.name}`, meta: "The same email address." });
 
-/** Who will be emailed once the family is added: only someone the portal has never welcomed. */
-function welcomeWords(r: RegistrationShownToStaff): string | null {
-  const fresh = r.guardians.filter((g) => !g.holder?.welcomed && !g.added);
-  if (fresh.length === 0) return null;
-  if (r.welcomes === "off") return "Welcome emails are off, so nobody will get an email to set up their sign-in.";
-  const who = fresh.length === 2 ? "Both guardians" : fresh[0]!.holder?.name ?? fresh[0]!.name;
-  return `${who} will get an email to set up their sign-in${r.welcomes === "later" ? " once parent sign-ins are on" : ""}.`;
+/** Who will be emailed once the family is added, and what: the welcome, or that the club added their family. */
+function mailWords(r: RegistrationShownToStaff): string | null {
+  const who = (mail: AddMail) => {
+    const names = r.guardians.filter((g) => g.mail === mail).map((g) => g.holder?.name ?? g.name);
+    return names.length === 2 ? "Both guardians" : names[0];
+  };
+  const welcome = who("welcome"), added = who("added");
+  const said = [
+    welcome && `${welcome} will get an email to set up their sign-in${r.welcomes === "later" ? " once parent sign-ins are on" : ""}.`,
+    added && `${added} will get an email saying the club added their family.`,
+    ...r.guardians.filter((g) => g.mail === "blocked").map((g) => `${g.holder?.name ?? g.name} is blocked, so they won't be emailed.`),
+  ].filter(Boolean);
+  return said.length ? said.join(" ") : null;
 }
 
 const shown = (g: RegisteredGuardian): GuardianShown => ({ name: g.name, email: g.email, confirmed: g.confirmed, added: g.added,
@@ -68,7 +74,7 @@ export default async function RegistrationPage({ params }: { params: Promise<{ i
             )}
             <AddFamily made={r.made !== null} familyName={r.familyName} students={r.students} guardians={r.guardians.map(shown)}
               waits={r.made?.waits ? waitWords(r.made.waits, r.made.name, books) : null}
-              blocked={blocked.length ? { says: BLOCKED_WORDS, people: can(ctx.effective, "Parents.ReadWrite") ? blocked.map((h) => ({ name: h.name, href: `/staff/parents/${encodeURIComponent(h.id)}` })) : [] } : null} says={welcomeWords(r)}
+              blocked={blocked.length ? { says: BLOCKED_WORDS, people: can(ctx.effective, "Parents.ReadWrite") ? blocked.map((h) => ({ name: h.name, href: `/staff/parents/${encodeURIComponent(h.id)}` })) : [] } : null} says={mailWords(r)}
               add={addRegistrationAction.bind(null, r.id)} decline={declineRegistrationAction.bind(null, r.id)} declineSays={`${own.name} will get an email saying the club didn't add their family.`} />
             {!r.made && r.matches.length === 0 && (
               <Card title="Already here under another name?" titleId="here-h">

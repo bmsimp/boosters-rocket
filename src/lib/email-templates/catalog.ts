@@ -440,6 +440,24 @@ export const registrationHasSignIn: EmailDef<{ link: string }> = {
   sample: (b) => ({ link: sampleLink(b, "/sign-in") }),
 };
 
+type RegistrationAddedData = { appUrl: string; signins: boolean; strict: boolean };
+export const registrationAdded: EmailDef<RegistrationAddedData> = {
+  key: "registration_added", group: "Sign-in", title: "Your family was added", sentWhen: "When staff add a new family's registration, to a guardian who isn't sent the welcome.",
+  fields: COMMON,
+  values: (_d, b) => common(b),
+  fixed: [
+    { id: "answer", label: "the club's answer", render: () => lines(["The club added your family to the portal."]) },
+    { id: "howToSignIn", label: "how to sign in, and to set up or reset a password", render: (o) => lines(o.signins ? [
+      "Sign in with this email address:", { link: `${o.appUrl}/sign-in` },
+      ...(o.strict ? ["If you can't sign in, please ask the club for help."] : ["To set up or reset your password:", { link: `${o.appUrl}/sign-in/password` }]),
+    ] : ["Sign-ins are off right now. Once the club turns them on, you can sign in with this email address:", { link: `${o.appUrl}/sign-in` }]) },
+  ],
+  links: false,
+  subject: { default: "Your family was added" },
+  body: doc(fixedPart("answer"), fixedPart("howToSignIn")),
+  sample: (b) => ({ appUrl: portalOf(b), signins: true, strict: false }),
+};
+
 export const registrationDeclined: EmailDef<Record<string, never>> = {
   key: "registration_declined", group: "Sign-in", title: "About your registration", sentWhen: "When staff decline a new family's registration.",
   fields: COMMON,
@@ -860,7 +878,7 @@ export const storeOrderSent: EmailDef<OrderSentData> = {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Every email, in the list's order. */
 export const EMAILS = [
-  signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, accountConnected, accountsDisconnected, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice, guardianRequestAnswered, registrationContinue, registrationHasSignIn, registrationDeclined, staffSetup, staffPasswordReset, staffSigninReset, certificateExpiring,
+  signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, accountConnected, accountsDisconnected, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice, guardianRequestAnswered, registrationContinue, registrationHasSignIn, registrationAdded, registrationDeclined, staffSetup, staffPasswordReset, staffSigninReset, certificateExpiring,
   formReminder, formCopy, formCopyWords,
   volunteerSignup, volunteerChange, volunteerCancel, volunteerRemoved, waitlistPlace, waitlistOpened, waitlistEnded, volunteerReminder, volunteerDue,
   requirementDue, clubMessage, calendarEventCancelled, calendarEventChanged, absenceNotice, absenceDayMoved,

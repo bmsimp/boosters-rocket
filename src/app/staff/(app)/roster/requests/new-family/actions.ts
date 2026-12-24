@@ -21,6 +21,7 @@ const NOT_ANSWERED: Record<NotAnswered["reason"], string> = {
   answered: "This registration has been answered already, so nothing was changed.",
   being_answered: "Someone else is answering this registration at this moment. Reload the page to see how it stands.",
 };
+const mailFailed = (who: string) => `The email to ${who} couldn't be sent. Check outgoing mail under Settings, Outgoing mail.`;
 const notAnswered = (r: NotAnswered) => ({ ok: false as const, errors: [NOT_ANSWERED[r.reason]], ...(r.reason === "answered" ? { settled: true as const } : {}) });
 
 const name = (v: unknown): v is string => typeof v === "string" && v.length <= NAME_MAX * 4;
@@ -44,7 +45,10 @@ export const addRegistrationAction = staffAction(R, async (ctx, id: string, form
   const r = await addRegistration(id, ask, ctx.staffUserId, { ...op(ctx), staffUserId: ctx.staffUserId, mayLink: can(ctx.effective, "Accounting.Link.ReadWrite"), showAmounts: can(ctx.effective, "Finance.Balance.Read") });
   refresh(); // a refusal too: part of the add may be made
   if (r.ok) {
-    if (r.done) return { ok: true, message: withBooks(`Added ${r.familyName}.`, r.notes), ...(r.attention ? { status: "attention" as const } : {}) };
+    if (r.done) {
+      const told = r.told.map((t) => (t.mailed ? `${t.name} was emailed.` : mailFailed(t.name)));
+      return { ok: true, message: withBooks(`Added ${r.familyName}.`, [...told, ...r.notes]), ...(r.attention || r.told.some((t) => !t.mailed) ? { status: "attention" as const } : {}) };
+    }
     const { books } = await booksNouns();
     const said = r.said ? `${r.said} Then come back here to add the students and guardians.` : waitWords(r.waits, r.familyName, books);
     return { ok: true, status: r.waits === "not_there" ? "attention" : "waiting", message: r.waits === "not_there" ? said : waitWords(r.waits, r.familyName, books) };
@@ -65,7 +69,7 @@ export const declineRegistrationAction = staffAction(R, async (ctx, id: string, 
   const r = await declineRegistration(id, note, ctx.staffUserId, op(ctx));
   if (r.ok) {
     refresh();
-    return { ok: true, message: r.mailed ? `Declined. ${r.name} was emailed.` : `Declined. The email to ${r.name} couldn't be sent. Check outgoing mail under Settings, Outgoing mail.`, ...(r.mailed ? {} : { status: "attention" as const }) };
+    return { ok: true, message: r.mailed ? `Declined. ${r.name} was emailed.` : `Declined. ${mailFailed(r.name)}`, ...(r.mailed ? {} : { status: "attention" as const }) };
   }
   if (r.reason === "invalid_note") return { ok: false, errors: ["Keep the note to 500 characters."] };
   refresh();
