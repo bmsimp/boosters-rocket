@@ -15,7 +15,7 @@ Keep two Admins, always. An Admin can't reset their own sign-in, so with a secon
 | Lost the phone with their app, still has a backup code | They sign in with their password and the backup code. Then, on **Your account**, **Set up a new authenticator app**, which also gives them new backup codes. |
 | Lost a phone or computer with a passkey, still has another passkey that works | They sign in with the other one. Then, on **Your account**, **Remove this passkey** beside the lost one. |
 | Never set up, and their link has run out (it lasts 3 days) | On their row in **Settings**, **Staff**, press **Email a new link**. If you learned of it from a message, check first that they sent it. |
-| Lost everything they sign in with | [Call them back](#before-you-reset-call-them-back), then [reset their sign-in](#resetting). |
+| Lost everything they sign in with (someone with a password: their backup codes too) | [Call them back](#before-you-reset-call-them-back), then [reset their sign-in](#resetting). |
 | Someone else may have their phone, password or passkey | Press **Turn off sign-in** on their row at once: it needs no call. Then call them back, and when you have reached them turn it back on and reset it straight away. |
 | Can't sign in with Microsoft or Google | That account is looked after where the club manages it, not here. Reset only if they are to use a passkey or a password from now on. |
 | No Admin can get in | [When no Admin can sign in](first-install.md#when-no-admin-can-sign-in): a command on the server, then **Get an Admin back in**. |
@@ -37,7 +37,10 @@ check that matters is made by a person, before the press:
    a number that came with the request.**
 3. Call them on that number. Make sure it is them, that they asked for this, and that they can open the mailbox their
    sign-in uses.
-4. If you can't reach them, or they didn't ask, don't reset. Tell another Admin.
+4. **If a phone is lost or stolen, don't count on that phone's number.** Whoever has it may answer, and may be able to
+   read their mail on it. See the person face to face, or call another number the club already has. Before you reset, have
+   them change their email password and sign the lost phone out of their mail, since the new link goes there.
+5. If you can't reach them, or they didn't ask, don't reset. Tell another Admin.
 
 A request from an Admin gets the same call. So does one that comes from somebody "for" them.
 
@@ -82,7 +85,9 @@ apps and backup codes keep working. Everyone is signed out.
 **Before you change it,** open **Health**. The portal's address there says how many staff have only a passkey. Give
 each of them another way in first: call them back, reset their sign-in, and have them choose a password and set up an app
 from the link. Links emailed before the change open the old address, so wait until they have finished. Make sure one
-Admin has a password and an app too, or uses Microsoft or Google.
+Admin has a password and an app too, or uses Microsoft or Google. An Admin can't reset their own sign-in: another
+Admin does it. If you are the only Admin and have only a passkey, add a second Admin first, or use **Get an Admin back in**
+([when no Admin can sign in](first-install.md#when-no-admin-can-sign-in)) before the change and choose a password there.
 
 **If staff use Microsoft or Google,** their redirect address changes with the portal's. Change it at Microsoft or Google as
 well, or nobody can sign in with them: **Settings**, **Staff sign-in** shows the new one.
@@ -94,13 +99,15 @@ well, or nobody can sign in with them: **Settings**, **Staff sign-in** shows the
    in](first-install.md#when-no-admin-can-sign-in)).
 2. Open **Health**. Its **Staff sign-in** line says how many people have a passkey made at another address, and how many
    of them have no other way in.
-3. Open **Settings**, **Staff**. The rows of the people with no other way in say "Can't sign in now."
+3. Open **Settings**, **Staff**. The rows of the people with no other way in start "Can't sign in now". One that adds
+   "without a backup code" is of someone whose authenticator app this server can't read either: if they have a backup code
+   left, they sign in with it and set up a new app on **Your account**, with no reset.
 4. Call each of them back, and [reset their sign-in](#resetting), one at a time. A change of address is a good moment for
    someone to pretend to be locked out, so make every call.
-5. Tell the others, who have another way in, to sign in with it, and on **Your account** to add a passkey at the new
-   address and then remove the old one.
+5. Tell all the staff that anyone who still gets in should open **Your account**, add a passkey at the new address if they
+   want one, and remove the old one. Someone who already has a new passkey isn't marked on **Settings**, **Staff**.
 
-The line clears once nobody has an old passkey left. The portal emails nobody about the change.
+The line's note goes once nobody has an old passkey left; until then, if everyone has another way in, it does no harm. The portal emails nobody about the change.
 
 ## At the end of a season: people who leave
 

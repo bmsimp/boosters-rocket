@@ -203,8 +203,10 @@ open **Settings**, **Parent sign-ins**, **Configure**, step 3, **Sign-in level**
 **Going back to a version from before portal sign-in for staff.** If it is on, turn it off first, while the newer version
 is still running: **Settings**, **Staff sign-in**, **Turn off portal sign-in**. The older version doesn't know it, and the
 restore removes every sign-in staff made with it, so they need a Microsoft or Google account with the same email. The
-portal refuses to turn it off while no Admin has signed in with Microsoft or Google. Then don't go back: set one of them
-up, and have an Admin sign in with it, first.
+portal refuses to turn it off while no Admin has signed in with Microsoft or Google. Then don't go back yet. Set
+up Microsoft or Google first, and have an Admin sign in with it. An Admin who signs in with a passkey or a password can't
+simply switch: another Admin resets their sign-in, and they leave the emailed link and sign in with the Microsoft or
+Google account of the same email. A club with one Admin adds a second, who signs in with Microsoft or Google.
 
 ## Documenso and the other images
 
