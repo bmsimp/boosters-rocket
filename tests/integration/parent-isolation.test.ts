@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 
-// A payment service for tests (tests/helpers/dues.ts), handed to the core from outside: no installed plugin takes dues
-// yet, and /season/pay is Not found without one. It is there only while a test turns it on (duesOnTestService()).
+// A payment service for tests (tests/helpers/dues.ts), handed to the core from outside: /season/pay is Not found
+// unless a service takes dues. It is there only while a test turns it on (duesOnTestService()).
 const held = vi.hoisted(() => ({ dues: null as null | import("../helpers/dues").TestDues }));
 vi.mock("@/plugins/index", async (original) => {
   const real = await original<typeof import("@/plugins/index")>();

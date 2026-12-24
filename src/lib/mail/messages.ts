@@ -2,7 +2,7 @@ import { frame, lineHtml, mailText, type Brand } from "@/lib/email-templates/fra
 import * as T from "@/lib/email-templates/catalog";
 import {
   renderEmail,
-  type ClubEventWords, type ClubMessageBody, type EarlierLinkWords, type RequirementDueWords, type SetupLinkWords, type SignerWords, type VolunteerDueWords, type VolunteerShiftWords, type VolunteerWho,
+  type ClubEventWords, type ClubMessageBody, type DuesPaidWords, type EarlierLinkWords, type RequirementDueWords, type SetupLinkWords, type SignerWords, type VolunteerDueWords, type VolunteerShiftWords, type VolunteerWho,
 } from "@/lib/email-templates/catalog";
 import type { MailMessage } from "./types";
 
@@ -105,7 +105,7 @@ export const volunteerReminderMessage = (b: Brand, to: string, o: { who: Volunte
 export const volunteerDueMessage = (b: Brand, to: string, o: { familyName?: string | null; dueWords: string; daysLeft: number; items: VolunteerDueWords[]; link: string }): MailMessage =>
   renderEmail(T.volunteerDue, b, to, o);
 /** A reminder before a due date of payments, checklist items, questions and lent items to bring back, and before lent pieces go back (`family`: the page that shows them). Nothing about any other family, and no note staff wrote. */
-export const requirementDueMessage = (b: Brand, to: string, o: { familyName?: string | null; dueWords: string; daysLeft: number; items: RequirementDueWords[]; season: string | null; payments: string | null; family?: string | null }): MailMessage =>
+export const requirementDueMessage = (b: Brand, to: string, o: { familyName?: string | null; dueWords: string; daysLeft: number; items: RequirementDueWords[]; season: string | null; payments: string | null; pay?: string | null; family?: string | null }): MailMessage =>
   renderEmail(T.requirementDue, b, to, o);
 /** A club message, or an edit of one, to one parent's sign-in address; `oneFamily` for one their family alone can read. Nothing is attached and nothing is loaded. `stop`: that parent's own link to stop these emails; `replyTo`: where an answer to the poster goes, when they can still sign in. */
 export const clubMessageMail = (b: Brand, to: string, o: { poster: string; title: string; update: boolean; oneFamily?: boolean; body: ClubMessageBody; files: string[]; link: string; stop: string; replyTo?: string | null }): MailMessage =>
@@ -128,6 +128,9 @@ export const absenceDayMovedMail = (b: Brand, to: string, o: { student: string; 
 /** To the guardian who placed a store order, when staff mark it sent: what was in it, where it went, the carrier and number when there are any. */
 export const storeOrderSentMail = (b: Brand, to: string, o: { items: string[]; address: string[] | null; carrier: string | null; tracking: string | null; link: string }): MailMessage =>
   renderEmail(T.storeOrderSent, b, to, o);
+
+/** To the guardian who paid dues online, once the payment is in: what it was for, the fee, the total and what is still left. Nothing about any other family. */
+export const duesPaymentPaidMail = (b: Brand, to: string, o: DuesPaidWords): MailMessage => renderEmail(T.duesPaymentPaid, b, to, o);
 
 /** Outgoing mail's test: not a template, since it proves the connection. */
 export function testMessage(b: Brand, to: string): MailMessage {

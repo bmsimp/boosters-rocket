@@ -90,6 +90,9 @@ export async function duesProvider(tx?: Tx): Promise<Plugin | null> {
   return p?.slots["dues.checkout"] && p.slots["dues.payments"] ? p : null;
 }
 
+/** The installed payment services families could pay their dues on, on or not: each fills both dues slots. */
+export const duesPlugins = (): Plugin[] => INSTALLED.filter((p) => p.kind === "store" && p.slots["dues.checkout"] && p.slots["dues.payments"]);
+
 /**
  * The signing service that is on (the signing spec, section 5: Documenso), connected or not, or null: every form is
  * then signed in the portal. `hold` keeps it on until the transaction ends (a document being recorded and a turn-off

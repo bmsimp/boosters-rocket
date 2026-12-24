@@ -6,7 +6,7 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { duesPayment, duesPaymentLine } from "@/lib/db/schema";
+import { duesPayment, duesPaymentLine, duesPaymentMail } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { DuesPaymentStanding } from "@/plugins/types";
 import { offTheDues } from "./rules";
@@ -55,6 +55,8 @@ export async function applyDues(paymentId: string, said: DuesPaymentStanding, no
       // The moment it is written, not `now`, which a caller took before it asked the service: a waiver made meanwhile came first.
       await tx.update(duesPayment).set({ state: "paid", takenCents: taken, paidAt: new Date(), updatedAt: now }).where(eq(duesPayment.id, p.id));
       await notUnderway(tx, p.id);
+      // One email, to the guardian who paid (./paid-mail.ts sends it). A payment moves to paid once, so there is never a second.
+      await tx.insert(duesPaymentMail).values({ paymentId: p.id, toParentId: p.startedBy });
       await writeAudit({ actor: SYSTEM, action: "dues.payment.paid", ...target, before: { state: p.state }, after: { state: "paid", plugin: p.plugin, family: String(p.familyId), takenCents: taken } }, tx);
       await partBack(tx, p, taken, refunded, now);
       return true;

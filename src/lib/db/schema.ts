@@ -1183,7 +1183,7 @@ export const requirementAnswer = pgTable("requirement_answer", {
  * section 4; docs/agents/dues.md): what it was for is its lines (dues_payment_line). `family_id` is the session's, never
  * a value from a page. `plugin` is the service it was started on, `provider_ref` that service's own id for it once its page
  * is made, and `pay_url` the page (an open payment's way back to it). `total_cents`, what the parent was shown, is
- * the dues and the online fee (0 until the fee is built). Its state moves only forward: open, clearing (a bank payment on its way), then paid or closed
+ * the dues and the online fee (0 for none). Its state moves only forward: open, clearing (a bank payment on its way), then paid or closed
  * unpaid; a paid one may become refunded. `taken_cents` and `refunded_cents` are what the service said it took and gave
  * back when it was last read, never worked out here: an open one with `taken_cents` arrived short, and is never paid.
  * `settled_at` and `settled_by` say who last settled what needed a person on it, and when (src/lib/dues/settle.ts). Kept (KEPT_TABLES); no QuickBooks id is in it.
@@ -1250,6 +1250,27 @@ export const duesPaymentLine = pgTable("dues_payment_line", {
   check("dues_payment_line_one_subject", sql`num_nonnulls(${t.familyId}, ${t.studentId}) = 1`),
   check("dues_payment_line_cents", sql`${t.cents} > 0 and ${t.refundedCents} >= 0 and ${t.refundedCents} <= ${t.cents}`),
   check("dues_payment_line_kept", sql`${t.keptCents} >= 0 and ${t.keptCents} <= ${t.cents}`),
+]);
+
+/**
+ * The email that a dues payment is in (docs/agents/dues.md, "The email"): one row for each payment that was ever paid,
+ * written in the transaction that made it paid, to the guardian who started it. The worker sends it and reads the
+ * payment, what is still left and who may still be told right before (src/lib/dues/paid-mail.ts), so a row holds no
+ * address and no amount. `reason` is why the last try failed, a short sentence. Kept with the payment (KEPT_TABLES).
+ */
+export const duesPaymentMail = pgTable("dues_payment_mail", {
+  paymentId: uuid("payment_id").primaryKey().references(() => duesPayment.id, { onDelete: "restrict" }),
+  toParentId: uuid("to_parent_id").notNull().references(() => parent.id, { onDelete: "restrict" }),
+  status: text("status", { enum: ["queued", "sent", "failed"] }).notNull().default("queued"),
+  tries: integer("tries").notNull().default(0),
+  reason: text("reason"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  nextTryAt: timestamp("next_try_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [
+  index("dues_payment_mail_queued_ix").on(t.createdAt).where(sql`status = 'queued'`),
+  check("dues_payment_mail_status", sql`${t.status} in ('queued', 'sent', 'failed') and (${t.sentAt} is not null) = (${t.status} = 'sent')`),
+  check("dues_payment_mail_reason_length", sql`${t.reason} is null or char_length(${t.reason}) <= 200`),
 ]);
 
 /**

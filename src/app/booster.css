@@ -1230,6 +1230,8 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 /* Pay your dues: the total under the lines to tick is a tile of its own, as wide as the fields over it. */
 .pay-dues { max-width: 760px; } /* as wide as a parent page's other cards: its form is what the page holds */
 .pay-dues > .list-total { margin-top: var(--s4); max-width: 520px; border-radius: var(--shape-l-inc); }
+.pay-dues > .list { margin-top: var(--s4); max-width: 520px; } /* the online fee, joined to the total under it */
+.pay-dues > .list + .list-total { margin-top: 2px; border-radius: var(--shape-xs) var(--shape-xs) var(--shape-l-inc) var(--shape-l-inc); }
 .move-locked label { color: var(--on-surface-variant); cursor: not-allowed; } /* its box can't be changed while the store moves */
 .checks.move-locked input { cursor: not-allowed; }
 .checks.move-locked label:hover input:not(:focus-visible) { background: transparent; }

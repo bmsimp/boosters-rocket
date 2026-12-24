@@ -167,6 +167,7 @@ export const KEPT_TABLES: Record<string, string> = {
   store_option: "each store item's sizes, prices and stock: kept, marked gone, as items are",
   dues_payment: "a family's dues payments made online, its record of what it paid: kept",
   dues_payment_line: "what each dues payment was for: kept with the payment, and counted toward its requirement",
+  dues_payment_mail: "whether the guardian who made a dues payment was emailed that it is in, one row a payment: kept with it, so no second email is ever sent",
   store_order: "a family's store orders, its record of what it bought and paid: kept",
   store_order_line: "each store order's lines, as they were when it was placed: kept with the order",
   stripe_connection: "the Stripe store's connection to the club's account: kept, cleared by Disconnect",

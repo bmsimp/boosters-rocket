@@ -21,6 +21,7 @@ import { applyDues } from "./apply";
 import { duesOwed, duesStamp } from "./my-dues";
 import { amountWrong, lineWords, typedCents } from "./rules";
 import { duesTakenOn } from "./service";
+import { storedDuesFee } from "./stored";
 
 type Who = Pick<ParentCtx, "familyId" | "parentId" | "email" | "ip">;
 type Refused = { ok: false; errors: string[] };
@@ -58,7 +59,9 @@ export async function startDuesPayment(who: Who, ticks: readonly Tick[], seenSta
     const owed = plugin ? await duesOwed(who.familyId, tx, { lock: true }) : null;
     if (!plugin || !owed) return refuse("You can't pay online right now. Please pay the club directly.");
     const picked = ticks.map((t) => ({ line: owed.find((l) => l.key === t.key), cents: typedCents(t.amount) }));
-    if (duesStamp(plugin.key, owed) !== seenStamp) return CHANGED;
+    // The fee is read under the plugins' row too, which a change of it locks: a payment carries the fee its page showed, or none is made.
+    const feeCents = await storedDuesFee(tx);
+    if (duesStamp(plugin.key, owed, feeCents) !== seenStamp) return CHANGED;
     const lines: { line: (typeof owed)[number]; cents: number }[] = [], errors: string[] = [];
     for (const { line, cents } of picked) {
       if (!line || line.startedId !== null || line.held) return NOT_FROM_PAGE;
@@ -66,14 +69,14 @@ export async function startDuesPayment(who: Who, ticks: readonly Tick[], seenSta
       if (wrong !== null) errors.push(`${lineWords(line.title, line.forName)}: ${wrong}`); else lines.push({ line, cents: cents! });
     }
     if (errors.length > 0) return refuse(...errors);
-    const totalCents = lines.reduce((n, l) => n + l.cents, 0);
+    const duesCents = lines.reduce((n, l) => n + l.cents, 0), totalCents = duesCents + feeCents;
     if (totalCents > 2_147_483_647) return NOT_FROM_PAGE;
-    const [p] = await tx.insert(duesPayment).values({ familyId: who.familyId, startedBy: who.parentId, duesCents: totalCents, feeCents: 0, totalCents, plugin: plugin.key }).returning({ id: duesPayment.id });
+    const [p] = await tx.insert(duesPayment).values({ familyId: who.familyId, startedBy: who.parentId, duesCents, feeCents, totalCents, plugin: plugin.key }).returning({ id: duesPayment.id });
     await tx.insert(duesPaymentLine).values(lines.map(({ line, cents }, position) => ({ paymentId: p!.id, requirementId: line.requirementId,
       ...(line.studentId === null ? { familyId: who.familyId } : { studentId: line.studentId }), title: line.title, forName: line.forName, cents, underway: true, position })));
     await writeAudit({ actor: actorOf(who), action: "dues.payment.started", targetType: "dues_payment", targetId: p!.id, ip: who.ip,
-      after: { family: String(who.familyId), plugin: plugin.key, totalCents, lines: lines.map(({ line, cents }) => ({ requirement: line.requirementId, ...(line.studentId ? { studentId: String(line.studentId) } : {}), cents })) } }, tx);
-    return { plugin, ask: { reference: p!.id, lines: lines.map(({ line, cents }) => ({ title: lineWords(line.title, line.givenName), cents })), feeCents: 0, totalCents } };
+      after: { family: String(who.familyId), plugin: plugin.key, totalCents, feeCents, lines: lines.map(({ line, cents }) => ({ requirement: line.requirementId, ...(line.studentId ? { studentId: String(line.studentId) } : {}), cents })) } }, tx);
+    return { plugin, ask: { reference: p!.id, lines: lines.map(({ line, cents }) => ({ title: lineWords(line.title, line.givenName), cents })), feeCents, totalCents } };
   });
   if (made === "busy") return refuse(ROSTER_BUSY);
   return "ok" in made ? made : payingOn(made.plugin, made.ask, who);

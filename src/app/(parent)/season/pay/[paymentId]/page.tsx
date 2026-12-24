@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { formatMoney } from "@/lib/cents";
 import { myDuesPayment } from "@/lib/dues/my-dues";
-import { lineWords, type DuesPaymentState } from "@/lib/dues/rules";
+import { FEE_WORDS, lineWords, type DuesPaymentState } from "@/lib/dues/rules";
 import { duesTakenOn } from "@/lib/dues/service";
 import { requireParentPage } from "@/lib/guards";
 import { paymentTracking } from "@/lib/settings/payments";
@@ -48,6 +48,7 @@ export default async function DuesPaymentPage({ params }: { params: Promise<{ pa
             <ListRow key={l.id} title={lineWords(l.title, l.forName)} amount={formatMoney(l.cents)}
               meta={payment.state === "paid" && l.leftCents !== null ? `${formatMoney(l.leftCents)} is left` : undefined} />
           ))}
+          {payment.feeCents > 0 && <ListRow title={FEE_WORDS} amount={formatMoney(payment.feeCents)} />}
         </List>
       </Card>
     </main>
