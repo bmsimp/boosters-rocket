@@ -43,10 +43,15 @@ function MarkWords({ mark }: { mark: NonNullable<ProgressRow["paid"]> }) {
   );
 }
 
-/** What was paid online on a payment, one line each, on which service and when; and one under way. */
+/** What was paid online on a payment, one line each: on which service and when, and what of it was given back. */
+const PaidOnlineWords = ({ paid }: { paid: LeftRow["online"] }) => paid.map((p) => (
+  <span key={p.id} className="when">Paid {formatMoney(p.cents)} on {p.service}, <LocalTime iso={p.at} dateOnly />{p.refundedCents > 0 && `, ${formatMoney(p.refundedCents)} refunded`}</span>
+));
+
+/** What was paid online on a payment, and one under way. */
 const OnlineWords = ({ online }: { online: ProgressRow["online"] }) => online && (
   <>
-    {online.paid.map((p) => <span key={p.id} className="when">Paid {formatMoney(p.cents)} on {p.service}, <LocalTime iso={p.at} dateOnly />{p.refundedCents > 0 && `, ${formatMoney(p.refundedCents)} refunded`}</span>)}
+    <PaidOnlineWords paid={online.paid} />
     {online.underWay && <span className="when">{online.underWay.how === "clearing" ? "Bank payment on its way" : online.underWay.how === "short" ? `Only ${formatMoney(online.underWay.takenCents)} of ${formatMoney(online.underWay.totalCents)} came in on ${online.underWay.service}` : `Being paid on ${online.underWay.service} now`}</span>}
   </>
 );
@@ -57,6 +62,12 @@ function PutBack({ name, credit }: { name: string; credit: ProgressRow["credit"]
     <RowPress key={u.id} label={`Put back ${formatMoney(u.cents)}`} name={name} title={`Put back ${formatMoney(u.cents)} of credit?`} confirmLabel="Put it back" cancelLabel="Leave it" busyLabel="Putting it back…" variant="danger"
       consequence={`${formatMoney(u.cents)} goes back to the balance of ${u.familyName}.${u.thenOwedCents !== null ? ` ${name} will owe ${formatMoney(u.thenOwedCents)}.` : ""}`} act={putBackAction.bind(null, u.id, u.stamp)} />
   ));
+}
+
+/** What a payment's No longer asked list holds, in words: credit and online payments only when someone on it has them. */
+function keptWords(left: LeftRow[]): string {
+  const kinds = ["Marks", "waivers", ...(left.some((row) => row.credit.length > 0) ? ["fundraising credit"] : []), ...(left.some((row) => row.online.length > 0) ? ["online payments"] : [])];
+  return `${kinds.slice(0, -1).join(", ")} and ${kinds.at(-1)}`;
 }
 
 /** An answer to a question, for staff: the choice in its words of now, and who gave it when a parent didn't. */
@@ -203,14 +214,15 @@ export default async function RequirementProgressPage({ params, searchParams }: 
 
       {left.length > 0 && (
         <section className="box" aria-labelledby="left-h"><h2 id="left-h">No longer asked</h2>
-          <p>{r.kind === "payment" ? (left.some((row) => row.credit.length > 0) ? "Marks, waivers and fundraising credit" : "Marks and waivers") : answers ? "Answers and waivers" : "Ticks and waivers"} recorded for someone who has left the roster, or whom the chosen list no longer names. They are kept, and families don&apos;t see them.</p>
+          <p>{r.kind === "payment" ? keptWords(left) : answers ? "Answers and waivers" : "Ticks and waivers"} recorded for someone who has left the roster, or whom the chosen list no longer names. They are kept, and families don&apos;t see them{left.some((row) => row.online.length > 0) && " on their Season page"}.</p>
           <DataTable caption={`${answers ? "Answers" : "Ticks"} and waivers kept for someone no longer asked`} captionHidden rows={left} rowKey={(row) => String(row.subjectId)} columns={[
             { key: "name", header: "Who", rowHeader: true, cell: (row) => recordNameWords(row.name, row.kind) },
             { key: "recorded", header: "Recorded", cell: (row) => (
               <>{row.answer && <span className="t-line"><AnswerWords answer={row.answer} /></span>}
                 {row.paid ? <MarkWords mark={row.paid} /> : row.metAt && <span className="t-line">Ticked <LocalTime iso={row.metAt} /></span>}
                 {row.waivedAt && <span className="t-line">Waived <LocalTime iso={row.waivedAt} />: {row.waivedReason}</span>}
-                {row.credit.length > 0 && <span className="t-line">{formatMoney(row.credit.reduce((n, u) => n + u.cents, 0))} fundraising credit</span>}</>) },
+                {row.credit.length > 0 && <span className="t-line">{formatMoney(row.credit.reduce((n, u) => n + u.cents, 0))} fundraising credit</span>}
+                <PaidOnlineWords paid={row.online} /></>) },
             ...(canChange || (canPutBack && left.some((row) => row.credit.length > 0)) ? [{ key: "do", header: "What you can do", quiet: true, cell: (row: (typeof left)[number]) => (
               <div className="row-actions">
                 {canChange && <>

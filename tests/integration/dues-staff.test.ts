@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { asc, eq, like, sql } from "drizzle-orm";
+import { and, asc, eq, like, sql } from "drizzle-orm";
 
 // A payment service for tests (tests/helpers/dues.ts), handed to the core from outside, as tests/integration/dues.test.ts does.
 const held = vi.hoisted(() => ({ dues: null as null | import("../helpers/dues").TestDues }));
@@ -22,7 +22,7 @@ vi.mock("@/lib/dues/standings", async (original) => {
 
 import { asParent, asStaff, pageOutcome, renderPage, signedOut, type Page } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
-import { auditLog, duesPayment, duesPaymentLine, family, fundraisingUse, requirementProgress, role, roleAssignment, roleRule, student } from "@/lib/db/schema";
+import { auditLog, clubGroup, clubGroupMember, duesPayment, duesPaymentLine, family, fundraisingUse, requirement, requirementCover, requirementProgress, role, roleAssignment, roleRule, student } from "@/lib/db/schema";
 import { applyDues } from "@/lib/dues/apply";
 import { duesToLookAt } from "@/lib/dues/looks";
 import { duesOwed, duesStamp } from "@/lib/dues/my-dues";
@@ -50,6 +50,7 @@ import { permissionsLeftOut } from "@/app/staff/(app)/settings/roles/left-out";
 import { resetDb, seedStaff, untilALockIsAwaited } from "../helpers/db";
 import { duesOnTestService, makeTestDues, seedDuesPayment, TEST_DUES } from "../helpers/dues";
 import { seedCredit, seedFundraiser, seedUse } from "../helpers/fundraising";
+import { askGroups } from "../helpers/groups";
 import { FAMILY_A, FAMILY_B, seedSignedInParent, type SeededParent } from "../helpers/parent";
 import { seedSeason, type SeededSeason } from "../helpers/season";
 
@@ -92,6 +93,7 @@ async function asReader(...permissions: string[]) {
   await db.insert(roleAssignment).values({ roleId: r!.id, staffUserId: s.id });
   asStaff(s);
 }
+const textOf = (html: string) => html.replaceAll("<!-- -->", "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replaceAll("&#x27;", "'");
 const get = (query = "") => download(new Request(`http://localhost/staff/payments/download${query}`));
 
 beforeEach(async () => {
@@ -519,6 +521,57 @@ describe("the progress page and what parents read", () => {
     await pay([campLine(6000)]);
     const row = await rowOf(a1);
     expect([row.words, row.online!.paid.map((p) => p.cents)]).toEqual(["$50.00 fundraising credit, $40.00 left", [6000]]);
+  });
+
+  /** The page's No longer asked section as text; empty when it isn't there. */
+  const noLongerAsked = async () => textOf((await renderPage(ProgressPage as Page, { params: { requirementId: camp } })).split('id="left-h"')[1] ?? "");
+  const goneFrom = {
+    "made inactive": () => db.update(student).set({ active: false }).where(eq(student.id, a1)),
+    "taken off the chosen list": async () => {
+      await db.update(requirement).set({ covers: "chosen" }).where(eq(requirement.id, camp));
+      await db.insert(requirementCover).values({ requirementId: camp, studentId: a2 });
+    },
+    "out of the group it is asked of": async () => {
+      const [g] = await db.insert(clubGroup).values({ name: "Drumline" }).returning({ id: clubGroup.id });
+      await db.insert(clubGroupMember).values({ groupId: g!.id, studentId: a2 });
+      await askGroups(camp, [g!.id]);
+    },
+  };
+  it.each(Object.entries(goneFrom))("No longer asked says what was paid online for a student %s", async (_how, leave) => {
+    await pay([campLine(6000)]);
+    await pay([campLine(2500)], { providerRef: "ref-second" });
+    expect(await noLongerAsked()).toBe("");
+    await leave();
+    const text = await noLongerAsked();
+    expect(text).toContain("Marks, waivers and online payments recorded for");
+    expect(text).toContain("families don't see them on their Season page.");
+    expect(text).toMatch(/Aurelio.* Paid \$60\.00 on Test Pay, .*Paid \$25\.00 on Test Pay, /);
+  });
+
+  it("No longer asked shows credit and an online payment on one row, with what was given back", async () => {
+    const sale = await seedFundraiser({ name: "Car wash", raisedCents: 400_000, by: admin.id });
+    await seedCredit({ fundraiserId: sale, familyId: a.identity.familyId, cents: 5000, by: admin.id });
+    await seedUse({ familyId: a.identity.familyId, requirementId: camp, studentId: a1, cents: 5000, by: admin.id });
+    await goneFrom["made inactive"]();
+    expect(await noLongerAsked()).toContain("Marks, waivers and fundraising credit recorded for");
+    const id = await pay([campLine(6000), feeLine(9000)]);
+    await db.update(duesPaymentLine).set({ refundedCents: 1000 }).where(and(eq(duesPaymentLine.paymentId, id), eq(duesPaymentLine.requirementId, camp)));
+    const text = await noLongerAsked();
+    expect(text).toContain("Marks, waivers, fundraising credit and online payments recorded for");
+    expect(text).toMatch(/\$50\.00 fundraising credit Paid \$60\.00 on Test Pay, .*, \$10\.00 refunded/);
+    expect((await loadRequirementProgress(camp, "all"))!.left).toHaveLength(1);
+  });
+
+  it("No longer asked is as it was with no money kept online: a payment under way, closed or given back lists nobody", async () => {
+    await goneFrom["made inactive"]();
+    for (const state of ["open", "closed", "refunded"] as const) await pay([campLine(6000)], { state, providerRef: `ref-${state}` });
+    const id = await pay([campLine(3000), feeLine(9000)]);
+    await db.update(duesPaymentLine).set({ refundedCents: 3000 }).where(and(eq(duesPaymentLine.paymentId, id), eq(duesPaymentLine.requirementId, camp)));
+    expect(await noLongerAsked()).toBe("");
+    await handMark(15_000);
+    const text = await noLongerAsked();
+    expect(text).toContain("Marks and waivers recorded for");
+    expect(text).toContain("families don't see them.");
   });
 
   it("Home, Season and Pay your dues read as before, and say nothing of what staff kept or looked at", async () => {

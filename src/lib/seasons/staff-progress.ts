@@ -24,7 +24,7 @@ import { coveredBy, loadSeasonFamilies, seasonFamilyAt, type SeasonFamily, type 
 import { creditOnPayment, type CreditOn } from "@/lib/fundraising/using";
 import { creditUsed } from "@/lib/fundraising/standings";
 import { closeForMark, payingNow } from "@/lib/dues/close-for-mark";
-import { duesOnRequirement, paidCentsOf, underWayFor, type OnLine } from "@/lib/dues/on-lines";
+import { duesOnRequirement, paidCentsOf, underWayFor, type OnLine, type PaidOnLine } from "@/lib/dues/on-lines";
 import { paidOnline } from "@/lib/dues/standings";
 import { currentRosterTag, lockRosterAs, rosterMovedWords } from "./roster-lock";
 
@@ -54,10 +54,10 @@ export type ProgressRow = SeasonSubject & {
 export type Answer = { choiceId: string; words: string; byClub: boolean; byStaff: string | null; at: string };
 export type Mark = { cents: number | null; on: string | null; note: string | null; by: string | null };
 /**
- * A tick, waiver, answer or fundraising credit recorded for someone the roster no longer lists under this requirement: kept, and shown apart.
+ * A tick, waiver, answer, fundraising credit or online payment recorded for someone the roster no longer lists under this requirement: kept, and shown apart.
  * `name` is the record's, null when the portal never knew one (recordNameWords() says so).
  */
-export type LeftRow = { subjectId: SubjectId; kind: "family" | "student"; name: string | null; metAt: string | null; waivedAt: string | null; waivedReason: string | null; paid: Mark | null; credit: CreditOn[]; answer: Answer | null };
+export type LeftRow = { subjectId: SubjectId; kind: "family" | "student"; name: string | null; metAt: string | null; waivedAt: string | null; waivedReason: string | null; paid: Mark | null; credit: CreditOn[]; /** What was paid online for them, the oldest first. */ online: PaidOnLine[]; answer: Answer | null };
 export type RequirementProgress = RequirementSetup & {
   /** True for a kind staff meet by hand (a checklist item). */
   ticked: boolean;
@@ -143,13 +143,15 @@ export async function loadRequirementProgress(requirementId: string, amounts: "a
   });
   // Recorded for someone not asked now: they left the roster, or a chosen list no longer names them.
   const shown = new Set(covered.map((s) => String(s.id)));
-  const goneIds = new Map([...recorded.map((r) => r.subjectId), ...given.map(subjectOf), ...credit.ids].filter((id) => !shown.has(String(id))).map((id) => [String(id), id]));
+  // Only money that was kept counts here: a payment under way, or one given back in full, says nothing.
+  const kept = new Map([...online].filter(([, on]) => paidCentsOf(on) > 0));
+  const goneIds = new Map([...recorded.map((r) => r.subjectId), ...given.map(subjectOf), ...credit.ids, ...[...kept.values()].map((on) => on.subjectId)].filter((id) => !shown.has(String(id))).map((id) => [String(id), id]));
   const gone = [...goneIds.values()];
   const kind = setup.requirement.appliesTo;
   const names = await recordNames(kind, gone);
   const left = gone.map((id): LeftRow => {
     const r = by.get(String(id));
-    return { subjectId: id, kind, name: names.get(String(id)) ?? null, metAt: iso(r?.metAt ?? null), waivedAt: iso(r?.waivedAt ?? null), waivedReason: r?.waivedReason ?? null, paid: markOf(id), credit: credit.uses.get(String(id)) ?? [], answer: answerOf(id) };
+    return { subjectId: id, kind, name: names.get(String(id)) ?? null, metAt: iso(r?.metAt ?? null), waivedAt: iso(r?.waivedAt ?? null), waivedReason: r?.waivedReason ?? null, paid: markOf(id), credit: credit.uses.get(String(id)) ?? [], online: kept.get(String(id))?.paid ?? [], answer: answerOf(id) };
   });
   const answers = setup.requirement.question && {
     choices: setup.requirement.question.choices.map((c) => ({ ...c, count: rows.filter((r) => r.answer?.choiceId === c.id).length })),
