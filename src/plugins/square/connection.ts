@@ -8,7 +8,7 @@
 // Staff and worker code only (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts): it holds the club's tokens.
 import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, notLike, or, sql } from "drizzle-orm";
 import { env } from "@/env";
 import { db, type Tx } from "@/lib/db/client";
 import { squareConnection, storeOrder } from "@/lib/db/schema";
@@ -391,6 +391,19 @@ async function renew(r: Row, now: Date): Promise<SquareSession> {
 /** Records a failed call's code for Health; cleared by the next connect or refresh. Never throws. */
 export async function markSquareFailure(code: string, now = new Date()): Promise<void> {
   await db.update(squareConnection).set({ lastError: code.slice(0, 40), lastErrorAt: now }).catch(() => {});
+}
+
+/** The mark for a dues payment whose answer couldn't be read, with the order it was, so reading that one takes it back. */
+export const UNREAD_DUES = "unread_dues:";
+/**
+ * Notes a dues payment Square answered for in a way the portal can't read, and takes the note back once it is read. A
+ * failed renewal's code is never written over: it says what an Admin must do, and paces the next try.
+ */
+export async function markUnreadDues(unread: string | null, read: readonly string[], now = new Date()): Promise<void> {
+  if (unread === null && read.length === 0) return;
+  await db.update(squareConnection).set(unread ? { lastError: UNREAD_DUES + unread, lastErrorAt: now } : { lastError: null, lastErrorAt: null })
+    .where(unread ? or(isNull(squareConnection.lastError), notLike(squareConnection.lastError, "refresh_%")) : inArray(squareConnection.lastError, read.map((r) => UNREAD_DUES + r)))
+    .catch(() => {});
 }
 
 /** The club's own app's webhook signature key, opened to check a notice; null when none is saved. */

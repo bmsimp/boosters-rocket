@@ -41,6 +41,7 @@ const NOT_AUDITED: Record<string, string> = {
   "src/plugins/outside-calendars/job.ts#replaceCopy": "a cache: the copy of a public calendar's events replaced by the worker, with when it was read; nobody decides it and it names no family",
   // The Square store plugin's (the store spec's slice P1).
   "src/plugins/square/connection.ts#markSquareFailure": "a cache: the code of Square's last failed call, for the Health page and Square's row on Integrations; cleared by the next connect or token renewal",
+  "src/plugins/square/connection.ts#markUnreadDues": "a cache: the code of Square's last failed call, for the Health page and Square's row on Integrations; cleared by the next connect or token renewal",
   "src/plugins/square/connection.ts#lockedRow": "the Square connection's one row made with its defaults, empty, the first time anything reads it to write: what is then written into it is audited (square.connect_way.saved, square.app.saved, store.connected, store.disconnected)",
   "src/plugins/square/connection.ts#beginSquareConnect": "a connect's single-use state (its hash, for whom and until when), as QuickBooks' connect keeps one; the connect it finishes is audited (store.connected, or square.connect.refused)",
   "src/plugins/square/connection.ts#renew": "the seller's access token renewed before it expires, sealed in place of the old: upkeep of the connection an Admin made (store.connected), which nobody decides",

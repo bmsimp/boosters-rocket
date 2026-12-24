@@ -266,6 +266,25 @@ describe("reading back", () => {
     expect((await payments.states([p.providerRef!])).get(p.providerRef!)).toEqual({ state: "paid", takenCents: 15000, refundedCents: 0 });
   });
 
+  it.each((["nothing", "payment", "all"] as const).flatMap((lowers) => [[lowers, 7500], [lowers, 14999]] as const))("a short payment staff refund reads refunded, never paid (%s, %i)", async (lowers, cents) => {
+    stub.refundLowers = lowers;
+    const p = await started(a, [[CAMP, "150"]]);
+    const paid = stub.pay(p.providerRef!, cents);
+    await checkDuesAction(p.id);
+    expect(await row(p.id)).toMatchObject({ state: "open", takenCents: cents });
+    stub.refund(paid, cents);
+    await readBackDues();
+    expect(await row(p.id)).toMatchObject({ state: "refunded", takenCents: cents, refundedCents: cents });
+    expect((await wordsFor(a, CAMP))[0]).toBe("$150.00 owed");
+  });
+
+  it("two payments that each cover it, with one refunded, are left for a person", async () => {
+    const p = await started(a, [[CAMP, "150"]]);
+    stub.refund(stub.pay(p.providerRef!, 15000), 15000);
+    stub.pay(p.providerRef!, 15000);
+    expect(await payments.states([p.providerRef!])).toEqual(new Map());
+  });
+
   it("a refund before the portal first reads the payment is still a refund of all that was paid", async () => {
     stub.refundLowers = "all";
     const p = await started(a, [[CAMP, "150"]]);
@@ -280,7 +299,16 @@ describe("reading back", () => {
     stub.refund(paid, 5000);
     stub.payments.get(paid)!.amount_money = { amount: 12000, currency: "USD" };
     expect(await payments.states([p.providerRef!])).toEqual(new Map());
-    expect((await db.select().from(squareConnection))[0]!.lastError).toBe("dues_unreadable");
+    const says = async () => (await healthReport()).find((l) => l.key === "square")!.says;
+    expect(await says()).toBe("The portal couldn't read a dues payment on Square. Compare Dues payments with Square.");
+    // Taken back once that payment is read; a failed renewal's words are never written over.
+    stub.payments.get(paid)!.amount_money = { amount: 15000, currency: "USD" };
+    expect((await payments.states([p.providerRef!])).size).toBe(1);
+    expect(await says()).toMatch(/^Connected/);
+    await db.update(squareConnection).set({ lastError: "refresh_unauthorized", lastErrorAt: new Date() });
+    stub.payments.get(paid)!.amount_money = { amount: 12000, currency: "USD" };
+    expect((await payments.states([p.providerRef!])).size).toBe(0);
+    expect((await db.select().from(squareConnection))[0]!.lastError).toBe("refresh_unauthorized");
   });
 
   it("one payment Square doesn't find doesn't keep another family's from being read", async () => {

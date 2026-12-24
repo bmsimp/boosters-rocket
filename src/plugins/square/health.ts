@@ -5,7 +5,7 @@ import "server-only";
 import type { HealthLine } from "@/lib/health/report";
 import type { SettingsStatus } from "@/plugins/types";
 import { serviceUse, type ServiceUse } from "@/lib/dues/service-use";
-import { squareRow } from "./connection";
+import { squareRow, UNREAD_DUES } from "./connection";
 
 /** What not being connected stops, by what the club uses Square for. */
 const UNCONNECTED: Record<ServiceUse, string> = {
@@ -16,6 +16,7 @@ const UNCONNECTED: Record<ServiceUse, string> = {
 
 /** What each recorded failure means, in words an Admin can act on. */
 function failureWords(code: string): string {
+  if (code.startsWith(UNREAD_DUES)) return "The portal couldn't read a dues payment on Square. Compare Dues payments with Square.";
   if (code.endsWith("_unauthorized") || code.endsWith("_forbidden")) return "Square no longer accepts the portal's access. Connect Square again.";
   if (code.endsWith("_unreadable")) return "The portal couldn't read Square's answer, or its saved keys can't be opened with this server's encryption key.";
   if (code.endsWith("_busy")) return "Square asked the portal to slow down. It will try again.";

@@ -17,7 +17,7 @@ import { duesPayment, squarePaymentLink } from "@/lib/db/schema";
 import type { DuesCheckout, DuesCheckoutAnswer, DuesPaymentStanding } from "@/plugins/types";
 import { field, list, squareCall, SquareError, squareId, usdCents } from "./api";
 import { deleteLink, squarePayPage } from "./checkout";
-import { markSquareFailure, squareSession, type SquareSession } from "./connection";
+import { markSquareFailure, markUnreadDues, squareSession, type SquareSession } from "./connection";
 
 const NOT_NOW = "Square isn't taking payments just now. Try again in a few minutes.";
 const NOT_CONNECTED = "You can't pay online right now. Please pay the club directly.";
@@ -90,15 +90,15 @@ async function kept(o: { orderId: string; linkId: string; paymentId: string; s: 
 }
 
 /** A link made for a dues payment: one made for a store order is never answered for here. */
-type Link = typeof squarePaymentLink.$inferSelect & { duesPaymentId: string; totalCents: number };
+type Link = typeof squarePaymentLink.$inferSelect & { duesPaymentId: string; totalCents: number; takenCents: number | null };
 
 async function linksOf(refs: readonly string[], s: SquareSession): Promise<Map<string, Link>> {
   const ids = refs.filter((r) => squareId(r) !== null);
   if (ids.length === 0) return new Map();
-  const rows = await db.select({ link: squarePaymentLink, paymentId: duesPayment.id, totalCents: duesPayment.totalCents }).from(squarePaymentLink)
+  const rows = await db.select({ link: squarePaymentLink, paymentId: duesPayment.id, totalCents: duesPayment.totalCents, takenCents: duesPayment.takenCents }).from(squarePaymentLink)
     .innerJoin(duesPayment, eq(duesPayment.id, squarePaymentLink.duesPaymentId)).where(inArray(squarePaymentLink.squareOrderId, ids));
   return new Map(rows.filter((r) => r.link.merchantId === s.merchantId && r.link.locationId === s.locationId)
-    .map((r) => [r.link.squareOrderId, { ...r.link, duesPaymentId: r.paymentId, totalCents: r.totalCents }]));
+    .map((r) => [r.link.squareOrderId, { ...r.link, duesPaymentId: r.paymentId, totalCents: r.totalCents, takenCents: r.takenCents }]));
 }
 
 /** Square's orders for these links, each only if it is the one its link made: at its location, with the portal's reference. */
@@ -111,15 +111,15 @@ async function readOrders(s: SquareSession, links: readonly Link[]): Promise<{ l
   });
 }
 
-/** What the payments behind an order came to. `held`: one that isn't finished either way; `bank`: a bank transfer on its way. */
-type Paid = { taken: number; refunded: number; completed: boolean; held: boolean; bank: boolean };
+/** What the payments behind an order came to. `held`: one that isn't finished either way; `bank`: a bank transfer on its way; `whole`: how many cover the portal's total alone. */
+type Paid = { taken: number; refunded: number; whole: number; completed: boolean; held: boolean; bank: boolean };
 
 /**
- * Reads each payment behind an order's tenders. Null when Square's answer can't be understood (a tender with no payment or one Square doesn't find,
+ * Reads each payment behind an order's tenders. Null when Square's answer can't be understood (a tender with no payment or one Square doesn't find or refuses to give,
  * another order's payment, an amount not in whole US cents, a status Square hasn't documented): never taken as unpaid.
  */
-async function paymentsOf(s: SquareSession, order: unknown, totalCents: number): Promise<Paid | null> {
-  const sum: Paid = { taken: 0, refunded: 0, completed: false, held: false, bank: false };
+async function paymentsOf(s: SquareSession, order: unknown, link: Link): Promise<Paid | null> {
+  const sum: Paid = { taken: 0, refunded: 0, whole: 0, completed: false, held: false, bank: false };
   for (const t of list(field(order, "tenders"))) {
     // A tender's own id is its payment's id too, by Square's documentation, for one that leaves `payment_id` out.
     const id = squareId(field(t, "payment_id")) ?? squareId(field(t, "id"));
@@ -128,8 +128,8 @@ async function paymentsOf(s: SquareSession, order: unknown, totalCents: number):
     try {
       p = field(await squareCall({ environment: s.environment, token: s.token, verb: "GET", path: `/v2/payments/${encodeURIComponent(id)}` }), "payment");
     } catch (e) {
-      // One payment Square doesn't find must not keep every other family's from being read. Anything else is asked again.
-      if (e instanceof SquareError && e.code === "not_found") return null;
+      // One payment Square won't give must not keep every other family's from being read. Anything else is asked again.
+      if (e instanceof SquareError && (e.code === "not_found" || e.code === "refused")) return null;
       throw e;
     }
     if (field(p, "order_id") !== field(order, "id") || field(p, "location_id") !== field(order, "location_id")) return null;
@@ -145,19 +145,25 @@ async function paymentsOf(s: SquareSession, order: unknown, totalCents: number):
     const refunded = back === undefined || back === null ? 0 : usdCents(back);
     if (amount === null || refunded === null) return null;
     sum.completed = true; sum.taken += amount; sum.refunded += refunded;
+    if (amount + refunded >= link.totalCents) sum.whole += 1;
   }
-  const taken = takenBefore(sum.taken, sum.refunded, totalCents);
+  const taken = takenBefore(sum, link);
   return taken === null ? null : { ...sum, taken };
 }
 
 /**
  * What was taken in all, once some of it is refunded. Square's guide to refunds says a part refund lowers a payment's
  * `amount_money`; its reference doesn't, and neither says what becomes of the tender's. Read wrongly, half refunded would
- * look like all of it. So Square's amounts are believed only when they come to the portal's own total for the payment, as
- * they stand or with the refunds added back. Null when they do neither: the portal can't say what was refunded of what.
+ * look like all of it. So Square's amounts are believed only when they come to what the portal already read as taken (a
+ * short payment staff refunded), or to its own total, as they stand or with the refunds added back. Null when they do
+ * neither, or when more than one payment each covers the total: the portal can't say what was refunded of what. One case
+ * can't be told apart: a short payment refunded before the portal ever read it, the two together its total.
  */
-const takenBefore = (amount: number, refunded: number, totalCents: number): number | null =>
-  refunded === 0 ? amount : amount === totalCents || amount + refunded === totalCents ? totalCents : null;
+function takenBefore(p: Paid, link: Link): number | null {
+  if (p.refunded === 0) return p.taken;
+  if (p.whole > 1) return null;
+  return [link.takenCents, link.totalCents].find((n) => n !== null && (p.taken === n || p.taken + p.refunded === n)) ?? null;
+}
 
 function standingOf(order: unknown, p: Paid): DuesPaymentStanding {
   if (p.completed && p.taken > 0) return { state: p.refunded >= p.taken ? "refunded" : "paid", takenCents: p.taken, refundedCents: p.refunded };
@@ -174,12 +180,12 @@ export async function squareDuesStates(refs: readonly string[]): Promise<Map<str
   try {
     for (let i = 0; i < links.length; i += 100) {
       for (const { link, order } of await readOrders(s, links.slice(i, i + 100))) {
-        const paid = await paymentsOf(s, order, link.totalCents);
+        const paid = await paymentsOf(s, order, link);
         if (paid) out.set(link.squareOrderId, standingOf(order, paid));
       }
     }
-    // One left out may be money taken that the portal can't see: Health says so.
-    if (out.size < links.length) await markSquareFailure("dues_unreadable");
+    // One left out may be money taken that the portal can't see: Health says so, until that one is read.
+    await markUnreadDues(links.find((l) => !out.has(l.squareOrderId))?.squareOrderId ?? null, [...out.keys()]);
   } catch (e) {
     if (e instanceof SquareError) await markSquareFailure(`dues_${e.code}`);
     throw e;
@@ -198,7 +204,7 @@ export async function cancelSquareDues(ref: string): Promise<boolean> {
     if (!link) return false;
     const unpaid = async (): Promise<{ order: unknown } | null> => {
       const [r] = await readOrders(s, [link]);
-      const p = r ? await paymentsOf(s, r.order, link.totalCents) : null;
+      const p = r ? await paymentsOf(s, r.order, link) : null;
       return r && p && !p.completed && !p.held ? { order: r.order } : null;
     };
     if (!(await unpaid())) return false;
