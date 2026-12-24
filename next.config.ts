@@ -29,7 +29,7 @@ function buildVersion(): string {
 const NO_FRAMING = "frame-ancestors 'none'";
 
 /** The addresses of the pages a link from an email opens with no session (src/app/sign-in/set-up/[token], reset/[token], email/[token]). */
-const LINK_PAGES = ["/sign-in/set-up/:token", "/sign-in/reset/:token", "/sign-in/email/:token", "/sign-in/stop-emails/:token", "/sign-in/register/:token", "/sign-in/register/continue/:token", "/staff/sign-in/set-up/:token", "/staff/sign-in/reset/:token"];
+const LINK_PAGES = ["/sign-in/set-up/:token", "/sign-in/reset/:token", "/sign-in/email/:token", "/sign-in/stop-emails/:token", "/sign-in/register/:token", "/sign-in/register/continue/:token", "/staff/sign-in/set-up/:token", "/staff/sign-in/reset/:token", "/shop/order/:link"];
 
 const nextConfig: NextConfig = {
   // The Docker image sets NEXT_OUTPUT=standalone; local `pnpm start` and CI e2e keep the default output.
