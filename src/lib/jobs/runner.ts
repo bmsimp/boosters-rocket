@@ -119,7 +119,7 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
     await markJob(WAITLIST_MARK, "threw");
     ran.push({ job: WAITLIST_JOB, ok: false });
   }
-  // Reminders before a payment's or a checklist item's due date (src/lib/seasons/due-reminders.ts), guarded the same
+  // Reminders before a payment's, a checklist item's, a question's or a lent piece's due date (src/lib/seasons/due-reminders.ts), guarded the same
   // way: mail and the stored figures, never a live read of QuickBooks; in this wake's answer only when it sent something.
   try {
     const due = await sendDueReminders(now);

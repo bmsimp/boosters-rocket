@@ -53,9 +53,7 @@ export function numbersFrom(rawFrom: string, rawTo: string): Numbers {
   return { ok: true, numbers: Array.from({ length: n }, (_, i) => String(first + i).padStart(from.length, "0")) };
 }
 
-/** Pieces by number as people count them: 9, 10, 101, then T-7. */
-export const byNumber = (a: { number: string }, b: { number: string }) =>
-  a.number.localeCompare(b.number, "en", { numeric: true, sensitivity: "base" }) || (a.number < b.number ? -1 : 1);
+export { byNumber } from "./family-words";
 
 /** How many pieces an item has, by where they are. `pieces` leaves the retired out, so the rest add up to it; `late` are among the lent. */
 export type LentCounts = { pieces: number; lent: number; late: number; ready: number; setAside: number; lost: number; retired: number };

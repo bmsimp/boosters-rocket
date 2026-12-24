@@ -137,8 +137,9 @@ const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   // The family's own group's event: its title and its group, by name.
   "/calendar/[id]": (family) => [...family.calendar!.markers],
   // And the parent's own requests for another guardian: the waiting one and how the declined one was answered.
+  // And what its first student was lent, the item and its number.
   // While the club keeps health details, each student has the way to theirs, and nothing of what they hold.
-  "/family": (family) => [...rosterOf(family), ...family.requests!.page, `href="/family/health/${family.health!.studentId}"`],
+  "/family": (family) => [...rosterOf(family), ...family.requests!.page, `href="/family/health/${family.health!.studentId}"`, "Lent by the club", `${family.lent!.markers[0]!} 114`],
   "/family/health/[studentId]": (family) => family.health!.page,
   "/calendar/outside/[key]": () => [`${SHOWN.title}</h1>`, `From ${SHOWN.calendar}`],
   // The family's name, every invoice's number and amount, the total, and the address behind the Pay button.

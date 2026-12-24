@@ -55,14 +55,14 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
 | Club files | 10 | 0 | 0 | 0 | 0 |
-| Lent items | 18 | 0 | 0 | 0 | 1 |
+| Lent items | 23 | 0 | 0 | 0 | 1 |
 | Dues paid online | 18 | 0 | 0 | 0 | 0 |
 | Groups for messages | 8 | 0 | 0 | 0 | 0 |
 | Messages to one family | 10 | 0 | 0 | 0 | 0 |
 | Scheduled messages | 10 | 0 | 0 | 0 | 0 |
 | Finding, pinning and stopping messages | 10 | 0 | 0 | 0 | 0 |
 | Fundraising credit | 14 | 0 | 0 | 0 | 0 |
-| **All** | **461** | **6** | **3** | **22** | **9** |
+| **All** | **466** | **6** | **3** | **22** | **9** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -811,8 +811,8 @@ Issue #341, the owner's decision of 2026-12-22. No spec.
 
 ## Lent items
 
-`docs/superpowers/specs/2026-12-22-lent-items-design.md`, its slices L1, the list (issue #365), L2, Hand out (issue #408), and L3, Take back (issue #422), which override the v1 spec's
-section 2 ("uniform and instrument inventory" not in v1). Slices L4 to L6 have no rows here yet. Tests are in `tests/`,
+`docs/superpowers/specs/2026-12-22-lent-items-design.md`, its slices L1, the list (issue #365), L2, Hand out (issue #408), L3, Take back (issue #422), and L4, the parent's side (issue #444), which override the v1 spec's
+section 2 ("uniform and instrument inventory" not in v1). Slices L5 and L6 have no rows here yet. Tests are in `tests/`,
 named by file; those of `lent-items.test.ts` unless another is named.
 
 | # | Requirement | State | Proof |
@@ -836,6 +836,11 @@ named by file; those of `lent-items.test.ts` unless another is named.
 | LI.17 | Just taken back, each press with Undo, which opens the same loans again and is refused once a piece has moved on (2) | Built | `undoTakeBack()`; `lent-take-back.test.ts` "Undo" |
 | LI.18 | Ticked pieces of an item are taken back, or given another back-by date, together, each audited (2, 7) | Built | `lent-presses.tsx`, `changeBackBy()`; `lent-take-back.test.ts` "many at once" |
 | LI.19 | The staff home says how many pieces are past their back-by date, a count alone (2) | Built | `src/app/staff/(app)/lent-home.ts`; `staff-home.test.ts` "counts the lent pieces past their back-by date…" |
+| LI.20 | Family lists what each student has, the club's and the school's in a box each, drawn only with something in it: item, number, size, back-by date (3) | Built | `src/lib/lent/my-lent.ts`, `family-boxes.tsx`; `lent-parents.test.ts` "the Family page" |
+| LI.21 | A parent sees only their own family's, and never who had a piece before, a staff note, a serial number, a cost or a count; a moved student takes their pieces along (3, 8) | Built | `myLent()`; `lent-parents.test.ts` "whose pieces they are", "never says who else had a piece…"; `parent-isolation.test.ts`, `page-guards.test.ts`, `parent-session.spec.ts` |
+| LI.22 | The calendar has one line for a student and a day, naming no item, in the Agenda, the Month, Home and the calendar link, where it keeps its identity while pieces come back (3) | Built | `myCalendar()`; `lent-parents.test.ts` "the calendar" |
+| LI.23 | A family is emailed 14 and 3 days before a piece goes back, in the one email of that day with anything else due, with or without a season; a piece back by then is left out (4) | Built | `src/lib/lent/due-back.ts`, `src/lib/seasons/due-reminders.ts`; `due-reminders.test.ts` "the reminders before a lent piece goes back" |
+| LI.24 | A changed date moves the reminders, and a date taken off ends them (4) | Built | `due-reminders.test.ts` "follows a changed date…" |
 
 ## Dues paid online
 

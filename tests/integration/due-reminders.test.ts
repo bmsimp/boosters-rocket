@@ -7,11 +7,12 @@ vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password", 
   mail.outbox.push(m);
 } }));
 
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, family, familyMoney, guardian, parent, qboConnection, requirement, requirementAnswer, requirementProgress, requirementReminder, setting, student } from "@/lib/db/schema";
+import { auditLog, family, familyMoney, guardian, parent, qboConnection, requirement, requirementAnswer, requirementProgress, requirementReminder, season as seasonTable, setting, student, lentLoan, pushSend } from "@/lib/db/schema";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { formatMoney } from "@/lib/cents";
+import { turnOnMine } from "@/lib/push/mine";
 import { getParentSettings, putParentSettings } from "@/lib/parents/settings";
 import { clearRosterOfOtherCompany } from "@/plugins/quickbooks/books/source";
 import { DUE_REMINDERS_JOB, DUE_REMINDERS_KEY, lastDueReminders, noteLook, sendDueReminders } from "@/lib/seasons/due-reminders";
@@ -19,6 +20,7 @@ import { FIGURES_TELL_MS } from "@/lib/seasons/due-reminder-rules";
 import { accountingOff, resetDb, seedStaff, seedWorkingMail, untilALockIsAwaited } from "../helpers/db";
 import { seedDuesPayment } from "../helpers/dues";
 import { seedUse } from "../helpers/fundraising";
+import { endLoan, lending, seedLentItem, seedLoan } from "../helpers/lent";
 import { ageMoney } from "../helpers/money";
 import { FAMILY_A, FAMILY_B, seedTwoFamilies, type SeededParent } from "../helpers/parent";
 import { TRIP_DEPOSIT_ITEM } from "../helpers/season";
@@ -62,6 +64,8 @@ beforeEach(async () => { await resetDb(); mail.outbox.length = 0; mail.failFor.c
  */
 async function season() {
   const { a, b } = await seedTwoFamilies();
+  // Its loans are dated from the real today, so they could fall on these fixed days: the tests of lent pieces turn it on.
+  await lending(false);
   await seedWorkingMail();
   const [handbook] = await db.select().from(requirement).where(eq(requirement.title, "Handbook read"));
   const values = { stepId: handbook!.stepId, required: true, covers: "everyone" as const, appliesTo: "family" as const };
@@ -359,5 +363,121 @@ describe("the reminders before a due date", () => {
     expect(await clearRosterOfOtherCompany("2222", { actor: { door: "system", id: null, label: "test" }, ip: null })).toBe(true);
     expect(await db.select().from(requirementReminder).orderBy(requirementReminder.id)).toEqual(claims);
     expect(await audits("season.records.cleared")).toEqual([]);
+  });
+});
+
+/**
+ * Lent pieces in the same emails (docs/superpowers/specs/2026-12-22-lent-items-design.md, section 4; slice L4). season()
+ * makes A owe one thing on March 13 and B two then and one on March 24; seedTwoFamilies()' own loans are ended here.
+ */
+describe("the reminders before a lent piece goes back", () => {
+  const FOURTEEN = "2027-03-24", THREE = "2027-03-13";
+  async function lent() {
+    const seeded = await season();
+    const staff = (await seedStaff({ email: "lender@club.example" })).id;
+    await endLoan(seeded.a.lent!.loanId, staff);
+    await endLoan(seeded.b.lent!.loanId, staff);
+    await lending(true);
+    const { pieces } = await seedLentItem("Marching jacket QL1", ["9", "114", "115"], { staffNote: "Torn cuff QL2", size: "M" });
+    const give = async (number: string, studentQboId: string, backBy: string | null) => {
+      const id = await seedLoan(pieces[number]!, studentQboId, staff);
+      await db.update(lentLoan).set({ backBy }).where(eq(lentLoan.id, id));
+      return id;
+    };
+    return { ...seeded, staff, give };
+  }
+  /** Nothing of the season is due: only pieces are left to remind of. */
+  const nothingAsked = (ids: Record<string, string>) => db.update(requirement).set({ dueOn: null }).where(inArray(requirement.id, Object.values(ids)));
+
+  it("one email holds a requirement and a piece due the same day, the requirement first, with the way to Family and the season", async () => {
+    const { a, b, give } = await lent();
+    await give("114", AURELIO!.qboId, THREE);
+    await give("9", BEATRIX!.qboId, FOURTEEN);
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 3, failed: 0 });
+    const [m, ...more] = to(a);
+    expect(more).toEqual([]);
+    expect(m!.subject).toBe("Due Saturday, March 13, 2027: 2 things for the club");
+    const at1 = m!.text.indexOf(`${LOCKER} for ${AURELIO!.name}: Not done yet.`), at2 = m!.text.indexOf("Marching jacket QL1 114, for Aurelio: bring it back.");
+    expect(at1).toBeGreaterThan(0);
+    expect(at2).toBeGreaterThan(at1);
+    expect(m!.text).toContain("You can see what your students have here: http://localhost:3000/family");
+    expect(m!.text).toContain("Everything the club asks this season is here: http://localhost:3000/season");
+    // B's piece is in B's email of its own day alone; no staff note, and nothing of the other family.
+    expect(to(b).filter((x) => x.text.includes("Marching jacket QL1 9")).map((x) => x.subject)).toEqual(["Due Wednesday, March 24, 2027: 2 things for the club"]);
+    expect(to(b).find((x) => x.subject.includes("March 13"))!.text).not.toContain("/family");
+    for (const x of mail.outbox) expect(x.text + x.html).not.toContain("QL2");
+    for (const x of to(b)) for (const marker of a.markers) expect(x.text + x.html).not.toContain(marker);
+    expect(to(a).map((x) => x.text + x.html).join()).not.toContain("Beatrix");
+  });
+
+  it.each([["with a season and nothing of it due", false], ["with no current season", true]])("goes for pieces alone, %s: the season is left out, and the push opens Family", async (_name, noSeason) => {
+    const { a, ids, give } = await lent();
+    await nothingAsked(ids);
+    if (noSeason) await db.update(seasonTable).set({ isCurrent: false });
+    await give("114", AURELIO!.qboId, FOURTEEN);
+    expect(await turnOnMine({ ...a.identity, ip: null }, { endpoint: "https://fcm.googleapis.com/fcm/send/device-a", keys: { p256dh: Buffer.alloc(65, 4).toString("base64url"), auth: Buffer.alloc(16, 9).toString("base64url") } }, undefined)).toMatchObject({ ok: true });
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 1, failed: 0 });
+    const [m] = to(a);
+    expect(m!.subject).toBe("Due Wednesday, March 24, 2027: Marching jacket QL1 114");
+    expect(m!.text).toContain("something the club asks of your family is due Wednesday, March 24, 2027, 14 days from now.");
+    expect(m!.text).toContain("Marching jacket QL1 114, for Aurelio: bring it back.");
+    expect(m!.text).toContain("http://localhost:3000/family");
+    for (const never of ["/season", "/payments"]) expect(m!.text + m!.html).not.toContain(never);
+    const pushes = await db.select().from(pushSend);
+    expect(pushes).toHaveLength(1);
+    expect(pushes[0]).toMatchObject({ kind: "due", path: "/family" });
+  });
+
+  it("leaves out a piece taken back before the send, and sends nothing with nothing left, on the day itself or after, or while lending is off", async () => {
+    const { ids, staff, give } = await lent();
+    await nothingAsked(ids);
+    const one = await give("114", AURELIO!.qboId, FOURTEEN);
+    await give("115", AURELIO!.qboId, FOURTEEN);
+    await endLoan(one, staff);
+    await lending(false);
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 0, failed: 0 });
+    await lending(true);
+    for (const day of ["2027-03-11", FOURTEEN, "2027-03-25"]) expect(await sendDueReminders(at(`${day}T10:00:00Z`)), day).toEqual({ sent: 0, failed: 0 });
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 1, failed: 0 });
+    expect(mail.outbox[0]!.text).toContain("QL1 115");
+    expect(mail.outbox[0]!.text).not.toContain("QL1 114");
+    await db.delete(requirementReminder); mail.outbox.length = 0;
+    await db.update(lentLoan).set({ endedOn: "2027-03-10", endedHow: "returned", endedBy: staff }).where(isNull(lentLoan.endedOn));
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 0, failed: 0 });
+  });
+
+  it("follows a changed date: moved later it is reminded again before the new day, and with its date off never", async () => {
+    const { ids, give } = await lent();
+    await nothingAsked(ids);
+    const later = await give("114", AURELIO!.qboId, FOURTEEN), off = await give("9", BEATRIX!.qboId, FOURTEEN);
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 2, failed: 0 });
+    await db.update(lentLoan).set({ backBy: "2027-04-07" }).where(eq(lentLoan.id, later));
+    await db.update(lentLoan).set({ backBy: null }).where(eq(lentLoan.id, off));
+    expect(await sendDueReminders(at("2027-03-21T10:00:00Z"))).toEqual({ sent: 0, failed: 0 }); // 3 days before the old day
+    expect(await sendDueReminders(at("2027-03-24T10:00:00Z"))).toEqual({ sent: 1, failed: 0 });
+    expect(await sendDueReminders(at("2027-04-04T10:00:00Z"))).toEqual({ sent: 1, failed: 0 });
+    expect(mail.outbox.slice(2).map((m) => [m.to, m.subject])).toEqual([1, 2].map(() => [FAMILY_A.parent.email, "Due Wednesday, April 7, 2027: Marching jacket QL1 114"]));
+  });
+
+  it("goes to a moved student's new family, never the old one", async () => {
+    const { a, b, ids, give } = await lent();
+    await nothingAsked(ids);
+    await give("114", AURELIO!.qboId, FOURTEEN);
+    await db.update(student).set({ familyId: b.identity.familyId }).where(eq(student.id, (await subjectColumns(AURELIO!.qboId, "student")).studentId as never));
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 1, failed: 0 });
+    expect(to(a)).toEqual([]);
+    expect(to(b)[0]!.text).toContain("Marching jacket QL1 114, for Aurelio: bring it back.");
+  });
+
+  it("is sent once by two wakes at once, and tried again after a failure", async () => {
+    const { ids, give } = await lent();
+    await nothingAsked(ids);
+    await give("114", AURELIO!.qboId, FOURTEEN);
+    mail.failFor.add(FAMILY_A.parent.email);
+    const both = await Promise.all([sendDueReminders(at(WAKE)), sendDueReminders(at(WAKE))]);
+    expect(both.reduce((n, r) => n + r.failed, 0)).toBe(1);
+    mail.failFor.clear();
+    expect(await sendDueReminders(at("2027-03-10T09:46:00Z"))).toEqual({ sent: 1, failed: 0 });
+    expect(await sendDueReminders(at("2027-03-10T10:30:00Z"))).toEqual({ sent: 0, failed: 0 });
   });
 });
