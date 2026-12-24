@@ -1378,7 +1378,7 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
    hint, a lone paragraph after a toolbar's form or under the page head, and a card's list of rules, each with room. */
 .box > h2 + .state { margin-top: var(--s2); }
 .box > dl.details + p, .box > dl.details + .hint, .box > .notice + .hint, .box > form + p { margin-top: var(--s3); }
-main.wrap.single > .page-head + p, main.wrap.single > .box + .hint { margin-top: var(--s4); }
+main.wrap.single > .page-head + p, main.wrap.single > .page-head + .notice + p, main.wrap.single > .box + .hint { margin-top: var(--s4); }
 .box > ul:not([class]) { padding-left: 1.25em; margin-top: var(--s2); display: grid; gap: var(--s1); max-width: 70ch; }
 .box h3.table-head:first-child { margin-top: 0; }
 /* Accounting links (the redesign of 2026-11-27): one compact row per family, its match (the record's name and its
