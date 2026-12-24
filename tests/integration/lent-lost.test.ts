@@ -1,4 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
+
+const mail = vi.hoisted(() => ({ outbox: [] as { to: string }[] }));
+vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password", buildSender: async () => async (m: { to: string }) => { mail.outbox.push(m); } }));
+
 import { asc, count, eq } from "drizzle-orm";
 import { asParent, asStaff, renderPage } from "../helpers/signed-in";
 import { GET } from "@/app/api/calendar/[file]/route";
@@ -21,7 +25,7 @@ import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { loadMySeason } from "@/lib/seasons/my-season";
 import { setPaymentsByHand } from "@/lib/settings/payments";
 import { clubToday } from "@/lib/settings/club";
-import { accountingOff, resetDb } from "../helpers/db";
+import { accountingOff, resetDb, seedWorkingMail, untilALockIsAwaited } from "../helpers/db";
 import { lending, seedLentItem, seedLoan } from "../helpers/lent";
 import { FAMILY_A, FAMILY_B, seedTwoFamilies, type SeededParent } from "../helpers/parent";
 import { staffWith } from "../helpers/roster-writes";
@@ -71,6 +75,8 @@ const mine = async (who: SeededParent, title: string) => (await loadMySeason(who
 describe("marking a piece as lost", () => {
   it("ends its loan and says so, audited with the student, and charges and emails nobody", async () => {
     await byHand();
+    await seedWorkingMail();
+    mail.outbox.length = 0;
     const before = await requirements(), covers = (await db.select().from(requirementCover)).length, pushes = (await db.select().from(pushSend)).length;
     expect(await markLostAction(loan)).toEqual({ ok: true, message: "Marching jacket 114 is marked as lost. Nothing was charged." });
     expect(await loanOf(loan)).toMatchObject({ endedHow: "lost", endedBy: keeper.id, endedOn: await clubToday() });
@@ -81,6 +87,10 @@ describe("marking a piece as lost", () => {
     expect(await db.select().from(requirementCover)).toHaveLength(covers);
     expect(await db.select().from(pushSend)).toHaveLength(pushes);
     expect(await audits("season.requirement.add")).toEqual([]);
+    // Nor does asking, or putting it back.
+    expect(await askToPayAction(loan, ask())).toMatchObject({ ok: true });
+    expect(await putBackInUseAction(loan)).toMatchObject({ ok: true });
+    expect(mail.outbox).toEqual([]);
   });
 
   it("happens once when two press at once", async () => {
@@ -289,11 +299,24 @@ describe("asking the family to pay", () => {
     expect(await mine(b, "Marching jacket 114")).toBeUndefined();
     expect(await markPaidAction(r!.id, await currentRosterTag(), who, { creditCents: 0, paidCents: 0, closes: null }, { amount: "185", paidOn: await clubToday(), note: "" })).toMatchObject({ ok: true });
     expect((await db.select().from(requirementProgress).where(eq(requirementProgress.requirementId, r!.id)))[0]).toMatchObject({ paidCents: 18_500 });
-    expect(await putBackInUseAction(loan)).toMatchObject({ ok: true });
+    // Said in the answer too, since the page may have been opened before anyone was asked.
+    expect(await putBackInUseAction(loan)).toEqual({ ok: true, message: "Number 114 is ready to lend. Aurelio's family was asked to pay for it. That payment stays until you remove it from the season." });
     expect(await madeFor(loan)).toHaveLength(1);
     await db.update(student).set({ familyId: b.identity.familyId }).where(eq(student.id, await studentRecord(AURELIO!.qboId)));
     expect(await mine(a, "Marching jacket 114")).toBeUndefined();
     expect(await mine(b, "Marching jacket 114")).toBeDefined();
+  });
+
+  it("waits for a switch of seasons under way, and goes by the new one", async () => {
+    const next = await seedSeason({ name: "Fall", current: false, steps: [{ name: "Join" }] });
+    let asked: ReturnType<typeof askFamilyToPay> | undefined;
+    await db.transaction(async (tx) => {
+      await tx.update(season).set({ isCurrent: false }).where(eq(season.id, now.seasonId));
+      await tx.update(season).set({ isCurrent: true }).where(eq(season.id, next.seasonId));
+      asked = askFamilyToPay(loan, ask({ stepId: next.stepIds["Join"]! }), op(keeper, STEPS));
+      await untilALockIsAwaited();
+    });
+    expect(await asked).toMatchObject({ ok: true, message: expect.stringContaining("in Join.") as unknown });
   });
 
   it("isn't asked again by a season copied from this one", async () => {

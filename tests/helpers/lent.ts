@@ -43,7 +43,7 @@ export async function seedLost(loanId: string, by: string): Promise<void> {
 export type FamilyLost = { loanId: string; requirementId: string; title: string; owed: string; markers: string[]; staffOnly: string[] };
 /**
  * A piece each family's first student lost, which the family was asked to pay for: the payment's title and amount are its
- * family's alone, and what staff know of the piece (its size, serial number, note and what one costs) reaches no parent.
+ * family's alone (optional here, so no step's standing hangs on it), and what staff know of the piece (its size, serial number, note and what one costs) reaches no parent.
  */
 export async function seedTwoFamilyLost(stepId: string, staffId: string, a: { studentQboId: string }, b: { studentQboId: string }): Promise<{ a: FamilyLost; b: FamilyLost }> {
   const one = async (title: string, tag: string, cents: number, owed: string, studentQboId: string): Promise<FamilyLost> => {
@@ -53,7 +53,7 @@ export async function seedTwoFamilyLost(stepId: string, staffId: string, a: { st
     await db.update(lentPiece).set({ serialNumber: serial }).where(eq(lentPiece.id, pieceId));
     const loanId = await seedLoan(pieceId, studentQboId, staffId);
     await seedLost(loanId, staffId);
-    const [r] = await db.insert(requirement).values({ stepId, kind: "payment", title, required: true, appliesTo: "student", covers: "chosen", owedCents: cents, lentLoanId: loanId, position: 96 }).returning({ id: requirement.id });
+    const [r] = await db.insert(requirement).values({ stepId, kind: "payment", title, required: false, appliesTo: "student", covers: "chosen", owedCents: cents, lentLoanId: loanId, position: 96 }).returning({ id: requirement.id });
     await db.insert(requirementCover).values({ requirementId: r!.id, studentId: await studentRecord(studentQboId) });
     return { loanId, requirementId: r!.id, title, owed, markers: [title, r!.id, owed, loanId, pieceId], staffOnly: [size, serial, note, "$9,123.45", loanId, pieceId] };
   };

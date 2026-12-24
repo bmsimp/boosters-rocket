@@ -106,7 +106,10 @@ async function movedOn(tx: Tx, l: HeldLoan): Promise<{ back: boolean; words: str
   return { back: false, words: l.state === "set_aside" || l.state === "retired" ? `${nameOf(l)} is ${STATE_WORDS[l.state]} now` : `${nameOf(l)} has changed since the page was opened` };
 }
 
-/** Makes a lost piece ready to lend. Its loan stays ended as lost, and a payment its family was asked for stays as it is. */
+/**
+ * Makes a lost piece ready to lend. Its loan stays ended as lost, and a payment its family was asked for stays as it is,
+ * which the answer says: the page it was pressed on may be older than the asking, and nothing here names it afterward.
+ */
 export async function putBackInUse(loanId: string, o: LentOp): Promise<Done> {
   return db.transaction(async (tx) => {
     if (!(await lendingHeld(tx))) return refuse(LENDING_OFF);
@@ -118,7 +121,8 @@ export async function putBackInUse(loanId: string, o: LentOp): Promise<Done> {
     await tx.update(lentPiece).set({ state: "ready", updatedAt: new Date() }).where(eq(lentPiece.id, l.piece.id));
     await writeAudit({ actor: o.actor, action: "lent.loan.found", permission: o.permission, targetType: "student", targetId: l.studentId, ip: o.ip,
       before: { student: l.student, loanId: l.id, ...said(l.piece), state: "lost" }, after: { state: "ready" } }, tx);
-    return { ok: true as const, message: `Number ${l.piece.number} is ready to lend.` };
+    const owed = (await paymentTracking(tx)).kind === "byHand" && (await askedFor(tx, l.id)).length > 0;
+    return { ok: true as const, message: `Number ${l.piece.number} is ready to lend.${owed ? ` ${calledWords(l.student)}'s family was asked to pay for it. That payment stays until you remove it from the season.` : ""}` };
   });
 }
 
@@ -148,7 +152,9 @@ export async function askFamilyToPay(loanId: string, f: AskFields, o: LentOp): P
     if ((await askedFor(tx, l.id)).length > 0) return { ok: true as const, message: `${called}'s family was asked to pay for ${l.piece.number} already, so nothing changed.` };
     const [who] = await tx.select({ id: student.id, active: student.active, familyId: student.familyId }).from(student).where(eq(student.id, sql`${l.studentId}`)).for("share");
     const [home] = who?.familyId ? await tx.select({ active: family.active }).from(family).where(eq(family.id, who.familyId)).for("share") : [];
-    const [current] = await tx.select({ id: season.id }).from(season).where(eq(season.isCurrent, true)).for("share");
+    // Read again when none is found: a switch of seasons this read waited for shows the new one only to the next read.
+    const currentHeld = () => tx.select({ id: season.id }).from(season).where(eq(season.isCurrent, true)).for("share");
+    const current = (await currentHeld())[0] ?? (await currentHeld())[0];
     const because = whyNot({ called, studentActive: who?.active === true, familyActive: home?.active === true, season: current !== undefined, steps: 1 });
     if (because !== null || !who || !current) return refuse(`${because}, so nobody was asked.`);
     const made = await addPaymentForStudent(tx, { seasonId: current.id, stepId: f.stepId }, { title: f.title, owedCents: cents, studentId: who.id, lentLoanId: l.id, countInvoicesFrom: today }, o);

@@ -125,13 +125,14 @@ test("a piece is marked as lost, its family is asked to pay in a second press, a
   // The payment's own page is a press away; and putting the piece back leaves it, after saying so.
   await page.goto(`/staff/lent/pieces/${ids.piece}`);
   await page.getByRole("link", { name: "See the payment" }).click();
+  await expect(page).toHaveURL(/\/staff\/seasons\/[^/]+\/requirements\//); // both pages have the same heading
   await expect(page.getByRole("heading", { level: 1, name: "Concert jacket 214" })).toBeVisible();
-  await page.goBack();
+  await page.goto(`/staff/lent/pieces/${ids.piece}`);
   await back.click();
   await expect(page.getByRole("dialog").getByText("Xochitl's family was asked to pay for it. That payment stays until you remove it from the season.")).toBeVisible();
   await pictures(page, "asked-back", project, false);
   await page.getByRole("dialog").getByRole("button", { name: "Put 214 back in use" }).click();
-  await expect(said("Number 214 is ready to lend.")).toBeFocused();
+  await expect(said("Number 214 is ready to lend. Xochitl's family was asked to pay for it. That payment stays until you remove it from the season.")).toBeFocused();
   await expect(page.getByRole("button", { name: "Set aside for repair" })).toBeVisible();
   expect((await sql`SELECT 1 FROM requirement r JOIN lent_loan l ON l.id = r.lent_loan_id WHERE l.piece_id = ${ids.piece}`).length).toBe(1);
 });
