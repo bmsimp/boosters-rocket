@@ -2,7 +2,8 @@
 import { revalidatePath } from "next/cache";
 import { formatMoney } from "@/lib/cents";
 import { staffAction, type StaffCtx } from "@/lib/guards";
-import { addFundraiser, changeFundraiser, giveSameShare, giveShares, takeBack, type FundraiserFields } from "@/lib/fundraising/fundraisers";
+import { addFundraiser, changeFundraiser, giveCredits, giveSameShare, giveShares, takeBack, type FundraiserFields, type TypedCredit } from "@/lib/fundraising/fundraisers";
+import { CHANGED } from "@/lib/fundraising/setting";
 import { isShareKind } from "@/lib/fundraising/rules";
 import { applyCredit, putBack } from "@/lib/fundraising/using";
 import { isUuid } from "@/lib/seasons/ids";
@@ -50,6 +51,17 @@ export const giveSharesAction = staffAction(WRITE, async (ctx, id: unknown, kind
   if (!r.ok) return r;
   refresh();
   return { ok: true, message: `${r.count} ${r.count === 1 ? "share" : "shares"} given, ${formatMoney(r.cents)} in all.` };
+});
+
+const isTyped = (v: unknown): v is TypedCredit => typeof v === "object" && v !== null && isUuid((v as TypedCredit).familyId) && text((v as TypedCredit).amount, 20);
+
+/** Gives each family the credit typed for it (By family). `redraw`: refused because the page's figures are old, so the form asks for new ones. */
+export const giveCreditsAction = staffAction(WRITE, async (ctx, id: unknown, typed: unknown, stamp: unknown): Promise<Done & { redraw?: boolean }> => {
+  if (!isUuid(id) || !isStamp(stamp) || !Array.isArray(typed) || typed.length > 5000 || !typed.every(isTyped)) return NOT_FROM_PAGE;
+  const r = await giveCredits(id, typed.map(({ familyId, amount }) => ({ familyId, amount })), stamp, op(ctx));
+  if (!r.ok) return { ...r, redraw: r.errors[0] === CHANGED };
+  refresh();
+  return { ok: true, message: `${r.count} ${r.count === 1 ? "credit" : "credits"} given, ${formatMoney(r.cents)} in all.` };
 });
 
 /** Gives someone who has none the share everyone else had. */
