@@ -59,7 +59,8 @@ themselves.
 - Signatures: forms are signed inside the portal through embedded Documenso signing.
 - Parents sign in with their email and a password, and on a device the portal doesn't know yet it
   also emails them a one-time code. Where the club turns it on, a Google or Microsoft account takes
-  the password's place, with no code, and a new parent can set up with one and never choose a password. Staff sign in with Microsoft or Google.
+  the password's place, with no code, and a new parent can set up with one and never choose a password. Staff sign in with Microsoft
+  or Google, or with a passkey or a password and an authenticator app the portal keeps, as the club chooses.
 - The work is seasonal: a heavy burst at the start of each season (forms, new families), then
   occasional balance checks and payments.
 - One volunteer maintains each club's copy, and a successor may not code.

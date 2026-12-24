@@ -4,7 +4,8 @@ import { startTransition, useActionState, useTransition, useState } from "react"
 import { emailSetupLinkAction, inviteStaffAction, resetStaffSigninAction, setStaffStatusAction, setStaffRolesAction, renameStaffAction, renameMyselfAction } from "./actions";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { usePageAnswer } from "@/app/components/page-answer";
-import { ChoiceGroup, ConfirmDialog, LocalTime } from "@/app/components/ui";
+import { ChoiceGroup, ConfirmDialog, LocalTime, StatusBadge } from "@/app/components/ui";
+import { STAFF_OLD_PASSKEYS_COPY } from "@/lib/staff/signin/old-passkeys-copy";
 import { RoleChecklist, type RoleOption } from "./role-checklist";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
@@ -73,13 +74,14 @@ export function NameEdit({ id, name }: { id?: string; name: string }) {
   );
 }
 
-type Signin = { passkey: boolean; password: boolean; account: "Microsoft" | "Google" | null; noSignIn: boolean; linkSentAt: string | null; wasReset: boolean; healthReader: boolean };
+type Signin = { passkey: boolean; oldPasskeys: number; lockedOut: boolean; password: boolean; account: "Microsoft" | "Google" | null; noSignIn: boolean; linkSentAt: string | null; wasReset: boolean; healthReader: boolean };
 
 /** Their sign-in in words. `signin` is null while portal sign-in is off. */
 function Standing({ status, signin }: { status: string; signin: Signin | null }) {
   if (signin?.noSignIn && signin.linkSentAt && status !== "disabled") return <span>Hasn&apos;t set up yet. Link emailed <LocalTime iso={signin.linkSentAt} dateOnly />.</span>;
   if (signin?.noSignIn && signin.wasReset && status !== "disabled") return <span>Sign-in reset. No new link emailed yet.</span>;
-  return <span>{STATUS_WORDS[status] ?? status}{signin?.passkey && status === "active" && ". Signs in with a passkey."}{signin?.password && status === "active" && ". Signs in with a password and an authenticator app."}</span>;
+  if (signin?.lockedOut && status === "active") return <span><StatusBadge tone="late">{STAFF_OLD_PASSKEYS_COPY.rowStatus}</StatusBadge> {(signin.password ? STAFF_OLD_PASSKEYS_COPY.rowCodeOnly : STAFF_OLD_PASSKEYS_COPY.rowLockedOut)(signin.oldPasskeys)}</span>;
+  return <span>{STATUS_WORDS[status] ?? status}{signin?.passkey && status === "active" && ". Signs in with a passkey."}{signin?.password && status === "active" && ". Signs in with a password and an authenticator app."}{signin && signin.oldPasskeys > 0 && status === "active" && ` ${STAFF_OLD_PASSKEYS_COPY.rowOld(signin.oldPasskeys)}`}</span>;
 }
 
 /** An Admin's reset of someone else's sign-in: why, and that they were called back, before anything goes. Its answer is the page's, since the button is gone once it has worked. */

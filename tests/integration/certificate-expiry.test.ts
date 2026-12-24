@@ -16,6 +16,7 @@ import { runDueJobs } from "@/lib/jobs/runner";
 import { SecretExpiryWarning } from "@/app/staff/(app)/secret-expiry";
 import { renderPage } from "../helpers/signed-in";
 import { resetDb, seedCertificate, seedProvider, seedStaff, seedWorkingMail } from "../helpers/db";
+import { seedStaffPasskey, storePortalSignin } from "../helpers/staff-door";
 import type { StoredMailConfig } from "@/lib/mail/types";
 
 /**
@@ -66,6 +67,35 @@ describe("Health's Staff sign-in line", () => {
     await seedProvider("parent-google", GOOGLE, "seeded-secret", before(80));
     expect(await line(before(60))).toMatchObject({ state: "ok" });
     expect(await line(before(10))).toMatchObject({ state: "attention", says: "Google: the client secret expires November 9, 2028. Create a new one and save it." });
+  });
+});
+
+describe("Health's Staff sign-in line with portal sign-in", () => {
+  const WAYS = "a passkey, or a password and an authenticator app";
+  const OLD = "https://old.example";
+
+  it("names it among the ways while it is on, with neither, either and both of the others; off, the line is as before", async () => {
+    await storePortalSignin(true);
+    const says = async () => (await line(before(90)))?.says;
+    expect(await line(before(90))).toMatchObject({ state: "ok", word: "Working", says: `Staff can sign in with ${WAYS}.`, notes: [], fix: null });
+    await seedProvider("staff-google", GOOGLE);
+    expect(await says()).toBe(`Staff can sign in with Google, ${WAYS}.`);
+    await microsoft();
+    expect(await says()).toBe(`Staff can sign in with Microsoft, Google, ${WAYS}. The certificate expires November 9, 2028.`);
+    await storePortalSignin(false);
+    expect(await says()).toBe("Staff can sign in with Microsoft or Google. The certificate expires November 9, 2028.");
+    await db.delete(authProvider);
+    expect(await says()).toBeUndefined();
+  });
+
+  it("shows a certificate's warning in its own words beside a count of old passkeys, and neither hides the other", async () => {
+    await storePortalSignin(true);
+    await microsoft();
+    await seedStaffPasskey((await seedStaff({ email: "pat@club.org" })).id, { origin: OLD });
+    const count = "1 person has 1 staff passkey made at another web address, so it doesn't work now. They have no other way in. Settings, Staff shows who.";
+    expect(await line(before(90))).toMatchObject({ state: "attention", notes: [count], fix: { href: "/staff/settings/staff", label: "Open staff settings" } });
+    expect(await line(before(29))).toMatchObject({ state: "attention", word: "Needs attention", fix: FIX, notes: [`Staff can also sign in with ${WAYS}.`, count],
+      says: "Microsoft: the certificate expires November 9, 2028. Use Replace certificate under Sign-in." });
   });
 });
 

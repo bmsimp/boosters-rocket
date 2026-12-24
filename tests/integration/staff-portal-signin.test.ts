@@ -24,7 +24,9 @@ import StaffSettings from "@/app/staff/(app)/settings/staff/page";
 import StaffSignIn from "@/app/staff/sign-in/page";
 import { RATE_LIMITS } from "@/lib/parents/rate-limit";
 import { resetDb, seedProvider, seedStaff, seedWorkingMail } from "../helpers/db";
-import { seedStaffLink, seedStaffPasskey, seedStaffPassword, storePortalSignin } from "../helpers/staff-door";
+import { staffPasskeyCounts } from "@/lib/staff/signin/old-passkeys";
+import { staffSignins } from "@/lib/staff/signin/list";
+import { addStaffPasskey, seedStaffLink, seedStaffPasskey, seedStaffPassword, storePortalSignin } from "../helpers/staff-door";
 
 /**
  * Staff portal sign-in for the Admins who run it (slice 1, issue #312): the switch, which only an Admin's press turns on and
@@ -32,6 +34,7 @@ import { seedStaffLink, seedStaffPasskey, seedStaffPassword, storePortalSignin }
  * settings screens. The sign-in itself is tests/integration/staff-passkey.test.ts.
  */
 const T = "11111111-1111-4111-8111-111111111111", C = "22222222-2222-4222-8222-222222222222", G = "1-a.apps.googleusercontent.com";
+const OLD = "https://old.example";
 const LOCKED_OUT = /^No Admin could sign in after this\./;
 const audits = async (...actions: string[]) => (await db.select().from(auditLog).orderBy(auditLog.id)).filter((r) => actions.includes(r.action));
 /** An Admin who has signed in with this outside account. */
@@ -324,6 +327,36 @@ describe("the screens", () => {
     const door = await pageOutcome(StaffSignIn as Page);
     expect("html" in door && door.html).toContain("Sign in with a passkey");
     expect("html" in door && door.html).toContain('autoComplete="current-password"');
+  });
+
+  it("a row whose passkeys were all made at another address says so, and the rows that can't sign in are the ones Health counts", async () => {
+    await storePortalSignin(true);
+    const person = async (name: string) => (await seedStaff({ email: `${name.toLowerCase()}@example.org`, name })).id;
+    const pat = await person("Pat"), una = await person("Una"), vic = await person("Vic"), wes = await person("Wes"), off = await person("Off");
+    await seedStaffPasskey(pat, { origin: OLD });
+    const both = await seedStaffPasskey(vic, { origin: OLD });
+    await addStaffPasskey(both.authUserId);
+    // One with a password too, and one whose app this server can't open.
+    await addStaffPasskey((await seedStaffPassword(una)).authUserId, OLD);
+    const lost = await seedStaffPassword(wes);
+    await addStaffPasskey(lost.authUserId, OLD); await addStaffPasskey(lost.authUserId, OLD);
+    await db.update(staffAuthenticator).set({ secretKeyId: "deadbeef" }).where(eq(staffAuthenticator.id, lost.appId));
+    await seedStaffPasskey(off, { origin: OLD });
+    await db.update(staffUser).set({ status: "disabled" }).where(eq(staffUser.id, off));
+    asStaff(await seedStaff({ email: "admin@example.org", name: "Ada", admin: true }));
+    const page = (await renderPage(StaffSettings as Page)).replaceAll("&#x27;", "'").replaceAll("<!-- -->", "");
+    const row = (name: string) => page.split('<li class="staff-person">').find((r) => r.includes(`<b>${name}</b>`))!;
+    for (const name of ["Pat", "Wes"]) expect(row(name)).toMatch(/status-icon.*Can't sign in now</);
+    expect(row("Pat")).toContain("Their passkey was made at another web address, so it doesn't work.");
+    expect(row("Una")).toContain("Can sign in. Signs in with a password and an authenticator app. Their passkey was made at another web address and doesn't work now.");
+    expect(row("Vic")).toContain("Can sign in. Signs in with a passkey.");
+    expect(row("Vic")).not.toContain("another web address");
+    expect(row("Wes")).toContain("Their passkeys were made at another web address, and this server can't read their authenticator app. If they have a backup code left, it still works.");
+    for (const name of ["Pat", "Una", "Wes"]) expect(row(name)).not.toContain("Signs in with a passkey");
+    expect(row("Off")).toContain("Sign-in turned off");
+    expect(row("Off")).not.toContain("another web address");
+    expect((await staffSignins()).get(off)).toMatchObject({ oldPasskeys: 0, lockedOut: false });
+    expect(await staffPasskeyCounts()).toEqual({ passkeys: 5, people: 4, lockedOut: page.split("Can't sign in now").length - 1, onlyHere: 1 });
   });
 
   it("with no Microsoft or Google set up, the card says what comes before turning it off, with no button that would be refused", async () => {

@@ -2,7 +2,8 @@
 
 Two things send mail, and each is set up on its own:
 
-- **The portal** sends parents their password links and sign-in codes, welcome emails, reminders and signed copies of forms. It is set up
+- **The portal** sends parents their password links and sign-in codes, welcome emails, reminders and signed copies of forms, and
+  staff the links they set up or reset their sign-in with. It is set up
   on the portal's setup page (Step 3) and later under **Settings**, **Outgoing mail**. Parents can't sign in until it
   works.
 - **Documenso** sends only its own account mail: the confirmation of the first account, password resets and
@@ -15,7 +16,9 @@ Both can use the same mailbox. Choose a mailbox that belongs to the club, not to
 ## The portal: Microsoft 365
 
 The portal sends through Microsoft 365 as one mailbox, using the staff sign-in app's certificate, and Exchange Online
-lets it send as that mailbox and no other. It needs staff sign-in with Microsoft to be set up first (setup Step 2).
+lets it send as that mailbox and no other. It needs staff sign-in with
+Microsoft to be set up first (setup Step 2, where Microsoft is optional). A club that doesn't use Microsoft sends through
+SMTP instead, below, and needs nothing from Step 2.
 
 1. On a Windows computer with PowerShell 7, install the modules the script needs once:
    `Install-Module Microsoft.Graph.Authentication, ExchangeOnlineManagement -Scope CurrentUser`

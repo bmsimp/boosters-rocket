@@ -60,9 +60,11 @@ all of it has loaded.
    (the same release as the backup was taken on, or a newer one).
 2. Put back `deploy/.env` as it was, and the signing certificate at the path it names (with `chown 1001` and
    `chmod 400`, as in [Documenso](documenso.md#1-make-the-signing-certificate)). Don't make new secrets: the backup needs
-   the old `SETTINGS_ENCRYPTION_KEY` and database passwords. Without the old key every parent's authenticator app is
-   lost too: they sign in with a backup code or ask the club. Keep the old `BETTER_AUTH_SECRET` as well: with a new one
-   every parent's backup codes stop working, and everyone is signed out.
+   the old `SETTINGS_ENCRYPTION_KEY` and database passwords. Without the old key every authenticator app is
+   lost too, parents' and staff's: they sign in with a backup code; without one, a parent asks the club, and a staff
+   member asks an Admin to reset their sign-in. Keep the old `BETTER_AUTH_SECRET` as well: with a new one
+   every backup code stops working, parents' and staff's, and everyone is signed out. Keep `APP_URL` too: at another
+   address no passkey works ([letting staff back in](staff-sign-in.md#after-a-change-of-the-portals-address)).
 3. Copy the two backup files into `BACKUP_DIR`.
 4. Start only the database: `docker compose up -d db`, and wait until `docker compose ps` says `healthy`. It makes the
    two empty databases and their roles, with the passwords in `.env`.
@@ -81,7 +83,10 @@ all of it has loaded.
 4. Take a backup now: **Back up now** on Settings, Backups, or `docker compose run --rm backup --now`. The restored database holds the backup time recorded
    before it was dumped, so until this backup is made, starting a newer version is stopped by the migrate step's
    backup check ([updates](updates.md#when-the-start-stops-for-a-backup)).
-5. If the club keeps students' health details: the portal deletes again those past the club's date, and those of
+5. Staff sign-ins are as they were at the backup. Look down **Settings**, **Staff**: someone whose sign-in was turned off
+   since then can sign in again, so turn it off again, and someone whose sign-in was reset has their old one back, so
+   reset it again if it was lost or stolen.
+6. If the club keeps students' health details: the portal deletes again those past the club's date, and those of
    students who aren't active in their family in the restored database. Any a guardian deleted since the backup was
    made come back with the rest of that day, and so do all of them if an Admin had turned health details off since.
    On Settings, **Student health details**, check that they are on or off as they should be, and that the right

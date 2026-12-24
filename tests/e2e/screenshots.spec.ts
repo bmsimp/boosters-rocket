@@ -106,7 +106,8 @@ import { finishSetup, HOLDER, holderIsAdmin, holderOfAPasskey, NEWCOMER, NEWCOME
  * (issue #331).
  *
  * And Health's Staff sign-in line, working and not, the staff home's warning that the portal's email stops with the
- * Microsoft certificate, and the email to Admins (issue #367).
+ * Microsoft certificate, and the email to Admins (issue #367); and staff passkeys made at another address, on Health and
+ * Settings, Staff (issue #454).
  *
  * And a message for a group (issue #400): New message with Chosen groups, the staff list's For, the edit page's line, and
  * a parent's message, light and dark.
@@ -2448,8 +2449,23 @@ test("the Microsoft certificate expiring, on Health, the staff home and in the e
       await settle(page);
       await page.screenshot(shot(`staff-home-certificate-${scheme}`, info.project.name));
     }
+    // Issue #454: the certificate's warning beside the staff passkeys a new address stopped, on the one line.
+    await removeStaffSignin(sql);
+    await portalSigninOn(sql);
+    await holderOfAPasskey(sql, "https://old.example.org");
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/staff/settings/health");
+      await expect(line).toContainText("the portal's email stops with it");
+      await expect(line).toContainText("1 person has 1 staff passkey made at another web address, so it doesn't work now.");
+      await settle(page);
+      await line.scrollIntoViewIfNeeded();
+      await page.screenshot(shot(`health-staff-signin-both-${scheme}`, info.project.name));
+      await line.screenshot({ path: `test-results/screenshots/health-staff-signin-line-both-${scheme}-${info.project.name}.png` });
+    }
   } finally {
     await clear();
+    await removeStaffSignin(sql);
     if (mail) await sql`UPDATE setting SET value = ${sql.json(mail.value)} WHERE key = 'mail'`;
     else await sql`DELETE FROM setting WHERE key = 'mail'`;
   }
@@ -2458,6 +2474,42 @@ test("the Microsoft certificate expiring, on Health, the staff home and in the e
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Microsoft certificate expiring");
   await settle(page);
   await page.screenshot(shot("email-certificate-expiring", info.project.name));
+});
+
+// Issue #454: staff passkeys and the portal's address. Health's line while everyone's passkey works, and the address box
+// saying whom a change would lock out; then, with the passkey made at another address, the line's count and the row on
+// Settings, Staff. The passkey's holder is put in here and taken away after.
+test("staff passkeys and a new address, on Health and Settings, Staff, for the owner to look at", async ({ page, baseURL }, info) => {
+  const line = page.locator('li[data-health="staff_signin"]'), row = page.locator("li.staff-person", { hasText: "Hollis Holder" });
+  const look = async (name: string, scheme: string) => { await settle(page); await page.screenshot(shot(`${name}-${scheme}`, info.project.name)); };
+  try {
+    for (const [state, origin] of [["working", new URL(baseURL!).origin], ["stopped", "https://old.example.org"]] as const) {
+      await removeStaffSignin(sql);
+      await portalSigninOn(sql);
+      await holderOfAPasskey(sql, origin);
+      for (const scheme of SCHEMES) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.goto("/staff/settings/health");
+        await expect(line).toContainText("Staff can sign in with a passkey, or a password and an authenticator app.");
+        const box = page.getByText("If you change this address, 1 staff member will be locked out");
+        if (state === "working") await expect(box).toBeVisible();
+        else {
+          await expect(box).toHaveCount(0);
+          await expect(line).toContainText("They have no other way in. Settings, Staff shows who.");
+          await expect(line.getByRole("link", { name: "Open staff settings" })).toBeVisible();
+        }
+        await look(`staff-passkeys-health-${state}`, scheme);
+        await line.screenshot({ path: `test-results/screenshots/staff-passkeys-line-${state}-${scheme}-${info.project.name}.png` });
+        await page.goto("/staff/settings/staff");
+        await expect(row).toContainText(state === "working" ? "Signs in with a passkey." : "Can't sign in now Their passkey was made at another web address, so it doesn't work.");
+        // The label is as wide as its words, not the row.
+        if (state === "stopped") expect((await row.locator(".badge").boundingBox())!.width).toBeLessThan(200);
+        await look(`staff-passkeys-people-${state}`, scheme);
+      }
+    }
+  } finally {
+    await removeStaffSignin(sql);
+  }
 });
 
 // Web Push's Health line (the follow-ups to PR #142, docs/agents/push.md): the Notifications line on the Health page, with

@@ -16,6 +16,8 @@ import { welcomesToSend } from "@/lib/parents/welcome";
 import { readBreachMark, type BreachMark } from "@/lib/parents/breach-mark";
 import { oldAddressPasskeys } from "@/lib/parents/signin-reset";
 import { OLD_PASSKEYS_COPY } from "@/lib/parents/old-passkeys-copy";
+import { staffPasskeyCounts, type StaffPasskeyCounts } from "@/lib/staff/signin/old-passkeys";
+import { STAFF_OLD_PASSKEYS_COPY } from "@/lib/staff/signin/old-passkeys-copy";
 import { BREACH_TIMEOUT_MS, type BreachNotChecked } from "@/lib/parents/breach-check";
 import { lastDueReminders } from "@/lib/seasons/due-reminders";
 import { partInUse } from "@/lib/settings/parts";
@@ -119,25 +121,35 @@ export function emailWordsLine(standings: Record<string, EmailStanding>): Health
 
 const STAFF_APP = { "staff-microsoft": "Microsoft", "staff-google": "Google" } as const;
 
+const PORTAL_WAYS = "a passkey, or a password and an authenticator app";
+
 /**
- * Staff sign-in's line (the certificate spec of 2026-12-22, section 4): each of Microsoft and Google that is set up,
- * working, or with a credential within 30 days of its end, past it or unreadable, in the staff home's words. None with
- * neither set up. `mailStops`: the portal sends through Microsoft 365, with the same certificate.
+ * Staff sign-in's line (the certificate spec of 2026-12-22, section 4; the staff sign-in spec, section 8): each of
+ * Microsoft and Google that is set up, working, or with a credential within 30 days of its end, past it or unreadable, in
+ * the staff home's words; and portal sign-in while it is on (`portal`, null while it is off), with a note of the passkeys a
+ * change of address stopped, which needs attention once someone has no other way in. None with none of the three.
+ * `mailStops`: the portal sends through Microsoft 365, with the same certificate. A credential's warning takes the button,
+ * since the note says itself where a person is reset.
  */
-export function staffSigninLine(summaries: ProviderSummary[], mailStops: boolean, now: Date): HealthLine | null {
-  if (summaries.length === 0) return null;
-  const base = { key: "staff_signin" as const, title: "Staff sign-in", times: [], notes: [] };
+export function staffSigninLine(summaries: ProviderSummary[], portal: StaffPasskeyCounts | null, mailStops: boolean, now: Date): HealthLine | null {
+  if (summaries.length === 0 && !portal) return null;
+  const base = { key: "staff_signin" as const, title: "Staff sign-in", times: [] };
+  const old = portal && portal.passkeys > 0 ? [STAFF_OLD_PASSKEYS_COPY.health(portal.passkeys, portal.people, portal.lockedOut)] : [];
   const wrong = expiringSecrets(summaries, now);
   if (wrong.length > 0) {
     const says = wrong.map((i) => {
       const w = expiryWords(i, { mailStops, now });
       return `${STAFF_APP[i.key as ProviderSummary["key"]]}: ${w.before}${w.date ? expiryDay(w.date) : ""}${w.after}`;
     }).join(" ");
-    return { ...base, state: "attention", word: "Needs attention", says, fix: { href: "/staff/settings/sign-in", label: "Open sign-in settings" } };
+    return { ...base, state: "attention", word: "Needs attention", says, notes: [...(portal ? [`Staff can also sign in with ${PORTAL_WAYS}.`] : []), ...old],
+      fix: { href: "/staff/settings/sign-in", label: "Open sign-in settings" } };
   }
   const certificate = summaries.find((s) => s.key === "staff-microsoft")?.expiresAt;
-  return { ...base, state: "ok", word: "Working", fix: null,
-    says: `Staff can sign in with ${PROVIDER_KEYS.filter((k) => summaries.some((s) => s.key === k)).map((k) => STAFF_APP[k]).join(" or ")}.${certificate ? ` The certificate expires ${expiryDay(certificate)}.` : ""}` };
+  const outside = PROVIDER_KEYS.filter((k) => summaries.some((s) => s.key === k)).map((k) => STAFF_APP[k]);
+  const says = `Staff can sign in with ${portal ? [...outside, PORTAL_WAYS].join(", ") : outside.join(" or ")}.${certificate ? ` The certificate expires ${expiryDay(certificate)}.` : ""}`;
+  return portal && portal.lockedOut > 0
+    ? { ...base, state: "attention", word: "Needs attention", says, notes: old, fix: { href: "/staff/settings/staff", label: "Open staff settings" } }
+    : { ...base, state: "ok", word: "Working", says, notes: old, fix: null };
 }
 
 const accountOf = (key: ParentProviderKey) => (key === "parent-google" ? "google" as const : "microsoft" as const);
@@ -250,7 +262,7 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
   lines.push(await volunteerRemindersLine({ signin: parents.signin, welcome: parents.welcome, mailWorking: mail.working }));
   lines.push(await volunteerWaitlistLine({ volunteering: await partInUse("volunteering"), signin: parents.signin, mailWorking: mail.working }));
 
-  const staffSignin = staffSigninLine(await providerSummaries(), mail.config?.method === "graph", now);
+  const staffSignin = staffSigninLine(await providerSummaries(), await staffPasskeyCounts(), mail.config?.method === "graph", now);
   if (staffSignin) lines.push(staffSignin);
 
   // Without a visitor's address the audit log can't say where a sign-in came from, and the flood limit per address

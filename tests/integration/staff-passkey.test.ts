@@ -85,6 +85,8 @@ describe("setting up from the link", () => {
     expect((await db.select().from(staffAuthPasskey))[0]).toMatchObject({ counter: 5, lastUsedAt: expect.any(Date) });
     expect((await audits("signin")).map((r) => [r.actorId, r.targetId, r.after, r.ip])).toEqual([[pat.id, pat.id, { factor: "passkey" }, STAFF_IP]]);
     expect(await sessions()).toHaveLength(1);
+    // Twelve hours, and no device is remembered (the spec, rule 2).
+    expect(Math.round(((await sessions())[0]!.expiresAt.getTime() - Date.now()) / 60_000)).toBe(12 * 60);
   });
 
   it("keeps no link, no token and no stranger's address in an audit row", async () => {
