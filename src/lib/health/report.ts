@@ -291,7 +291,7 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
   // the portal marked each time it asked (src/lib/parents/breach-mark.ts). This page asks the service nothing.
   lines.push(breachCheckLine(await readBreachMark()));
 
-  // The reminders before a payment's or a checklist item's due date (src/lib/seasons/due-reminders.ts): when the worker
+  // The reminders before a payment's, a checklist item's, a question's or a lent piece's due date (src/lib/seasons/due-reminders.ts): when the worker
   // last looked, and what it sent or couldn't send that day.
   const due = await lastDueReminders();
   const dueTimes = [{ label: "Last looked", at: due?.at ?? null }, { label: "Last sent", at: due?.lastSentAt ?? null }, { label: "Last failure", at: due?.lastFailedAt ?? null }];
@@ -302,7 +302,7 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
   const dueFailing = Boolean(due?.lastFailedAt && (!due.lastSentAt || due.lastFailedAt >= due.lastSentAt));
   lines.push(!parents.signin || !parents.welcome
     ? { key: "due_reminders", title: "Payment and checklist reminders", state: "off", word: "Off", times: dueTimes, notes: due ? [dueNote] : [], fix: { href: "/staff/settings/parents", label: "Open parent sign-ins" },
-      says: "Off. Families are emailed before a payment, a checklist item or a question is due only while parent sign-ins and welcome emails are both switched on." }
+      says: "Off. Families are emailed before a payment, a checklist item, a question or a lent piece is due only while parent sign-ins and welcome emails are both switched on." }
     : !mail.working
       ? { key: "due_reminders", title: "Payment and checklist reminders", state: "off", word: "Waiting for mail", times: dueTimes, notes: due ? [dueNote] : [], fix: { href: "/staff/settings/mail", label: "Open mail settings" },
         says: "Not sending until outgoing mail is set up and tested (the Outgoing mail line)." }
@@ -310,7 +310,7 @@ export async function healthReport(now: Date = new Date()): Promise<HealthLine[]
       ? { key: "due_reminders", title: "Payment and checklist reminders", state: "attention", word: "Needs attention", times: dueTimes, notes: [dueNote], fix: { href: "/staff/settings/mail", label: "Open mail settings" },
         says: "The last reminder email couldn't be sent. The worker tries it again 15 minutes later, while it is still the day to send it. Check the outgoing mail line." }
       : { key: "due_reminders", title: "Payment and checklist reminders", state: "ok", word: "On", times: dueTimes, notes: [dueNote], fix: null,
-        says: "On. From 9:00 club time, families are emailed 14 days and 3 days before a required payment, checklist item or question of theirs is due." });
+        says: "On. From 9:00 club time, families are emailed 14 days and 3 days before a required payment, checklist item or question of theirs, or a lent piece, is due." });
   // Web Push (docs/agents/push.md): the keys, the queue, and the last day's sends, failures and devices removed.
   lines.push(pushLine(await readPushHealth(now)));
 

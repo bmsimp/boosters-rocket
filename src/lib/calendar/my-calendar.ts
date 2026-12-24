@@ -4,7 +4,8 @@
 // the club events this family may see (./audience.ts), its own volunteer sign-ups (never who else filled a place), and
 // its season's due dates for the students it covers (loadMySeason(), which drops a requirement covering nobody in the
 // family, title and all); and the dates the plugins that are on add for it (`calendar.items`: QuickBooks' invoice due
-// dates, slice C6), asked of the plugin with this family alone. Never another family, a staff note, a waiver's reason,
+// dates, slice C6), asked of the plugin with this family alone; and the days its students' lent pieces go back
+// (../lent/my-lent.ts), counted and never named. Never another family, a staff note, a waiver's reason,
 // an amount, or who else is in a group or a shift: each item carries a title and words, and the event's own id. It
 // never imports a staff-only module (./staff.ts among them): tests/integration/page-guards.test.ts scans this file.
 import "server-only";
@@ -13,6 +14,8 @@ import { db } from "@/lib/db/client";
 import { absenceMail, clubEvent, eventAbsence, eventAttendance, requirement, volunteerEvent, volunteerShift, volunteerSignup } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { activeFamilyOf, studentsStillIn } from "@/lib/families/session-family";
+import { bringBackWords } from "@/lib/lent/family-words";
+import { myLent, type MyLentRow } from "@/lib/lent/my-lent";
 import { loadMySeason } from "@/lib/seasons/my-season";
 import type { LineState } from "@/lib/seasons/progress";
 import { isUuid } from "@/lib/seasons/ids";
@@ -45,14 +48,15 @@ export type ClubItem = Timed & Versioned & {
 /** A place on a volunteer shift the family holds, taken by the guardian looking ("You") or someone else in the family. */
 export type SignupItem = Timed & Versioned & { type: "signup"; key: string; title: string; eventName: string; place: string; who: string; revision?: number };
 /**
- * A season requirement's due date, for the family or one of its students, or a date a plugin adds (an invoice's, kind
- * "payment"), with where it stands in words.
+ * A season requirement's due date, for the family or one of its students, a date a plugin adds (an invoice's, kind
+ * "payment"), or the day a student's lent pieces go back (kind "lent"), with where it stands in words.
  */
 export type DueItem = Timed & Versioned & {
   type: "due"; key: string; title: string; requirementKind: string; state: LineState; stateWords: string; href: string;
   /**
-   * A season's due date only: which it is, as record ids (`<requirement>:family` or `<requirement>:<student>`), for
-   * the file's UID, the same while the requirement stands however it is renamed or moved; and its SEQUENCE.
+   * A season's due date or a back-by day only: which it is, as record ids (`<requirement>:family` or
+   * `<requirement>:<student>`; `lent:<student>:<day>`), for the file's UID, the same while the requirement stands
+   * however it is renamed or moved, and while pieces of that day come back; and its SEQUENCE.
    */
   record?: string; sequence?: number;
 };
@@ -147,21 +151,34 @@ async function pluginDatesFor(familyId: AppFamilyId, from: string, to: string): 
   }));
 }
 
+/** The days the family's lent pieces go back: one line for each student and day, gone once nothing of that day is out. */
+async function bringBackFor(familyId: AppFamilyId, from: string, to: string): Promise<DueItem[]> {
+  const days = new Map<string, { on: string; pieces: MyLentRow[] }>();
+  for (const p of await myLent(familyId)) {
+    if (p.backBy === null || p.backBy < from || p.backBy > to) continue;
+    const record = `lent:${p.studentId}:${p.backBy}`, day = days.get(record) ?? { on: p.backBy, pieces: [] };
+    day.pieces.push(p);
+    days.set(record, day);
+  }
+  return [...days].map(([record, { on, pieces }], n) => ({ type: "due" as const, key: `lent-${n}`, title: bringBackWords(pieces[0]!.call, pieces.length), requirementKind: "lent",
+    state: "todo" as const, stateWords: STATE_WORDS.todo, href: "/family", record, sequence: pieces[0]!.sequence, modified: pieces[0]!.modified, ...allDayOn(on) }));
+}
+
 const order = (a: CalendarItem, b: CalendarItem) =>
   a.startsOn.localeCompare(b.startsOn) || Number(b.allDay) - Number(a.allDay) || (a.startsAt ?? "").localeCompare(b.startsAt ?? "");
 
 /**
  * Everything on this family's calendar that touches the days from `from` to `to` (YYYY-MM-DD, the club's dates), by
- * day: the club events it may see, its own sign-ups, its due dates and the plugins' dates for it. Nothing for a family
+ * day: the club events it may see, its own sign-ups, its due dates, the plugins' dates for it and the days its lent pieces go back. Nothing for a family
  * whose record is not active.
  */
 export async function myCalendar(who: CalendarReader, from: string, to: string): Promise<CalendarItem[]> {
   const familyId = await activeFamilyOf(who.familyId);
   if (familyId === null) return [];
   const today = await clubToday();
-  const [club, signups, due, plugins] = await Promise.all([clubEventsFor(familyId, from, to, today), signupsFor({ ...who, familyId }, from, to),
-    dueDatesFor({ ...who, familyId }, from, to), pluginDatesFor(familyId, from, to)]);
-  return [...club, ...signups, ...due, ...plugins].sort(order);
+  const [club, signups, due, plugins, back] = await Promise.all([clubEventsFor(familyId, from, to, today), signupsFor({ ...who, familyId }, from, to),
+    dueDatesFor({ ...who, familyId }, from, to), pluginDatesFor(familyId, from, to), bringBackFor(familyId, from, to)]);
+  return [...club, ...signups, ...due, ...plugins, ...back].sort(order);
 }
 
 /**

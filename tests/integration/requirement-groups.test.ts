@@ -44,6 +44,7 @@ import PayInsteadPage from "@/app/(parent)/volunteer/pay-instead/[requirementId]
 import SeasonSetupPage from "@/app/staff/(app)/seasons/[id]/page";
 import { resetDb, seedStaff, seedWorkingMail } from "../helpers/db";
 import { FAMILY_A, FAMILY_B, MONEY_REALM, seedTwoFamilies, type SeededParent } from "../helpers/parent";
+import { lending } from "../helpers/lent";
 import { seedClubGroup } from "../helpers/calendar";
 import { askGroups, join, leave } from "../helpers/groups";
 import { recordOfCustomer, subjectColumns } from "../helpers/app-records";
@@ -81,6 +82,7 @@ const audits = async (action: string) => (await db.select().from(auditLog).order
 beforeEach(async () => {
   await resetDb(); stub.reset(); mail.outbox.length = 0;
   ({ a, b } = await seedTwoFamilies());
+  await lending(false); // its loans, dated from the real today, could fall on the reminders' fixed days
   admin = await seedStaff({ email: "admin@club.org", admin: true });
   brass = await seedClubGroup("Brass", [AURELIO.qboId]);
   const [s] = await db.select().from(season).where(eq(season.isCurrent, true));

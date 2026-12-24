@@ -1,9 +1,10 @@
-// Staff and worker only: the reminders before a required payment's, checklist item's or question's due date (v1 spec §10.1.9).
-// 14 and 3 days before, each family that still has to do one gets one email per guardian, covering every such
-// requirement of theirs due that day. It reads every family's standings and guardians, so it is never imported by
-// parent code (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts). Each email is about the guardian's own
-// family alone: no other family is named, and no staff note shown. Which requirements and families, and what each says,
-// are the pure rules of ./due-reminder-rules.ts.
+// Staff and worker only: the reminders before a required payment's, checklist item's or question's due date (v1 spec
+// §10.1.9), and before a lent piece goes back (the lent items spec, section 4). 14 and 3 days before, each family
+// that still has to do one gets one email per guardian, covering every such requirement of theirs due that day and
+// every piece still out. It reads every family's standings and guardians, so it is never imported by parent code
+// (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts). Each email is about the guardian's own family alone:
+// no other family is named, and no staff note shown. Which requirements and families, and what each says, are the
+// pure rules of ./due-reminder-rules.ts.
 import "server-only";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { env } from "@/env";
@@ -14,6 +15,7 @@ import { currentBrand, sendMail } from "@/lib/mail/send";
 import { requirementDueMessage } from "@/lib/mail/messages";
 import { mailWorking } from "@/lib/mail/settings";
 import type { AppFamilyId } from "@/lib/families/ids";
+import { piecesDueBack } from "@/lib/lent/due-back";
 import { getParentSettings } from "@/lib/parents/settings";
 import { guardianRowCounts, studentsRuleInForce } from "@/lib/parents/sessions";
 import { getClubSettings } from "@/lib/settings/club";
@@ -100,16 +102,19 @@ const emailKey = (e: Claim) => `${e.kind}|${String(e.familyId)}|${e.dueOn}|${e.p
  * the family, its amount only from figures within freshSeconds, and nothing at all when they can't tell (paymentVerdict).
  * A waiver, whatever its reason, sends nothing; the reason itself is never read into an email. With no accounting system
  * on (stage 5's slice P5b), a payment tracked by hand is reminded while it isn't marked paid, in the words a parent reads
- * ("$150.00 owed"), and one the club doesn't track sends nothing. A mark's staff note is never read here.
+ * ("$150.00 owed"), and one the club doesn't track sends nothing. A mark's staff note is never read here. The lent
+ * pieces still out that go back on these days join them, whether or not there is a season or anything of it is due.
  */
 async function owedToday(due: { kind: DueKind; days: number; dueOn: string }[], how: PaymentTracking) {
   const tracking = how.kind;
+  const lent = await piecesDueBack(due.map((d) => d.dueOn));
   const rows = await db.select({ r: requirement }).from(requirement).innerJoin(seasonStep, eq(seasonStep.id, requirement.stepId)).innerJoin(season, eq(season.id, seasonStep.seasonId))
     .where(and(eq(season.isCurrent, true), inArray(requirement.kind, [...REMINDED_KINDS]), eq(requirement.required, true), inArray(requirement.dueOn, due.map((d) => d.dueOn))))
     .orderBy(asc(seasonStep.position), asc(requirement.position), asc(requirement.createdAt));
-  if (rows.length === 0) return [];
+  if (rows.length === 0 && lent.length === 0) return [];
   const families = await loadSeasonFamilies();
   if (families.length === 0) return [];
+  if (rows.length === 0) return owedReminders({ due, requirements: [], families, lent, verdict: () => ({ remind: false }) });
   const covers = await everyCover(rows.map((x) => x.r));
   const requirements = rows.filter((x) => x.r.kind !== "payment" || tracking !== "none").map((x) => toRequirement(x.r, covers));
   const payments = tracking === "books" && requirements.some((r) => r.kind === "payment");
@@ -131,7 +136,7 @@ async function owedToday(due: { kind: DueKind; days: number; dueOn: string }[], 
   const verdict = (r: (typeof requirements)[number], subject: SubjectId): Verdict => r.kind !== "payment" || tracking === "byHand"
     ? checklistVerdict(facts.standing(r, subject), facts.waived(r.id, subject))
     : paymentVerdict({ standing: facts.standing(r, subject), readAt: readAtOf(subject), waived: facts.waived(r.id, subject), nowMs });
-  return owedReminders({ due, requirements, families, verdict });
+  return owedReminders({ due, requirements, families, lent, verdict });
 }
 
 /**
@@ -166,17 +171,19 @@ export async function sendDueReminders(now: Date = new Date()): Promise<{ sent: 
     const id = await claim({ kind: e.kind, familyId: e.familyId, dueOn: e.dueOn, parentId: e.parentId }, now);
     if (!id) continue;
     tried++;
+    // The season page shows no lent piece, so an email about pieces alone leads to Family, and so does its push.
+    const pieces = e.items.some((i) => i.kind === "lent"), onlyPieces = e.items.every((i) => i.kind === "lent");
     const message = requirementDueMessage(brand!, e.email, {
       familyName: names.get(String(e.familyId)) ?? null,
-      dueWords: dateWords(e.dueOn), daysLeft: e.days, items: e.items.map((i) => ({ title: i.title, forName: i.forName, standing: i.words })),
+      dueWords: dateWords(e.dueOn), daysLeft: e.days, items: e.items.map((i) => (i.kind === "lent" ? { title: i.title, forName: i.forName, lent: true as const } : { title: i.title, forName: i.forName, standing: i.words })),
       // The Payments page is the books': by hand, a payment is on the season page alone.
-      season: `${base()}/season`, payments: tracking === "books" && e.items.some((i) => i.kind === "payment") ? `${base()}/payments` : null,
+      season: onlyPieces ? null : `${base()}/season`, family: pieces ? `${base()}/family` : null, payments: tracking === "books" && e.items.some((i) => i.kind === "payment") ? `${base()}/payments` : null,
     });
     const out = await sendMail(message, { purpose: "due_reminder", actor: ACTOR });
     await settle(id, out.ok);
     if (out.ok) sent++; else failed++;
     // Once the email has gone, the guardian's devices that chose due dates are told too (docs/agents/push.md).
-    if (out.ok) await queueParentPush(e.parentId, "due", "/season");
+    if (out.ok) await queueParentPush(e.parentId, "due", onlyPieces ? "/family" : "/season");
   }
   if (sent + failed > 0) await writeAudit({ actor: ACTOR, action: "season.due_reminders.sent", targetType: "requirement_reminder", after: { clubDate: day.today, sent, failed } });
   await db.transaction((tx) => noteLook(tx, day.today, { sent, failed }, now));
