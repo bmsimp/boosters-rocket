@@ -33,10 +33,11 @@ const lastSent = sql`greatest((select max(sent_at) from message_mail), (select m
 
 /**
  * Starts one wake of a queue, under that queue's lock: its due emails, at most MESSAGE_MAIL_BATCH, those that never met
- * a failure of the mail first, then by when they last did, then by age (`lastTried` replaces the first of these where
- * emails must keep an order of their own). The caller sends each outside any transaction and says how it went:
+ * a failure of the mail first, then by when they last did, then by age. `turn` says it in place of the row's own last
+ * failure: a queue whose emails say the same to many addresses puts them all behind when one is rejected, since what they
+ * say may be why. The caller sends each outside any transaction and says how it went:
  *
- * - `went(id)`: it is marked sent.
+ * - `went(id)`: it is marked sent. False when the row was taken away while it was being sent.
  * - `didntGo(row, out)`: true when the wake's batch ends there. A refusal of the address counts a try, and the email is
  *   failed at the third (MESSAGE_MAIL_TRIES); two refused and nothing sent end the batch, which may be a server refusing
  *   to relay. Any other failure may be an outage or this one email's own, and nothing in it tells which: no try is
@@ -50,7 +51,7 @@ const lastSent = sql`greatest((select max(sent_at) from message_mail), (select m
  *
  * Every write is one statement of its own, so a wake cut off anywhere is picked up by the next.
  */
-export async function startMailRun(queue: MailQueue, now: Date, lastTried?: SQL) {
+export async function startMailRun(queue: MailQueue, now: Date, turn?: SQL[]) {
   // The four tables have the same columns for all that is read and written here; the queries take one type for them.
   const q = queue as typeof messageMail;
   const counts = { sent: 0, failed: 0 };
@@ -67,17 +68,18 @@ export async function startMailRun(queue: MailQueue, now: Date, lastTried?: SQL)
   await countProvedTries();
   const due = (await db.select({ id: q.id }).from(q)
     .where(and(eq(q.status, "queued"), or(isNull(q.nextTryAt), lte(q.nextTryAt, now))))
-    .orderBy(sql`${lastTried ?? q.lastTriedAt} asc nulls first`, asc(q.createdAt), asc(q.id)).limit(MESSAGE_MAIL_BATCH)).map((r) => r.id);
+    .orderBy(...(turn ?? [sql`${q.lastTriedAt}`]).map((t) => sql`${t} asc nulls first`), asc(q.createdAt), asc(q.id)).limit(MESSAGE_MAIL_BATCH)).map((r) => r.id);
 
   return {
     due, counts,
     /** Nothing is due and nothing changed: the wake has nothing to do or to audit. */
     idle: due.length === 0 && counts.failed === 0,
 
-    async went(id: string): Promise<void> {
-      await db.update(q).set({ status: "sent", sentAt: sql`clock_timestamp()`, reason: null, nextTryAt: null, tryUncounted: false }).where(eq(q.id, id));
+    async went(id: string): Promise<boolean> {
+      const marked = await db.update(q).set({ status: "sent", sentAt: sql`clock_timestamp()`, reason: null, nextTryAt: null, tryUncounted: false }).where(eq(q.id, id)).returning({ id: q.id });
       counts.sent++;
       failedJustNow = false;
+      return marked.length > 0;
     },
 
     async didntGo(row: { id: string; nextTryAt: Date | null; createdAt: Date }, out: Extract<SendOutcome, { ok: false }>): Promise<boolean> {

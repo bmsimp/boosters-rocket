@@ -108,7 +108,7 @@ export async function queueMail(tx: Tx, messageId: string, versionId: string): P
  * message's earlier versions, which would otherwise send content the message no longer has. An emailed edit drops it,
  * since the edit queues every address again: each gets this edit's email alone. A quiet edit moves it onto the new
  * version, so they get the message as it now is: as an update when the address has had an earlier version by email
- * (hadEarlier()), else as an ordinary first email. An address is kept once. Returns how many rows it dropped
+ * (hadEarlier()), else as an ordinary first email. A failure that may have been the old words' own is forgotten. An address is kept once. Returns how many rows it dropped
  * and moved.
  */
 export async function carryUnsentMail(tx: Tx, messageId: string, versionId: string, emailed: boolean): Promise<{ dropped: number; moved: number }> {
@@ -122,7 +122,7 @@ export async function carryUnsentMail(tx: Tx, messageId: string, versionId: stri
     if (emailed || seen.has(r.address)) drop.push(r.id); else { seen.add(r.address); keep.push(r.id); }
   }
   for (let i = 0; i < drop.length; i += 1000) await tx.delete(messageMail).where(inArray(messageMail.id, drop.slice(i, i + 1000)));
-  for (let i = 0; i < keep.length; i += 1000) await tx.update(messageMail).set({ versionId }).where(inArray(messageMail.id, keep.slice(i, i + 1000)));
+  for (let i = 0; i < keep.length; i += 1000) await tx.update(messageMail).set({ versionId, lastTriedAt: null, tryUncounted: false }).where(inArray(messageMail.id, keep.slice(i, i + 1000)));
   return { dropped: drop.length, moved: keep.length };
 }
 
@@ -226,6 +226,9 @@ async function claim(id: string): Promise<{ versionId: string; address: string; 
   return row ?? null;
 }
 
+/** When any email still queued for the same version last failed: what it says is the same for every address, so they take their turn together. */
+const versionLastTried = sql`(select max(t.last_tried_at) from message_mail t where t.version_id = ${messageMail.versionId} and t.status = 'queued')`;
+
 /**
  * One wake's share of the club messages' mail, while outgoing mail works and the club allows messages to be emailed
  * (read again at each wake: while an Admin has it off, every queued email waits, unsent, undropped, its tries as they
@@ -242,7 +245,7 @@ export async function sendMessageMail(now: Date = new Date()): Promise<{ sent: n
   return db.transaction(async (lockTx) => {
     const [lock] = (await lockTx.execute(sql`select pg_try_advisory_xact_lock(${SEND_LOCK}) as locked`)) as unknown as { locked: boolean }[];
     if (!lock?.locked) return none;
-    const run = await startMailRun(messageMail, now);
+    const run = await startMailRun(messageMail, now, [versionLastTried, sql`${messageMail.lastTriedAt}`]);
     if (run.idle) return none;
     const brand = await currentBrand();
     const mails = new Map<string, Awaited<ReturnType<typeof mailOf>>>();

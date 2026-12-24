@@ -174,7 +174,7 @@ async function mailFor(row: Row, c: Ctx, reach: (eventId: string) => Promise<Set
     const first = cancelled[0];
     if (!first) return null;
     const calendar = clubEventMailFile(cancelled.map(fileEvent), { cancelled: true, timeZone: c.timeZone, appUrl: c.appUrl, stamp: c.now });
-    return { purpose: "calendar_event_cancelled" as const, build: (to: string) => clubEventCancelledMail(c.brand, to, {
+    return { purpose: "calendar_event_cancelled" as const, told: null, build: (to: string) => clubEventCancelledMail(c.brand, to, {
       event: first.title, events: cancelled.map((e): ClubEventWords => ({ when: whenOf(e), place: e.place })), words: first.cancelWords, link, calendar }) };
   }
   const e = events[0];
@@ -182,7 +182,7 @@ async function mailFor(row: Row, c: Ctx, reach: (eventId: string) => Promise<Set
   if (row.wasWhen === whenOf(e) && (row.wasPlace ?? "") === e.place) return null;
   const calendar = clubEventMailFile([fileEvent(e)], { cancelled: false, timeZone: c.timeZone, appUrl: c.appUrl, stamp: c.now });
   const was = row.wasWhen === null ? null : { when: row.wasWhen, place: row.wasPlace ?? "" };
-  return { purpose: "calendar_event_changed" as const, build: (to: string) => clubEventChangedMail(c.brand, to, {
+  return { purpose: "calendar_event_changed" as const, told: { wasWhen: whenOf(e), wasPlace: e.place }, build: (to: string) => clubEventChangedMail(c.brand, to, {
     event: e.title, now: { when: whenOf(e), place: e.place }, was, link, calendar }) };
 }
 
@@ -193,6 +193,9 @@ async function claim(id: string): Promise<Row | null> {
     .from(calendarMail).where(and(eq(calendarMail.id, id), eq(calendarMail.status, "queued")));
   return row ?? null;
 }
+
+/** When any email still queued about the same event last failed: what it says is the same for every address, so they take their turn together. */
+const eventLastTried = sql`(select max(t.last_tried_at) from calendar_mail t where t.event_id = ${calendarMail.eventId} and t.kind = ${calendarMail.kind} and t.status = 'queued')`;
 
 /**
  * One wake's share of the calendar's mail, while outgoing mail works and the club allows email (read again at each
@@ -208,7 +211,7 @@ export async function sendCalendarMail(now: Date = new Date()): Promise<{ sent: 
   return db.transaction(async (lockTx) => {
     const [lock] = (await lockTx.execute(sql`select pg_try_advisory_xact_lock(${SEND_LOCK}) as locked`)) as unknown as { locked: boolean }[];
     if (!lock?.locked) return none;
-    const run = await startMailRun(calendarMail, now);
+    const run = await startMailRun(calendarMail, now, [eventLastTried, sql`${calendarMail.lastTriedAt}`]);
     if (run.idle) return none;
     const [brand, club, today] = await Promise.all([currentBrand(), getClubSettings(), clubToday(now)]);
     const c: Ctx = { brand, timeZone: club.timeZone, appUrl: env.APP_URL.replace(/\/+$/, ""), today, now };
@@ -224,8 +227,11 @@ export async function sendCalendarMail(now: Date = new Date()): Promise<{ sent: 
       const m = await mailFor(row, c, reach);
       if (!m) { await run.drop(id); continue; }
       const out = await sendMail(m.build(row.address), { purpose: m.purpose, actor: ACTOR });
-      if (out.ok) await run.went(id);
-      else if (await run.didntGo(row, out)) break;
+      if (out.ok) {
+        // Changed again while this one was going: the email that took its place says what this address has just been told.
+        if (!(await run.went(id)) && m.told) await db.update(calendarMail).set(m.told)
+          .where(and(eq(calendarMail.eventId, row.eventId), eq(calendarMail.kind, "changed"), eq(calendarMail.address, row.address), eq(calendarMail.status, "queued")));
+      } else if (await run.didntGo(row, out)) break;
     }
     const { sent, failed, retrying } = await run.end();
     if (sent + failed + retrying > 0) {

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
 type Msg = { to: string; subject: string; text: string };
-const mail = vi.hoisted(() => ({ outbox: [] as Msg[], tried: [] as string[], reject: new Set<string>(), down: false }));
+const mail = vi.hoisted(() => ({ outbox: [] as Msg[], tried: [] as string[], reject: new Set<string>(), rejectWords: "", down: false }));
 vi.mock("@/lib/mail/senders", async () => {
   const { MailSendError } = await import("@/lib/mail/types");
   return {
@@ -9,7 +9,7 @@ vi.mock("@/lib/mail/senders", async () => {
     buildSender: async () => async (m: Msg) => {
       mail.tried.push(m.to);
       if (mail.down) throw new MailSendError("The mail server couldn't be reached. (ECONNREFUSED)", false);
-      if (mail.reject.has(m.to)) throw new MailSendError("The mail server didn't accept the message. (554)", false);
+      if (mail.reject.has(m.to) || (mail.rejectWords && m.subject.includes(mail.rejectWords))) throw new MailSendError("The mail server didn't accept the message. (554)", false);
       mail.outbox.push(m);
     },
   };
@@ -82,7 +82,7 @@ const rowsOf = (q: Queue) => { const t = q.table as typeof messageMail; return d
 
 beforeEach(async () => {
   await resetDb();
-  mail.outbox.length = 0; mail.tried.length = 0; mail.reject.clear(); mail.down = false;
+  mail.outbox.length = 0; mail.tried.length = 0; mail.reject.clear(); mail.rejectWords = ""; mail.down = false;
   a = await seedSignedInParent(FAMILY_A);
   b = await seedSignedInParent(FAMILY_B);
   badStaff = await seedStaff({ email: "bad.box@club.example", name: "Bailey Box", admin: true });
@@ -151,6 +151,21 @@ describe("the queues together", () => {
     await messages.send(new Date(t0 + 60_000)); await messages.send(new Date(t0 + 120_000));
     expect(mail.tried).toHaveLength(2);
     expect((await rowsOf(messages))[0]).toMatchObject({ status: "queued", tries: 1 });
+  });
+
+  it("puts every address of a message behind when its words are rejected, so the next message goes", async () => {
+    const post = async (title: string, addresses: string[]) => {
+      const [m] = await db.insert(clubMessage).values({ postedBy: goodStaff.id }).returning({ id: clubMessage.id });
+      const [v] = await db.insert(messageVersion).values({ messageId: m!.id, n: 1, title, body: bodyOf("Fridays"), searchText: "fridays", emailed: true }).returning({ id: messageVersion.id });
+      for (const address of addresses) await db.insert(messageMail).values({ versionId: v!.id, address });
+    };
+    const both = [parentAddress(true), parentAddress(false)];
+    await post("Rejected words", both); await post("Good words", both);
+    mail.rejectWords = "Rejected";
+    const t0 = Date.now();
+    await sendMessageMail(new Date(t0));
+    expect(await sendMessageMail(new Date(t0 + 5 * 60_000))).toMatchObject({ sent: 2, failed: 0 });
+    expect(mail.outbox.map((m) => m.subject)).toEqual(["Good words", "Good words"]);
   });
 
   it("keeps a press and its taking back in order behind the others when the first is rejected", async () => {

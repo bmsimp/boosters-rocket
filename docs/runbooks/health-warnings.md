@@ -235,7 +235,7 @@ families see the copy. After a failure it tries again in 1 hour, then in 6, then
   (run the mail script again, [outgoing mail](mail.md#the-portal-microsoft-365)). Send a test email after the fix.
   If the line comes and goes while other emails arrive, the mail service is rejecting one email, not all of them. The
   portal sets that one aside and tries it again, and after three tries that failed while other mail went it gives up on
-  it. A club message's page names the address and the reason; an event's page and Store orders say an email failed.
+  it. With no other mail to go by, it waits and is tried every hour. A club message's page names the address and the reason; an event's page and Store orders say an email failed.
 
 ## Email words
 

@@ -118,7 +118,7 @@ export async function sendAbsenceMail(now: Date = new Date()): Promise<{ sent: n
   return db.transaction(async (lockTx) => {
     const [lock] = (await lockTx.execute(sql`select pg_try_advisory_xact_lock(${SEND_LOCK}) as locked`)) as unknown as { locked: boolean }[];
     if (!lock?.locked) return none;
-    const run = await startMailRun(absenceMail, now, lastTriedTogether);
+    const run = await startMailRun(absenceMail, now, [lastTriedTogether]);
     if (run.idle) return none;
     const [brand, club] = await Promise.all([currentBrand(), getClubSettings()]);
     const c: Ctx = { brand, timeZone: club.timeZone, appUrl: env.APP_URL.replace(/\/+$/, ""), now };
