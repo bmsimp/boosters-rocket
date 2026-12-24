@@ -182,6 +182,22 @@ for (const way of ["passkey", "password"] as const) {
   });
 }
 
+test("a club that has it off turns it on with the Admin's own press, and then adds staff by a link", async ({ page }) => {
+  await sql`DELETE FROM setting WHERE key = 'staff.portal_signin'`;
+  await page.context().addCookies([staffSessionCookie()]);
+  await page.goto("/staff/settings/sign-in");
+  const card = page.locator("#staff-portal"), dialog = page.locator("dialog[open]");
+  await expect(card).toContainText("Off");
+  await looksRight(page);
+  await card.getByRole("button", { name: "Turn on portal sign-in" }).click();
+  await looksRight(page);
+  await dialog.getByRole("button", { name: "Turn on portal sign-in" }).click();
+  await expect(card).toContainText("On. Nobody signs in this way yet.");
+  await looksRight(page);
+  await page.goto("/staff/sign-in");
+  await expect(page.getByRole("button", { name: COPY.passkeyButton })).toBeVisible();
+});
+
 test("with portal sign-in off, none of the ways back is there", async ({ page, baseURL }) => {
   await holderOfAPasskey(sql, new URL(baseURL!).origin);
   await holderIsAdmin(sql);

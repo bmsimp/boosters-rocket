@@ -14,8 +14,8 @@ import { unknownToken } from "./signin-links";
 import { assertionFor, makePasskeyKey, type PasskeyKey } from "./passkey-keys";
 
 /**
- * Staff portal sign-in in a test (slice 1, issue #312): the switch stored as an installation holds it, since no release
- * lets it be turned on yet (src/lib/staff/signin/release.ts); a set-up link and a passkey seeded as the portal stores
+ * Staff portal sign-in in a test (slice 1, issue #312): the switch stored as an installation holds it once an Admin
+ * has turned it on (src/lib/staff/signin/switch.ts); a set-up link and a passkey seeded as the portal stores
  * them; and the staff door's own requests, through its route handler.
  */
 export const STAFF_ORIGIN = new URL(env.APP_URL).origin;

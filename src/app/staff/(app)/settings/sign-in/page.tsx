@@ -61,7 +61,7 @@ export default async function SignInSettingsPage() {
           </Card>
         );
       })}
-      {/* Not shown at all in a release that can't turn it on (src/lib/staff/signin/release.ts). */}
+      {/* Offered while it is off too, in a release that may turn it on (src/lib/staff/signin/release.ts). */}
       {(portal.on || portal.ready) && (
         <Card id="staff-portal" title="Portal sign-in" titleId="staff-portal-h">
           <StateWords state={portal.on ? "done" : "todo"} words={!portal.on ? "Off" : portal.people === 0 ? "On. Nobody signs in this way yet."

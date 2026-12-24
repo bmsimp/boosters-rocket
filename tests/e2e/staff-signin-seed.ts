@@ -7,8 +7,8 @@ import { layoutProblems, MIN_TARGET } from "./a11y-checks";
 import { base32Decode, totp } from "../../src/lib/parents/totp";
 
 /**
- * Staff portal sign-in for a browser spec (slice 1, issue #312): the switch, stored as an installation holds it, since no
- * release lets it be turned on yet; and two made-up people, one with a live set-up link. Everything is taken away after,
+ * Staff portal sign-in for a browser spec (slice 1, issue #312): the switch, stored as an installation holds it once an
+ * Admin has turned it on; and two made-up people, one with a live set-up link. Everything is taken away after,
  * so the seed is found as it was left. The link is made as src/lib/staff/signin/links.ts makes one.
  */
 export const NEWCOMER = "e2e-newcomer@example.org";
