@@ -130,6 +130,9 @@ describe("portal sign-in in a new club", () => {
     const html = await page({ step: "admin" });
     expect(html).toContain(COPY.backInOffer);
     expect(html).toContain("Save name and email");
+    expect(await page({ step: "admin", error: "other_email" })).toContain("a different account from the Admin email entered above");
+    const f = new FormData(); f.set("name", " "); f.set("email", "ann@example.org");
+    expect(await saveFirstAdminAction(null, f)).toEqual({ error: "Enter the Admin's name." });
     expect(html).not.toContain(COPY.firstNext);
   });
 
@@ -210,7 +213,11 @@ describe("the first Admin's sign-in, on setup's last step", () => {
 
   it("keeps the step's rules for the name and email, and saves neither when one is wrong", async () => {
     const cookie = await unlocked();
-    expect(await start(cookie, "ann@example.org", " ")).toEqual({ ok: false, errors: ["Enter the Admin's name."] });
+    expect(await start(cookie, "ann@example.org", " ")).toEqual({ ok: false, errors: ["Enter your name."] });
+    const f = new FormData(); f.set("name", " "); f.set("email", "ann@example.org");
+    fromBrowser(cookie);
+    expect(await saveFirstAdminAction(null, f)).toEqual({ error: "Enter your name." });
+    expect(await page({ step: "admin", error: "other_email" })).toContain("a different account from the email entered above");
     for (const bad of ["not an email", null, 7, "x".repeat(5000)]) expect(await start(cookie, bad)).toEqual({ ok: false, errors: ["Enter a valid email address."] });
     expect((await getSetupState()).adminEmail).toBeNull();
     expect(await stored()).toBeUndefined();

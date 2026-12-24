@@ -83,7 +83,7 @@ export async function startFirstAdmin(u: SetupUnlock, name: unknown, email: unkn
   if (stop) return stop;
   const no = await blocked(await onDuringSetup());
   if (no) return refuse(no.reason, no.said, o.ip);
-  const saved = await saveFirstAdmin(typeof name === "string" ? name : "", typeof email === "string" && email.length <= MOST_STAFF_ADDRESS ? email : "", o.ip);
+  const saved = await saveFirstAdmin(typeof name === "string" ? name : "", typeof email === "string" && email.length <= MOST_STAFF_ADDRESS ? email : "", o.ip, COPY.firstNoName);
   if (!saved.ok) return refuse((await getSetupState()).status === "open" ? "name_or_email" : "setup_ended", saved.error, o.ip);
   await startNewClubWithPortalSignin(o.ip);
   const who = await savedAdmin();

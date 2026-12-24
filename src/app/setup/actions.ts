@@ -1,4 +1,6 @@
 "use server";
+import { STAFF_SIGNIN_COPY } from "@/lib/staff/signin/copy";
+import { firstAdminOffered } from "@/lib/staff/signin/first-admin";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { setupAction, setupUnlockAction, SETUP_SESSION_ENDED } from "@/lib/setup/guard";
@@ -132,7 +134,7 @@ const ADMIN_SAVED = "Saved. Now sign in below as the Admin.";
 export const saveFirstAdminAction = setupAction(async (_prev: FirstAdminState, form: FormData): Promise<FirstAdminState> => {
   if (await clubStepOwed()) return { error: "Give the club its name first (step 1)." };
   if (await booksStepOwed()) return { error: "Choose where the club keeps its books first." };
-  const r = await saveFirstAdmin(String(form.get("name") ?? ""), String(form.get("email") ?? ""), await requestIp());
+  const r = await saveFirstAdmin(String(form.get("name") ?? ""), String(form.get("email") ?? ""), await requestIp(), (await firstAdminOffered()) ? STAFF_SIGNIN_COPY.firstNoName : undefined);
   if (!r.ok) return { error: r.error };
   await startNewClubWithPortalSignin(await requestIp());
   revalidatePath("/setup");

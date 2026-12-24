@@ -60,9 +60,9 @@ export async function goToSetupStep(step: SetupStep): Promise<void> {
 export { normalizeEmail };
 
 /** The first Admin's name and email, saved together. The name follows the staff name rule (src/lib/staff/names.ts). */
-export async function saveFirstAdmin(rawName: string, rawEmail: string, ip: string | null): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function saveFirstAdmin(rawName: string, rawEmail: string, ip: string | null, noName = "Enter the Admin's name."): Promise<{ ok: true } | { ok: false; error: string }> {
   const name = parseStaffName(rawName);
-  if (!name.ok) return { ok: false, error: name.errors[0]! === "Enter a name." ? "Enter the Admin's name." : name.errors[0]! };
+  if (!name.ok) return { ok: false, error: name.errors[0]! === "Enter a name." ? noName : name.errors[0]! };
   const email = normalizeEmail(rawEmail);
   if (!email) return { ok: false, error: "Enter a valid email address." };
   return db.transaction(async (tx) => {

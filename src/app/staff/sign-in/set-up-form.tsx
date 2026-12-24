@@ -13,7 +13,7 @@ const no = (error: string): Result => ({ ok: false, errors: [error] });
 
 /** Whose page it is: its presses, and its words. `gone` is the one answer that nothing more can be done here, and `out` the way on from it. */
 export type SetUpActs = PasswordActs & { add: (response: unknown) => Promise<Result> };
-export type SetUpWords = { title: string; lede: string; unsupported: string; gone: string; out: { href: string; label: string } };
+export type SetUpWords = { title: string; /** Once it is set up, when that ends more than the sign-in's set-up. */ doneTitle?: string; lede: string; unsupported: string; gone: string; out: { href: string; label: string } };
 
 /**
  * Setting up a staff sign-in, from a set-up link (./set-up/[token]) or from setup, letting an Admin back in
@@ -34,7 +34,7 @@ export function StaffSetUp({ context, acts, words, focusTitle = false, heading: 
     /* eslint-disable-next-line react-hooks/set-state-in-effect */
     setUnsupported(!passkeysWork(window as unknown as Parameters<typeof passkeysWork>[0], "create"));
   }, []);
-  const title = <H className="page-title" ref={heading} tabIndex={focusTitle ? -1 : undefined}>{words.title}</H>;
+  const title = <H className="page-title" ref={heading} tabIndex={focusTitle ? -1 : undefined}>{result?.ok ? words.doneTitle ?? words.title : words.title}</H>;
   const out = <p><LinkButton size="lg" plain href={words.out.href}>{words.out.label}</LinkButton></p>;
   if (codes) return <BackupCodes codes={codes} heading={H} onSaved={() => setCodes(null)} />;
   if (result?.ok) return <>{title}<Done message={result.message} /></>;

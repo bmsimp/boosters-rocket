@@ -2816,7 +2816,7 @@ test("a new club's staff sign-in and first Admin in setup, for the owner to look
     await look("codes");
     await own.getByRole("checkbox").check();
     await press("Finish my set-up");
-    await expect(own.locator("main")).toContainText("Setup is finished and you're the Admin.");
+    await expect(own.locator("main")).toContainText("Setup is finished");
     await look("done");
     await putBack();
     await reopenSetup(own);

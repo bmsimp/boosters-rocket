@@ -12,7 +12,7 @@ type No = { ok: false; errors: string[] };
 type Outside = { key: "microsoft" | "google"; name: string };
 const no = (error: string): No => ({ ok: false, errors: [error] });
 /** /staff goes to setup while it is open, and to Staff sign in once it is finished: the way on from an ended set-up, whichever it was. */
-const OUT = { href: "/staff", label: COPY.backToSetup };
+const OUT = { href: "/staff", label: COPY.firstOut };
 
 /**
  * Setup's last step in a new club (the staff sign-in spec, section 6; mock, screen 10): the first Admin's name and email,
@@ -35,7 +35,7 @@ export function FirstAdminStep({ n, name: savedName, email: savedEmail, problem:
 
   if (made) {
     return <StaffSetUp context={made.context} heading="h2" focusTitle
-      words={{ title: COPY.setUpTitle, lede: COPY.firstLede(made.email), unsupported: COPY.backInUnsupported, gone: COPY.firstGone, out: OUT }}
+      words={{ title: COPY.setUpTitle, doneTitle: COPY.firstDoneTitle, lede: COPY.firstLede(made.email), unsupported: COPY.backInUnsupported, gone: COPY.firstGone, out: OUT }}
       change={{ label: COPY.firstChange, onPress: () => { corrected.current = true; setMade(null); } }}
       acts={{
         add: async (response) => { const r = await addFirstAdminPasskeyAction(made.context, response); return r.ok ? { ok: true, message: COPY.firstDone } : r; },

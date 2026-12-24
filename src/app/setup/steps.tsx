@@ -162,13 +162,19 @@ const ADMIN_ERRORS: Record<string, string> = {
   not_admin: "That account is a staff member but not an Admin. Sign in as an Admin.",
 };
 
+/** The same on the step a new club has, whose field is "Email" and not "Admin email". */
+const FIRST_ADMIN_ERRORS: Record<string, string> = { ...ADMIN_ERRORS,
+  not_matched: "That sign-in worked, but it wasn't the email entered above. Sign out, then sign in with that account.",
+  other_email: "You signed in with a different account from the email entered above. Sign out, then sign in with that account.",
+};
+
 const SIGNIN_FAILED = "The sign-in didn't complete. Check the staff sign-in values in the staff sign-in step, then try again.";
 
 export function AdminStep({ n, adminEmail, adminName, byKey, error, signinFailed, back, first }: {
   n: number; adminEmail: string | null; adminName: string | null; byKey: ByKey; error?: string; signinFailed?: boolean; back: "books" | "mail";
   /** A new club, whose first Admin may set up their sign-in here. */ first: boolean;
 }) {
-  const message = signinFailed ? SIGNIN_FAILED : error ? ADMIN_ERRORS[error] : undefined;
+  const message = signinFailed ? SIGNIN_FAILED : error ? (first ? FIRST_ADMIN_ERRORS : ADMIN_ERRORS)[error] : undefined;
   if (first) {
     return <FirstAdminStep n={n} name={adminName ?? ""} email={adminEmail ?? ""} problem={message ?? null} back={back}
       outside={OUTSIDE.filter(([, provider]) => byKey[provider]?.readable).map(([key, , name]) => ({ key, name }))} />;

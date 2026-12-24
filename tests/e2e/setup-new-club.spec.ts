@@ -78,6 +78,7 @@ for (const way of ["passkey", "password"] as const) {
       await press(page, COPY.codesDone);
       await expect(main).toContainText(COPY.firstDonePassword);
     }
+    await expect(h2.filter({ hasText: COPY.firstDoneTitle })).toBeVisible();
     await looksRight(page);
     expect((await page.request.get("/staff", { maxRedirects: 0 })).status()).toBeGreaterThanOrEqual(300); // it signs nobody in
 
