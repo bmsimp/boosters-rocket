@@ -191,8 +191,8 @@ async function endStaffSessions(tx: Tx, p: { authUserId: string | null; email: s
 }
 
 /**
- * Turns a person's sign-in off or back on. Admin only: `actor.id` is the signed-in staff member, and their Admin role is
- * re-checked under the lock. Off ends every session of theirs. On ends any made since (Microsoft's or Google's own return
+ * Turns a person's sign-in off or back on. Admin only: `actor.id` is the signed-in staff member, and that they are active
+ * and hold the Admin role is re-checked under the lock. Off ends every session of theirs. On ends any made since (Microsoft's or Google's own return
  * makes one before the portal refuses the person), so they always sign in afresh; and someone with no sign-in is `invited`
  * again, as a new person is, so an Admin among them isn't counted as one who could get in. Turning on somebody who isn't
  * off, from a page left open, changes nothing.
@@ -204,7 +204,9 @@ export async function setStaffStatus(id: string, rawStatus: "active" | "disabled
   return db.transaction(async (tx) => {
     await holdAdmins(tx);
     await holdSwitch(tx, "share"); // before the person's row, in the order of ./signin/state.ts
-    if (!actor.id || !(await holdsAdminRole(tx, actor.id))) {
+    // Still active too: somebody just turned off can't undo it with a request already under way.
+    const [me] = actor.id ? await tx.select({ status: staffUser.status }).from(staffUser).where(eq(staffUser.id, actor.id)) : [];
+    if (!actor.id || me?.status !== "active" || !(await holdsAdminRole(tx, actor.id))) {
       await writeAudit({ actor, action: "staff.status.refused", permission: STAFF_PERM, targetType: "staff_user", targetId: id, after: { reason: "not_admin" }, ip }, tx);
       return { ok: false, error: NOT_ADMIN_STATUS };
     }
