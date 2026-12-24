@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, parentEmailChange, registrationAsk, role, roleAssignment, roleRule, setting, staffSigninToken, storeItem } from "@/lib/db/schema";
+import { auditLog, authProvider, parentEmailChange, registrationAsk, role, roleAssignment, roleRule, setting, staffSigninToken, storeItem } from "@/lib/db/schema";
 import { hashEmailLinkToken } from "@/lib/parents/email-link";
 import { hashAskToken } from "@/lib/registration/ask";
 import { registrationShown, turnRegistrationOff, turnRegistrationOn } from "@/lib/registration/link-settings";
@@ -19,6 +19,7 @@ import { seedParentSettings } from "../helpers/roster-cache";
 import { openPublicShop, storeIsAt } from "../helpers/public-shop";
 import { seedStoreItem } from "../helpers/store";
 import { mintLink, unknownToken } from "../helpers/signin-links";
+import { providersOn } from "../helpers/connected-accounts";
 import { STAFF_SIGNIN_COPY } from "@/lib/staff/signin/copy";
 import { hashStaffLink } from "@/lib/staff/signin/links";
 import { PORTAL_SIGNIN_SETTING } from "@/lib/staff/signin/state";
@@ -237,6 +238,22 @@ describe("invariant 4: the public pages show no family data", () => {
       const text = outcome.html.toLowerCase();
       expect(markers().filter((m) => text.includes(m.toLowerCase()))).toEqual([]);
     }
+  });
+
+  // With Google and Microsoft on for parents (issue #443) a live set-up link's page offers them, and says how a trip to one ended.
+  it("the set-up link's page with Google and Microsoft on shows none of either family's data, however a trip to one ended", async () => {
+    const Page = await load("src/app/sign-in/set-up/[token]/page.tsx");
+    const live = await mintLink(a.identity.parentId, "setup"), kept = await db.select().from(setting);
+    await providersOn("google", "microsoft");
+    try {
+      for (const account of [undefined, "refused", "cancelled", "busy"]) for (const [token, form] of [[unknownToken(), false], [live, true]] as const) {
+        const outcome = await pageOutcome(Page, { params: { token }, searchParams: account ? { account } : {} });
+        if (!("html" in outcome)) expect.fail(`the page did not render for a visitor with no session: ${JSON.stringify(outcome)}`);
+        expect(outcome.html.includes("Continue with"), "the buttons are shown only for a live link").toBe(form);
+        const text = outcome.html.toLowerCase();
+        expect(markers().filter((m) => text.includes(m.toLowerCase()))).toEqual([]);
+      }
+    } finally { await db.delete(authProvider); await db.delete(setting); await db.insert(setting).values(kept); }
   });
 
   it("a new sign-in email's link shows a visitor with no session none of either family's data, refused or live", async () => {

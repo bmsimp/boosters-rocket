@@ -284,7 +284,7 @@ describe("refusals", () => {
       const seen: string[] = [];
       const select = db.select.bind(db) as (...a: unknown[]) => unknown;
       const spy = vi.spyOn(db, "select").mockImplementation(((...a: unknown[]) => { seen.push(Object.keys((a[0] as object) ?? {}).join()); return select(...a); }) as never);
-      try { expect((await checkAccountSignin("google", id, null, null, 0)).ok).toBe(false); } finally { spy.mockRestore(); }
+      try { expect((await checkAccountSignin("google", { accountId: id, shownEmail: null, vouched: null }, null, null, 0)).ok).toBe(false); } finally { spy.mockRestore(); }
       return seen.sort();
     };
     await connect(ana); await db.update(parent).set({ blocked: true }).where(eq(parent.id, ana.id));
@@ -458,7 +458,7 @@ const reasons = async () => (await refusals()).map(([, after]) => (after as { re
 describe("what lands between the return and the finish", () => {
   beforeEach(async () => { await connect(ana); });
   const returned = async (deviceToken: string | null = null) => {
-    const r = await checkAccountSignin("google", IDS.google, deviceToken, DOOR_IP, 0);
+    const r = await checkAccountSignin("google", { accountId: IDS.google, shownEmail: null, vouched: null }, deviceToken, DOOR_IP, 0);
     if (!r.ok) throw new Error("refused");
     return r;
   };

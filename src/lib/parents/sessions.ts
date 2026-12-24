@@ -254,6 +254,12 @@ export async function renewParentSession(s: { id: string; expiresAt: Date }, now
  *   blocked left with neither, deletes their backup codes and, at Strict, ends their sessions. It touches no device,
  *   password, link or code request, and mails nothing. Every writer of one person takes at most the settings lock
  *   shared before that person's row, so none waits for the press while holding something the press waits for;
+ * - connecting a Google or Microsoft account (docs/agents/sign-in.md, "Connected accounts") takes the parents' settings
+ *   lock shared, then the person's row FOR UPDATE, then inserts the connection, from sign-in settings
+ *   (connectMyAccount(), connected-accounts.ts) and at a first sign-in whose address Google vouched for
+ *   (connectMatchingAddress(), account-first-time.ts); from a set-up link (connectFromLink(), account-first-time.ts) the
+ *   link's row comes right after the person's, as in choosePasswordFromLink() above, then the connection, then the link is
+ *   spent. No code, device or session is touched. Disconnecting one (disconnectMyAccount()) takes the same two locks;
  * - Strict's enrolment (enrolment.ts, since the sign-in release's slice SI-10a): the one finish writes a new session's
  *   `enrol_until` just after making it, before its last check takes the person's row (the session is the finish's
  *   alone then, with no cookie yet); the gate ends one session that is no longer enrolling, or under Strict one of a

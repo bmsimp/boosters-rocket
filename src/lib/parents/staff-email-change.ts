@@ -31,8 +31,8 @@ type Reader = Pick<typeof db, "select">;
 /**
  * Whether the person has ever set up their sign-in (the owner's decision 2 of issue #192): a password, a passkey or an
  * authenticator app in force, or a sign-in at any time. What is gone now is told by its audit row, which nothing deletes:
- * `signin`, or `parent.password.set`, since a parent of several families who stopped at the chooser has no `signin` row,
- * and a reset takes their password and session. A session still there counts too.
+ * `signin`, or `parent.password.set` or `parent.account.connected`, since a parent of several families who stopped at the
+ * chooser, or whose sign-in failed after either, has no `signin` row, and a reset takes what they chose and their session. A session still there counts too.
  */
 async function hasSetUp(q: Reader, parentId: string): Promise<boolean> {
   if (await hasSecondFactor(parentId, q)) return true;
@@ -43,7 +43,7 @@ async function hasSetUp(q: Reader, parentId: string): Promise<boolean> {
     .where(eq(parentAuthUser.parentId, parentId)).limit(1);
   if (session) return true;
   const [before] = await q.select({ id: auditLog.id }).from(auditLog)
-    .where(and(inArray(auditLog.action, ["signin", "parent.password.set"]), eq(auditLog.door, "parent"), eq(auditLog.targetId, parentId))).limit(1);
+    .where(and(inArray(auditLog.action, ["signin", "parent.password.set", "parent.account.connected"]), eq(auditLog.door, "parent"), eq(auditLog.targetId, parentId))).limit(1);
   return before !== undefined;
 }
 

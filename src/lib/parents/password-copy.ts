@@ -12,6 +12,12 @@ export const PASSWORD_COPY = {
   linkNoGoodTitle: "This link can't be used",
   setupTitle: "Choose a password",
   resetTitle: "Choose a new password",
+  // A set-up link's page while the club has Google or Microsoft on: the accounts first, then the password's own heading.
+  setupWaysTitle: "Set up your sign-in",
+  setupWaysLede: "Use an account you already have, or choose a password.",
+  orPassword: "Or choose a password",
+  accountRefused: "We couldn't connect that account. Try again, or choose a password below.",
+  accountCancelled: "Nothing was connected. You can try again, or choose a password below.",
   rule: `Use ${PASSWORD_MIN} to ${PASSWORD_MAX} characters of any kind, spaces included. A few unrelated words make a password that's easy to remember and hard to guess.`,
   mismatch: "The two passwords don't match. Please type the same one in both.",
   tooShort: `That password is too short. Please use at least ${PASSWORD_MIN} characters.`,
@@ -43,6 +49,9 @@ export const PASSWORD_COPY = {
   /** What the form says when the action itself couldn't be reached or threw: try again, nothing about why. */
   failed: "That didn't go through. Please try again in a moment.",
 } as const;
+
+/** A set-up page's button for an account: "Continue with Google". */
+export const continueWith = (name: string) => `Continue with ${name}`;
 
 /**
  * What the request form shows at the club's level: its lede, the Strict note (or none), and the answer after an ask

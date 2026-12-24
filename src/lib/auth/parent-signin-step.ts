@@ -28,6 +28,7 @@ import { CODE_TTL_MS, type FirstProof } from "@/lib/parents/signin-codes";
 import { isDeviceToken, type DeviceCookie } from "@/lib/parents/devices";
 import { PARENT_SESSION_COOKIE_SECONDS } from "@/lib/parents/sessions";
 import { ACCOUNT_TRIP_MS, isAccountProvider, type AccountProvider } from "@/lib/parents/account-providers";
+import { isLinkToken } from "@/lib/parents/signin-links";
 import { landingPath } from "./return-path";
 
 const PENDING = "signin_step";
@@ -110,14 +111,14 @@ export function setDeviceCookie(ctx: GenericEndpointContext, d: DeviceCookie, no
 
 /** A round trip to a provider as the server signed it. */
 export type AccountTrip = { provider: AccountProvider; state: string; nonce: string; verifier: string; next: string; endsAt: Date }
-  & ({ reason: "connect"; sessionId: string } | { reason: "sign_in" });
+  & ({ reason: "connect"; sessionId: string } | { reason: "sign_in" } | { reason: "set_up"; link: string });
 
 /**
  * Sets the round trip's cookie, over any earlier one: an earlier press's return is refused, and since any return clears the
  * cookie, one that comes back late ends the newer press too. The parent presses again.
  */
 export async function setAccountTrip(ctx: GenericEndpointContext, t: AccountTrip, now: Date): Promise<void> {
-  const value = Buffer.from(JSON.stringify({ a: t.provider, s: t.state, n: t.nonce, v: t.verifier, r: t.reason, ...(t.reason === "connect" ? { i: t.sessionId } : {}), g: t.next, x: t.endsAt.getTime() })).toString("base64url");
+  const value = Buffer.from(JSON.stringify({ a: t.provider, s: t.state, n: t.nonce, v: t.verifier, r: t.reason, ...(t.reason === "connect" ? { i: t.sessionId } : t.reason === "set_up" ? { l: t.link } : {}), g: t.next, x: t.endsAt.getTime() })).toString("base64url");
   const c = cookieOf(ctx, TRIP, seconds(t.endsAt.getTime() - now.getTime()));
   await ctx.setSignedCookie(c.name, value, ctx.context.secret, c.attributes);
 }
@@ -133,7 +134,10 @@ export async function takeAccountTrip(ctx: GenericEndpointContext, now: Date): P
     const v = JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as Record<string, unknown> | null;
     const str = (x: unknown): x is string => typeof x === "string" && x.length > 0 && x.length <= 200;
     if (!v || !isAccountProvider(v.a) || !str(v.s) || !str(v.n) || !str(v.v)) return null;
-    const why = v.r === "connect" && str(v.i) ? { reason: "connect" as const, sessionId: v.i } : v.r === "sign_in" && v.i === undefined ? { reason: "sign_in" as const } : null;
+    // Each reason carries its own field and no other's, so none of the three can be taken for another.
+    const why = v.r === "connect" && str(v.i) && v.l === undefined ? { reason: "connect" as const, sessionId: v.i }
+      : v.r === "set_up" && isLinkToken(v.l) && v.i === undefined ? { reason: "set_up" as const, link: v.l }
+        : v.r === "sign_in" && v.i === undefined && v.l === undefined ? { reason: "sign_in" as const } : null;
     if (!why) return null;
     if (typeof v.x !== "number" || !Number.isFinite(v.x) || v.x <= now.getTime() || v.x > now.getTime() + ACCOUNT_TRIP_MS) return null;
     return { provider: v.a, state: v.s, nonce: v.n, verifier: v.v, ...why, next: landingPath(v.g), endsAt: new Date(v.x) };

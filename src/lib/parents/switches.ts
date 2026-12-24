@@ -1,9 +1,11 @@
 import { and, count, eq, exists, gt, inArray, isNotNull, isNull, not, notExists, or, sql, type SQL } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { family, guardian, parent, parentAuthAccount, parentAuthenticator, parentAuthPasskey, parentAuthSession, parentAuthUser, parentDevice, parentEmailChange, parentSigninToken, signinCode, student } from "@/lib/db/schema";
+import { family, guardian, parent, parentAuthenticator, parentAuthPasskey, parentAuthSession, parentAuthUser, parentDevice, parentEmailChange, parentSigninToken, signinCode, student } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { mailWorking } from "@/lib/mail/settings";
+import type { AccountProvider } from "./account-providers";
 import type { StaffOp } from "./people";
+import { holdsWayIn, providersIn } from "./ways-in";
 import { heldLink, unspentLink } from "./link-state";
 import { hasRowThatCounts, studentsRuleInForce } from "./sessions";
 import { RESEND_AFTER_MS } from "./signin-codes";
@@ -313,18 +315,17 @@ export async function setWelcome(on: boolean, o: StaffOp): Promise<SwitchResult>
 /**
  * Who the Admin's press would email a set-up link (the sign-in release, slice SI-4): everyone who can sign in by the
  * gate's rule (a row that counts, with the students rule as it is in force), not blocked, with a sign-in account and no
- * password (no `credential` row of `parent_auth_account`), not owed a mail already, with no set-up link that still
+ * way in that works now (ways-in.ts: a password, a passkey, or a connected account the club has on), not owed a mail already, with no set-up link that still
  * works (unused and not expired, however long ago it was made: a welcome's, the press's or one asked for on "Set up or
  * reset my password", which may be in their mailbox unread, and which a new link would replace), and none on its way
  * made less than RESEND_AFTER_MS ago (a held link, linkSentWithin()'s rule, signin-links.ts). So a person the press or
  * a welcome has just mailed is not counted again while their link works, and is counted again once it runs out
  * unused. A condition on a query of `parent`.
  */
-function setupMailOwedTo(studentsRule: boolean, now: Date): SQL {
+function setupMailOwedTo(studentsRule: boolean, providers: readonly AccountProvider[], now: Date): SQL {
   return and(eq(parent.blocked, false), eq(parent.welcomeOwed, false), hasRowThatCounts(studentsRule),
     exists(db.select({ id: parentAuthUser.id }).from(parentAuthUser).where(eq(parentAuthUser.parentId, parent.id))),
-    notExists(db.select({ id: parentAuthAccount.id }).from(parentAuthAccount).innerJoin(parentAuthUser, eq(parentAuthUser.id, parentAuthAccount.userId))
-      .where(and(eq(parentAuthUser.parentId, parent.id), eq(parentAuthAccount.providerId, "credential")))),
+    not(holdsWayIn(providers)),
     notExists(db.select({ id: parentSigninToken.id }).from(parentSigninToken).where(and(eq(parentSigninToken.parentId, parent.id), eq(parentSigninToken.purpose, "setup"),
       or(and(isNull(parentSigninToken.usedAt), gt(parentSigninToken.expiresAt, now)),
         and(heldLink, gt(parentSigninToken.createdAt, new Date(now.getTime() - RESEND_AFTER_MS))))))))!;
@@ -332,7 +333,7 @@ function setupMailOwedTo(studentsRule: boolean, now: Date): SQL {
 
 /** How many people the press would email a set-up link now (setupMailOwedTo()), for the settings page. */
 export async function setupMailsToOwe(now: Date = new Date()): Promise<number> {
-  const rows = await db.select({ id: parent.id }).from(parent).where(setupMailOwedTo(await studentsRuleInForce(), now));
+  const rows = await db.select({ id: parent.id }).from(parent).where(setupMailOwedTo(await studentsRuleInForce(), await providersIn(), now));
   return rows.length;
 }
 
@@ -356,7 +357,7 @@ export async function oweSetupMails(o: StaffOp, now: Date = new Date()): Promise
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${PARENTS_KEY}))`);
     const settings = await getParentSettings(tx);
     if (!settings.signin || !settings.welcome) return { ok: false as const, errors: [SETUP_MAILS_NEED_SWITCHES] };
-    const owe = setupMailOwedTo(await studentsRuleInForce(tx), now);
+    const owe = setupMailOwedTo(await studentsRuleInForce(tx), await providersIn(tx), now);
     await lockPeople(tx, owe);
     const rows = await tx.update(parent).set({ welcomeOwed: true, updatedAt: new Date() }).where(owe).returning({ id: parent.id });
     await writeAudit({ actor: o.actor, action: "parent.setup_mail.owed", permission: o.permission, targetType: "setting", targetId: PARENTS_KEY, ip: o.ip,

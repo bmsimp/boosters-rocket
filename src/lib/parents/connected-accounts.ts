@@ -13,15 +13,17 @@ import type { ParentCtx } from "@/lib/guards";
 import { providerReadable, type CameBack } from "@/lib/auth/parent-account-provider";
 import { accountConnectedMessage, accountsDisconnectedMessage } from "@/lib/mail/messages";
 import { currentBrand, sendMail } from "@/lib/mail/send";
+import { normalizeEmail } from "@/lib/email";
 import { getClubSettings } from "@/lib/settings/club";
-import { ACCOUNT_NAMES, ACCOUNT_PROVIDERS, isAccountProvider, type AccountProvider } from "./account-providers";
+import { ACCOUNT_NAMES, ACCOUNT_PROVIDERS, isAccountProvider, isGmail, type AccountProvider } from "./account-providers";
 import { accountsOn } from "./accounts-on";
 import { currentPassword, sessionProvedRecently } from "./asking-again";
-import { hasPasskey } from "./passkeys";
 import { takeRateLimit } from "./rate-limit";
 import { enterableGuardianRows, parentActor } from "./sessions";
+import { portalAddress } from "./link-delivery";
 import { getParentSettings, holdParentSettings, parentDoorClosed } from "./settings";
 import { ACCOUNT_COPY, SIGNIN_SETTINGS_COPY as COPY } from "./signin-settings-copy";
+import { anyWayIn, waysIn } from "./ways-in";
 
 type Me = Pick<ParentCtx, "parentId" | "sessionId" | "email" | "ip">;
 type Reader = Pick<typeof db, "select">;
@@ -98,6 +100,34 @@ async function heldPerson(tx: Tx, parentId: string): Promise<{ email: string; bl
   return p ?? null;
 }
 
+/** Why an account wasn't recorded as a person's: they have another of that provider, or someone else has this one. */
+export type ConnectionRefusal = "another_connected" | "held_by_another";
+/**
+ * The one insert of a connection, with its `parent.account.connected` row, in the caller's transaction, which holds the
+ * parents' settings lock shared and the person's row FOR UPDATE and has checked everything else. `same`: they have this
+ * account already, and nothing is written. The unique indexes settle two people at once. Never the account's id or address in the row.
+ */
+export async function recordConnection(tx: Tx, o: { parentId: string; email: string; provider: AccountProvider; account: CameBack;
+  how: (typeof parentConnectedAccount.$inferInsert)["how"]; ip: string | null }): Promise<"made" | "same" | ConnectionRefusal> {
+  const [mine] = await tx.select({ accountId: parentConnectedAccount.accountId }).from(parentConnectedAccount)
+    .where(and(eq(parentConnectedAccount.parentId, o.parentId), eq(parentConnectedAccount.provider, o.provider)));
+  if (mine) return mine.accountId === o.account.accountId ? "same" : "another_connected";
+  const made = await tx.insert(parentConnectedAccount).values({ parentId: o.parentId, provider: o.provider, accountId: o.account.accountId, shownEmail: o.account.shownEmail, how: o.how })
+    .onConflictDoNothing().returning({ id: parentConnectedAccount.id });
+  if (made.length === 0) return "held_by_another";
+  await writeAudit({ actor: parentActor({ id: o.parentId, email: o.email }), action: "parent.account.connected", targetType: "parent", targetId: o.parentId,
+    after: { provider: o.provider, how: o.how }, ip: o.ip }, tx);
+  return "made";
+}
+/** The email each new connection sends to the person's sign-in address, after the commit and not awaited. */
+export function tellAccountConnected(parentId: string, to: string, provider: AccountProvider, ip: string | null): void {
+  void (async () => {
+    const [brand, club] = await Promise.all([currentBrand(), getClubSettings()]);
+    await sendMail(accountConnectedMessage(brand, to, { provider: ACCOUNT_NAMES[provider], contact: club.treasurerEmail }),
+      { purpose: "account_connected", actor: parentActor({ id: parentId, email: to }), ip });
+  })().catch(() => undefined); // a send that fails is audited by sendMail() (mail.failed)
+}
+
 /**
  * Records the account a round trip came back with as the session's person's, in one transaction in the order above
  * lockedPerson() (sessions.ts): the parents' settings lock shared, the person's row FOR UPDATE, then everything the start
@@ -111,25 +141,11 @@ export async function connectMyAccount(ctx: Me, provider: AccountProvider, accou
     const live = await heldPerson(tx, ctx.parentId);
     const stops = await whyNot(tx, ctx, provider, live, now ?? new Date());
     if (stops) return stops;
-    const [mine] = await tx.select({ accountId: parentConnectedAccount.accountId }).from(parentConnectedAccount)
-      .where(and(eq(parentConnectedAccount.parentId, ctx.parentId), eq(parentConnectedAccount.provider, provider)));
-    if (mine) return mine.accountId === account.accountId ? { to: null } : "another_connected";
-    const made = await tx.insert(parentConnectedAccount).values({ parentId: ctx.parentId, provider, accountId: account.accountId, shownEmail: account.shownEmail, how: "settings" })
-      .onConflictDoNothing().returning({ id: parentConnectedAccount.id });
-    if (made.length === 0) return "held_by_another";
-    await writeAudit({ actor: parentActor({ id: ctx.parentId, email: live!.email }), action: "parent.account.connected", targetType: "parent", targetId: ctx.parentId,
-      after: { provider, how: "settings" }, ip: ctx.ip }, tx);
-    return { to: live!.email };
+    const made = await recordConnection(tx, { parentId: ctx.parentId, email: live!.email, provider, account, how: "settings", ip: ctx.ip });
+    return made === "made" ? { to: live!.email } : made === "same" ? { to: null } : made;
   });
   if (typeof done === "string") return { ok: false, reason: done };
-  const to = done.to;
-  if (to !== null) {
-    void (async () => {
-      const [brand, club] = await Promise.all([currentBrand(), getClubSettings()]);
-      await sendMail(accountConnectedMessage(brand, to, { provider: ACCOUNT_NAMES[provider], contact: club.treasurerEmail }),
-        { purpose: "account_connected", actor: parentActor({ id: ctx.parentId, email: to }), ip: ctx.ip });
-    })().catch(() => undefined); // a send that fails is audited by sendMail() (mail.failed)
-  }
+  if (done.to !== null) tellAccountConnected(ctx.parentId, done.to, provider, ctx.ip);
   return { ok: true };
 }
 
@@ -153,35 +169,46 @@ export async function dropConnectedAccounts(tx: Tx, parentId: string, by: { acto
 /**
  * After a change of sign-in email that disconnected accounts, once it is committed and not awaited: the new address is told
  * (the owner's answer of 2026-12-23: an email of its own, only to a parent who had one). A staff change at once
- * (changeEmailAtOnce()) sends none: it is for someone who never signed in, so they have connected nothing.
+ * (changeEmailAtOnce()) sends none: it is for someone who never signed in, so they have connected nothing. A parent with no
+ * password is told to choose one first, since connecting in sign-in settings asks for one: from the page that mails a link,
+ * or, at Strict, where no first link is mailed on request, from the club.
  */
 export function tellAccountsDisconnected(parentId: string, to: string, providers: readonly AccountProvider[] | undefined, ip: string | null): void {
   if (!providers?.length) return;
   void (async () => {
-    const [brand, club] = await Promise.all([currentBrand(), getClubSettings()]);
-    await sendMail(accountsDisconnectedMessage(brand, to, { providers: providers.map((p) => ACCOUNT_NAMES[p]), contact: club.treasurerEmail }),
+    const [brand, club, password, settings] = await Promise.all([currentBrand(), getClubSettings(), currentPassword(db, parentId), getParentSettings()]);
+    const passwordFirst = password !== null ? null : settings.level === "strict" ? { askClub: true as const } : { page: `${portalAddress()}/sign-in/password` };
+    await sendMail(accountsDisconnectedMessage(brand, to, { providers: providers.map((p) => ACCOUNT_NAMES[p]), passwordFirst, contact: club.treasurerEmail }),
       { purpose: "accounts_disconnected", actor: parentActor({ id: parentId, email: to }), ip });
   })().catch(() => undefined); // a send that fails is audited by sendMail() (mail.failed)
 }
 
 /**
  * "Disconnect Google": the provider is a word from the page, and whose connection it is comes from the session. The same
- * ten-minute proof as connecting, then the settings' limit, then one transaction under the person's row. A person with no
- * password and no passkey would be left with no way in, and is refused.
+ * ten-minute proof as connecting, then the settings' limit, then one transaction under the parents' settings lock and the
+ * person's row. A person it would leave with no way in that works now (waysIn(), ways-in.ts) is refused. The answer says
+ * when signing in with that account would connect it again: Google, at Standard, whose address is the sign-in address
+ * and a Gmail one (whether Google keeps any other isn't stored, so of those it says nothing).
  */
 export async function disconnectMyAccount(ctx: Me, provider: unknown, now?: Date): Promise<AccountResult> {
   if (!isAccountProvider(provider)) return { ok: false, errors: [COPY.failed] };
   if (!(await sessionProvedRecently(db, ctx, now))) return { ok: false, errors: [COPY.proveAgain] };
   if ((await takeRateLimit("signin_settings_parent", ctx.parentId, now)) !== "taken") return { ok: false, errors: [COPY.tooManyPresses] };
   const done = await db.transaction(async (tx) => {
+    await holdParentSettings(tx);
     const live = await heldPerson(tx, ctx.parentId);
     if (!live || live.blocked || !(await sessionProvedRecently(tx, ctx, now ?? new Date()))) return "not_proved" as const;
-    if ((await currentPassword(tx, ctx.parentId)) === null && !(await hasPasskey(ctx.parentId, tx))) return "only_way_in" as const;
+    if (!anyWayIn(await waysIn(ctx.parentId, tx, { account: provider }))) return "only_way_in" as const;
+    const [was] = await tx.select({ shownEmail: parentConnectedAccount.shownEmail }).from(parentConnectedAccount)
+      .where(and(eq(parentConnectedAccount.parentId, ctx.parentId), eq(parentConnectedAccount.provider, provider)));
+    const matches = provider === "google" && was?.shownEmail != null && normalizeEmail(was.shownEmail) === live.email && isGmail(live.email)
+      && (await accountsOn(tx)).google && (await getParentSettings(tx)).level === "standard";
     const gone = await dropConnectedAccounts(tx, ctx.parentId, { actor: parentActor({ id: ctx.parentId, email: live.email }), ip: ctx.ip }, "asked", provider);
-    return gone.length > 0 ? "gone" as const : "none" as const;
+    return gone.length > 0 && matches ? "gone_until_used" as const : "gone" as const;
   });
   if (done === "not_proved") return { ok: false, errors: [COPY.proveAgain] };
   if (done === "only_way_in") return { ok: false, errors: [ACCOUNT_COPY.onlyWayIn] };
   // Pressed twice, or in two windows: it is disconnected, which is what was asked.
-  return { ok: true, message: ACCOUNT_COPY.disconnected(ACCOUNT_NAMES[provider]) };
+  const said = ACCOUNT_COPY.disconnected(ACCOUNT_NAMES[provider]);
+  return { ok: true, message: done === "gone_until_used" ? `${said} ${ACCOUNT_COPY.connectsAgain}` : said };
 }
