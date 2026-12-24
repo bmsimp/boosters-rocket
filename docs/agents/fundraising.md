@@ -23,7 +23,7 @@ It is the core's, not a plugin. It holds no money and takes none: a credit lower
 
 - `rules.ts` is pure, shared by the forms and the server. `evenSplit()`: whole cents, what is over stays with the club. Every active family or student counts, whoever took part. A share may be lowered, never raised above the split.
 - `comesOff()`: on each ticked line, the smaller of what is owed and what the family has left when its turn comes.
-- **What is left on a payment has one rule, `leftOn()`** (`src/lib/seasons/by-hand.ts`): the amount, less credit used, less what was paid online, never below zero. `partStanding()` gives its words. Home, Season, Pay your dues, the reminder emails, the progress page and every write ask these. Never subtract a credit anywhere else.
+- **What is left on a payment has one rule, `leftOn()`** (`src/lib/seasons/by-hand.ts`): the amount, less credit used, less what was paid online, never below zero. `partStanding()` gives its words. Home, Season, Pay your dues, the reminder emails, the progress page and every write ask these. Never subtract a credit anywhere else. How much too much was paid is `extraOn()`, beside it.
 - "Paid with fundraising credit" only when credit alone covers it; with any money paid online beside it, "Paid". A part reads "$50.00 left of $150.00" with "Fundraising credit: $100.00 off." under it to a parent, and "$100.00 fundraising credit, $50.00 left" to staff. A reminder email says only what is left.
 - With books on, credit used counts as an online payment does (`docs/agents/dues.md`): in full it stays paid, and a part is left to the books' words.
 
@@ -36,7 +36,8 @@ Every write of credit is one transaction, and takes its locks in this order, so 
 3. the fundraiser, for update;
 4. the families whose balances are read or written, by id, for no key update (`lockFamilies()`);
 5. the payment requirement, for update;
-6. its uses, credits and marks.
+6. its uses, credits and marks;
+7. dues payments, by id, for update (`docs/agents/dues.md`, "Mark paid and an open payment"): last, since a payment coming in takes its own lock alone.
 
 - The season's setup and Mark paid lock the requirement (5) before its marks (6). `setRequirementOwed()` returns credit, so it takes 1 and 4 first (`lockCreditOn()`).
 - `startDuesPayment()` holds the records' lock shared, then locks the requirements. So a use of credit and a dues payment for one line take turns: whichever is second works out what is owed again and is refused. Read what is under way before what is paid, so a payment that lands between the two reads is seen.

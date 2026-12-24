@@ -53,7 +53,7 @@ export async function TodayBox({ plugin, requests, forms, shifts, events, messag
   return (
     <Card title="Today" titleId="today-h">
       {items.length === 0 ? <StateWords state="done" words="Nothing needs doing today." /> : (
-        <List>{items.map((i) => (
+        <List className="list-under">{items.map((i) => (
           <ListRow key={i.key} data-today={i.key} status={{ tone: i.tone ?? "due" }} title={i.words} meta={i.detail}
             action={<LinkButton variant="tonal" size="sm" href={i.href}>{i.link}</LinkButton>} />))}</List>
       )}

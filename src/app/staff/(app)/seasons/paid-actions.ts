@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { staffAction, type StaffCtx } from "@/lib/guards";
 import { bulkWords, eachRow, idsFrom, type BulkDone } from "@/lib/bulk";
 import { isUuid } from "@/lib/seasons/ids";
-import { markPaid, unmarkPaid, type MarkInput } from "@/lib/seasons/staff-progress";
+import { markPaid, unmarkPaid, type MarkInput, type MarkShown } from "@/lib/seasons/staff-progress";
 import { rosterMovedWords } from "@/lib/seasons/roster-lock";
 
 // Payments by hand on a payment requirement's progress page (stage 5's slice P5b,
@@ -26,10 +26,19 @@ const mark = (v: unknown): v is MarkInput => {
 const fields = (m: MarkInput): MarkInput => ({ amount: m.amount, paidOn: m.paidOn, note: m.note });
 const refresh = () => revalidatePath("/", "layout");
 
-/** Marks one family or student paid, with the amount, the date and a note for staff. `creditCents`: the fundraising credit the page showed on it. */
-export const markPaidAction = staffAction(PROGRESS, async (ctx, requirementId: string, rosterTag: string, who: string, creditCents: number, input: MarkInput): Promise<Done> => {
-  if (!isUuid(requirementId) || !tag(rosterTag) || !isUuid(who) || !Number.isSafeInteger(creditCents) || creditCents < 0 || !mark(input)) return NOT_FROM_PAGE;
-  const r = await markPaid(requirementId, rosterTag, who, fields(input), op(ctx), creditCents);
+/** What the page showed on the line: the credit and what was paid online, in cents, and the open payment the press closes. */
+const isCents = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
+function shownOf(v: unknown): MarkShown | null {
+  if (typeof v !== "object" || v === null) return null;
+  const { creditCents, paidCents, closes } = v as Record<string, unknown>;
+  return isCents(creditCents) && isCents(paidCents) && (closes === null || isUuid(closes)) ? { creditCents, paidCents, closes } : null;
+}
+
+/** Marks one family or student paid, with the amount, the date and a note for staff. */
+export const markPaidAction = staffAction(PROGRESS, async (ctx, requirementId: string, rosterTag: string, who: string, shown: MarkShown, input: MarkInput): Promise<Done> => {
+  const seen = shownOf(shown);
+  if (!isUuid(requirementId) || !tag(rosterTag) || !isUuid(who) || !seen || !mark(input)) return NOT_FROM_PAGE;
+  const r = await markPaid(requirementId, rosterTag, who, fields(input), op(ctx), seen);
   if (!r.ok) return r;
   refresh();
   return { ok: true, message: "Marked paid. The family sees it as paid now." };
@@ -38,7 +47,7 @@ export const markPaidAction = staffAction(PROGRESS, async (ctx, requirementId: s
 /**
  * Marks many paid at once, with one amount and date for them all: each by markPaid() in its own transaction with its
  * own audit row (src/lib/bulk.ts), so one refused never undoes another; one already marked is skipped, and one with
- * fundraising credit on it is refused, since it owes less than the others.
+ * fundraising credit, or a payment made or under way online, is refused, since it is marked on its own.
  */
 export const markManyPaidAction = staffAction(PROGRESS, async (ctx, requirementId: string, rosterTag: string, who: string[], input: MarkInput): Promise<BulkDone> => {
   const ids = idsFrom(who, isUuid);

@@ -14,6 +14,7 @@ import { DataTable, type Column } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
 import { BulkResults, BulkSelect, Card, Drawer, Select } from "@/app/components/ui";
 import { formatMoney } from "@/lib/cents";
+import { paidCentsOf } from "@/lib/dues/on-lines";
 import { NOT_TRACKED_WORDS } from "@/lib/settings/payments";
 import { DownloadListButton } from "@/app/staff/(app)/download-list-button";
 import { familyProgressPage } from "@/app/staff/(app)/family-pages";
@@ -41,6 +42,14 @@ function MarkWords({ mark }: { mark: NonNullable<ProgressRow["paid"]> }) {
   );
 }
 
+/** What was paid online on a payment, one line each, on which service and when; and one under way. */
+const OnlineWords = ({ online }: { online: ProgressRow["online"] }) => online && (
+  <>
+    {online.paid.map((p) => <span key={p.id} className="when">Paid {formatMoney(p.cents)} on {p.service}, <LocalTime iso={p.at} dateOnly />{p.refundedCents > 0 && `, ${formatMoney(p.refundedCents)} refunded`}</span>)}
+    {online.underWay && <span className="when">{online.underWay.how === "clearing" ? "Bank payment on its way" : online.underWay.how === "short" ? `Only ${formatMoney(online.underWay.takenCents)} of ${formatMoney(online.underWay.totalCents)} came in on ${online.underWay.service}` : `Being paid on ${online.underWay.service} now`}</span>}
+  </>
+);
+
 /** Put it back, for each use of fundraising credit on a payment: where the amount goes, and what is owed again. */
 function PutBack({ name, credit }: { name: string; credit: ProgressRow["credit"] }) {
   return credit.map((u) => (
@@ -60,6 +69,7 @@ function Standing({ row }: { row: ProgressRow }) {
     <>
       <StateWords state={row.state} words={row.words} />
       {row.paid ? <MarkWords mark={row.paid} /> : row.metAt && <span className="when">Ticked <LocalTime iso={row.metAt} />{row.metBy ? ` by ${row.metBy}` : ""}</span>}
+      <OnlineWords online={row.online} />
       {row.waivedAt && <span className="when">Waived <LocalTime iso={row.waivedAt} />{row.waivedBy ? ` by ${row.waivedBy}` : ""}: {row.waivedReason}</span>}
     </>
   );
@@ -95,10 +105,20 @@ export default async function RequirementProgressPage({ params, searchParams }: 
   // Payments by hand (stage 5's slice P5b): Mark paid while the club tracks them so; a mark is undone whatever it tracks.
   const byHand = canChange && payments === "byHand", untracked = payments === "none";
   const owed = r.owedCents ? (r.owedCents / 100).toFixed(2) : "";
-  // One amount fits all of these, so whoever has credit on it, and owes less, is marked on their own.
-  const mayMark = (row: ProgressRow) => !row.paid && !row.metAt && row.credit.length === 0;
-  const unmarked = shown.filter(mayMark), leavesOutCredit = shown.some((row) => !row.paid && row.credit.length > 0 && row.leftCents !== 0);
+  const hasOnline = (row: ProgressRow) => paidCentsOf(row.online) > 0 || Boolean(row.online?.underWay);
+  // One amount fits all of these, so whoever has credit on it, or an online payment, is marked on their own.
+  const onItsOwn = (row: ProgressRow) => row.credit.length > 0 || hasOnline(row);
+  const mayMark = (row: ProgressRow) => !row.paid && !row.metAt && !onItsOwn(row);
+  // Nothing left, or a payment that can't be closed now: Mark paid would be refused.
+  const canMark = (row: ProgressRow) => byHand && !row.metAt && row.leftCents !== 0 && (!row.online?.underWay || row.online.underWay.how === "open");
+  const unmarked = shown.filter(mayMark), leavesOut = { credit: shown.some((row) => !row.paid && row.credit.length > 0 && row.leftCents !== 0), online: shown.some((row) => !row.paid && hasOnline(row) && row.leftCents !== 0) };
   const owedNow = (row: ProgressRow) => row.leftCents ?? r.owedCents ?? 0;
+  /** What the press does: the family sees it as paid, and an open payment is closed first, with all it is for. */
+  const closing = (row: ProgressRow) => {
+    const open = row.online?.underWay;
+    const closes = open && `, and ${open.familyId === String(row.familyId) ? "their" : "another family's"} open payment on ${open.service} closes.${open.others.length > 0 ? ` It was also for ${open.others.join(" and ")}, which they can pay again.` : ""}`;
+    return `The family sees it as paid at once${closes ?? "."}`;
+  };
   const acts = canChange || (canPutBack && rows.some((row) => row.credit.length > 0));
   const table = shown.length > 0 && <DataTable caption={typed ? `Matching "${typed}"` : `Every ${r.appliesTo === "family" ? "family" : "student"} it is asked of`} captionHidden
           className="progress-rows" rows={shown} rowKey={(row) => String(row.id)} select={byHand && unmarked.length > 0 ? { label: (row) => row.name, when: mayMark } : undefined} columns={[
@@ -117,9 +137,9 @@ export default async function RequirementProgressPage({ params, searchParams }: 
                   : <OneButton label="Tick" pendingLabel="Ticking…" act={setTicksAction.bind(null, r.id, rosterTag, [String(row.id)], true)} />)}
                 {r.kind === "payment" && (row.paid
                   ? <UndoPayment name={row.name} act={unmarkPaidAction.bind(null, r.id, rosterTag, String(row.id))} />
-                  : byHand && !row.metAt && !(row.credit.length > 0 && row.leftCents === 0) && <Drawer param="mark" value={String(row.id)} label={`Mark ${row.name} paid`} size="sm"
-                      description={`${r.title}${owedNow(row) > 0 ? `, ${formatMoney(owedNow(row))} ${row.leftCents === null ? "owed" : "left"}` : ""}. The family sees it as paid at once.`}>
-                      <MarkPaidForm name={row.name} amount={owedNow(row) > 0 ? (owedNow(row) / 100).toFixed(2) : owed} today={today} act={markPaidAction.bind(null, r.id, rosterTag, String(row.id), row.credit.reduce((n, c) => n + c.cents, 0))} />
+                  : canMark(row) && <Drawer param="mark" value={String(row.id)} label={`Mark ${row.name} paid`} size="sm"
+                      description={`${r.title}${owedNow(row) > 0 ? `, ${formatMoney(owedNow(row))} ${row.leftCents === null ? "owed" : "left"}` : ""}. ${closing(row)}`}>
+                      <MarkPaidForm name={row.name} amount={owedNow(row) > 0 ? (owedNow(row) / 100).toFixed(2) : owed} today={today} act={markPaidAction.bind(null, r.id, rosterTag, String(row.id), { creditCents: row.credit.reduce((n, c) => n + c.cents, 0), paidCents: paidCentsOf(row.online), closes: row.online?.underWay?.id ?? null })} />
                     </Drawer>)}
                 {untracked ? null : row.waivedAt
                   ? <OneButton label="Remove waiver" pendingLabel="Removing…" act={removeWaiverAction.bind(null, r.id, rosterTag, String(row.id))} />
@@ -175,7 +195,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
         {counts.asked > 0 && shown.length === 0 && !untracked && <Notice tone="info">{typed ? <>Nobody matches &quot;{typed}&quot;{choice ? " with that choice" : ""}.</> : "Nobody has that choice."}</Notice>}
         {table && (byHand && unmarked.length > 0
           ? <BulkSelect pageIds={unmarked.map((row) => String(row.id))} noun={{ one: r.appliesTo, many: noun }}
-              actions={<MarkManyPaid rows={unmarked.map((row) => ({ id: String(row.id), name: row.name }))} noun={{ one: r.appliesTo, many: noun }} amount={owed} today={today} leavesOutCredit={leavesOutCredit}
+              actions={<MarkManyPaid rows={unmarked.map((row) => ({ id: String(row.id), name: row.name }))} noun={{ one: r.appliesTo, many: noun }} amount={owed} today={today} leavesOut={leavesOut}
                 act={markManyPaidAction.bind(null, r.id, rosterTag)} />}>{table}</BulkSelect>
           : table)}
       </section>

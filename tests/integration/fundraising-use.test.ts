@@ -332,9 +332,9 @@ describe("credit already on a payment", () => {
     expect(JSON.stringify(many)).toContain("has fundraising credit on this payment. Mark it paid on its own.");
     expect((await db.select().from(requirementProgress).where(eq(requirementProgress.requirementId, camp))).map((r) => String(r.studentId))).toEqual([String(a2)]);
     // One whose page was opened before the credit was used would record money nobody paid.
-    expect(errorsOf(await markPaidAction(camp, tag!, String(a1), 0, mark))).toContain("changed since you opened this page");
-    for (const bad of [-1, 0.5, "0", null]) expect(await markPaidAction(camp, tag!, String(a1), bad as never, mark)).toMatchObject({ ok: false });
-    expect(await markPaidAction(camp, tag!, String(a1), 10_000, { ...mark, amount: "50" })).toMatchObject({ ok: true });
+    expect(errorsOf(await markPaidAction(camp, tag!, String(a1), { creditCents: 0, paidCents: 0, closes: null }, mark))).toContain("changed since you opened this page");
+    for (const bad of [-1, 0.5, "0", null]) expect(await markPaidAction(camp, tag!, String(a1), { creditCents: bad, paidCents: 0, closes: null } as never, mark)).toMatchObject({ ok: false });
+    expect(await markPaidAction(camp, tag!, String(a1), { creditCents: 10_000, paidCents: 0, closes: null }, { ...mark, amount: "50" })).toMatchObject({ ok: true });
     expect(await rowOf(camp, a1)).toMatchObject({ state: "done", words: "Paid" });
   });
 
