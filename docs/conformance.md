@@ -6,7 +6,7 @@ then brought up to date when step 7's four slices were merged on `parent-portal`
 slice SI-9b (2026-11-21, on `signin/si-9b-passkeys-after-address`), and for stage 5, accounting as a plugin (slice
 P10, 2026-11-28, on `docs/stage5-p10`), and for the club store (2026-12-21, issue #188), and for
 students' health details (2026-12-22, issue #306), and for a new family registering itself (2026-12-22, issue #284), and for
-staff portal sign-in (2026-12-24, issue #454).
+staff portal sign-in (2026-12-24, issue #454), and for the public shop (2026-12-24, issue #463).
 **Against:** `docs/superpowers/specs/2026-11-06-booster-rocket-v1-design.md` (the v1 spec), as the later specs in that
 folder override it (`2026-11-10-parent-email-code-sign-in-design.md`, `2026-11-10-quickbooks-connection-and-roster-design.md`,
 `2026-11-11-parents-from-quickbooks-design.md`, `2026-11-15-documenso-verification.md`, and for setup
@@ -50,7 +50,7 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: signing in | 40 | 0 | 0 | 0 | 4 |
 | Staff sign in with a passkey, or a password and an app | 16 | 0 | 0 | 1 | 2 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
-| The club store | 65 | 3 | 3 | 3 | 3 |
+| The club store | 67 | 3 | 1 | 3 | 4 |
 | Students' health details | 9 | 0 | 0 | 0 | 0 |
 | Outside calendars | 26 | 0 | 0 | 0 | 0 |
 | Signing in the portal | 10 | 0 | 0 | 0 | 0 |
@@ -65,11 +65,11 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Scheduled messages | 10 | 0 | 0 | 0 | 0 |
 | Finding, pinning and stopping messages | 10 | 0 | 0 | 0 | 0 |
 | Fundraising credit | 19 | 0 | 0 | 0 | 0 |
-| **All** | **498** | **6** | **4** | **23** | **11** |
+| **All** | **500** | **6** | **2** | **23** | **12** |
 
-Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), two of the public shop's, still to be built (S.79 and S.80), and one of lending's, which waits for Bill this family (LI.36). The four owner checks of
+Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and one of lending's, which waits for Bill this family (LI.36). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; staff portal sign-in's two, only on
-real devices and in a real mailbox; the store's three, only at Square,
+real devices and in a real mailbox; the store's four, only at Square,
 Stripe and Intuit; the one of notifications, only on real phones;
 and the one of lending, by a person at a door with a phone and a list. The partly built rows, and what each lacks, are listed at the foot
 of this page with a rough size; the changes the step made are under "Fixed in this step", and the roadmap's Known gaps
@@ -591,8 +591,9 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.76 | A shop for anyone with no sign-in, showing only the items staff chose, with their photos; closed until it is opened (S1) | Built; a Square or Stripe item has no photo to show yet (S.13) | `src/app/shop`, `src/lib/store/public-shop.ts`; `public-shop.test.ts` "show only the items staff chose…", "are closed until the setting says open…" |
 | S.77 | No shop page shows anything of a family, or reads a session (7) | Built | `public-shop.test.ts` "show nothing of two families…", "imports nothing itself that reads a session or a family"; `tests/e2e/parent-session.spec.ts` "the public shop sends a signed-in parent nothing of theirs"; `doors.test.ts` "the public shop shows a visitor…" |
 | S.78 | Staff choose which items are sold there, many at once, audited; only for a store in Square or Stripe (3) | Built | `setItemPublic()`; `public-shop.test.ts` "is staff's choice…", "is drawn on Store items only while…" |
-| S.79 | The bag, checkout and a buyer's order (S2) | Missing | Waits for sandbox payments on Square and Stripe (#181) |
-| S.80 | Open the shop, buyers' orders for staff, the receipt, and the removal of a buyer's details (S3) | Missing | After S.63 |
+| S.79 | The bag, checkout and a buyer's order (S2): one order with no family, the service told nothing of the buyer, a press sent twice making one, closed after 30 minutes unpaid, and a page only its signed link opens | Built | `src/lib/store/place.ts`, `shop-checkout.ts`, `shop-order.ts`, `shop-link.ts`; `public-shop-checkout.test.ts` "places one order with no family…", "makes one order of a press sent twice…", "opens by its own signed link alone…", "closes after 30 minutes…"; `store-stripe.test.ts` and `square.test.ts` |
+| S.80 | Open the shop, buyers' orders for staff, the receipt, and the removal of a buyer's details (S3) | Built | `src/lib/store/public-shop-staff.ts`, `receipt-mail.ts`, `buyers.ts`; `public-shop-orders.test.ts` "opens the shop only with how to pick up…", "lists a buyer's order beside a family's…", "goes once, after the order is read back paid…", "go a year after payment, or a week after closing unpaid…" |
+| S.88 | Against Square's sandbox and Stripe's test mode: a buyer's order paid there, and one left unpaid 45 minutes, on each (S2; #181) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, the public shop's checks |
 
 ### In Square
 
@@ -1021,7 +1022,6 @@ credit memos in QuickBooks, is not built. Tests are in `tests/integration/fundra
 | S.13 | A photo from Stripe, copied into the portal as Square's is | An hour or two, once a test-mode answer shows the host Stripe serves an uploaded product image from | `src/plugins/stripe/catalog.ts`, `plugin.ts` |
 | S.15, S.18 | A test for Move up and Move down, and for the staff home's line | An hour or two | `tests/integration/store.test.ts`, `staff-home.test.ts` |
 | S.43 | Stripe Tax on the payment page, for a club that has turned it on | A day: the owner decided on Stripe Tax (2026-12-22), the sales tax spec's slice T2 | `src/plugins/stripe/checkout.ts` |
-| S.79, S.80 | The public shop's bag, checkout, orders and Open the shop | Two slices; the first merges only with sandbox payments recorded (#181) | `src/app/shop/`, `src/lib/store/`, `src/plugins/square/`, `src/plugins/stripe/` |
 
 ## Fixed in this step
 
