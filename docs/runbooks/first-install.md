@@ -279,6 +279,12 @@ docker compose run --rm migrate node tools/scripts/setup-code.mjs --reopen
 
 It prints a new setup code. Open the portal's address, enter it, and fix Step 2, staff sign-in.
 
+If the club has portal sign-in on and every Admin has lost their phone, passkey or password, do the same, then select
+**Get an Admin back in** on that page. Enter the email of someone who is already an Admin, with them beside you: they add
+a new passkey, or choose a password and set up an authenticator app. It works with outgoing mail, Microsoft and Google
+all broken. Their old sign-in then stops working, setup is finished again and the code no longer works, so for a second
+Admin use **Reset sign-in** on Settings, Staff.
+
 ## Stopping and starting
 
 - Stop everything, keeping all data: `docker compose --profile proxy stop` (with forms and this installation's proxy,
