@@ -104,12 +104,15 @@ export type SecondFactorProof = { authenticatorId: string; signedOutSeen: number
  */
 export type PasskeyProof = { passkeyId: string; signedOutSeen: number };
 
-/** The id of the person's newest `parent.sessions.end_all` row ("Sign out everywhere", signin-settings.ts), or 0; with no person, the newest of anyone. */
-export async function newestSignOutEverywhere(q: Pick<typeof db, "select">, parentId: string | null): Promise<number> {
+/** The id of the person's newest row of an action, or 0; with no person, the newest of anyone. */
+async function newestRowOf(action: string, q: Pick<typeof db, "select">, parentId: string | null): Promise<number> {
   const [row] = await q.select({ id: sql<number>`coalesce(max(${auditLog.id}), 0)`.mapWith(Number) }).from(auditLog)
-    .where(and(eq(auditLog.action, "parent.sessions.end_all"), ...(parentId === null ? [] : [eq(auditLog.targetType, "parent"), eq(auditLog.targetId, parentId)])));
+    .where(and(eq(auditLog.action, action), ...(parentId === null ? [] : [eq(auditLog.targetType, "parent"), eq(auditLog.targetId, parentId)])));
   return row?.id ?? 0;
 }
+/** "Sign out everywhere" (signin-settings.ts), and an Admin's reset (signin-reset.ts). */
+export const newestSignOutEverywhere = (q: Pick<typeof db, "select">, parentId: string | null) => newestRowOf("parent.sessions.end_all", q, parentId);
+export const newestSigninReset = (q: Pick<typeof db, "select">, parentId: string | null) => newestRowOf("parent.signin.reset", q, parentId);
 
 /**
  * Who a pending step names (src/lib/auth/parent-signin-step.ts): the person, the address the password was proved with,

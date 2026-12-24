@@ -56,15 +56,17 @@ const holderOf = async (provider: AccountProvider, accountId: string) =>
  * a fixed nobody when no one has), and every refusal is one answer with its reason in its row alone. For one that goes on,
  * under the person's lock: the connection still there, its `last_used_at` set with one `signin.account` row, and their
  * newest "Sign out everywhere" read for the proof. A Google account nobody has, whose address Google vouches for, may be
- * connected first (at Standard), with the same reads whether or not that address is anyone's, and then goes on as any other. `signedOutBefore` is the newest anyone pressed as the return read it
+ * connected first (at Standard), with the same reads whether or not that address is anyone's, and then goes on as any other:
+ * only for a trip that was signing in, which gives `resetBefore`, the newest reset of anyone's as the return read it before it
+ * asked Google (newestSigninReset(q, null)), so a reset of theirs since then refuses it. `signedOutBefore` is the newest anyone pressed as the return read it
  * before it asked the provider (newestSignOutEverywhere(q, null)): one of theirs since then refuses, so a press made while
  * the provider was answering counts. At Strict no device is read: none stands in for a step there.
  */
-export async function checkAccountSignin(provider: AccountProvider, account: CameBack, deviceToken: string | null, ip: string | null, signedOutBefore: number, now = new Date()): Promise<AccountCheck> {
+export async function checkAccountSignin(provider: AccountProvider, account: CameBack, deviceToken: string | null, ip: string | null, signedOutBefore: number, resetBefore: number | null = null, now = new Date()): Promise<AccountCheck> {
   const [settings, on, found] = await Promise.all([getParentSettings(), accountsOn(), holderOf(provider, account.accountId)]);
   let held = found, unmatched: MatchRefusal = "not_connected";
-  if (!held && provider === "google" && account.vouched !== null && on.google && settings.level === "standard" && !parentDoorClosed(settings)) {
-    const match = await connectMatchingAddress(account.vouched, account, ip);
+  if (!held && resetBefore !== null && provider === "google" && account.vouched !== null && on.google && settings.level === "standard" && !parentDoorClosed(settings)) {
+    const match = await connectMatchingAddress(account.vouched, account, ip, resetBefore);
     if (match.ok) held = await holderOf(provider, account.accountId);
     else unmatched = match.reason;
   }

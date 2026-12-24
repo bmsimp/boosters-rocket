@@ -377,6 +377,8 @@ describe("the return to the set-up page", () => {
     expect(r.to).toBe(back("refused")); expect(await reasons()).toEqual(["another_connected"]); expect(await unspent(ana)).toBe(1);
     expect((await setUp(token, "google", { claims: { sub: "g-mine" } })).to).toBe("/");
     expect(await unspent(ana)).toBe(0); expect(await connections()).toHaveLength(1); expect(told()).toEqual([]);
+    expect((await audits("parent.account.setup_link_used")).map((a) => [a.targetId, a.after])).toEqual([[ana.id, { provider: "google" }]]);
+    expect(await audits("parent.account.connected")).toEqual([]);
   });
 
   it.each([
@@ -387,7 +389,7 @@ describe("the return to the set-up page", () => {
     ["a change of sign-in email", moveAna],
     ["the provider turned off", () => turnOff()],
     ["the family closed", () => db.update(guardian).set({ status: "disabled", disabledReason: "removed" }).where(eq(guardian.parentId, ana.id))],
-  ] as [string, () => Promise<unknown>][])("%s while the provider answers, or just before the write, connects nothing and signs nobody in", async (_what, land) => {
+  ] as [string, () => Promise<unknown>][])("%s while the provider answers connects nothing and signs nobody in", async (_what, land) => {
     const s = await press("set-up", "google", { token });
     whileAsked(land);
     const r = await comeBack({ state: stateOf(s.url), code: idp.approve(s.url, CLAIMS.google) }, s.trip);
@@ -431,21 +433,23 @@ describe("the three kinds of trip", () => {
     // A sign-in trip by an account nobody has, in the browser that holds the link: nothing connected, the link good.
     expect((await signIn(CLAIMS.google)).to).toBe("/sign-in?account=refused");
     expect(await connections()).toEqual([]); expect(await unspent(ana)).toBe(1);
-    // A set-up trip's cookie beside a session with the ten-minute proof connects nothing to that session's person.
-    await seedConnectedAccount(ben.id, { provider: "microsoft", accountId: "m-ben" });
-    const { cookie } = { cookie: (await setUp(await mintLink(ben.id, "setup"), "google", { claims: { sub: "g-ben" } })).session };
+    // Ben, signed in with a password and the ten-minute proof: his connecting trip, whatever it is sent, is his alone and spends no link.
+    await seedPassword(ben.authUserId, DOOR_PASSWORD);
+    await seedConnectedAccount(ben.id, { provider: "microsoft", accountId: IDS.microsoft });
+    const { session } = await signIn(CLAIMS.microsoft, "microsoft"); expect(session).not.toBe("");
     await db.update(parentAuthSession).set({ strongAt: new Date() });
-    await blockPerson(ana.id, "Custody order on file.", op);
-    await db.update(parent).set({ blocked: false }).where(eq(parent.id, ana.id));
-    const s = await press("set-up", "google", { token }, cookie);
-    expect(s.said).toEqual({ ok: false, error: "link" }); // a block ends the link for good
-    expect((await connections()).every((c) => c.parentId === ben.id)).toBe(true);
-    // And a connecting trip of Ben's spends no link.
-    const fresh = await mintLink(ana.id, "setup");
-    const start = await postDoor("/portal-account/google/start", { token: fresh }, { cookie });
+    const start = await postDoor("/portal-account/google/start", { token }, { cookie: session });
     const { url } = await start.json() as { url?: string };
-    if (url) await comeBack({ state: stateOf(url), code: idp.approve(url, { sub: "g-9" }) }, `${cookie}; ${cookieNamed(start, "account_trip")}`);
+    expect(url).toBeDefined();
+    await comeBack({ state: stateOf(url!), code: idp.approve(url!, { sub: "g-9" }) }, `${session}; ${cookieNamed(start, "account_trip")}`);
+    const bens = [[ben.id, "google", "g-9", "settings"], [ben.id, "microsoft", IDS.microsoft, "settings"]];
+    expect((await connected()).sort()).toEqual(bens.sort());
     expect(await unspent(ana)).toBe(1);
+    // A set-up trip beside that same session and proof connects nothing to Ben: the link's person, and nobody else.
+    const s = await press("set-up", "google", { token }, session);
+    expect((await comeBack({ state: stateOf(s.url), code: idp.approve(s.url, CLAIMS.google) }, `${session}; ${s.trip}`)).to).toBe("/");
+    expect((await connected()).sort()).toEqual([...bens, [ana.id, "google", "g-1", "set_up_link"]].sort());
+    expect(await unspent(ana)).toBe(0);
   });
 });
 
@@ -498,6 +502,13 @@ describe("a matching Google address", () => {
     expect((await signIn(vouches(gia.email), "google", deviceCookie(d.token))).to).toBe("/");
   });
 
+  it("asks for a passkey the same way", async () => {
+    await seedPasskey(gia.id);
+    const r = await signIn(vouches(gia.email));
+    expect(r.to).toBe("/sign-in?account=passkey"); expect(r.session).toBe(""); expect(await sessions()).toEqual([]);
+    expect(await connected()).toEqual([[gia.id, "google", "g-gia", "matching_address"]]);
+  });
+
   it("needs Google's word that the address is verified, and that Google itself keeps it", async () => {
     const kim = await seedPerson("Kim", "F8", "kim@work.example");
     await refused({ sub: "g", email: gia.email, email_verified: false }, "not_connected");
@@ -515,6 +526,9 @@ describe("a matching Google address", () => {
     await refused({ tid: TID, oid: OID, email: gia.email, email_verified: true, hd: "x" }, "not_connected", "microsoft");
     await strict(); await refused(vouches(gia.email), "not_connected");
     await seedParentSettings({ level: "standard" });
+    // A trip that wasn't signing in gives no reset to compare with, and matches nobody.
+    expect((await checkAccountSignin("google", { accountId: "g-gia", shownEmail: gia.email, vouched: gia.email }, null, null, 0)).ok).toBe(false);
+    expect(await connections()).toEqual([]);
     // From Ana's link, Gia's Google account is Ana's to connect: the link alone names the person.
     expect((await setUp(await mintLink(ana.id, "setup"), "google", { claims: vouches(gia.email) })).to).toBe("/");
     expect(await connected()).toEqual([[ana.id, "google", "g-gia", "set_up_link"]]);
@@ -537,7 +551,7 @@ describe("a matching Google address", () => {
       const seen: string[] = [];
       const select = db.select.bind(db) as (...a: unknown[]) => unknown;
       const spy = vi.spyOn(db, "select").mockImplementation(((...a: unknown[]) => { seen.push(Object.keys((a[0] as object) ?? {}).join()); return select(...a); }) as never);
-      try { expect((await checkAccountSignin("google", { accountId: "g-x", shownEmail: vouched, vouched }, null, null, 0)).ok).toBe(false); } finally { spy.mockRestore(); }
+      try { expect((await checkAccountSignin("google", { accountId: "g-x", shownEmail: vouched, vouched }, null, null, 0, 0)).ok).toBe(false); } finally { spy.mockRestore(); }
       return seen.sort();
     };
     await db.update(parent).set({ blocked: true }).where(eq(parent.id, gia.id));
@@ -550,13 +564,14 @@ describe("a matching Google address", () => {
     ["a change of sign-in email", "not_connected", () => db.update(parent).set({ email: "gia.new@example.com" }).where(eq(parent.id, gia.id))],
     ["the provider turned off", "provider_off", () => turnOff()],
     ["the switch to Strict", "not_connected", () => strictNow()],
+    ["an Admin's reset", "reset_since", () => resetSignin(gia.id, { reason: "Lost phone", calledBack: true }, op)],
     ["sign-ins turned off", "signins_off", () => seedParentSettings({ signin: false })],
     ["the family closed", "no_enabled_guardian", () => db.update(guardian).set({ status: "disabled", disabledReason: "removed" }).where(eq(guardian.parentId, gia.id))],
     ["another Google account connected", "another_connected", () => seedConnectedAccount(gia.id, { accountId: "g-first" })],
     ["the account connected by someone else", "held_by_another", () => seedConnectedAccount(ben.id, { accountId: "g-gia" })],
   ] as [string, string, () => Promise<unknown>][])("%s between the first reads and the locks is refused, writing nothing", async (_what, reason, land) => {
     beforeTheLock(land);
-    expect(await connectMatchingAddress(gia.email, { accountId: "g-gia", shownEmail: gia.email, vouched: gia.email }, null)).toEqual({ ok: false, reason });
+    expect(await connectMatchingAddress(gia.email, { accountId: "g-gia", shownEmail: gia.email, vouched: gia.email }, null, 0)).toEqual({ ok: false, reason });
     expect((await connections()).filter((c) => c.how === "matching_address")).toEqual([]);
     expect(await audits("parent.account.connected")).toEqual([]);
   });
@@ -565,6 +580,7 @@ describe("a matching Google address", () => {
     ["a block", () => blockPerson(gia.id, "Custody order on file.", op)],
     ["the switch to Strict", toStrict],
     ["the provider turned off", () => turnOff()],
+    ["an Admin's reset", () => resetSignin(gia.id, { reason: "Lost phone", calledBack: true }, op)],
     ["a change of sign-in email", () => db.update(parent).set({ email: "gia.new@example.com" }).where(eq(parent.id, gia.id))],
   ] as [string, () => Promise<unknown>][])("%s while Google answers signs nobody in and connects nothing", async (_what, land) => {
     whileAsked(land);

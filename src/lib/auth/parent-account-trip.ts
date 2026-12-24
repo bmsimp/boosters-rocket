@@ -17,7 +17,7 @@ import { connectMyAccount, connectingStops } from "@/lib/parents/connected-accou
 import type { Adder } from "@/lib/parents/passkey-settings";
 import { takeRateLimit } from "@/lib/parents/rate-limit";
 import { parentActor } from "@/lib/parents/sessions";
-import { newestSignOutEverywhere, takeIpLimit } from "@/lib/parents/signin-codes";
+import { newestSignOutEverywhere, newestSigninReset, takeIpLimit } from "@/lib/parents/signin-codes";
 import { hashLinkToken, isLinkToken, linkVerdict } from "@/lib/parents/signin-links";
 import { accountAddress, accountThatCameBack } from "./parent-account-provider";
 import { landingPath, withReturnPath } from "./return-path";
@@ -177,11 +177,11 @@ async function finishSigningIn(trip: AccountTrip | null, provider: AccountProvid
   if (typeof query.code !== "string" || query.code.length === 0 || query.code.length > 4096) return refuse("no_code");
   const stops = await accountDoorStops(provider);
   if (stops) return refuse(stops);
-  const signedOutBefore = await newestSignOutEverywhere(db, null);
+  const [signedOutBefore, resetBefore] = await Promise.all([newestSignOutEverywhere(db, null), newestSigninReset(db, null)]);
   const account = await accountThatCameBack(provider, { code: query.code, nonce: trip.nonce, verifier: trip.verifier });
   if (!account) return refuse("not_verified");
   // A read or write that failed is refused like the rest: its error quotes the account's id, so it goes no further.
-  const check = await checkAccountSignin(provider, account, deviceToken, ip, signedOutBefore).catch(() => null);
+  const check = await checkAccountSignin(provider, account, deviceToken, ip, signedOutBefore, resetBefore).catch(() => null);
   if (check === null) return refuse("not_read");
   return check.ok ? { signIn: check, next: trip.next } : { to: signInAddress("refused", trip.next) };
 }

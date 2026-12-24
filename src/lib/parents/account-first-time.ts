@@ -7,12 +7,14 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { parent, parentAuthUser, parentConnectedAccount, parentSigninToken } from "@/lib/db/schema";
+import { writeAudit } from "@/lib/audit/log";
 import type { CameBack } from "@/lib/auth/parent-account-provider";
 import type { AccountProvider } from "./account-providers";
 import { accountsOn } from "./accounts-on";
 import { recordConnection, tellAccountConnected, type ConnectionRefusal } from "./connected-accounts";
-import { enterableGuardianRows } from "./sessions";
+import { enterableGuardianRows, parentActor } from "./sessions";
 import { getParentSettings, holdParentSettings, parentDoorClosed } from "./settings";
+import { newestSigninReset } from "./signin-codes";
 import { hashLinkToken, linkVerdict, type LinkRefusal } from "./signin-links";
 
 const NOBODY = "00000000-0000-0000-0000-000000000000";
@@ -40,6 +42,8 @@ export async function connectFromLink(provider: AccountProvider, token: string, 
     if (!(await accountsOn(tx))[provider]) return { ok: false as const, reason: "provider_off" as const, who };
     const made = await recordConnection(tx, { parentId: who.id, email: who.email, provider, account, how: "set_up_link", ip });
     if (made !== "made" && made !== "same") return { ok: false as const, reason: made, who };
+    // The connection's own row says how it was made; with nothing to connect, the spent link has one of its own.
+    if (made === "same") await writeAudit({ actor: parentActor(who), action: "parent.account.setup_link_used", targetType: "parent", targetId: who.id, after: { provider }, ip }, tx);
     await tx.update(parentSigninToken).set({ usedAt: now }).where(eq(parentSigninToken.id, verdict.link.tokenId));
     return { ok: true as const, who, made: made === "made" };
   });
@@ -49,7 +53,7 @@ export async function connectFromLink(provider: AccountProvider, token: string, 
 }
 
 /** Why a Google account whose address matches wasn't connected, for its audit row only. */
-export type MatchRefusal = ConnectionRefusal | "not_connected" | "provider_off" | "signins_off" | "no_sign_in_account" | "blocked" | "no_enabled_guardian";
+export type MatchRefusal = ConnectionRefusal | "not_connected" | "reset_since" | "provider_off" | "signins_off" | "no_sign_in_account" | "blocked" | "no_enabled_guardian";
 
 /** The one person whose sign-in address this is, with what decides for them; the same reads when it is nobody's. */
 async function matchedBy(address: string): Promise<{ id: string } | MatchRefusal> {
@@ -66,9 +70,10 @@ async function matchedBy(address: string): Promise<{ id: string } | MatchRefusal
  * Connects a Google account nobody has, on a trip that was signing in, to the one person whose sign-in address Google
  * vouched for (`vouched`, parent-account-provider.ts). The caller has found nobody by the account's fixed id, which always
  * comes first, and asks this only at Standard and never for Microsoft. Everything, the level included, is read again under
- * the parents' settings lock and the person's row before the write. The person's passkey or app is still asked for after it.
+ * the parents' settings lock and the person's row before the write, with any reset of theirs since `resetBefore` (an Admin who
+ * reset them while Google was answering isn't undone by that answer). The person's passkey or app is still asked for after it.
  */
-export async function connectMatchingAddress(vouched: string, account: CameBack, ip: string | null): Promise<{ ok: true } | { ok: false; reason: MatchRefusal }> {
+export async function connectMatchingAddress(vouched: string, account: CameBack, ip: string | null, resetBefore: number): Promise<{ ok: true } | { ok: false; reason: MatchRefusal }> {
   const match = await matchedBy(vouched);
   if (typeof match === "string") return { ok: false, reason: match };
   const done = await db.transaction(async (tx): Promise<{ to: string | null } | MatchRefusal> => {
@@ -79,6 +84,7 @@ export async function connectMatchingAddress(vouched: string, account: CameBack,
     if (parentDoorClosed(settings)) return "signins_off";
     if (settings.level !== "standard" || !live || live.email !== vouched) return "not_connected";
     if (live.blocked) return "blocked";
+    if ((await newestSigninReset(tx, match.id)) > resetBefore) return "reset_since";
     if ((await enterableGuardianRows(match.id, tx)).length === 0) return "no_enabled_guardian";
     const made = await recordConnection(tx, { parentId: match.id, email: live.email, provider: "google", account, how: "matching_address", ip });
     return made === "made" ? { to: live.email } : made === "same" ? { to: null } : made;
