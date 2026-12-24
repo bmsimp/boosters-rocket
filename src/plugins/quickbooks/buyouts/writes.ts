@@ -491,7 +491,7 @@ const tryAtOnce = (item: Item, actor: Actor): Promise<BuyoutStep> => sendBuyoutW
 const forSubject = (t: { studentId: AppStudentId | null }) => (t.studentId === null ? isNull(buyout.studentId) : eq(buyout.studentId, t.studentId));
 
 /** Can a write go now: QuickBooks connected, not waiting for an Admin, and to the company the roster cache came from. */
-async function writable(tx: Tx, realmId: string): Promise<boolean> {
+export async function writable(tx: Tx, realmId: string): Promise<boolean> {
   const [c, source] = await Promise.all([getConnection(tx), getRosterSource(tx)]);
   return Boolean(c?.realmId && c.refreshTokenCiphertext && !errorNeedsAdmin(c.lastError) && source === c.realmId && source === realmId);
 }

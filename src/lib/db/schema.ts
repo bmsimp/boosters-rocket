@@ -854,6 +854,13 @@ export type StoreInvoiceWrite =
   | { op: "store_invoice_create"; orderId: string; customerQboId: string; lines: { itemQboId: string; quantity: number; unitCents: number; description: string }[]; billEmail: string }
   | { op: "store_invoice_void"; orderId: string; invoiceQboId: string; customerQboId: string };
 /**
+ * One family's or student's bill (docs/superpowers/specs/2026-12-21-bill-families-design.md, slice B2): one line of the
+ * product at the amount staff confirmed, the day it is due, the club's day it was asked for (the invoice's own date), and
+ * the bill-to address, all kept with the queued create so every try sends the same invoice. No address: none was on
+ * file, and the invoice has no Pay link. `billId` is `qbo_bill.id`, which the invoice carries in its private note.
+ */
+export type BillWrite = { op: "bill_create"; billId: string; customerQboId: string; itemQboId: string; amountCents: number; dueOn: string; billedOn: string; billEmail?: string };
+/**
  * Everything the write queue holds: the staff roster writes, the buy-out invoice writes and the store invoice writes, as
  * they are sent, in QuickBooks ids. Who an item is for in the app is `write_queue.family_id` and `student_id`, never read from here.
  */
@@ -890,7 +897,7 @@ export type StoreItemChange = { op: "store_item_update"; itemQboId: string; was:
  * spec. `active` is what is asked, `name` the item's as the press found it. `sentVersion` and `keptAt` are as a change's.
  */
 export type StoreItemActive = { op: "store_item_active"; itemQboId: string; active: boolean; name: string; sentVersion?: string; keptAt?: string };
-export type QueuedWrite = RosterWrite | BuyoutWrite | StoreInvoiceWrite | StoreItemWrite | StoreItemChange | StoreItemActive;
+export type QueuedWrite = RosterWrite | BuyoutWrite | StoreInvoiceWrite | StoreItemWrite | StoreItemChange | StoreItemActive | BillWrite;
 
 /**
  * Staff roster writes and buy-out invoice writes that QuickBooks didn't take at the time and may take later (v1 spec §4,
@@ -1496,6 +1503,73 @@ export const buyout = pgTable("buyout", {
   check("buyout_amount", sql`${t.unitCents} > 0 and ${t.units} > 0 and ${t.amountCents} = ${t.unitCents} * ${t.units}`),
 ]);
 export type BuyoutState = (typeof buyout.$inferSelect)["state"];
+
+/**
+ * An invoice the portal makes for a payment, staff having confirmed its amount (docs/superpowers/specs/2026-12-21-bill-families-design.md,
+ * section 5; slice B2): one row a family, or a student for a payment asked of each student. The customer, the product,
+ * the invoice and the company are QuickBooks'; who it is for is the app's own. Whether it is paid isn't kept here: the
+ * invoice says so. At most one live bill a payment and family (`qbo_bill_family_live_uq`) or student
+ * (`qbo_bill_student_live_uq`), so two presses at once make one invoice. A bill ends `refused` (QuickBooks said no, it no
+ * longer fitted when its turn came, or staff gave it up: `last_code`), or `voided` (its invoice was voided in
+ * QuickBooks, or a change of company ended it, its invoice left in the old company's books). A row names its family and
+ * student and is never deleted; it keeps its payment from being removed.
+ */
+export const qboBill = pgTable("qbo_bill", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  requirementId: uuid("requirement_id").references(() => requirement.id, { onDelete: "restrict" }), // the payment; null for a bill to one family (slice B4)
+  familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  studentId: uuid("student_id").references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(), // null for the family's own
+  customerQboId: text("customer_qbo_id").notNull(),
+  itemQboId: text("item_qbo_id").notNull(),
+  realmId: text("realm_id").notNull(),                 // the QuickBooks company the invoice is in
+  amountCents: integer("amount_cents").notNull(),
+  dueOn: date("due_on", { mode: "string" }).notNull(),
+  words: text("words"),                                // what it is for, in staff's words (slice B4); null for a payment's, whose title says so
+  state: text("state", { enum: ["being_made", "made", "being_voided", "voided", "refused", "stuck"] }).notNull(),
+  invoiceQboId: text("invoice_qbo_id"),
+  invoiceNumber: text("invoice_number"),               // QuickBooks' DocNumber, as it answered: shown as text only; null when it gave none
+  invoiceSyncToken: text("invoice_sync_token"),
+  askedBy: uuid("asked_by").notNull(),                 // staff_user.id
+  lastCode: text("last_code"),                         // the last short code from QuickBooks or the portal, never QuickBooks' words
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  uniqueIndex("qbo_bill_family_live_uq").on(t.requirementId, t.familyId).where(sql`state not in ('voided', 'refused') and student_id is null`),
+  uniqueIndex("qbo_bill_student_live_uq").on(t.requirementId, t.studentId).where(sql`state not in ('voided', 'refused') and student_id is not null`),
+  index("qbo_bill_requirement_ix").on(t.requirementId),
+  index("qbo_bill_family_id_ix").on(t.familyId),
+  index("qbo_bill_student_id_ix").on(t.studentId),
+  index("qbo_bill_state_ix").on(t.state),
+  check("qbo_bill_amount", sql`${t.amountCents} > 0 and ${t.amountCents} <= 1000000`),
+  check("qbo_bill_made", sql`${t.state} not in ('made', 'being_voided') or ${t.invoiceQboId} is not null`),
+]);
+export type BillState = (typeof qboBill.$inferSelect)["state"];
+
+/**
+ * What QuickBooks held for one family or student when staff last checked who to bill: nothing for this payment, an
+ * invoice that counts (its number, what is left on it, and how many there are), or, for a student, one raised on the
+ * family's own customer instead, which staff look at themselves.
+ */
+export type BillFound = { as: "none" } | { as: "invoiced" | "on_family"; invoices: number; number: string | null; balanceCents: number };
+/**
+ * The last Check who to bill of one staff member for one payment (the billing spec, section 2): what they typed, and what
+ * QuickBooks held for everyone asked then. Kept here, never taken from the browser: Bill names it by its id, new at every
+ * check, and is refused once what it was made from has changed. Replaced by the next check; the daily clean-up deletes it.
+ */
+export const qboBillCheck = pgTable("qbo_bill_check", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  staffUserId: uuid("staff_user_id").notNull().references(() => staffUser.id, { onDelete: "cascade" }),
+  requirementId: uuid("requirement_id").notNull().references(() => requirement.id, { onDelete: "cascade" }),
+  realmId: text("realm_id").notNull(),
+  itemQboId: text("item_qbo_id").notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  dueOn: date("due_on", { mode: "string" }).notNull(),
+  countFrom: date("count_from", { mode: "string" }).notNull(),
+  paymentDueOn: date("payment_due_on", { mode: "string" }), // the payment's own due date then, which a change of refuses Bill
+  readAt: timestamp("read_at", { withTimezone: true }).notNull(), // when the read of QuickBooks began
+  found: jsonb("found").$type<Record<string, BillFound>>().notNull(), // by the app's own family or student id
+  createdAt: created(),
+}, (t) => [uniqueIndex("qbo_bill_check_uq").on(t.staffUserId, t.requirementId), index("qbo_bill_check_requirement_ix").on(t.requirementId)]);
 
 /* ---- Forms: signed in the portal (docs/superpowers/specs/2026-12-21-signing-design.md) or in a signing service (its section 5; v1 spec §9) ---- */
 

@@ -4,7 +4,7 @@ vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: as
 
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { absenceMail, accountingLink, auditLog, backupRequest, calendarMail, clubEvent, clubMessage, eventAbsence, eventAttendance, family, familyMoney, guardianRequest, registration, registrationAsk, registrationStudent, jobRun, messageFile, messageMail, messageScheduled, messageVersion, messageVersionFile, parentAuthenticator, parentAuthSession, parentBackupCode, parentAuthVerification, qboCallCount, parentDevice, parentEmailChange, parentSigninToken, staffSigninToken, rateLimitEvent, setting, signinCode, staffAuthSession, staffAuthUser, staffAuthVerification, storeItem, storePhoto, student, writeQueue } from "@/lib/db/schema";
+import { absenceMail, accountingLink, auditLog, backupRequest, calendarMail, clubEvent, clubMessage, eventAbsence, eventAttendance, family, familyMoney, guardianRequest, registration, registrationAsk, registrationStudent, jobRun, messageFile, messageMail, messageScheduled, messageVersion, messageVersionFile, parentAuthenticator, parentAuthSession, parentBackupCode, parentAuthVerification, qboBillCheck, qboCallCount, parentDevice, parentEmailChange, parentSigninToken, staffSigninToken, rateLimitEvent, setting, signinCode, staffAuthSession, staffAuthUser, staffAuthVerification, storeItem, storePhoto, student, writeQueue } from "@/lib/db/schema";
 import * as schema from "@/lib/db/schema";
 import { getTableName, is } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
@@ -17,6 +17,7 @@ import { AUTHENTICATOR_SETUP_LIFE_MS } from "@/lib/parents/authenticator";
 import { EMAIL_CHANGE_TTL_MS } from "@/lib/parents/email-change";
 import { ROSTER_JOB } from "@/plugins/quickbooks/books/refresh";
 import { accountingOff, resetDb, seedParent, seedParentSession, seedStaff } from "../helpers/db";
+import { DUES_ITEM, FAR_OFF, seedPayment } from "../helpers/bills";
 import { seedScheduled } from "../helpers/messages";
 import { addToCache, fam } from "../helpers/roster-cache";
 import { recordOfCustomer } from "../helpers/app-records";
@@ -29,7 +30,7 @@ const MONEY_COMPANY = "4620000000000001";
 const NOW = new Date("2026-11-15T12:00:00.000Z");
 const at = (ms: number) => new Date(NOW.getTime() + ms);
 const SEC = 1000, DAY = 86_400_000;
-const NOTHING: CleanupCounts = { staffSessions: 0, parentSessions: 0, signinCodes: 0, signinLinks: 0, staffLinks: 0, unfinishedAuthenticators: 0, spentBackupCodes: 0, rememberedDevices: 0, rateLimitEvents: 0, emailChanges: 0, familyMoney: 0, jobRuns: 0, reminderClaims: 0, writeQueue: 0, verifications: 0, retiredSettings: 0, heldMessageFiles: 0, messageMail: 0, calendarMail: 0, absenceReasons: 0, absences: 0, attendance: 0, absenceMail: 0, backupRequests: 0, heldStorePhotos: 0, shipAddresses: 0, storeMail: 0, callCounts: 0, guardianRequests: 0, registrationAsks: 0, registrations: 0 };
+const NOTHING: CleanupCounts = { staffSessions: 0, parentSessions: 0, signinCodes: 0, signinLinks: 0, staffLinks: 0, unfinishedAuthenticators: 0, spentBackupCodes: 0, rememberedDevices: 0, rateLimitEvents: 0, emailChanges: 0, familyMoney: 0, billChecks: 0, jobRuns: 0, reminderClaims: 0, writeQueue: 0, verifications: 0, retiredSettings: 0, heldMessageFiles: 0, messageMail: 0, calendarMail: 0, absenceReasons: 0, absences: 0, attendance: 0, absenceMail: 0, backupRequests: 0, heldStorePhotos: 0, shipAddresses: 0, storeMail: 0, callCounts: 0, guardianRequests: 0, registrationAsks: 0, registrations: 0 };
 const clean = (now = NOW) => db.transaction((tx) => cleanUp(tx, now));
 
 async function staffSession(id: string, expiresAt: Date) {
@@ -221,6 +222,16 @@ describe("the daily clean-up deletes only what is past use", () => {
     const kept = await change(3, at(SEC), at(-SEC));
     expect(await clean()).toEqual({ ...NOTHING, emailChanges: 2 });
     expect(await ids(db.select({ id: parentEmailChange.id }).from(parentEmailChange))).toEqual([edge, kept].sort());
+  });
+
+  it("checks of who to bill: one read over a day ago goes, a newer one stays", async () => {
+    const requirementId = await seedPayment(), staff = [await seedStaff({ email: "ada@club.org" }), await seedStaff({ email: "bo@club.org" })];
+    const check = async (who: number, readAt: Date) => (await db.insert(qboBillCheck).values({ staffUserId: staff[who]!.id, requirementId, realmId: MONEY_COMPANY, itemQboId: DUES_ITEM, amountCents: 15000, dueOn: FAR_OFF,
+      countFrom: "2026-08-01", readAt, found: {} }).returning({ id: qboBillCheck.id }))[0]!.id;
+    await check(0, at(-DAY - SEC));
+    const kept = await check(1, at(-DAY));
+    expect(await clean()).toEqual({ ...NOTHING, billChecks: 1 });
+    expect(await ids(db.select({ id: qboBillCheck.id }).from(qboBillCheck))).toEqual([kept]);
   });
 
   it("money: figures for a family whose customer the roster cache no longer holds go; a family still in it keeps its own", async () => {
@@ -553,7 +564,7 @@ describe("a run of the clean-up", () => {
   it("says what it removed in plain words", () => {
     expect(describeCleanup(NOTHING)).toBe("Nothing to remove.");
     expect(describeCleanup({ ...NOTHING, staffSessions: 1 })).toBe("Removed 1 expired staff session.");
-    expect(describeCleanup({ staffSessions: 2, parentSessions: 1, signinCodes: 3, signinLinks: 0, staffLinks: 0, unfinishedAuthenticators: 0, spentBackupCodes: 0, rememberedDevices: 0, rateLimitEvents: 4, emailChanges: 1, familyMoney: 1, jobRuns: 5, reminderClaims: 0, writeQueue: 0, verifications: 0, retiredSettings: 0, heldMessageFiles: 0, messageMail: 0, calendarMail: 0, absenceReasons: 0, absences: 0, attendance: 0, absenceMail: 0, backupRequests: 0, heldStorePhotos: 0, shipAddresses: 0, storeMail: 0, callCounts: 0, guardianRequests: 0, registrationAsks: 0, registrations: 0 }))
+    expect(describeCleanup({ staffSessions: 2, parentSessions: 1, signinCodes: 3, signinLinks: 0, staffLinks: 0, unfinishedAuthenticators: 0, spentBackupCodes: 0, rememberedDevices: 0, rateLimitEvents: 4, emailChanges: 1, familyMoney: 1, billChecks: 0, jobRuns: 5, reminderClaims: 0, writeQueue: 0, verifications: 0, retiredSettings: 0, heldMessageFiles: 0, messageMail: 0, calendarMail: 0, absenceReasons: 0, absences: 0, attendance: 0, absenceMail: 0, backupRequests: 0, heldStorePhotos: 0, shipAddresses: 0, storeMail: 0, callCounts: 0, guardianRequests: 0, registrationAsks: 0, registrations: 0 }))
       .toBe("Removed 2 expired staff sessions, 1 expired parent session, 3 sign-in codes, 4 rate-limit records, 1 expired email change, 1 set of figures for a family no longer in the roster and 5 old job records.");
     expect(describeCleanup({ ...NOTHING, reminderClaims: 3 })).toBe("Removed 3 reminder records older than a year.");
   });

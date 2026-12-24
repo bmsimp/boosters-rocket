@@ -54,7 +54,7 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
   const payments = (await paymentTracking()).kind;
   // The books' boxes are the accounting plugin's (slice P7): the product or service a payment is met by, and the buy-out.
   const books = await accountingOn();
-  const ask = { requirementId: r.id, appliesTo: r.appliesTo, unit: r.amountUnit, rosterTag, canChange };
+  const ask = { requirementId: r.id, appliesTo: r.appliesTo, unit: r.amountUnit, rosterTag, canChange, mayBill: can(ctx.effective, "Finance.Invoices.ReadWrite") };
   const paidBy = r.kind === "payment" && payments === "books" ? await books?.slots["seasons.requirementBoxes"]?.payment(ask) : null;
   const each = r.appliesTo === "family" ? "each family" : "each student";
   const offersBuyouts = Boolean(books?.slots["volunteer.requirementOffers"]);

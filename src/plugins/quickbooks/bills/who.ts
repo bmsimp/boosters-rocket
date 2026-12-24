@@ -1,0 +1,68 @@
+// Staff and worker only: everyone a payment is asked of, as billing needs them (the billing spec, sections 2 and 6): each
+// family or student with the customer an invoice would be raised on, why one can't be billed, and the address its invoice
+// would carry. The one place that says who may be billed: the check reads it before QuickBooks is asked, Bill reads it
+// again under the roster lock, and a send reads it once more for its own bill (./writes.ts).
+import "server-only";
+import { and, asc, eq, inArray, isNotNull, ne } from "drizzle-orm";
+import { db, type Tx } from "@/lib/db/client";
+import { family, guardian, parent, qboCustomer, student, type requirement } from "@/lib/db/schema";
+import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
+import { recordNameWords } from "@/lib/families/words";
+import { everyCover, everyRecorded } from "@/lib/seasons/everyone";
+import { isCovered } from "@/lib/seasons/progress";
+import { toRequirement } from "@/lib/seasons/recorded";
+import { isBillEmail } from "@/plugins/quickbooks/connection/client";
+import { connectedToAnotherCompany, linksOf } from "@/plugins/quickbooks/links/links";
+import { familiesCustomers } from "@/plugins/quickbooks/money/stored";
+
+/** Why someone asked for a payment can't be billed: no link, its customer inactive, or its customer under another family in QuickBooks. */
+export type CantBill = "unlinked" | "inactive" | "moved";
+export type Asked = {
+  /** The app's own family or student, as the payment is asked of it. */
+  id: string; familyId: AppFamilyId; studentId: AppStudentId | null; name: string; familyName: string;
+  /** Who an invoice is raised on, or null with why not. */
+  customerQboId: string | null; cant: CantBill | null;
+  /** The customers whose invoices are the family's, the family's own first: all of them count for a family's payment. */
+  familyCustomers: string[];
+  waived: boolean;
+  /** The customer's own address in QuickBooks, else the sign-in address of the guardian added first; null for neither, and then no Pay link. */
+  email: string | null;
+};
+
+const COLLATOR = new Intl.Collator("en", { sensitivity: "base" });
+/** The first address QuickBooks can take in a customer's email field, which may hold several. */
+const firstUsable = (field: string | null | undefined) => field?.split(/[\s,;]+/).find(isBillEmail) ?? null;
+
+/** Everyone this payment is asked of now, waived ones too, by name; with `only`, that family's or student's own answer alone. */
+export async function everyoneAsked(r: typeof requirement.$inferSelect, tx?: Tx, only?: { familyId: AppFamilyId; studentId: AppStudentId | null }): Promise<Asked[]> {
+  if (await connectedToAnotherCompany(tx)) return [];
+  const q = tx ?? db;
+  const families = await q.select({ id: family.id, name: family.name }).from(family).where(and(eq(family.active, true), only ? eq(family.id, only.familyId) : undefined));
+  const familyName = new Map(families.map((f) => [String(f.id), recordNameWords(f.name, "family")]));
+  const students = r.appliesTo === "family" ? [] : (await q.select({ id: student.id, familyId: student.familyId, name: student.name }).from(student)
+    .where(and(eq(student.active, true), isNotNull(student.familyId), only?.studentId ? eq(student.id, only.studentId) : undefined))).filter((s) => familyName.has(String(s.familyId)));
+  const covers = await everyCover([r], tx), asked = toRequirement(r, covers);
+  const waived = new Set((await everyRecorded([r.id], tx)).filter((x) => x.waivedAt !== null).map((x) => String(x.subjectId)));
+  const links = await linksOf({ families: families.map((f) => f.id), students: students.map((s) => s.id) }, tx);
+  const trees = await familiesCustomers([...links.customerOfFamily.values()], tx);
+  const customerIds = [...new Set([...links.customerOfFamily.values(), ...links.customerOfStudent.values()])];
+  const customers = new Map((customerIds.length ? await q.select({ qboId: qboCustomer.qboId, active: qboCustomer.active, email: qboCustomer.email }).from(qboCustomer).where(inArray(qboCustomer.qboId, customerIds)) : [])
+    .map((c) => [c.qboId, c]));
+  const guardians = families.length === 0 ? [] : await q.select({ familyId: guardian.familyId, email: parent.email }).from(guardian).innerJoin(parent, eq(parent.id, guardian.parentId))
+    .where(and(inArray(guardian.familyId, families.map((f) => f.id)), ne(guardian.status, "disabled"), eq(parent.blocked, false))).orderBy(asc(guardian.createdAt), asc(guardian.id));
+  const firstGuardian = new Map<string, string>();
+  for (const g of guardians) if (!firstGuardian.has(String(g.familyId)) && isBillEmail(g.email)) firstGuardian.set(String(g.familyId), g.email);
+
+  const of = (who: { id: AppFamilyId | AppStudentId; familyId: AppFamilyId; studentId: AppStudentId | null; name: string }): Asked => {
+    const familyCustomer = links.customerOfFamily.get(who.familyId) ?? null, tree = familyCustomer === null ? undefined : trees.get(familyCustomer);
+    const own = who.studentId === null ? familyCustomer : links.customerOfStudent.get(who.studentId) ?? null;
+    const cant: CantBill | null = familyCustomer === null || own === null ? "unlinked" : !tree || !customers.get(own)?.active ? "inactive" : !tree.customers.has(own) ? "moved" : null;
+    return { id: String(who.id), familyId: who.familyId, studentId: who.studentId, name: who.name, familyName: familyName.get(String(who.familyId))!, customerQboId: cant === null ? own : null, cant,
+      familyCustomers: tree ? [...tree.customers.keys()] : [], waived: waived.has(String(who.id)),
+      email: cant === null ? firstUsable(customers.get(own!)?.email) ?? firstGuardian.get(String(who.familyId)) ?? null : null };
+  };
+  const everyone = r.appliesTo === "family" ? families.map((f) => ({ id: f.id, familyId: f.id, studentId: null, name: familyName.get(String(f.id))! }))
+    : students.map((s) => ({ id: s.id, familyId: s.familyId!, studentId: s.id, name: recordNameWords(s.name, "student") }));
+  return everyone.filter((w) => isCovered(asked, w.id)).map(of)
+    .sort((a, b) => COLLATOR.compare(a.name, b.name) || COLLATOR.compare(a.familyName, b.familyName) || (a.id < b.id ? -1 : 1));
+}

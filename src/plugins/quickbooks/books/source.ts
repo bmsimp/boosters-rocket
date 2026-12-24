@@ -4,6 +4,7 @@ import { familyMoney, jobRun, qboCustomer, qboCustomerType, setting, writeQueue 
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { clearMoneyRecords } from "@/plugins/quickbooks/money/company-change";
 import { endBuyoutsOfEarlierCompany } from "@/plugins/quickbooks/buyouts/company-change";
+import { endBillsOfEarlierCompany } from "@/plugins/quickbooks/bills/company-change";
 import { endStoreInvoicesOfEarlierCompany } from "@/plugins/quickbooks/store/company-change";
 import { clearCheckRecords } from "@/plugins/quickbooks/sandbox-check/view";
 import { endLinksOfEarlierCompany } from "@/lib/families/company-change";
@@ -167,6 +168,8 @@ export async function clearRosterOfOtherCompanyLocked(tx: Tx, realmId: string, o
   await endBuyoutsOfEarlierCompany(tx, at);
   // So does every live store invoice, and each store item's product is cleared (an id of the old company's).
   await endStoreInvoicesOfEarlierCompany(tx, at);
+  // And every live bill, its invoice left in the old company's books.
+  await endBillsOfEarlierCompany(tx, at);
   // Every queue item still to go, whatever its kind, is given up: its ids are the old company's, and it is never sent
   // there now. One done or given up already is kept as it was.
   const now = new Date();

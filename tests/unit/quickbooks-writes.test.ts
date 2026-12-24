@@ -58,7 +58,7 @@ const MAY_SAVE = [CONTACT_EDITS, "src/app/(parent)/family/details/actions.ts"];
 const CONTACT_EDITS_EXPORTS = ["CONTACT_COPY", "ContactView", "SaveContactResult", "loadMyContact", SAVE, "saveDetails", "SaveDetailsOutcome"];
 /** Every write the client sends, by its function's name: the contact edits name none of them (stage 3's slice 11a). */
 const CLIENT_WRITES = ["qboUpdateCustomerContact", "qboUpdateCustomerEmail", "qboCreateCustomer", "qboRenameCustomer", "qboMoveCustomer", "qboSetCustomerActive",
-  "qboCreateInvoice", "qboVoidInvoice", "qboCreateStoreInvoice"];
+  "qboCreateInvoice", "qboVoidInvoice", "qboCreateStoreInvoice", "qboCreateBillInvoice"];
 
 /**
  * The second write, decided in the slice brief of 2026-11-16 (roadmap step 5): a parent's own sign-in email, a sparse
@@ -226,6 +226,18 @@ const MAY_SEND_VOID = [CLIENT, BUYOUT_WRITER, CHECK_WRITER, STORE_WRITER];
 const STORE_SEND = "sendStoreWrite";
 const MAY_STORE_SEND = [STORE_WRITER, "src/plugins/quickbooks/writes/queue.ts"];
 /**
+ * A bill's invoice (the billing spec, slice B2, issue #468): one line, a due date and a transaction date, sent by the
+ * same private sender, named only by the client, the bills' writer and the check. Only the writer and the queue's job
+ * reach its send, so nobody waits on QuickBooks while billing. No void: slice B3's.
+ */
+const BILL_INVOICE_WRITE = "qboCreateBillInvoice";
+const BILL_WRITER = "src/plugins/quickbooks/bills/writes.ts";
+const MAY_SEND_BILL_INVOICE = [CLIENT, BILL_WRITER, CHECK_WRITER];
+const BILL_SEND = "sendBill";
+const MAY_BILL_SEND = [BILL_WRITER, "src/plugins/quickbooks/writes/queue.ts"];
+/** Where a bill's create is queued, with the address its invoice carries: the customer's own, else the first guardian's (./who.ts), never the browser's. */
+const BILL_PRESS = "src/plugins/quickbooks/bills/press.ts";
+/**
  * The bill-to address in the store's writer: named twice and nowhere else in it. Once to put the sign-in address of the
  * guardian who placed the order (its `placed_by`, the session's own at checkout) on the queued create, in
  * beginStoreCheckout(), and once to send the address that item carries, in sendStoreWrite().
@@ -275,15 +287,18 @@ function buyoutBillEmailProblems(source: string): string[] {
   return problems;
 }
 /** Which body each invoice write sends. */
-const INVOICE_BODY = { qboCreateInvoice: "create", qboVoidInvoice: "void", qboCreateStoreInvoice: "storeCreate" } as const;
+const INVOICE_BODY = { qboCreateInvoice: "create", qboVoidInvoice: "void", qboCreateStoreInvoice: "storeCreate", qboCreateBillInvoice: "billCreate" } as const;
 /** The fields the invoice writes' bodies can carry, in the order INVOICE_WRITES writes them. */
 // `BillEmail` (with its `Address`) was added on purpose on 2026-11-17, named in that slice's brief: the check of the
 // portal's requests sends one on its Pay link probe. After its second run the owner decided, the same day, that a
 // buy-out invoice carries the sign-in address of the guardian who chose it; nobody else gives one (the test below).
 // The store order's invoice (slice P3, named in its brief) adds a line's `Description` and `AllowOnlineCreditCardPayment`.
+// A bill's (issue #468, named in its brief) adds `TxnDate` and `DueDate`.
 const INVOICE_BODY_FIELDS = ["CustomerRef", "Line", "DetailType", "Amount", "SalesItemLineDetail", "ItemRef", "Qty", "UnitPrice", "PrivateNote", "AllowOnlineACHPayment", "EmailStatus",
   "BillEmail", "Address",
   "CustomerRef", "Line", "DetailType", "Amount", "Description", "SalesItemLineDetail", "ItemRef", "Qty", "UnitPrice", "PrivateNote", "AllowOnlineACHPayment", "AllowOnlineCreditCardPayment",
+  "EmailStatus", "BillEmail", "Address",
+  "CustomerRef", "Line", "DetailType", "Amount", "SalesItemLineDetail", "ItemRef", "Qty", "UnitPrice", "TxnDate", "DueDate", "PrivateNote", "AllowOnlineACHPayment", "AllowOnlineCreditCardPayment",
   "EmailStatus", "BillEmail", "Address",
   "Id", "SyncToken"];
 
@@ -454,9 +469,9 @@ function invoiceBodyProblems(constant: string): string[] {
   if (fields.join() !== INVOICE_BODY_FIELDS.join()) problems.push(`the bodies carry ${fields.join(", ")}`);
   if (constant.includes("...")) problems.push("a body spreads something in");
   if (/\[[^\]]*\]\s*:/.test(constant)) problems.push("a body has a computed key");
-  if (!constant.includes("create: (c: InvoiceCreate) => ({") || !constant.includes("storeCreate: (c: StoreInvoiceCreate) => ({")
+  if (!constant.includes("create: (c: InvoiceCreate) => ({") || !constant.includes("storeCreate: (c: StoreInvoiceCreate) => ({") || !constant.includes("billCreate: (c: BillInvoiceCreate) => ({")
     || !constant.includes("void: (invoiceId: string, syncToken: string) => ({ Id: invoiceId, SyncToken: syncToken }),")) problems.push("a body is built from something else");
-  if ([...constant.matchAll(/EmailStatus: "NotSet"/g)].length !== 2) problems.push("QuickBooks may email the invoice");
+  if ([...constant.matchAll(/EmailStatus: "NotSet"/g)].length !== 3) problems.push("QuickBooks may email the invoice");
   return problems;
 }
 
@@ -478,7 +493,7 @@ function bodyProblems(constant: string): string[] {
 }
 
 /** Every write the client offers, as the check calls them. */
-const ALL_WRITES = [WRITE, EMAIL_WRITE, ...ROSTER_WRITES, ...INVOICE_WRITE_FUNCTIONS, STORE_INVOICE_WRITE];
+const ALL_WRITES = [WRITE, EMAIL_WRITE, ...ROSTER_WRITES, ...INVOICE_WRITE_FUNCTIONS, STORE_INVOICE_WRITE, BILL_INVOICE_WRITE];
 /** The guard every write of the check goes through first, and what it must refuse, written out. */
 const CHECK_GUARD = "async function allowed(run: CheckRun, targets: Target[]): Promise<void> {";
 const GUARD_REFUSES = [`if (environmentOf(c, c.tokenMode) !== "sandbox") throw`, "if (c.realmId !== run.realmId) throw",
@@ -874,7 +889,7 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
     });
   });
 
-  describe("and the buy-out invoice writes, the only invoices the portal makes (roadmap step 6)", () => {
+  describe("and the invoice writes: a buy-out's, a store order's and a bill's (roadmap step 6)", () => {
     const naming = (name: string) => everything.filter((s) => new RegExp(`\\b${name}\\b`).test(code(s.text))).map((s) => s.file).sort();
     const writer = code(everything.find((s) => s.file === BUYOUT_WRITER)?.text ?? "");
 
@@ -883,12 +898,12 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
       expect(methodsIn(sender).map((m) => m.is)).toEqual(["POST"]);
       expect(sender).toContain("/${INVOICE_WRITES.path}`");
       expect(sender).toContain(`url.searchParams.set("operation", INVOICE_WRITES.voidOperation)`);
-      expect([...client.matchAll(/\bsendInvoiceWrite\b/g)]).toHaveLength(1 + INVOICE_WRITE_FUNCTIONS.length + 1);
+      expect([...client.matchAll(/\bsendInvoiceWrite\b/g)]).toHaveLength(1 + INVOICE_WRITE_FUNCTIONS.length + 2);
       expect(client).not.toMatch(/export\s+(async\s+)?function\s+sendInvoiceWrite|export\s*\{[^}]*sendInvoiceWrite/);
     });
 
     it("each build their body from INVOICE_WRITES, refuse an id that isn't one, and carry nothing but their fields", () => {
-      for (const name of [...INVOICE_WRITE_FUNCTIONS, STORE_INVOICE_WRITE]) {
+      for (const name of [...INVOICE_WRITE_FUNCTIONS, STORE_INVOICE_WRITE, BILL_INVOICE_WRITE]) {
         const body = bodyOf(name);
         expect(body, name).toContain(`return sendInvoiceWrite(INVOICE_WRITES.${INVOICE_BODY[name as keyof typeof INVOICE_BODY]}(`);
         expect(body, name).toMatch(/if \(!isQboId\(/);
@@ -909,6 +924,12 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
       expect(naming(STORE_SEND)).toEqual([...MAY_STORE_SEND].sort());
       const storeSend = store.slice(store.indexOf(`export async function ${STORE_SEND}(`), store.indexOf("\nasync function queueItem("));
       for (const name of [STORE_INVOICE_WRITE, "qboVoidInvoice"]) expect(storeSend, name).toMatch(new RegExp(`\\b${name}\\(`));
+      // A bill's invoice (issue #468): its create, named twice in its writer, and no void.
+      expect(naming(BILL_INVOICE_WRITE), "A new caller is a decision for a slice brief, not a fix made in passing.").toEqual([...MAY_SEND_BILL_INVOICE].sort());
+      const bills = code(everything.find((s) => s.file === BILL_WRITER)?.text ?? "");
+      expect([...bills.matchAll(new RegExp(`\\b${BILL_INVOICE_WRITE}\\b`, "g"))]).toHaveLength(2);
+      expect(naming(BILL_SEND)).toEqual([...MAY_BILL_SEND].sort());
+      expect(bills.slice(bills.indexOf(`export async function ${BILL_SEND}(`), bills.indexOf("export async function giveUpBill("))).toMatch(new RegExp(`\\b${BILL_INVOICE_WRITE}\\(`));
       expect(naming(BUYOUT_SEND)).toEqual([...MAY_BUYOUT_SEND].sort());
       for (const ask of BUYOUT_ASKS) expect(naming(ask), ask).toEqual([...MAY_BUYOUT_ASK].sort());
       // Both writes are called inside the module's send, and nowhere else in it.
@@ -922,10 +943,16 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
       // guardian who chose the buy-out, from their session, kept with the queued create (its type, in the schema). Nobody else.
       const giving = everything.filter((s) => s.file !== CLIENT && /\bbillEmail\b/.test(code(s.text))).map((s) => s.file).sort();
       expect(giving, "billEmail is a bill-to address QuickBooks keeps. A new giver is a decision for a slice brief, not a fix made in passing.")
-        .toEqual([CHECK_WRITER, `${CHECK_FOLDER}run.ts`, BUYOUT_WRITER, STORE_WRITER, SCHEMA].sort());
-      // In the schema it is the queued creates' field alone: a buy-out's, and a store order's (slice P3).
+        .toEqual([CHECK_WRITER, `${CHECK_FOLDER}run.ts`, BUYOUT_WRITER, STORE_WRITER, BILL_WRITER, BILL_PRESS, SCHEMA].sort());
+      // In the schema it is the queued creates' field alone: a buy-out's, a store order's (slice P3), and a bill's (issue #468).
       const schema = code(everything.find((s) => s.file === SCHEMA)!.text);
-      expect([...schema.matchAll(/\bbillEmail\b/g)]).toHaveLength(2);
+      expect([...schema.matchAll(/\bbillEmail\b/g)]).toHaveLength(3);
+      expect(schema).toMatch(/\{ op: "bill_create"; [^}\n]*; billEmail\?: string \}/);
+      // A bill's: put on the queued create from the library's own answer of who may be billed, and that item's address sent.
+      const press = code(everything.find((s) => s.file === BILL_PRESS)!.text), billSend = code(everything.find((s) => s.file === BILL_WRITER)!.text);
+      expect([...press.matchAll(/\bbillEmail\b[^,)}\n]*/g)].map((x) => x[0].trim())).toEqual(["billEmail: email"]);
+      expect(press).toContain("email: a!.email }));");
+      expect([...billSend.matchAll(/\bbillEmail\b[^,)}\n]*/g)].map((x) => x[0].trim())).toEqual(["billEmail: w.billEmail"]);
       expect(schema).toMatch(/\{ op: "invoice_create"; [^}\n]*; billEmail\?: string \}/);
       expect(schema).toMatch(/\{ op: "store_invoice_create"; .*; billEmail: string \}/);
       // In the store's writer: the ordering guardian's own address put on the queued create, and that item's address sent.

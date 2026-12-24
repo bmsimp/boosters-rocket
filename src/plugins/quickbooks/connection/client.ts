@@ -820,6 +820,9 @@ export type StoreInvoiceCreate = {
   billEmail: string;
 };
 
+/** One bill's invoice as it is asked for (the billing spec, slice B2): what BillWrite in src/lib/db/schema.ts holds. */
+export type BillInvoiceCreate = { customerQboId: string; itemQboId: string; amountCents: number; dueOn: string; billedOn: string; billId: string; billEmail?: string };
+
 /** A count of cents as QuickBooks writes an amount: dollars, as a number with at most two decimals. The one place cents leave the portal. */
 const qboAmount = (cents: number): number => cents / 100;
 
@@ -881,6 +884,29 @@ export const INVOICE_WRITES = {
     AllowOnlineACHPayment: true, AllowOnlineCreditCardPayment: true, EmailStatus: "NotSet",
     BillEmail: { Address: c.billEmail },
   }),
+  /**
+   * A bill's invoice (the billing spec, slice B2), NOT YET TRIED AGAINST A REAL QUICKBOOKS COMPANY. From Intuit's own
+   * pages, read on 2026-12-24 (developer.intuit.com, the Invoice reference and "Create basic invoices"); the check of the
+   * portal's requests makes one (`bill_invoice_create`) to confirm, with `minorversion` 75:
+   *   1. `DueDate` comes back as sent. The page says only what happens without one (the terms' days after the
+   *      transaction date), never that one sent is kept;
+   *   2. `TxnDate` comes back as sent, the club's day; without one QuickBooks uses its own server's;
+   *   3. `InvoiceLink` comes back: "generated only for invoices with online payment enabled and having a valid customer
+   *      email address". Both `AllowOnline...` flags are true when left out, where the company allows them, so a card
+   *      payment is refused by name: bank payment only, as a buy-out's;
+   *   4. `EmailStatus` stays NotSet and nothing is emailed. The page says invoices "are automatically sent to the
+   *      customer" for a US company that takes online payments and has turned on "Automatically send imported invoices"
+   *      (Account Settings, Sales): the portal can't see or stop that setting, so the runbook has a person look at it;
+   *   5. an inactive customer or product answers with a Fault, code "2500".
+   */
+  billCreate: (c: BillInvoiceCreate) => ({
+    CustomerRef: { value: c.customerQboId },
+    Line: [{ DetailType: "SalesItemLineDetail", Amount: qboAmount(c.amountCents), SalesItemLineDetail: { ItemRef: { value: c.itemQboId }, Qty: 1, UnitPrice: qboAmount(c.amountCents) } }],
+    TxnDate: c.billedOn, DueDate: c.dueOn,
+    PrivateNote: `Boosters Rocket bill ${c.billId}`,
+    AllowOnlineACHPayment: true, AllowOnlineCreditCardPayment: false, EmailStatus: "NotSet",
+    BillEmail: c.billEmail === undefined ? undefined : { Address: c.billEmail },
+  }),
   void: (invoiceId: string, syncToken: string) => ({ Id: invoiceId, SyncToken: syncToken }),
   /** The query parameter that makes a POST of `void`'s body a void (`operation=void`). */
   voidOperation: "void",
@@ -888,6 +914,8 @@ export const INVOICE_WRITES = {
   notePrefix: "Booster Rocket buy-out ",
   /** What a store order's private note starts with; the order's id follows it. */
   storeNotePrefix: "Boosters Rocket store order ",
+  /** What a bill's private note starts with; the bill's id follows it. */
+  billNotePrefix: "Boosters Rocket bill ",
   faults: { stale: "5010" },
 } as const;
 
@@ -946,6 +974,19 @@ export async function qboCreateInvoice(c: InvoiceCreate, o: QboRosterWriteOption
   if (!Number.isSafeInteger(c.units) || c.units < 1 || c.units > 1000 || !Number.isSafeInteger(c.unitCents) || c.unitCents < 1 || c.unitCents > 10_000_000) throw new QboError("That amount can't be sent.", "bad_amount");
   if (c.billEmail !== undefined && (typeof c.billEmail !== "string" || c.billEmail.length > 100 || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(c.billEmail))) throw new QboError("That email address can't be sent.", "bad_email");
   return sendInvoiceWrite(INVOICE_WRITES.create(c), false, o);
+}
+
+/** An address QuickBooks can take as an invoice's bill-to: one address, of 100 characters at most. */
+export const isBillEmail = (v: unknown): v is string => typeof v === "string" && v.length <= 100 && /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(v);
+/** The most one bill may ask for: $10,000.00, so a slip of the finger is caught (the billing spec, section 6). */
+export const BILL_MAX_CENTS = 1_000_000;
+/** Makes one bill's invoice (the billing spec, slice B2): one line of the product, due on the day staff chose, carrying the bill's id in its private note. */
+export async function qboCreateBillInvoice(c: BillInvoiceCreate, o: QboRosterWriteOptions): Promise<Record<string, unknown>> {
+  if (!isQboId(c.customerQboId) || !isQboId(c.itemQboId) || !isUuidText(c.billId)) throw badInvoiceId();
+  if (!Number.isSafeInteger(c.amountCents) || c.amountCents < 1 || c.amountCents > BILL_MAX_CENTS) throw new QboError("That amount can't be sent.", "bad_amount");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(c.dueOn) || !/^\d{4}-\d{2}-\d{2}$/.test(c.billedOn)) throw new QboError("That date can't be sent.", "bad_date");
+  if (c.billEmail !== undefined && !isBillEmail(c.billEmail)) throw new QboError("That email address can't be sent.", "bad_email");
+  return sendInvoiceWrite(INVOICE_WRITES.billCreate(c), false, o);
 }
 
 /** The most lines one store invoice carries: a bag holds no more (MAX_BAG_LINES, src/lib/store/rules.ts). */

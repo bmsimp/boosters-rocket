@@ -31,6 +31,7 @@ import BalancesPage from "@/app/staff/(app)/balances/page";
 import FamilyBalancePage from "@/app/staff/(app)/balances/[familyId]/page";
 import ReconciliationPage from "@/app/staff/(app)/reconciliation/page";
 import LinksPage from "@/app/staff/(app)/links/page";
+import BillsPage from "@/app/staff/(app)/bills/[requirementId]/page";
 import FamilyBuyoutsPage from "@/app/staff/(app)/roster/[id]/buyouts/page";
 import QuickBooksSettingsPage from "@/app/staff/(app)/settings/quickbooks/page";
 import QuickBooksSetupPage from "@/app/staff/(app)/settings/quickbooks/setup/page";
@@ -59,12 +60,14 @@ let stub: QboStub;
 beforeAll(async () => { stub = await startQboStub(); stubBase.url = stub.base; });
 afterAll(() => stub.close());
 
-let familyId: string, parentIdentity: Parameters<typeof asParent>[0];
+let familyId: string, billedId: string, parentIdentity: Parameters<typeof asParent>[0];
 beforeEach(async () => {
   await resetDb();
   stub.reset();
   Object.assign(stub, fznCompany());
-  parentIdentity = (await seedTwoFamilies()).a.identity;
+  const { a } = await seedTwoFamilies();
+  parentIdentity = a.identity;
+  billedId = a.bill!.requirementId;
   familyId = String(await recordOfCustomer(FAMILY_A.family.qboId, "family"));
   await seedConnected(stub);
   // A change stuck on its way to QuickBooks, and the token refresh failing: the staff home and Health would name both.
@@ -79,6 +82,7 @@ const PAGES: [path: string, page: Page, params: () => Record<string, string>][] 
   ["/staff/balances/[familyId]", FamilyBalancePage as Page, () => ({ familyId })],
   ["/staff/reconciliation", ReconciliationPage as Page, () => ({})],
   ["/staff/links", LinksPage as Page, () => ({})],
+  ["/staff/bills/[requirementId]", BillsPage as Page, () => ({ requirementId: billedId })],
   ["/staff/roster/[id]/buyouts", FamilyBuyoutsPage as Page, () => ({ id: familyId })],
   ["/staff/settings/quickbooks", QuickBooksSettingsPage as Page, () => ({})],
   ["/staff/settings/quickbooks/setup", QuickBooksSetupPage as Page, () => ({})],

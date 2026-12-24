@@ -32,6 +32,7 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Volunteer.Event.ReadWrite": "Make, change and cancel volunteer events and shifts",
   "Forms.Signature.Read": "See who has signed each form, and download signed forms",
   "Forms.Signature.ReadWrite": "Remind guardians to sign, and start an unfinished form again",
+  "Finance.Invoices.ReadWrite": "Bill families in QuickBooks for a payment",
   "Finance.Dues.Read": "See every family's dues payments made online, and download them",
   "Finance.Dues.ReadWrite": "Settle dues payments made online: keep what was paid extra, or say what a refund was for",
   "Finance.Credit.ReadWrite": "Add fundraisers, give families credit, and use it on payments",
@@ -71,7 +72,7 @@ export const PERMISSION_AREAS: { area: string; permissions: readonly Permission[
   { area: "Volunteering", permissions: ["Volunteer.Event.Read", "Volunteer.Event.ReadWrite", "Volunteer.Credit.ReadWrite"] },
   { area: "Lent items", permissions: ["Lent.Items.Read", "Lent.Items.ReadWrite"] },
   { area: "Calendar", permissions: ["Calendar.Event.Read", "Calendar.Event.ReadWrite", "Calendar.Attendance.Read", "Calendar.Attendance.ReadWrite"] },
-  { area: "Money", permissions: ["Finance.Balance.Read", "Finance.Dues.Read", "Finance.Dues.ReadWrite", "Finance.Credit.ReadWrite"] },
+  { area: "Money", permissions: ["Finance.Balance.Read", "Finance.Invoices.ReadWrite", "Finance.Dues.Read", "Finance.Dues.ReadWrite", "Finance.Credit.ReadWrite"] },
   { area: "Store", permissions: ["Store.Items.ReadWrite", "Store.Orders.Read", "Store.Orders.ReadWrite", "Store.Codes.ReadWrite"] },
   { area: "Messages", permissions: ["Messages.Post.ReadWrite", "Messages.Family.ReadWrite"] },
   { area: "Files", permissions: ["Files.Club.ReadWrite"] },
@@ -83,10 +84,11 @@ export const PERMISSION_AREAS: { area: string; permissions: readonly Permission[
  * brings it (the roster's changes are made from the roster pages, behind Roster.Read; a family is made from a customer
  * on Reconciliation, a Roster.Read page too; the emails' words are changed on Settings, behind Settings.Club.Read; the groups of students list every family's
  * students, behind Roster.Read; who can't make an event is read on the event's page, behind Calendar.Event.Read; a message to one family is
- * written from the family's page, behind Roster.Read; fundraising credit is put back on a payment's progress page, behind Season.Progress.Read).
+ * written from the family's page, behind Roster.Read; fundraising credit is put back on a payment's progress page, behind Season.Progress.Read;
+ * billing families shows what each owes, behind Finance.Balance.Read).
  */
 const SEE_WITH: Partial<Record<Permission, Permission>> = { "Roster.Family.ReadWrite": "Roster.Read", "Accounting.Link.ReadWrite": "Roster.Read", "Settings.Emails.ReadWrite": "Settings.Club.Read",
-  "Calendar.Groups.ReadWrite": "Roster.Read", "Calendar.Attendance.Read": "Calendar.Event.Read", "Messages.Family.ReadWrite": "Roster.Read", "Finance.Credit.ReadWrite": "Season.Progress.Read" };
+  "Calendar.Groups.ReadWrite": "Roster.Read", "Calendar.Attendance.Read": "Calendar.Event.Read", "Messages.Family.ReadWrite": "Roster.Read", "Finance.Credit.ReadWrite": "Season.Progress.Read", "Finance.Invoices.ReadWrite": "Finance.Balance.Read" };
 
 /**
  * The permission a ticked one brings with it: a ReadWrite brings its Read (rules.ts gives X.Read to a role that names

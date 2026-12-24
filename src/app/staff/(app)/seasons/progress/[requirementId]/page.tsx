@@ -17,6 +17,7 @@ import { formatMoney } from "@/lib/cents";
 import { paidCentsOf } from "@/lib/dues/on-lines";
 import { LENDING_OFF_WORDS } from "@/lib/seasons/kinds";
 import { NOT_TRACKED_WORDS } from "@/lib/settings/payments";
+import { accountingOn } from "@/plugins";
 import { DownloadListButton } from "@/app/staff/(app)/download-list-button";
 import { familyProgressPage } from "@/app/staff/(app)/family-pages";
 import { AnswerForForm, OneButton, TextAction } from "../../forms";
@@ -120,6 +121,8 @@ export default async function RequirementProgressPage({ params, searchParams }: 
     const closes = open && `, and ${open.familyId === String(row.familyId) ? "their" : "another family's"} open payment on ${open.service} closes.${open.others.length > 0 ? ` It was also for ${open.others.join(" and ")}, which they can pay again.` : ""}`;
     return `The family sees it as paid at once${closes ?? "."}`;
   };
+  // What a waiver leaves in the books: an invoice already made for them.
+  const billed = r.kind === "payment" && payments === "books" && canChange && can(ctx.effective, "Finance.Balance.Read") ? await (await accountingOn())?.slots["seasons.waiveNotes"]?.(r.id) : undefined;
   const acts = canChange || (canPutBack && rows.some((row) => row.credit.length > 0));
   const table = shown.length > 0 && <DataTable caption={typed ? `Matching "${typed}"` : `Every ${r.appliesTo === "family" ? "family" : "student"} it is asked of`} captionHidden
           className="progress-rows" rows={shown} rowKey={(row) => String(row.id)} select={byHand && unmarked.length > 0 ? { label: (row) => row.name, when: mayMark } : undefined} columns={[
@@ -146,6 +149,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
                   ? <OneButton label="Remove waiver" pendingLabel="Removing…" act={removeWaiverAction.bind(null, r.id, rosterTag, String(row.id))} />
                   : <Drawer param="waive" value={String(row.id)} label={`Waive for ${row.name}`} size="sm"
                       description="The family reads only “Waived”, never your reason.">
+                      {billed?.has(String(row.id)) && <Notice tone="warning" live="none">{billed.get(String(row.id))}</Notice>}
                       <TextAction field="Why? (kept in the audit log; the family doesn't see it)" label="Waive" pendingLabel="Waiving…" maxLength={500} multiline act={waiveAction.bind(null, r.id, rosterTag, String(row.id))} />
                     </Drawer>}
                 </>}

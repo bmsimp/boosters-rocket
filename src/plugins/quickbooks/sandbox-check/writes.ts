@@ -5,7 +5,7 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import {
-  environmentOf, isQboId, NO_TOKEN, qboCreateCustomer, qboCreateInvoice, qboCreateStoreInvoice, qboMoveCustomer, qboRenameCustomer, qboSetCustomerActive, qboUpdateCustomerContact, qboUpdateCustomerEmail, qboVoidInvoice,
+  environmentOf, isQboId, NO_TOKEN, qboCreateBillInvoice, qboCreateCustomer, qboCreateInvoice, qboCreateStoreInvoice, qboMoveCustomer, qboRenameCustomer, qboSetCustomerActive, qboUpdateCustomerContact, qboUpdateCustomerEmail, qboVoidInvoice,
   type CustomerContactChange,
 } from "@/plugins/quickbooks/connection/client";
 import { newRequestKey, requestIdOf } from "@/plugins/quickbooks/connection/request-id";
@@ -192,6 +192,19 @@ export async function checkCreateStoreInvoice(run: CheckRun, i: { familyQboId: s
     { itemQboId: i.itemQboId, quantity: 1, unitCents: i.unitCents, description: "Check of the portal's requests, line 2" },
   ] };
   return create(run, rowId, () => qboCreateStoreInvoice(ask, { ...options(run, "invoice.storeCreate", ask), mayWait: true }));
+}
+
+/**
+ * A bill's invoice (the billing spec, slice B2) on a family this run made: one line of the item chosen, for a small
+ * amount, with the day it is dated and the day it is due, the check's marker as the bill's id in its note, and the
+ * check's own address at example.com as its bill-to.
+ */
+export async function checkCreateBillInvoice(run: CheckRun, i: { familyQboId: string; itemQboId: string; amountCents: number; billedOn: string; dueOn: string; marker: string; billEmail: string }): Promise<Record<string, unknown>> {
+  await allowed(run, [{ kind: "family", qboId: i.familyQboId }]);
+  if (!/^[a-z0-9.-]{1,80}@example\.com$/.test(i.billEmail)) throw refused("The check sends no email address but its own, at example.com.", "bad_email");
+  const rowId = await listBeforeCreate(run, "invoice", i.marker);
+  const ask = { customerQboId: i.familyQboId, itemQboId: i.itemQboId, amountCents: i.amountCents, billedOn: i.billedOn, dueOn: i.dueOn, billId: i.marker, billEmail: i.billEmail };
+  return create(run, rowId, () => qboCreateBillInvoice(ask, { ...options(run, "invoice.bill", ask), mayWait: true }));
 }
 
 /** Voids an invoice the check made, and marks it closed once QuickBooks has voided it. */
