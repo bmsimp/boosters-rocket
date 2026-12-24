@@ -60,8 +60,9 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Groups for messages | 8 | 0 | 0 | 0 | 0 |
 | Messages to one family | 10 | 0 | 0 | 0 | 0 |
 | Scheduled messages | 10 | 0 | 0 | 0 | 0 |
+| Finding, pinning and stopping messages | 10 | 0 | 0 | 0 | 0 |
 | Fundraising credit | 14 | 0 | 0 | 0 | 0 |
-| **All** | **443** | **6** | **3** | **22** | **9** |
+| **All** | **453** | **6** | **3** | **22** | **9** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), and two of the public shop's, still to be built (S.79 and S.80). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; the store's three, only at Square,
@@ -873,7 +874,7 @@ service takes dues yet. Slices D2 to D4 (Stripe with the fee and the email, Squa
 
 ## Messages to one family
 
-`docs/superpowers/specs/2026-12-21-messages-next-design.md`, its slice 1 (issue #277); slice 2 is below, and 3 to 5 are not built. Tests
+`docs/superpowers/specs/2026-12-21-messages-next-design.md`, its slice 1 (issue #277); the others are below. Tests
 are in `tests/integration/message-family.test.ts` unless another is named.
 
 | # | Requirement | State | Proof |
@@ -906,6 +907,24 @@ are in `tests/integration/message-family.test.ts` unless another is named.
 | MS.8 | Read again when it is time: who may post, its groups or family, the club's email switch, and a day's lateness | Built | "stops with the reason that holds…", "posts without email…", "posts at exactly 24 hours late…", "tries one that failed again…" |
 | MS.9 | One that didn't post says why, on the staff home too, until its writer picks a new time or it is deleted | Built | `src/app/staff/(app)/today.tsx`; "stops with the reason that holds…", "waits again once its writer picks a new time" |
 | MS.10 | One to a single family is there only for staff who may message one, its writer included, and stays to that family | Built | "is there only for staff who may message one family…" |
+
+## Finding, pinning and stopping messages
+
+`docs/superpowers/specs/2026-12-21-messages-next-design.md`, its slices 3 to 5 (issues #279 to #282). Tests are in
+`tests/integration/`.
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| MN.1 | One message pinned at a time, by anyone who may post, never one to a single family (5) | Built | `src/lib/messages/staff.ts`; `message-pin.test.ts` "puts it first for parents and staff…", "a message to one family: no button…" |
+| MN.2 | Pinning in place of another names it first, and two people at once leave one (5) | Built | `pin-message.tsx`; "replaces the one it was told of…", "leaves one pinned when two people pin at once…" |
+| MN.3 | A pin sends nothing, makes nothing new again, reaches only those the message is for, and ends with a delete (5) | Built | "puts it first for parents and staff…", "a pinned message for groups…", "ends with an Admin's delete…" |
+| MN.4 | Find a message, once a reader has more than ten: the title and words of the current version, whatever the case and accents (6) | Built | `src/lib/messages/search.ts`; `message-search.test.ts`; `migrate-message-search.test.ts` for the versions from before |
+| MN.5 | A search finds nothing its reader may not see, and is kept nowhere (6) | Built | `parent-isolation.test.ts` "finds and pins nothing of the other family's messages…"; "nothing a reader may not see…", "…keeps what was typed nowhere" |
+| MN.6 | A parent stops club message emails on Display; every other mail and every push goes on (7) | Built | `src/lib/parents/message-emails.ts`; `message-emails.test.ts` "who is emailed"; `calendar-mail.test.ts` "with the switch on and the box ticked…" |
+| MN.7 | Each email ends with its reader's own link to stop them, which needs no sign-in, does nothing when only opened, and answers every refusal alike (7) | Built | `src/app/sign-in/stop-emails/`; "the link at the end of each email"; `doors.test.ts`; `mail-messages.test.ts` |
+| MN.8 | An answer to the email goes to its poster's shown address, or the portal's own once they can't sign in (9) | Built | "where an answer goes"; `mail-smtp.test.ts` and `mail-graph.test.ts` "says where an answer goes…". A real answer: `docs/runbooks/before-the-first-family.md`, part 3 |
+| MN.9 | Opened by N of M parents, for anyone who posts; who, for those who may see the roster; one family's recorded (8) | Built | `src/lib/messages/readers.ts`; `message-readers.test.ts` |
+| MN.10 | Every parent page of a message says the club can see it was opened (8) | Built | `message-readers.test.ts` "tells the parent, on the message and on each earlier version of it" |
 
 ## Fundraising credit
 

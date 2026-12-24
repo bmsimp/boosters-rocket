@@ -537,6 +537,13 @@ it to Strict and check 43 back; where a check says what happens at Strict too, i
     it arrives. Signing in comes back to the app it began in and opens Home, or asks for the test parent's passkey or
     authenticator app if they have one, and never emails a code. Inside another app's browser Google is expected to refuse: write down what the parent sees.
     **If not:** note the phone, its version, where it came back to, what the screen said and a screenshot.
+51. **An answer to a club message, and stopping the emails,** with real mail. As staff, turn on email in **Settings**,
+    **Messages**, and post a message with **Also email families** ticked. As a test parent, in Gmail or Outlook, press
+    Reply and send a few words. Then press **Stop these emails** at the end of the message, and the button on the page it
+    opens. Post a second message, emailed too.
+    **Pass:** the answer reaches the contact email of whoever posted, not the portal's mailbox; the page says "Done. We
+    won't email you club messages anymore."; and the second message is in the portal but not in that parent's email.
+    **If not:** note the mail app, how the portal sends mail (SMTP or Microsoft 365) and where the answer went.
 
 Checks 23 to 34, 42 and 45 are what Playwright's own authenticator can't show (`tests/e2e/passkey-signin.spec.ts`,
 `tests/e2e/passkeys.spec.ts` and `tests/e2e/strict-enrolment.spec.ts` say so in their heads): a real authenticator, a
