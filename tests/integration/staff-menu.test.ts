@@ -8,6 +8,7 @@ import FamiliesHub from "@/app/staff/(app)/families/page";
 import SeasonHub from "@/app/staff/(app)/season/page";
 import MoneyHub from "@/app/staff/(app)/money/page";
 import { accountingOff, resetDb, seedStaff } from "../helpers/db";
+import { duesOnTestService } from "../helpers/dues";
 import { fundraisingCreditSet } from "../helpers/fundraising";
 import { lending } from "../helpers/lent";
 import { seedStoreWhere } from "../helpers/store";
@@ -360,6 +361,24 @@ describe("the phone's tab bar and the group hubs", () => {
     await fundraisingCreditSet("equal");
     await staffWith("Finance.Credit.ReadWrite");
     expect(await entries()).toContain("Money: Fundraising");
+  });
+
+  it("shows Dues payments in the Money group while a service takes dues, for someone who may read them", async () => {
+    await asAdmin();
+    await accountingOff();
+    await duesOnTestService();
+    expect(await entries()).toContain("Money: Dues payments");
+    expect(await renderPage(MoneyHub)).toContain("What families paid online, and what needs a look.");
+    await fundraisingCreditSet("equal");
+    expect(await entries()).toContain("Money: Dues payments, Fundraising");
+    await resetDb();
+    await duesOnTestService();
+    await staffWith("Finance.Dues.ReadWrite");
+    expect(await entries()).toContain("Money: Dues payments");
+    await resetDb();
+    await duesOnTestService();
+    await staffWith("Finance.Credit.ReadWrite");
+    expect((await entries()).join()).not.toContain("Dues payments");
   });
 
   it("gives each of QuickBooks' pages its line on its hub while it is on", async () => {

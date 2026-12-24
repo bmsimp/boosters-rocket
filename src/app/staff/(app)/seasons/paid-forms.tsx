@@ -33,10 +33,10 @@ export function MarkPaidForm({ name, amount, today, act }: { name: string; amoun
 }
 
 /** "Mark 6 families paid": the same Drawer's fields for every row ticked, one amount and date for them all. */
-export function MarkManyPaid({ rows, noun, amount, today, leavesOutCredit, act }: {
+export function MarkManyPaid({ rows, noun, amount, today, leavesOut, act }: {
   rows: { id: string; name: string }[]; noun: { one: string; many: string }; amount: string; today: string;
-  /** Someone in the list has fundraising credit on it, so they are not among these rows. */
-  leavesOutCredit: boolean;
+  /** Someone in the list has fundraising credit on it, or an online payment, so they are not among these rows. */
+  leavesOut: { credit: boolean; online: boolean };
   act: (ids: string[], values: MarkValues) => Promise<BulkAnswer>;
 }) {
   const shown = new Map(rows.map((r) => [r.id, { name: r.name, line: `${r.name}: to be marked paid` }]));
@@ -45,10 +45,11 @@ export function MarkManyPaid({ rows, noun, amount, today, leavesOutCredit, act }
     { name: "paidOn", label: "Date paid", kind: "date", initial: today, maxLength: 10 },
     { name: "note", label: NOTE_LABEL, kind: "note", hint: NOTE_HINT, initial: "", maxLength: 500 },
   ];
+  const leftOut = [...(leavesOut.credit ? ["fundraising credit"] : []), ...(leavesOut.online ? ["an online payment"] : [])].join(" or ");
   const words = (n: number) => `Mark ${n} ${n === 1 ? noun.one : noun.many} paid`;
   return (
     <BulkAction rows={shown} label={words} confirmLabel={words} busyLabel="Marking…" done="marked paid" fields={fields}
-      description={`Their families see it as paid at once. Any already marked paid${leavesOutCredit ? ", or with fundraising credit, are left out" : " are skipped"}.`}
+      description={`Their families see it as paid at once. Any already marked paid${leftOut ? `, or with ${leftOut}, are left out` : " are skipped"}.`}
       act={(ids: string[], v: Record<string, string>) => act(ids, { amount: v.amount ?? "", paidOn: v.paidOn ?? "", note: v.note ?? "" })} />
   );
 }

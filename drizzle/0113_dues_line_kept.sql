@@ -1,0 +1,2 @@
+ALTER TABLE "dues_payment_line" ADD COLUMN "kept_cents" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "dues_payment_line" ADD CONSTRAINT "dues_payment_line_kept" CHECK ("dues_payment_line"."kept_cents" >= 0 and "dues_payment_line"."kept_cents" <= "dues_payment_line"."cents");

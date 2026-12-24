@@ -19,10 +19,13 @@ import { subjectOf } from "./season-rows";
 import { getRequirementSetup, typedCents, type Refused, type RequirementSetup, type SeasonOp } from "./setup";
 import { clubToday } from "@/lib/settings/club";
 import { paymentTracking, type PaymentTracking } from "@/lib/settings/payments";
-import { MAX_PAID_CENTS, PAID_NOTE_MAX } from "./by-hand";
+import { leftOn, MAX_PAID_CENTS, PAID_NOTE_MAX } from "./by-hand";
 import { coveredBy, loadSeasonFamilies, seasonFamilyAt, type SeasonFamily, type SeasonSubject } from "./subjects";
 import { creditOnPayment, type CreditOn } from "@/lib/fundraising/using";
 import { creditUsed } from "@/lib/fundraising/standings";
+import { closeForMark, payingNow } from "@/lib/dues/close-for-mark";
+import { duesOnRequirement, paidCentsOf, underWayFor, type OnLine } from "@/lib/dues/on-lines";
+import { paidOnline } from "@/lib/dues/standings";
 import { currentRosterTag, lockRosterAs, rosterMovedWords } from "./roster-lock";
 
 type Done<T = object> = ({ ok: true } & T) | Refused;
@@ -42,6 +45,8 @@ export type ProgressRow = SeasonSubject & {
   credit: CreditOn[];
   /** What is left on a payment tracked by hand once credit or an online payment came off it, in cents; null when neither did. */
   leftCents: number | null;
+  /** What was paid online on a payment for them, and the payment under way; null when there is neither. */
+  online: OnLine | null;
   /** A question's answer, in the choice's words of now. */
   answer: Answer | null;
 };
@@ -110,10 +115,10 @@ export async function loadRequirementProgress(requirementId: string, amounts: "a
   // Read before the roster: a roster read from another company in between makes the tag the older one, and a write is refused.
   const rosterTag = await currentRosterTag();
   const isPayment = setup.requirement.kind === "payment";
-  const [families, { facts, recorded }, payments, marks, today, given, credit] = await Promise.all([loadSeasonFamilies(), everyonesFacts([setup.requirement], { amounts, parentId: null }),
+  const [families, { facts, recorded }, payments, marks, today, given, credit, online] = await Promise.all([loadSeasonFamilies(), everyonesFacts([setup.requirement], { amounts, parentId: null }),
     isPayment ? paymentTracking().then((p) => p.kind) : null, isPayment ? marksOf(setup.requirement.id) : new Map<string, Omit<Mark, "by"> & { byId: string | null }>(), clubToday(),
     setup.requirement.kind === "question" ? everyAnswer([setup.requirement.id]) : [],
-    isPayment ? creditOnPayment(setup.requirement.id) : { uses: new Map<string, CreditOn[]>(), left: new Map<string, number>(), ids: [] as SubjectId[] }]);
+    isPayment ? creditOnPayment(setup.requirement.id) : { uses: new Map<string, CreditOn[]>(), ids: [] as SubjectId[] }, isPayment ? duesOnRequirement(setup.requirement.id) : new Map<string, OnLine>()]);
   const who = await staffNames([...recorded.flatMap((r) => [r.metBy, r.waivedBy]), ...given.map((a) => a.answeredByStaff)]);
   const givenBy = new Map(given.map((a) => [String(subjectOf(a)), a]));
   const answerOf = (subject: SubjectId): Answer | null => answerFrom(setup.requirement.question, givenBy.get(String(subject)), who);
@@ -121,13 +126,18 @@ export async function loadRequirementProgress(requirementId: string, amounts: "a
     const m = marks.get(String(subject));
     return m ? { cents: m.cents, on: m.on, note: m.note, by: m.byId ? who.get(m.byId) ?? null : null } : null;
   };
+  // Worked out from the very credit and payments the row shows, since Mark paid sends those back to be checked.
+  const leftFor = (subject: SubjectId): number | null => {
+    const { owedCents } = setup.requirement, paid = paidCentsOf(online.get(String(subject)) ?? null), used = (credit.uses.get(String(subject)) ?? []).reduce((n, u) => n + u.cents, 0);
+    return payments === "byHand" && owedCents && paid + used > 0 ? leftOn(owedCents, { paid: { cents: paid, byOthers: 0 }, credit: { cents: used, byOthers: 0 } }) : null;
+  };
   const by = new Map(recorded.map((r) => [String(r.subjectId), r]));
   const covered = coveredBy(setup.requirement, families);
   const rows = covered.map((s): ProgressRow => {
     const line = lineFor(setup.requirement, s.id, facts), r = by.get(String(s.id));
     return { ...s, state: line.state, words: line.words, metAt: iso(r?.metAt ?? null), metBy: r?.metBy ? who.get(r.metBy) ?? null : null,
       waivedAt: iso(r?.waivedAt ?? null), waivedBy: r?.waivedBy ? who.get(r.waivedBy) ?? null : null, waivedReason: r?.waivedReason ?? null, paid: markOf(s.id),
-      credit: credit.uses.get(String(s.id)) ?? [], leftCents: credit.left.get(String(s.id)) ?? null, answer: answerOf(s.id) };
+      credit: credit.uses.get(String(s.id)) ?? [], leftCents: leftFor(s.id), online: online.get(String(s.id)) ?? null, answer: answerOf(s.id) };
   });
   // Recorded for someone not asked now: they left the roster, or a chosen list no longer names them.
   const shown = new Set(covered.map((s) => String(s.id)));
@@ -360,13 +370,31 @@ async function checkMark(input: MarkInput): Promise<{ ok: true; cents: number; p
  * received, the date and an optional note for staff (`season.payment.marked`, in the same transaction). Only while the
  * club tracks payments by hand (src/lib/settings/payments.ts): with the books on they meet it, and while payments aren't
  * tracked there is nothing to mark. One already marked is refused: undo it first. The id comes from the browser and is
- * looked up among those the requirement is asked of, under the roster lock. `credit`: the fundraising credit the page
- * showed on it, in cents, refused when it is another now, since the amount was filled in from it; or "many", one amount
- * for many at once, so one with credit on it, who owes less than the others, is refused and marked on its own.
+ * looked up among those the requirement is asked of, under the roster lock. `shown`: what the page showed on it, refused
+ * when it is another now, since the amount was filled in from it; or "many", one amount for many at once, so one with
+ * credit on it, or anything paid or being paid online, is refused and marked on its own.
+ *
+ * With the family's payment for it open online, that payment is closed at its service first, with no lock held
+ * (src/lib/dues/close-for-mark.ts), and everything is checked again: so a line is never marked beside a payment under way.
+ * It is asked only once every other check has passed, so a press that would be refused closes nobody's payment.
  */
-export async function markPaid(requirementId: string, rosterTag: string, subjectId: string, input: MarkInput, o: SeasonOp, credit: number | "many" = 0): Promise<Done> {
+export async function markPaid(requirementId: string, rosterTag: string, subjectId: string, input: MarkInput, o: SeasonOp, shown: MarkShown | "many" = NOTHING_SHOWN): Promise<Done> {
   const checked = await checkMark(input);
   if (!checked.ok) return checked;
+  const first = await markOnce(requirementId, rosterTag, subjectId, checked, o, shown);
+  if (!("underWay" in first)) return first;
+  const closed = await closeForMark(first.underWay, shown === "many" ? null : shown.closes, o);
+  if (!closed.ok) return closed;
+  const second = await markOnce(requirementId, rosterTag, subjectId, checked, o, shown);
+  return "underWay" in second ? refuse(payingNow(first.service)) : second;
+}
+
+/** What the page showed on a line: the credit and what was paid online, in cents, and the open payment it said the press closes. */
+export type MarkShown = { creditCents: number; paidCents: number; closes: string | null };
+const NOTHING_SHOWN: MarkShown = { creditCents: 0, paidCents: 0, closes: null };
+
+/** One try at a mark: written, refused, or held back by the payment under way on it alone. */
+async function markOnce(requirementId: string, rosterTag: string, subjectId: string, checked: { cents: number; paidOn: string; note: string | null }, o: SeasonOp, shown: MarkShown | "many"): Promise<Done | { underWay: string; service: string }> {
   return db.transaction(async (tx) => {
     if (!(await lockRosterAs(tx, rosterTag))) return refuse(await rosterMovedWords(tx));
     const t = await target(requirementId, tx);
@@ -379,9 +407,21 @@ export async function markPaid(requirementId: string, rosterTag: string, subject
     if (!r) return refuse(GONE);
     const row = (await rowsOfRequirement(r.id, tx)).get(String(subject.id));
     if (row?.metAt) return refuse(`${subject.name} is already marked paid.`);
-    const used = [...(await creditUsed([r.id], { families: subject.kind === "family" ? [subject.id] : [], students: subject.kind === "student" ? [subject.id] : [] }, tx)).values()].reduce((n, u) => n + u.cents, 0);
-    if (credit === "many" && used > 0) return refuse(`${subject.name} has fundraising credit on this payment. Mark it paid on its own.`);
-    if (credit !== "many" && used !== credit) return refuse(`The fundraising credit on ${subject.name}'s payment changed since you opened this page. Reload the page to see what is left.`);
+    // What is under way is read before what is paid: a payment that lands in between is then seen as one or the other.
+    // None starts meanwhile, since starting one waits for the records' lock this holds.
+    const underWay = await underWayFor(r.id, { kind: subject.kind, id: String(subject.id) }, tx);
+    const asked = { families: subject.kind === "family" ? [subject.id] : [], students: subject.kind === "student" ? [subject.id] : [] }, key = pairKey(r.id, subject.id);
+    const credit = (await creditUsed([r.id], asked, tx)).get(key), paid = (await paidOnline([r.id], asked, tx)).get(key);
+    if (shown === "many") {
+      if (credit) return refuse(`${subject.name} has fundraising credit on this payment. Mark it paid on its own.`);
+      if (paid || underWay) return refuse(`${subject.name} has an online payment on this. Mark it paid on its own.`);
+    } else {
+      if ((credit?.cents ?? 0) !== shown.creditCents) return refuse(`The fundraising credit on ${subject.name}'s payment changed since you opened this page. Reload the page to see what is left.`);
+      if ((paid?.cents ?? 0) !== shown.paidCents) return refuse(`What was paid online for ${subject.name} changed since you opened this page. Reload the page to see what is left.`);
+    }
+    const { owedCents } = t.setup.requirement;
+    if ((credit || paid) && owedCents && leftOn(owedCents, { credit, paid }) === 0) return refuse(`Nothing is left to pay for ${subject.name}.`);
+    if (underWay) return { underWay: underWay.id, service: underWay.service };
     const now = new Date();
     const mark = { metAt: now, metBy: o.actor.id, paidCents: checked.cents, paidOn: checked.paidOn, paidNote: checked.note };
     if (row) await tx.update(requirementProgress).set({ ...mark, updatedAt: now }).where(eq(requirementProgress.id, row.id));
