@@ -1826,6 +1826,96 @@ test("the Square store, for the owner to look at", async ({ page, context }, inf
 });
 
 /**
+ * Discount codes with the store in Square and in Stripe (docs/superpowers/specs/2026-12-22-store-discount-codes-design.md,
+ * slice C2), for the owner to look at: the bag with the field, with a code on and with nothing left to pay, an order with
+ * a code waiting and paid (Square's with sales tax), Discount codes and Store orders. The seed's portal store is turned
+ * into each service's for its own test and put back after. Nothing calls either: Check out is never pressed.
+ */
+for (const svc of [
+  { key: "square", name: "Square", pay: "Pay on Square", ref: "SQORDERE2E0002", url: "https://square.link/u/e2eCode", taken: 3531, tax: 231 },
+  { key: "stripe", name: "Stripe", pay: /^Pay \$[\d.,]+ on Stripe$/, ref: "cs_test_e2ecode0001", url: "https://checkout.stripe.com/c/pay/cs_test_e2ecode0001", taken: null, tax: null },
+]) {
+  test(`discount codes with the store in ${svc.name}, for the owner to look at`, async ({ page, context }, info) => {
+    test.setTimeout(120_000);
+    page.setDefaultTimeout(10_000);
+    const [where] = await sql`SELECT value FROM setting WHERE key = 'store.where'`;
+    const [on] = await sql`SELECT value FROM setting WHERE key = 'plugins.on'`;
+    const [own] = await sql`SELECT family_id, placed_by FROM store_order WHERE id = ${E2E_STORE.ownPaid}`;
+    const [staff] = await sql`SELECT id FROM staff_user ORDER BY created_at LIMIT 1`;
+    const id = (n: number) => `57a0e000-0000-4000-8000-0000c0de00${svc.key === "square" ? "1" : "2"}${n}`;
+    const [shirt5, free, order] = [1, 2, 3].map(id) as [string, string, string];
+    const picture = async (name: string) => { await settle(page); await page.screenshot(shot(`${svc.key}-codes-${name}`, info.project.name)); };
+    try {
+      await sql`UPDATE setting SET value = ${sql.json({ where: svc.key })} WHERE key = 'store.where'`;
+      await sql`UPDATE setting SET value = ${sql.json([...(on!.value as string[]).filter((k) => k !== svc.key), svc.key])} WHERE key = 'plugins.on'`;
+      // Connected, with stand-ins for its key: no page here asks the service anything it needs an answer to.
+      if (svc.key === "square") {
+        await sql`INSERT INTO square_connection (id, token_mode, token_environment, merchant_id, merchant_name, location_id, location_name, access_token_ciphertext, access_token_key_id, connected_at)
+          VALUES ('singleton', 'relay', 'production', 'MLE2ESELLER', 'FZN Band Boosters', 'LE2EMAIN', 'Booster table', 'not-a-token', 'none', now())`;
+      } else {
+        await sql`INSERT INTO stripe_connection (id, way, account_id, account_name, livemode, key_ciphertext, key_key_id, connected_at)
+          VALUES ('singleton', 'own', 'acct_E2E0001', 'FZN Band Boosters', true, 'not-a-key', 'none', now())`;
+      }
+      await sql`UPDATE store_item SET source = ${svc.key}, source_id = 'E2ECODE' || substr(md5(id::text), 1, 12) WHERE source = 'portal'`;
+      await sql`UPDATE store_option SET source_id = 'E2ECODE' || substr(md5(id::text), 1, 12) WHERE item_id IN (SELECT id FROM store_item WHERE source = ${svc.key})`;
+      await sql`INSERT INTO store_code (id, words, capitals, kind, amount_cents, percent, chosen_items, uses_max, once_each, made_by, created_at) VALUES
+        (${shirt5}, 'SHIRT5', 'SHIRT5', 'amount', 500, null, true, 50, true, ${staff!.id}, now()),
+        (${free}, 'VOLUNTEER', 'VOLUNTEER', 'percent', null, 100, false, 5, true, ${staff!.id}, now() - interval '1 hour')`;
+      await sql`INSERT INTO store_code_item (code_id, item_id) VALUES (${shirt5}, ${E2E_STORE.shirt})`;
+
+      await context.addCookies([parentSessionCookie()]);
+      await page.goto("/store/bag");
+      const field = page.getByLabel("Discount code");
+      await expect(field).toBeVisible();
+      await picture("bag-field");
+      await field.fill("shirt5");
+      await page.getByRole("button", { name: "Use this code" }).click();
+      await expect(page.getByText("SHIRT5, on Marching band T-shirt")).toBeVisible();
+      await expect(page.getByRole("button", { name: svc.pay })).toBeVisible();
+      for (const scheme of SCHEMES) { await page.emulateMedia({ colorScheme: scheme }); await picture(`bag-on-${scheme}`); }
+      await page.emulateMedia({ colorScheme: "light" });
+      await sql`UPDATE store_bag_code SET code_id = ${free} WHERE family_id = ${own!.family_id}`;
+      await page.goto("/store/bag");
+      await expect(page.getByRole("button", { name: "Place your order" })).toBeVisible();
+      await picture("bag-free");
+
+      // Two shirts, $38.00, less SHIRT5's $5.00.
+      await sql`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, code_id, code_words, discount_cents, pay_plugin, provider_ref, pay_url, created_at)
+        VALUES (${order}, ${own!.family_id}, ${own!.placed_by}, ${svc.key}, 'waiting', 3300, ${shirt5}, 'SHIRT5', 500, ${svc.key}, ${svc.ref}, ${svc.url}, now() - interval '2 minutes')`;
+      await sql`INSERT INTO store_order_line (order_id, option_id, item_name, option_name, for_name, quantity, price_cents)
+        VALUES (${order}, ${E2E_STORE.shirtYouthM}, 'Marching band T-shirt', 'Youth M', 'Xochitl', 1, 1800), (${order}, ${E2E_STORE.shirtAdultL}, 'Marching band T-shirt', 'Adult L', 'The family', 1, 2000)`;
+      await page.goto(`/store/orders/${order}`);
+      await expect(page.getByText(`We're checking with ${svc.name}.`)).toBeVisible();
+      await expect(page.getByText("−$5.00")).toBeVisible();
+      await picture("order-waiting");
+      await sql`UPDATE store_order SET state = 'paid', paid_at = now(), taken_cents = ${svc.taken}, tax_cents = ${svc.tax} WHERE id = ${order}`;
+      await page.goto(`/store/orders/${order}`);
+      await expect(page.getByText(svc.taken ? "$35.31" : "$33.00").first()).toBeVisible();
+      await picture("order-paid");
+
+      await page.goto("/staff/store/codes");
+      await expect(page.getByRole("heading", { level: 1, name: "Discount codes" })).toBeVisible();
+      await picture("staff");
+      await page.goto("/staff/store/orders?show=all");
+      await expect(page.getByText("SHIRT5, −$5.00")).toBeVisible();
+      await picture("staff-orders");
+    } finally {
+      await sql`DELETE FROM store_bag_code WHERE family_id = ${own!.family_id}`;
+      await sql`DELETE FROM store_order_line WHERE order_id = ${order}`;
+      await sql`DELETE FROM store_order WHERE id = ${order}`;
+      await sql`DELETE FROM store_code_item WHERE code_id = ${shirt5}`;
+      await sql`DELETE FROM store_code WHERE id IN ${sql([shirt5, free])}`;
+      await sql`UPDATE store_option SET source_id = NULL WHERE item_id IN (SELECT id FROM store_item WHERE source = ${svc.key})`;
+      await sql`UPDATE store_item SET source = 'portal', source_id = NULL WHERE source = ${svc.key}`;
+      if (svc.key === "square") await sql`DELETE FROM square_connection`;
+      else await sql`DELETE FROM stripe_connection`;
+      await sql`UPDATE setting SET value = ${sql.json(where!.value as object)} WHERE key = 'store.where'`;
+      await sql`UPDATE setting SET value = ${sql.json(on!.value as string[])} WHERE key = 'plugins.on'`;
+    }
+  });
+}
+
+/**
  * The public shop, slice S1 (docs/superpowers/specs/2026-12-22-public-shop-design.md), for the owner to look at: the shop
  * and an item with no sign-in, light and dark, the not-found and the closed shop, and Store items with its Public shop
  * column, two rows ticked and the press's Drawer open. The shop is open for this test alone; nothing is saved.
