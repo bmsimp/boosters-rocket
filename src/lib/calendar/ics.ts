@@ -68,6 +68,7 @@ export function paymentWords(title: string): string {
  * record's own id. A season's due date is named by its records (`record`: the requirement, and the family or the
  * student it is for), hashed so the file carries no id: the same while it stands, however staff rename it or move its
  * day, so a calendar app replaces the copy it holds (its SEQUENCE having gone up) rather than keeping the old title.
+ * A student's lent pieces of one day are named the same way (the student and the day), however many are still out.
  * An item the reader gives no record falls back to a hash of what it is: its kind, words and day.
  */
 const hashed = (s: string): string => createHash("sha256").update(s).digest("hex").slice(0, 32);

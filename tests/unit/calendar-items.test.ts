@@ -26,6 +26,8 @@ describe("the Month's items", () => {
     expect(monthItem(signup())).toMatchObject({ lead: "11:00 am", look: "own", href: "/volunteer" });
     expect(monthItem(due("todo"))).toMatchObject({ lead: "To do:", leadIsTime: false, look: "due", href: "/forms", cancelled: false });
     expect(monthItem(due("done"))).toMatchObject({ lead: "Done:", look: "settled", cancelled: false });
+    expect(monthItem(due("todo", { requirementKind: "lent", title: "Maya: 3 things to bring back", href: "/family" }))).toMatchObject({ lead: "To do:", title: "Maya: 3 things to bring back", look: "due", href: "/family" });
+    expect(agendaItem(due("todo", { requirementKind: "lent", href: "/family" })).meta).toContain("Lent items");
     expect(monthItem(due("waived"))).toMatchObject({ lead: "Waived:", look: "settled" });
   });
 

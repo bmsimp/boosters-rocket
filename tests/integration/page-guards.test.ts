@@ -296,6 +296,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/lent/take-back", names: "all", why: "Take back: every piece that is out with the student who has it, of every family, and what staff took back" },
   { module: "@/lib/lent/on-records", names: "all", why: "what any family's students have from the club, for its staff page" },
   { module: "@/lib/lent/rules", names: "all", why: "the staff words and rules of the lent items pages" },
+  { module: "@/lib/lent/due-back", names: "all", why: "the reminders' read of every piece that goes back on a day, of students of every family" },
   { module: "@/lib/lent/menu", names: "all", why: "the staff menu's entry for lent items" },
   { module: "@/lib/fundraising/fundraisers", names: "all", why: "every fundraiser and its total, and every family's share and balance (the fundraising credit spec, slice F1)" },
   { module: "@/lib/fundraising/using", names: "all", why: "it reads every family's balance and what each owes, and uses or returns it" },
@@ -630,6 +631,9 @@ const PARENT_CODE_ELSEWHERE = [
   // Home's offer of notifications (issue #244): the session's own device, the public key and the device's "Not now" cookie.
   "src/lib/push/offer.ts",
   "src/lib/parents/my-family.ts",
+  // What the session family's students were lent, for Family and Calendar, and how it is said (the lent items spec, slice L4).
+  "src/lib/lent/my-lent.ts",
+  "src/lib/lent/family-words.ts",
   // A parent's own requests for another guardian of the session's family, and the words of an answered one (issue #275).
   "src/lib/parents/guardian-requests.ts",
   "src/lib/parents/guardian-request-words.ts",

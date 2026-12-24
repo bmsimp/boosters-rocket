@@ -31,6 +31,7 @@ import { turnOnNotificationsAction } from "@/app/(parent)/display/notification-a
 import DisplayPage from "@/app/(parent)/display/page";
 import { resetDb, seedParentSession, seedStaff, seedWorkingMail } from "../helpers/db";
 import { seedDevice } from "../helpers/signin-links";
+import { lending } from "../helpers/lent";
 import { FAMILY_A, FAMILY_B, proveRecently, seedTwoFamilies, type SeededParent } from "../helpers/parent";
 import { forgetMyDevice, forgetMyOtherDevices } from "@/lib/parents/signin-settings";
 import { seedEvent, seedSignup } from "../helpers/volunteer";
@@ -175,6 +176,7 @@ describe("what is queued, and for whom", () => {
 
   it("family A's devices never get family B's due date: the push goes only to the guardians of the family that still owes it", async () => {
     const { a, b } = await twoDevices();
+    await lending(false); // its loans, dated from the real today, could fall on this fixed day
     await seedWorkingMail();
     const [handbook] = await db.select().from(requirement).where(eq(requirement.title, "Handbook read"));
     const [r] = await db.insert(requirement).values({ stepId: handbook!.stepId, required: true, covers: "everyone", appliesTo: "family",

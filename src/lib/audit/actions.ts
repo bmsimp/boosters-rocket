@@ -323,7 +323,7 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "season.create": "Season made",
   "season.current.set": "Current season chosen or cleared",
   "season.delete": "Season with nothing recorded in it deleted, with its steps and requirements",
-  "season.due_reminders.sent": "Reminders before a payment's, a checklist item's or a question's due date emailed",
+  "season.due_reminders.sent": "Reminders before a payment's, a checklist item's or a question's due date, or a lent piece's back-by date, emailed",
   "season.progress.downloaded": "A requirement's progress downloaded as a CSV file by staff (counts only)",
   "season.progress.family.read": "A family's season progress opened",
   "season.payment.marked": "Payment marked paid by hand",

@@ -404,8 +404,8 @@ the server; the password itself never does.
 
 ## Payment and checklist reminders
 
-- **"Off."** Families are emailed 14 days and 3 days before a required payment, checklist item or question is due only while
-  parent sign-ins and welcome emails are both switched on: **Settings**, **Parent sign-ins**. It is a choice, the
+- **"Off."** Families are emailed 14 days and 3 days before a required payment, checklist item or question, or a lent piece, is due
+  only while parent sign-ins and welcome emails are both switched on: **Settings**, **Parent sign-ins**. It is a choice, the
   Admin's sign that the club is ready to email families.
 - **"Waiting for mail"**: outgoing mail isn't set up and tested, so no reminder goes; see the Outgoing mail line.
 - **"It hasn't looked yet."** Normal on a new installation, or before 9:00 club time on the first day: the worker looks
