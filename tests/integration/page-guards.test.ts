@@ -285,6 +285,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/square/relay", names: "all", why: "Square's signed calls to Boosters Rocket Connect: they open the portal's private key and carry the club's refresh token" },
   { module: "@/plugins/square/orders", names: "all", why: "the read-back of every family's Square orders, for the webhook and the worker" },
   { module: "@/plugins/square/dues", names: "all", why: "dues on Square: any family's payment by Square's id, reached only through the plugin's slots (the online dues spec's slice D3)" },
+  { module: "@/lib/dues/service-use", names: "all", why: "what the club uses a payment service for, in the words staff read (the online dues spec's slice D3)" },
   { module: "@/plugins/square/catalog", names: "all", why: "the read of the club's whole Square catalog, for the worker and staff" },
   { module: "@/plugins/square/webhook", names: "all", why: "the check of Square's notices, for the store's webhook route" },
   { module: "@/lib/store/catalog", names: "all", why: "the portal's own store's item form: photos still held by a staff member's form, and the items every family can buy (the store spec, slice C2)" },

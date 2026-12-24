@@ -1850,7 +1850,7 @@ test("Square for dues, for the owner to look at", async ({ page }, info) => {
       await sql`INSERT INTO square_connection (id) VALUES ('singleton')`;
       for (const connected of [false, true]) {
         if (connected) {
-          await sql`UPDATE square_connection SET token_mode = 'relay', token_environment = 'production', merchant_id = 'MLE2ESELLER', merchant_name = 'FZN Band Boosters',
+          await sql`UPDATE square_connection SET token_mode = 'relay', token_environment = 'production', merchant_id = 'MLE2ESELLER', merchant_name = 'Wrenhallow Boosters',
             location_id = 'LE2EMAIN', location_name = 'Booster table', access_token_ciphertext = 'not-a-token', access_token_key_id = 'none', connected_at = now()`;
         }
         const name = `square-${use}-${connected ? "connected" : "not-connected"}`;
