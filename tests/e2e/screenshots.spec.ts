@@ -27,7 +27,7 @@ import { QUESTIONS, removeQuestions, seedQuestions } from "./questions-seed";
 import { withoutQuickBooksTokens } from "./no-quickbooks-tokens";
 import { e2ePort } from "./run-config";
 import { NO_SUCH_LINK } from "./signin-links";
-import { holderOfAPasskey, NEWCOMER, NEWCOMER_PASSWORD, newcomerSignsIn, newcomerWithLink, portalSigninOn, removeStaffSignin, seededStaffWithGoogle, seededStaffWithoutGoogle, staffAppCode } from "./staff-signin-seed";
+import { finishSetup, HOLDER, holderIsAdmin, holderOfAPasskey, NEWCOMER, NEWCOMER_PASSWORD, newcomerSignsIn, newcomerWithLink, portalSigninOn, removeStaffSignin, reopenSetup, resetLinkFor, seededStaffWithGoogle, seededStaffWithoutGoogle, staffAppCode } from "./staff-signin-seed";
 
 /**
  * Pictures for the owner to look at, not a check of pixels: the QuickBooks settings page and its Disconnect asking first, a
@@ -2654,6 +2654,75 @@ test("staff portal sign-in, for the owner to look at", async ({ page, browser, b
     await out.screenshot(shot("staff-portal-set-up-done", info.project.name));
     await visitor.close();
   } finally { await removeStaffSignin(sql); }
+});
+
+test("the ways back in to staff portal sign-in, for the owner to look at", async ({ page, browser, baseURL }, info) => {
+  // Issue #442, at both widths, light and dark: Reset my password and its answer; the reset link's page, live, refused and
+  // done; an Admin's Reset sign-in, its confirm and its answer; the second-Admin line; another Admin's line on the staff
+  // home; and Get an Admin back in, from setup's card to its first step. The sign-in page itself is in the test above.
+  test.setTimeout(150_000);
+  await removeStaffSignin(sql);
+  await portalSigninOn(sql);
+  const visitor = await browser.newContext({ baseURL, viewport: info.project.use.viewport });
+  try {
+    const own = await visitor.newPage(), dialog = page.locator("dialog[open]");
+    const look = async (on: typeof page, name: string) => {
+      for (const scheme of SCHEMES) { await on.emulateMedia({ colorScheme: scheme }); await settle(on); await on.screenshot(shot(`staff-back-${name}-${scheme}`, info.project.name)); }
+    };
+    await newcomerSignsIn(own, await newcomerWithLink(sql));
+    await visitor.clearCookies();
+    await own.goto("/staff/sign-in/password");
+    await look(own, "ask");
+    await own.getByLabel("Email").fill("nobody-here@example.org");
+    await own.getByRole("button", { name: "Email me a link" }).click();
+    await expect(own.locator("main")).toContainText("If that address signs in here with a password");
+    await look(own, "asked");
+    await own.goto(`/staff/sign-in/reset/${NO_SUCH_LINK}`);
+    await expect(own.locator("main")).toContainText("This link doesn't work any more.");
+    await look(own, "link-refused");
+    await own.goto(`/staff/sign-in/reset/${await resetLinkFor(sql)}`);
+    await look(own, "new-password");
+    await own.getByLabel("New password").fill("eight copper kettles uphill");
+    await own.getByLabel("Type it again").fill("eight copper kettles uphill");
+    await own.getByRole("button", { name: "Save my new password" }).click();
+    await expect(own.locator("main")).toContainText("Your new password is saved");
+    await look(own, "password-saved");
+
+    await page.goto("/staff/settings/staff");
+    await expect(page.locator("main")).toContainText("Add a second Admin");
+    await look(page, "second-admin");
+    await page.getByRole("button", { name: /^Reset sign-in/ }).click();
+    await expect(dialog).toBeVisible();
+    await look(page, "reset-confirm");
+    await dialog.getByLabel("Why? (staff only)").fill("Lost the phone");
+    await dialog.getByLabel("I called them back on a number the club already has").check();
+    await dialog.getByRole("button", { name: "Reset sign-in" }).click();
+    await expect(page.locator("main")).toContainText("sign-in is reset");
+    await look(page, "reset-answer");
+
+    await holderOfAPasskey(sql, new URL(baseURL!).origin);
+    await holderIsAdmin(sql);
+    await reopenSetup(own);
+    await look(own, "setup-card");
+    await own.getByRole("link", { name: "Get an Admin back in" }).click();
+    await expect(own.getByLabel("The Admin's email")).toBeVisible();
+    await look(own, "admin-email");
+    await own.getByLabel("The Admin's email").fill(HOLDER);
+    await own.getByRole("button", { name: "Set up their new sign-in" }).click();
+    await expect(own.getByRole("heading", { level: 1 })).toHaveText("Set up the Admin's new sign-in");
+    await look(own, "admin-set-up");
+    await visitor.credentials.install();
+    await own.getByRole("button", { name: "Add a passkey" }).click();
+    await expect(own.locator("main")).toContainText("Your passkey is added.");
+    await look(own, "admin-done");
+    await page.goto("/staff");
+    await expect(page.locator("main")).toContainText("Hollis Holder was given a new way in from the setup page");
+    await look(page, "home-line");
+  } finally {
+    await visitor.close();
+    await finishSetup(sql);
+    await removeStaffSignin(sql);
+  }
 });
 
 test("how you sign in, on a staff member's own Your account, for the owner to look at", async ({ page, browser, baseURL }, info) => {
