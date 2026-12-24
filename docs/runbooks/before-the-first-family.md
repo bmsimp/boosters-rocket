@@ -914,8 +914,8 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
    order of an untaxed item says nothing of tax; Store orders has it under **Ready to pick up**; and
    the other family's Store page doesn't show it. In Square, the order names the student by first name only, and no
    family name or email the portal sent. **If not:** press **Check again** on the order, and note what it says.
-   Then ship one. Put one sales tax on every item in Square. In Settings, Store, turn on **Ship orders** at $8.00, and
-   in Store items mark an item **Can ship**. Buy it with **Ship it**, and pay.
+   Then ship one. Put one sales tax on every item in Square. In Settings, Store, tick **Families can have orders
+   shipped** at $8.00, and in Store items mark an item **Can ship**. Buy it with **Ship it**, and pay.
    **Pass:** Square's page shows the item, Shipping $8.00 and one tax on both, once each, and asks for no address; the
    order reads **Paid** with the same total and tax, and is in **To ship**. In Square, the order holds no address.
    Then take the tax off one item in Square and ship another order. **Pass:** the shipping has no tax.
@@ -937,8 +937,8 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
    **Pass:** Stripe's page shows the portal's total; it brings you back to the order, which reads **Paid**; the count is
    now 1; and the other family sees nothing of it. In Stripe, the payment carries no family name or email but what was
    typed on Stripe's page. **If not:** press **Check again**, and note what it says.
-   Then ship one: turn on **Ship orders** at $8.00 and mark an item **Can ship**, as in check 2, and buy it with
-   **Ship it**. **Pass:** Stripe's page shows Shipping $8.00 and asks for no shipping address, and the order reads
+   Then ship one: tick **Families can have orders shipped** at $8.00 and mark an item **Can ship**, as in
+   check 2, and buy it with **Ship it**. **Pass:** Stripe's page shows Shipping $8.00 and asks for no shipping address, and the order reads
    **Paid** at the portal's total and is in **To ship**. **If not:** when you press pay and read "Stripe's prices
    have changed", either Stripe counts shipping in its subtotal, or it refused the request. Stripe's own request log
    (Developers, Logs) says which: note it, and leave shipping off.
