@@ -25,7 +25,7 @@ function refundStart(row: DuesRow) {
   return row.lines.map((l) => {
     const more = Math.min(rest, l.extraCents, l.cents - l.refundedCents);
     rest -= more;
-    return { id: l.id, words: l.words, cents: l.cents, startCents: l.refundedCents + more };
+    return { id: l.id, words: l.words, cents: l.cents, startCents: l.refundedCents + more, savedCents: l.refundedCents };
   });
 }
 
