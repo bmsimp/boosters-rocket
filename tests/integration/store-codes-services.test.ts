@@ -20,6 +20,7 @@ import { storeWhere } from "@/lib/store/where";
 import { installedPlugin } from "@/plugins";
 import { checkoutAction, putCodeInBagAction, removeCodeAction } from "@/app/(parent)/store/actions";
 import { connectOwnKeyAction } from "@/app/staff/(app)/store/stripe/actions";
+import { beginStripeCheckout } from "@/plugins/stripe/checkout";
 import { POST as webhook } from "@/app/api/store/webhook/[key]/route";
 import BagPage from "@/app/(parent)/store/bag/page";
 import StoreOrderPage from "@/app/(parent)/store/orders/[orderId]/page";
@@ -201,8 +202,13 @@ describe.each(SERVICES)("a discount code with the store in $name", (s) => {
     await put(a, s.small); await put(b, s.small);
     expect((await type(a, "LAST")).ok).toBe(true);
     expect((await type(b, "LAST")).ok).toBe(true);
+    const seen = (await bagOf(b)).stamp;
     const first = await checkOut(a);
-    // B's bag still shows what it did a moment ago: the code works no longer, and nothing is made at the lower price.
+    // B presses with the lower total its page still shows: refused, with nothing ordered and no page made.
+    asParent(b.identity);
+    expect(await checkoutAction(seen)).toEqual({ ok: false, errors: ["Your bag changed since you opened it. The total is now $18.00. Check it, then check out again."] });
+    expect(await orders()).toHaveLength(1);
+    expect(s.open()).toBe(1);
     expect(await bagOf(b)).toMatchObject({ discount: null, totalCents: 1800 });
     asParent(b.identity);
     await removeCodeAction();
@@ -333,6 +339,24 @@ describe("on Stripe alone", () => {
     asParent(a.identity);
     await removeCodeAction();
     expect((await checkOut(a)).totalCents).toBe(1800);
+  });
+
+  it.each([[400, undefined], [403, "key_cannot_make_discounts"]])("never says the prices moved when Stripe refuses the coupon on the page (%i)", async (status, because) => {
+    await seedStoreCode({ words: "BAND5" });
+    await put(a, s.small);
+    await type(a, "BAND5");
+    stripe.refuseDiscounts = status;
+    expect(await press(a)).toEqual({ ok: false, errors: [s.sorry] });
+    expect((await audits("store.order.cancelled")).map((x) => x.after)).toEqual([{ why: "no_payment_page", ...(because ? { because } : {}) }]);
+    expect(stripe.coupons.size).toBe(0);
+    expect(await bagOf(a)).toMatchObject({ discount: { words: "BAND5" } });
+  });
+
+  it("makes no page for an order whose total isn't its lines less its code, as one with shipping", async () => {
+    const line = { optionSourceId: "price_TeeS", itemName: "Band T-shirt", optionName: "Youth S", quantity: 1, priceCents: 1800, forName: "The family" };
+    const made = await beginStripeCheckout({ reference: "0a0a0a0a-0000-4000-8000-000000000001", lines: [line], totalCents: 2300, shipCents: 500, discount: null, returnUrl: "http://localhost:3000/store" });
+    expect(made.ok).toBe(false);
+    expect(stripe.sessions.size).toBe(0);
   });
 
   it("deletes the coupon once the order is paid, expired, or given no page, and never fails for one it can't delete", async () => {

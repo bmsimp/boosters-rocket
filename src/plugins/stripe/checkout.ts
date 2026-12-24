@@ -39,6 +39,9 @@ export async function beginStripeCheckout(order: StoreCheckoutOrder, now = Date.
     byPrice.set(l.optionSourceId, (byPrice.get(l.optionSourceId) ?? 0) + l.quantity);
   }
   if (byPrice.size === 0 || byPrice.size > 100) return { ok: false, words: SORRY };
+  // The page charges the lines less the code, and nothing else: an order whose total holds more (shipping) has no page here.
+  const linesCents = order.lines.reduce((n, l) => n + l.priceCents * l.quantity, 0);
+  if (linesCents - (order.discount?.cents ?? 0) !== order.totalCents) return { ok: false, words: SORRY };
   const forNames = [...new Set(order.lines.map((l) => l.forName))].join(", ").slice(0, 450);
   let key: string;
   try { key = (await stripeKey()).key; } catch { return { ok: false, words: SORRY }; }
@@ -58,11 +61,13 @@ export async function beginStripeCheckout(order: StoreCheckoutOrder, now = Date.
       },
     });
   } catch (e) {
+    // With a coupon on it, a refusal may be the coupon's: never said to be the prices'. A key that made the coupon but
+    // may not put it on a Session is one that can't make discounts.
+    if (coupon.id) return { ok: false, words: SORRY, ...(e instanceof StripeError && e.code === "permission" ? { because: "key_cannot_make_discounts" as const } : {}) };
     return { ok: false, words: e instanceof StripeError && e.code === "refused" ? PRICES_MOVED : SORRY };
   }
   const id = str(s, "id"), url = str(s, "url");
   if (!id || !STRIPE_ID.session.test(id)) return { ok: false, words: SORRY };
-  const linesCents = order.lines.reduce((n, l) => n + l.priceCents * l.quantity, 0);
   const right = str(s, "client_reference_id") === order.reference && str(s, "currency") === "usd" && int(s, "amount_subtotal") === linesCents
     && cameOff(s) === (order.discount?.cents ?? 0) && str(s, "status") === "open" && isStripePage(url);
   if (!right) {

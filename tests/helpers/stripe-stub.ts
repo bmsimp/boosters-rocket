@@ -36,6 +36,8 @@ export type StripeStub = {
   coupons: Map<string, StubCoupon>;
   /** The key may not make coupons, as a restricted key without the permission: a 403. */
   refuseCoupons: boolean;
+  /** A Session with a coupon on it is refused, with this status. */
+  refuseDiscounts: number | null;
   /** Deleting a coupon fails at Stripe. */
   failCouponDelete: boolean;
   /** What comes off a new Session instead of its coupon's cents: 0 ignores the coupon. */
@@ -80,7 +82,7 @@ function sessionView(s: StubSession, expand: boolean) {
 export async function startStripeStub(): Promise<StripeStub> {
   const stub = {
     base: "", calls: [], keys: new Map(), products: [], prices: [], sessions: new Map(), webhooks: new Map(), coupons: new Map(), refuseWebhook: false, subtotalOverride: null,
-    refuseCoupons: false, failCouponDelete: false, discountOverride: null, beforeSession: null,
+    refuseCoupons: false, refuseDiscounts: null, failCouponDelete: false, discountOverride: null, beforeSession: null,
     relayCalls: [],
   } as unknown as StripeStub;
   let made = 0;
@@ -136,6 +138,7 @@ export async function startStripeStub(): Promise<StripeStub> {
         const before = stub.beforeSession;
         stub.beforeSession = null;
         await before?.();
+        if (stub.refuseDiscounts && form["discounts[0][coupon]"]) return send(res, stub.refuseDiscounts, refused("This coupon can't be used here"));
         const coupon = form["discounts[0][coupon]"] === undefined ? null : stub.coupons.get(form["discounts[0][coupon]"]);
         if (coupon === undefined || (coupon?.max_redemptions && coupon.times_redeemed >= coupon.max_redemptions)) return send(res, 400, refused("No such coupon"));
         let subtotal = 0, eligible = 0;
@@ -195,7 +198,7 @@ export async function startStripeStub(): Promise<StripeStub> {
   stub.reset = () => {
     made = 0;
     stub.calls.length = 0; stub.keys.clear(); stub.products.length = 0; stub.prices.length = 0; stub.sessions.clear(); stub.webhooks.clear();
-    stub.coupons.clear(); stub.refuseCoupons = false; stub.failCouponDelete = false; stub.discountOverride = null; stub.beforeSession = null;
+    stub.coupons.clear(); stub.refuseCoupons = false; stub.refuseDiscounts = null; stub.failCouponDelete = false; stub.discountOverride = null; stub.beforeSession = null;
     stub.refuseWebhook = false; stub.subtotalOverride = null; stub.relayCalls.length = 0;
   };
   stub.close = () => new Promise<void>((r) => server.close(() => r()));
