@@ -48,14 +48,16 @@ test("a family sees what its students have, and the day it goes back on every ca
   await expect(school).toContainText(/Tuba 3.*Yaretzi.*Back by/);
   expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).disableRules(["color-contrast"]).analyze()).violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
   await pictures(page, "family", info.project.name);
+  const [day] = await sql`SELECT extract(month FROM current_date) <> extract(month FROM current_date + 1) AS next`;
+  const nextMonth = day!.next as boolean;
 
   for (const [path, name] of [["/calendar", "agenda"], ["/calendar?view=month", "month"], ["/", "home"]] as const) {
     await page.goto(path);
     const line = page.getByRole("main").getByRole("link", { name: /Xochitl: 1 thing to bring back/ }).first();
-    // Tomorrow can be past the end of this month's grid.
-    if (name === "month" && await line.count() === 0) await page.getByRole("button", { name: "Next month" }).click();
-    await expect(line).toBeVisible();
-    await expect(line).toHaveAttribute("href", "/family");
+    // On a month's last day tomorrow is in the next one. Read from the date: the Month draws its items after it is measured.
+    if (name === "month" && nextMonth) await page.getByRole("button", { name: "Next month" }).click();
+    await expect(line, name).toBeVisible();
+    await expect(line, name).toHaveAttribute("href", "/family");
     await expect(page.getByRole("main")).not.toContainText("Marching jacket");
     await pictures(page, name, info.project.name);
   }
