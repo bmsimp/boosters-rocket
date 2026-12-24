@@ -361,7 +361,7 @@ describe("a guardian of two families, with B showing", () => {
     expect(await absences(id)).toEqual(before);
     // The button's press: A is showing, on the same page, and the answer goes through.
     const [row] = await db.select({ id: guardian.id }).from(guardian).where(and(eq(guardian.parentId, both.identity.parentId), eq(guardian.familyId, a.identity.familyId)));
-    await expect(chooseFamilyAction(row!.id, `/calendar/${id}`)).rejects.toThrow(`/calendar/${id}`);
+    await expect(chooseFamilyAction(row!.id, `/calendar/${id}`)).rejects.toMatchObject({ url: `/calendar/${id}` });
     const [session] = await db.select({ familyId: parentAuthSession.familyId }).from(parentAuthSession).where(eq(parentAuthSession.id, both.identity.sessionId));
     expect(session!.familyId).toBe(a.identity.familyId);
     asParent({ ...both.identity, guardianId: row!.id, familyId: a.identity.familyId });
