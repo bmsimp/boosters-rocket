@@ -139,9 +139,12 @@ describe("the box", () => {
     expect(html).not.toContain("<img src=x");
     expect(html).toContain("&lt;img src=x");
     expect(html).toContain("Show all messages");
+    expect(html).toMatch(/<input[^>]*maxLength="100"[^>]*id="messages-q"/);
     expect(html).not.toContain("No messages yet");
     expect(await renderPage(MessagesPage, { searchParams: { q: "camp" } })).toContain("No messages with &quot;camp&quot;.");
     expect(typedSearch("x".repeat(500))).toHaveLength(100);
+    // Accents alone leave no word to look for: the whole list, not "found".
+    expect(typedSearch("\u00b4 \u0301")).toBe("");
     for (const bad of [undefined, null, 5, {}]) expect(typedSearch(bad as never)).toBe("");
     expect(await renderPage(MessagesPage, { searchParams: { q: ["camp", "news"] } })).toContain("Messages");
   });

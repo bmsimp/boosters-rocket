@@ -86,10 +86,19 @@ describe("pinning a message", () => {
     expect((await renderPage(MessagesPage)).split(">New<")).toHaveLength(3);
 
     asStaff(coach);
+    const plain = "Messages, the newest first", withPin = "Messages, the pinned one first, then the newest";
     const staffList = await renderPage(StaffMessagesPage);
+    // With one pinned the dates aren't in order, so nothing says they are.
+    expect(staffList).toContain(withPin);
+    expect(staffList).not.toContain("aria-sort");
     expect(order(staffList, TITLES)).toEqual(["Band camp packing", "Concert tickets", "Uniform day"]);
     expect(staffList.split("Pinned</span>")).toHaveLength(2);
     expect(await renderPage(StaffMessagePage, params(oldest))).toContain("Take down from the top");
+    await unpinMessageAction(oldest);
+    const unpinned = await renderPage(StaffMessagesPage);
+    expect(unpinned).toContain(plain);
+    expect(unpinned).toContain('aria-sort="descending"');
+    await pinMessageAction(oldest, null);
 
     expect(await db.select().from(messageMail)).toEqual([]);
     expect(await db.select().from(pushSend)).toEqual([]);

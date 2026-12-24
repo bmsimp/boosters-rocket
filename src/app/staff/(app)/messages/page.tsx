@@ -27,6 +27,7 @@ export default async function MessagesPage({ searchParams }: { searchParams?: Pr
   const q = ((await searchParams) ?? {}).q, typed = typedSearch(q);
   const [rows, mail, scheduled] = await Promise.all([listMessages(oneFamily, typed), latestMailCounts(), typed ? [] : listScheduled(oneFamily)]);
   const find = q !== undefined || rows.filter((r) => !r.deleted).length > SEARCH_AFTER;
+  const pinned = rows.some((r) => r.pinned);
   const newButton = <LinkButton href="/staff/messages/new">New message</LinkButton>;
   return (
     <main className="wrap single">
@@ -47,11 +48,11 @@ export default async function MessagesPage({ searchParams }: { searchParams?: Pr
         {rows.length === 0 ? (typed ? null
           : <EmptyState title="No messages yet" action={scheduled.length ? undefined : newButton}>Post news for every family, or for the groups you choose. Parents read it in the portal.</EmptyState>)
           : (
-            <DataTable caption="Messages, the newest first" captionHidden rows={rows} rowKey={(r) => r.id} columns={[
+            <DataTable caption={pinned ? "Messages, the pinned one first, then the newest" : "Messages, the newest first"} captionHidden rows={rows} rowKey={(r) => r.id} columns={[
               { key: "title", header: "Message", rowHeader: true, cell: (r) => (r.deleted ? <span className="hint">Deleted message</span> : <><Link href={`/staff/messages/${r.id}`}>{r.title}</Link>{r.pinned && <> <PinnedBadge /></>}</>) },
               { key: "for", header: "For", cell: (r) => (r.forFamily ? oneFamilyFirst(r.forFamily.name) : r.forGroups ? groupsWords(r.forGroups) : "Everyone") },
               { key: "poster", header: "Posted by", cell: (r) => r.poster },
-              { key: "posted", header: "Posted", sorted: "descending", cell: (r) => <LocalTime iso={r.postedAt.toISOString()} dateOnly /> },
+              { key: "posted", header: "Posted", sorted: pinned ? undefined : "descending", cell: (r) => <LocalTime iso={r.postedAt.toISOString()} dateOnly /> },
               { key: "state", header: "Changes", cell: (r) => (r.deleted
                 ? <>Deleted by {r.deleted.by ?? "an Admin"} on <LocalTime iso={r.deleted.at.toISOString()} dateOnly /></>
                 : r.editedAt ? <>Edited <LocalTime iso={r.editedAt.toISOString()} dateOnly /></> : "None") },

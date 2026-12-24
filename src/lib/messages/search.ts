@@ -31,10 +31,11 @@ const words = (blocks: BodyBlock[]): string => blocks.map((b) => {
 /** What a version is found by (`message_version.search_text`): its title and its words. Every save of a version writes it. */
 export const searchText = (title: string, body: MessageBody): string => plainText(`${title}\n${words(body.content)}`);
 
-/** What was typed, from the address's `?q=`: trimmed, at most 100 characters; empty for nothing, or for more than one. */
+/** What was typed, from the address's `?q=`: trimmed, at most 100 characters; empty for nothing, for more than one, or for accents alone. */
 export function typedSearch(raw: string | string[] | undefined): string {
   if (typeof raw !== "string") return "";
-  return [...raw.replace(/[\u0000-\u001f\u007f]/g, " ").trim()].slice(0, SEARCH_MAX).join("").trim();
+  const typed = [...raw.replace(/[\u0000-\u001f\u007f]/g, " ").trim()].slice(0, SEARCH_MAX).join("").trim();
+  return plainText(typed) ? typed : "";
 }
 
 /**

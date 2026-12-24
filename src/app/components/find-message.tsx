@@ -1,3 +1,4 @@
+import { SEARCH_MAX } from "@/lib/messages/search";
 import { Button, LinkButton, Notice, TextInput, Toolbar } from "./ui";
 
 /**
@@ -11,7 +12,7 @@ export function FindMessage({ here, typed, found }: { here: string; typed: strin
     <>
       <form method="get" action={here} role="search">
         <Toolbar label="Find a message">
-          <TextInput id="messages-q" label="Find a message" name="q" type="search" defaultValue={typed} autoComplete="off" />
+          <TextInput id="messages-q" label="Find a message" name="q" type="search" defaultValue={typed} maxLength={SEARCH_MAX} autoComplete="off" />
           <Button type="submit" variant="outlined">Find</Button>
           {typed && found && all}
         </Toolbar>
