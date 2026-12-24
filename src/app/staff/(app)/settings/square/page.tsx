@@ -17,8 +17,11 @@ export const dynamic = "force-dynamic";
 const USED: Record<ServiceUse, { lede: string; title: string }> = {
   store: { lede: "The club's store is in Square: its items, sizes and stock are read from Square, and families pay on Square's own page. No card reaches the portal.", title: "The club's store is in Square" },
   dues: { lede: "Families pay their dues on Square's own page. No card reaches the portal.", title: "Families pay their dues on Square" },
-  both: { lede: "The club's store is in Square: its items, sizes and stock are read from Square. Families pay for orders and dues on Square's own page. No card reaches the portal.", title: "The club's store and dues are on Square" },
+  both: { lede: "The store's items, sizes and stock are read from Square, and families pay for orders and dues on Square's own page. No card reaches the portal.", title: "The club's store and dues are on Square" },
 };
+
+/** `no_location`, once Square takes dues too. */
+const NO_LOCATION = "This Square account has no active location, so it can't take payments. Add one in Square, then connect again.";
 
 /** Why a connect didn't start or finish, by the fixed code in the address: anything else shows nothing. */
 const WHY: Record<string, string> = {
@@ -43,8 +46,8 @@ const WHY: Record<string, string> = {
 export default async function SquareSettingsPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> } = {}) {
   const ctx = await requirePluginPage("square", "Settings.Store.ReadWrite");
   const asked = (await searchParams)?.error;
-  const why = typeof asked === "string" && Object.hasOwn(WHY, asked) ? WHY[asked] : null;
   const [v, use, row, lines] = await Promise.all([squareView(), serviceUse("square"), storeRow("square"), can(ctx.effective, "Admin.Health.Read") ? healthLines() : []]);
+  const why = typeof asked !== "string" || !Object.hasOwn(WHY, asked) ? null : asked === "no_location" && use !== "store" ? NO_LOCATION : WHY[asked];
   return (
     <main className="wrap single">
       <IntegrationHead of="square" title="Square" status={row?.status ?? { tone: "neutral", words: "Not connected" }}
