@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { staffAction, type StaffCtx } from "@/lib/guards";
-import { DELETE_PERMISSION, deleteMessage, editMessage, postMessage, removeHeldFile, seesOneFamily } from "@/lib/messages/staff";
+import { DELETE_PERMISSION, deleteMessage, editMessage, pinMessage, postMessage, removeHeldFile, seesOneFamily, unpinMessage } from "@/lib/messages/staff";
 import { deleteScheduled, saveScheduled, scheduleMessage } from "@/lib/messages/scheduled";
 import { can } from "@/lib/permissions/effective";
 import { isUuid } from "@/lib/seasons/ids";
@@ -77,6 +77,24 @@ export const editMessageAction = staffAction("Messages.Post.ReadWrite", async (c
 /** Removes a file the form holds and hasn't saved: the session's own, never one a version lists. */
 export const removeHeldFileAction = staffAction("Messages.Post.ReadWrite", async (ctx, fileId: unknown): Promise<{ ok: true; message: string } | Fail> =>
   removeHeldFile({ ...whoOf(ctx), fileId }));
+
+/** Pins a message to the top of everyone's list. A refusal draws the page again too: another may have been pinned meanwhile, which the dialog then names. */
+export const pinMessageAction = staffAction("Messages.Post.ReadWrite", async (ctx, messageId: unknown, replaces: unknown): Promise<{ ok: true; message: string } | Fail> => {
+  if (!isUuid(messageId)) return NOT_FROM_PAGE;
+  const r = await pinMessage({ ...whoOf(ctx), messageId, replaces });
+  revalidatePath("/staff/messages");
+  revalidatePath(`/staff/messages/${messageId}`);
+  return r;
+});
+
+/** Takes a pinned message down from the top. */
+export const unpinMessageAction = staffAction("Messages.Post.ReadWrite", async (ctx, messageId: unknown): Promise<{ ok: true; message: string } | Fail> => {
+  if (!isUuid(messageId)) return NOT_FROM_PAGE;
+  const r = await unpinMessage({ ...whoOf(ctx), messageId });
+  revalidatePath("/staff/messages");
+  revalidatePath(`/staff/messages/${messageId}`);
+  return r;
+});
 
 /** An Admin's delete of a message: every version's content and files erased, its email not yet sent dropped, no mail sent. */
 export const deleteMessageAction = staffAction("Messages.Delete.ReadWrite", async (ctx, messageId: unknown): Promise<{ ok: true; message: string } | Fail> => {

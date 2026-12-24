@@ -105,6 +105,9 @@ const DISABLED_REASONS = ["no_active_students", "removed", "inactive", "family_i
  * from the third, Home offers a passkey no more and Sign-in settings is the place to add one (open question 31). Kept
  * by everything that ends or resets a person's sign-in, a staff reset included; never shown, sent to the browser or
  * audited.
+ * `message_emails` (migration 0114): whether the person gets club messages by email, on until they turn it off, on
+ * Display or from an email's own link (src/lib/parents/message-emails.ts). Theirs alone, for every family they guard;
+ * every other email, and a push, goes whatever it says.
  */
 export const parent = pgTable("parent", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -121,6 +124,7 @@ export const parent = pgTable("parent", {
   welcomeOwed: boolean("welcome_owed").notNull().default(false),
   welcomeTriedAt: timestamp("welcome_tried_at", { withTimezone: true }),
   passkeyOfferDeclines: integer("passkey_offer_declines").notNull().default(0),
+  messageEmails: boolean("message_emails").notNull().default(true),
   createdAt: created(),
   updatedAt: updated(),
 }, (t) => [uniqueIndex("parent_email_uq").on(t.email)]);
@@ -2046,7 +2050,13 @@ export const clubMessage = pgTable("message", {
   familyId: uuid("family_id").$type<AppFamilyId>().references(() => family.id, { onDelete: "restrict" }),
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
   deletedBy: uuid("deleted_by"), // staff_user.id of the Admin who deleted it
+  /** While it is pinned to the top of everyone's list: when and by whom. One message at most, never one to a family. */
+  pinnedAt: timestamp("pinned_at", { withTimezone: true }),
+  pinnedBy: uuid("pinned_by"), // staff_user.id
 }, (t) => [
+  uniqueIndex("message_one_pinned_uq").on(sql`(${t.pinnedAt} is not null)`).where(sql`${t.pinnedAt} is not null`),
+  check("message_pinned_by_with_at", sql`(${t.pinnedBy} is null) = (${t.pinnedAt} is null)`),
+  check("message_family_never_pinned", sql`${t.pinnedAt} is null or ${t.audience} <> 'family'`),
   check("message_family_with_audience", sql`(${t.audience} = 'family') = (${t.familyId} is not null) or (${t.familyId} is null and ${t.deletedAt} is not null)`),
   index("message_family_ix").on(t.familyId),
   index("message_posted_at_ix").on(t.postedAt),
@@ -2067,7 +2077,8 @@ export const messageGroup = pgTable("message_group", {
 /**
  * One saved state of a message: version 1 is the post, each edit adds the next. A version is never changed. `body` is
  * the editor's document JSON as checkBody() rebuilt it from its allowlist (src/lib/messages/body.ts, slice 2);
- * `emailed` says whether this version was queued to be emailed to families.
+ * `emailed` says whether this version was queued to be emailed to families. `search_text` is its title and words with no
+ * accents or capitals (searchText(), src/lib/messages/search.ts), which Find a message looks in.
  */
 export const messageVersion = pgTable("message_version", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -2077,6 +2088,7 @@ export const messageVersion = pgTable("message_version", {
   body: jsonb("body").notNull(),
   savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
   emailed: boolean("emailed").notNull().default(false),
+  searchText: text("search_text").notNull().default(""),
 }, (t) => [
   uniqueIndex("message_version_n_uq").on(t.messageId, t.n),
   check("message_version_n_positive", sql`${t.n} >= 1`),

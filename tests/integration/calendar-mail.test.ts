@@ -17,7 +17,7 @@ vi.mock("@/lib/mail/senders", async () => {
 import { and, asc, eq } from "drizzle-orm";
 import { asStaff, renderPage } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
-import { auditLog, calendarMail, clubEvent, clubEventGroup, clubGroup, family, guardian, role, roleAssignment, roleRule, setting } from "@/lib/db/schema";
+import { auditLog, calendarMail, clubEvent, clubEventGroup, clubGroup, family, guardian, parent, role, roleAssignment, roleRule, setting } from "@/lib/db/schema";
 import { clubToday } from "@/lib/settings/club";
 import { daysAfter } from "@/lib/volunteer/clock";
 import { MESSAGES_SETTING } from "@/lib/settings/messages";
@@ -110,6 +110,8 @@ describe("emailing families about a cancelled event", () => {
     await allowEmail(true);
     const id = await added();
     const everyone = [...new Set([...aAll, ...bAll])].sort();
+    // One of them turned club messages' emails off: a cancelled event's still goes to them (issue #281).
+    await db.update(parent).set({ messageEmails: false }).where(eq(parent.id, a.identity.parentId));
     expect(await eventEmailReach([id])).toBe(everyone.length);
     const page = await renderPage(StaffCalendarEventPage, { params: { id } });
     expect(page).toContain("Email the families");

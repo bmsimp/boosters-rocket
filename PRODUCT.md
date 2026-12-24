@@ -75,8 +75,9 @@ themselves.
 - Not v1: medical forms, student logins.
 - Since v1: **messages**. Staff post news to every family, to chosen groups of students or to one family,
   at once or at a day and time they choose, and parents read it in the portal, with an email and a notification for those who get them. Staff post,
-  parents read: there are no replies. A message to one family is for its guardians and for the staff who may
-  message one family.
+  parents read: there are no replies in the portal, and an answer to the email goes to whoever posted. A message to
+  one family is for its guardians and for the staff who may message one family. Staff can **pin** one message to the
+  top and see who has **opened** each; a parent can find one by its words, and stop the emails.
 - Since v1: a few **health details** a guardian writes for trips, off until a lawyer has answered the
   club's questions. A **reader** is someone an Admin named to see them; a **trip sheet** is the page a
   chaperone carries. They are not a medical record, and nothing says "HIPAA".

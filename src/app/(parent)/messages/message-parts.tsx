@@ -2,6 +2,7 @@ import Link from "next/link";
 import { renderBody } from "@/lib/messages/body";
 import { fileSizeWords, MESSAGE_FILE_WORDS } from "@/lib/messages/file-types";
 import type { ParentMessageRow, ParentVersion } from "@/lib/messages/parent";
+import { PinnedBadge } from "@/app/components/pinned-badge";
 import { Card, LinkButton, List, ListRow, LocalTime } from "@/app/components/ui";
 
 /** Where a parent fetches a message's picture or file: the parent file route (./files/[id]/route.ts). */
@@ -13,8 +14,8 @@ export function PostedBy({ row }: { row: Pick<ParentMessageRow, "poster" | "post
 }
 
 /**
- * Messages, newest first: each its title (a link to it), "New" with its icon for one this parent hasn't opened, who
- * posted it and when, and "Edited" when it has more than one version. The poster's name is plain text here: the whole
+ * Messages in the order given: each its title (a link to it), "New" with its icon for one this parent hasn't opened, who
+ * posted it and when, "Edited" when it has more than one version, and "Pinned" at its end. The poster's name is plain text here: the whole
  * row is the link to the message, and the poster's profile is on the message's page.
  */
 export function MessageList({ rows, label }: { rows: ParentMessageRow[]; label: string }) {
@@ -22,7 +23,8 @@ export function MessageList({ rows, label }: { rows: ParentMessageRow[]; label: 
     <List label={label}>
       {rows.map((r) => (
         <ListRow key={r.id} href={`/messages/${r.id}`} title={r.title} status={r.isNew ? { tone: "info", words: "New" } : undefined}
-          meta={[<>Posted by {r.poster.name}</>, <LocalTime key="d" iso={r.postedAt.toISOString()} dateOnly />, r.editedAt && "Edited"]} />
+          meta={[<>Posted by {r.poster.name}</>, <LocalTime key="d" iso={r.postedAt.toISOString()} dateOnly />, r.editedAt && "Edited"]}
+          trail={r.pinned ? <PinnedBadge /> : undefined} />
       ))}
     </List>
   );

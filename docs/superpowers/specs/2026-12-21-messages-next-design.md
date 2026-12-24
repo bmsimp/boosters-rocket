@@ -1,6 +1,6 @@
 # Messages, what comes next — design
 
-**Status:** approved by the owner on 2026-12-21, with his answers in section 13. Details marked *(proposed)* were the drafter's and are approved with it. Slices 1 (a message to one family, issue #277) and 2 (scheduled messages, issue #278) are built: `docs/agents/messages.md`; slices 3 to 5 are not.
+**Status:** approved by the owner on 2026-12-21, with his answers in section 13. Details marked *(proposed)* were the drafter's and are approved with it. Every slice is built (issues #277 to #282): `docs/agents/messages.md`.
 **Builds on:** club messages (`2026-11-23-club-messages-design.md`), messages to chosen groups (`2026-12-21-groups-everywhere-design.md`, section 5, its slice G2) and Web Push (`2026-11-29-native-apps-design.md`).
 **Changes:** the club messages spec's section 2, decision 1 (every family) and section 15 (not in scope). Its decision 2 stands: staff post, parents read, and there are no replies, comments or reactions in the portal.
 **Issues:** #252, with #277 to #282 under it. The research is #251.
@@ -117,8 +117,8 @@ New or changed, approved with this spec.
 | Display, Emails card | "Email me club messages". "You can always read them here." |
 | Email, first line | One family only: "Dana Reyes posted a message for your family." |
 | Email, last line | "Stop these emails" |
-| Stop page | "Club message emails", "You'll still find every message in the portal.", button "Stop these emails", then "Done. We won't email you club messages anymore." |
-| Stop page, bad link | "This link doesn't work. You can turn these emails off in the portal, under Display." |
+| Stop page | "Club message emails", "You'll still find every message in the portal.", button "Stop these emails", then "We won't email you club messages anymore." (in a notice that starts with "Done") |
+| Stop page, bad link | "This link doesn't work. You can turn these emails off in the portal, under Display.", button "Open Display" |
 
 The words for groups are in the groups spec and its mock.
 

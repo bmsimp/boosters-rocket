@@ -52,6 +52,8 @@ describe("the day-before reminder", () => {
 
   it("goes from 9:00 on the club's clock on the day before, to the guardian who took each live place, about that place alone, and once only", async () => {
     const { a, b, shift } = await tomorrow();
+    // They turned club messages' emails off, which stops no other mail (issue #281).
+    await db.update(parent).set({ messageEmails: false });
     // A place family A took for a student who is no longer under it (here, one of B's): it left with the student.
     await seedSignup({ shiftId: shift.id, familyQboId: FAMILY_A.family.qboId, signedUpBy: a.identity.parentId, student: BEATRIX! });
     expect(await sendVolunteerReminders(at("2027-03-10T08:59:59Z"))).toEqual({ sent: 0, failed: 0 });

@@ -62,7 +62,7 @@ describe("database rate limits", () => {
     // 3 codes to one address; 60 requests and 180 checks from one IP address, which a school's shared Wi-Fi needs on a
     // registration night (spec §1 Rate limits). All in 15 minutes.
     const window = { windowMs: 15 * 60 * 1000 };
-    const { contact_save_parent, form_open_parent, volunteer_checkin_parent, volunteer_signup_parent, email_request_parent, email_confirm_parent, staff_email_person, email_link_ip, email_link_token, buyout_parent,
+    const { contact_save_parent, form_open_parent, volunteer_checkin_parent, volunteer_signup_parent, email_request_parent, email_confirm_parent, staff_email_person, email_link_ip, email_link_token, stop_emails_ip, stop_emails_token, buyout_parent,
       password_reask_parent, password_change_parent, signin_settings_parent, signin_reset_person, calendar_feed_token, calendar_feed_miss_ip, calendar_link_parent, absence_parent, store_check_parent, store_checkout_parent, store_code_parent, staff_passkey_ip, staff_link_ip, staff_link_token, staff_link_person, staff_password_ip, staff_password_email, staff_code_ip, staff_second_step, staff_prove_again, staff_signin_settings, guardian_ask_parent, dues_start_parent, dues_check_parent, account_trip_state,
       register_ask_ip, register_ask_email, register_ask_day, register_send_ip, register_send_token, outside_calendar_read, outside_calendar_reads_club, ...signIn } = RATE_LIMITS;
     // A parent asking for another guardian: five a day per person, never per family.
@@ -137,6 +137,9 @@ describe("database rate limits", () => {
     expect(staff_email_person).toEqual({ max: 5, windowMs: 60 * 60 * 1000 });
     expect(email_link_ip).toEqual({ max: 60, ...window });
     expect(email_link_token).toEqual({ max: 10, ...window });
+    // The link that stops a parent's club message emails (issue #279), held the same way.
+    expect(stop_emails_ip).toEqual({ max: 60, ...window });
+    expect(stop_emails_token).toEqual({ max: 10, ...window });
     // Paying instead of volunteering, and switching back (src/plugins/quickbooks/buyouts/writes.ts), counted per person: each press
     // may make or void an invoice in the club's QuickBooks.
     expect(buyout_parent).toEqual({ max: 10, windowMs: 60 * 60 * 1000 });

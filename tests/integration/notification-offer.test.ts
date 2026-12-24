@@ -18,7 +18,7 @@ vi.mock("@/app/(parent)/passkey-offer", () => ({ PasskeyOffer: () => { drawn.pas
 import { createElement } from "react";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, parentAuthSession, parentAuthUser, pushSubscription, setting } from "@/lib/db/schema";
+import { auditLog, parent, parentAuthSession, parentAuthUser, pushSubscription, setting } from "@/lib/db/schema";
 import { env } from "@/env";
 import type { ParentIdentity } from "@/lib/auth/resolve";
 import { loadMyFamily } from "@/lib/parents/my-family";
@@ -42,7 +42,7 @@ vi.mock("@/lib/parents/my-family", async (original) => {
  * the component is given, and "Not now", kept on the device in a cookie that names nobody.
  */
 vi.setConfig({ testTimeout: 30_000 });
-const NOTHING = { publicKey: null, volunteering: false };
+const NOTHING = { publicKey: null, volunteering: false, everythingEmailed: true };
 const SUB = { endpoint: "https://fcm.googleapis.com/fcm/send/home", keys: { p256dh: Buffer.alloc(65, 4).toString("base64url"), auth: Buffer.alloc(16, 9).toString("base64url") } };
 const KINDS = { messages: true, dueDates: true, shifts: true };
 
@@ -59,17 +59,20 @@ const setVolunteering = (volunteering: boolean) => db.insert(setting).values({ k
 beforeEach(async () => { await resetDb(); await preparePushKeys(); });
 
 describe("when Home offers notifications", () => {
-  it("offers them below To do and above the rest, given only the public key and whether volunteering is in use", async () => {
+  it("offers them below To do and above the rest, given only the public key, whether volunteering is in use and whether their email gets everything", async () => {
     const { a } = await seedTwoFamilies();
     await setVolunteering(true);
     const { html, given } = await home(a.identity);
     expect(drawn.notifications).toHaveLength(1);
-    expect(given).toEqual({ publicKey: await pushPublicKey(), volunteering: true });
+    expect(given).toEqual({ publicKey: await pushPublicKey(), volunteering: true, everythingEmailed: true });
     const at = (s: string) => { const i = html.indexOf(s); expect(i, s).toBeGreaterThan(-1); return i; };
     expect(at('id="todo-h"')).toBeLessThan(at('id="the-offer"'));
     expect(at('id="the-offer"')).toBeLessThan(at('id="coming-h"'));
     await setVolunteering(false);
     expect((await home(a.identity)).given).toMatchObject({ volunteering: false });
+    // One who turned club messages' emails off isn't told their email still gets everything (issue #281).
+    await db.update(parent).set({ messageEmails: false }).where(eq(parent.id, a.identity.parentId));
+    expect((await home(a.identity)).given).toMatchObject({ everythingEmailed: false });
   });
 
   it("offers nothing while they are on for this session, and offers again once off; another parent is still offered", async () => {

@@ -33,6 +33,19 @@ export async function seenByParent(parentId: string | typeof parent.id, tx?: Tx)
     and(eq(clubMessage.audience, "family"), exists(ofTheFamily)))!;
 }
 
+/**
+ * For the club's own list of who has opened a message (./readers.ts): of the families a guardian row is in, the ones the
+ * message reaches them through, by the same three rules. In a query that reads `message`, `guardian` and its `family`.
+ */
+export function reachedThrough(): SQL {
+  const inAGroup = db.select({ one: sql`1` }).from(messageGroup)
+    .innerJoin(clubGroupMember, eq(clubGroupMember.groupId, messageGroup.groupId))
+    .innerJoin(student, and(eq(student.id, clubGroupMember.studentId), eq(student.active, true)))
+    .where(and(eq(messageGroup.messageId, clubMessage.id), eq(student.familyId, guardian.familyId)));
+  return or(eq(clubMessage.audience, "everyone"), and(eq(clubMessage.audience, "groups"), exists(inAGroup)),
+    and(eq(clubMessage.audience, "family"), eq(clubMessage.familyId, guardian.familyId)))!;
+}
+
 /** Whether this person may see this message now, read again just before a push about it goes. */
 export async function mayStillSee(parentId: string, messageId: string): Promise<boolean> {
   const rows = await db.select({ id: clubMessage.id }).from(clubMessage)

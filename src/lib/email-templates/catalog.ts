@@ -1,6 +1,7 @@
 import { bigCode, esc, lineHtml, lines, mailHtml, mailText, PARAGRAPH, type Block, type Brand, type Line } from "./frame";
 import { checkTemplate, doc, field, fixedPart, para, renderBody, renderSubject, type TemplateDoc, type TemplateRules } from "./body";
 import type { MailAttachment, MailMessage } from "@/lib/mail/types";
+import { MESSAGE_EMAILS_COPY } from "@/lib/parents/message-emails-copy";
 import { QUESTIONS, requestAddedWords, requestDeclinedWords, WRITE_TO_THE_CLUB } from "@/lib/parents/guardian-request-words";
 
 /*
@@ -36,6 +37,11 @@ export type EmailDef<D = never> = {
   /** What a preview and a test send fill it with: plainly samples, a link that opens nothing. */
   sample: (b: Brand) => D;
   attachments?: (d: D) => MailAttachment[] | undefined;
+  /**
+   * What the portal writes after the words, whoever wrote them: never a fixed part, so the club's words saved before it
+   * was added still stand, and no change of words takes it out.
+   */
+  closing?: (d: D) => Block[];
 };
 
 /** The club's words for the emails it changed: the subject (null where the portal writes it) and the body, as saved. */
@@ -686,7 +692,7 @@ export const requirementDue: EmailDef<RequirementDueData> = {
   sample: (b) => ({ familyName: FAMILY_NAME.sample, dueWords: DUE.sample, daysLeft: 7, items: [{ title: "Band fee", forName: "Maya Ortiz", standing: "Not paid yet" }], season: sampleLink(b, "/season"), payments: sampleLink(b, "/payments") }),
 };
 
-type ClubMessageData = { poster: string; title: string; update: boolean; /** For a message to one family. */ oneFamily?: boolean; body: ClubMessageBody; files: string[]; link: string };
+type ClubMessageData = { poster: string; title: string; update: boolean; /** For a message to one family. */ oneFamily?: boolean; body: ClubMessageBody; files: string[]; link: string; /** This parent's own link to stop these emails (src/lib/parents/message-emails.ts). */ stop: string };
 export const clubMessage: EmailDef<ClubMessageData> = {
   key: "club_message", group: "Season and messages", title: "Club message", sentWhen: "When staff post or update a message and email families.",
   fields: [...COMMON, { id: "poster", label: "Posted by", sample: "Dana Reyes" }, { id: "title", label: "Message title", sample: "Uniform fittings on Saturday" }],
@@ -710,7 +716,8 @@ export const clubMessage: EmailDef<ClubMessageData> = {
   links: true,
   subject: { default: "{Message title}", wrap: (d, s) => (d.update ? `Updated: ${s}` : s) },
   body: doc(fixedPart("lead"), fixedPart("message"), fixedPart("link")),
-  sample: (b) => ({ poster: "Dana Reyes", title: "Uniform fittings on Saturday", update: false, files: [], link: sampleLink(b, "/messages"),
+  closing: (o) => [{ text: `${MESSAGE_EMAILS_COPY.stop}:\n${o.stop}`, html: `${PARAGRAPH}<a href="${esc(o.stop)}">${esc(MESSAGE_EMAILS_COPY.stop)}</a></p>` }],
+  sample: (b) => ({ poster: "Dana Reyes", title: "Uniform fittings on Saturday", update: false, files: [], link: sampleLink(b, "/messages"), stop: sampleLink(b, "/sign-in/stop-emails/sample"),
     body: { text: "Fittings are in the band room from 9 to noon. Bring the shoes you'll march in.",
       html: `${PARAGRAPH}Fittings are in the band room from 9 to noon. Bring the shoes you&#39;ll march in.</p>` } }),
 };
@@ -860,7 +867,7 @@ export function wordsFor(e: AnyEmail, saved: { subject: string | null; body: unk
 export function renderEmail<D>(e: EmailDef<D>, b: Brand, to: string, d: D, words?: { subject: string | null; body: TemplateDoc }): MailMessage {
   const w = words ?? wordsFor(e as unknown as AnyEmail, b.templates?.[e.key]);
   const values = e.values(d, b);
-  const blocks = renderBody(w.body, values, (id) => e.fixed.find((x) => x.id === id)?.render(d, b) ?? []);
+  const blocks = [...renderBody(w.body, values, (id) => e.fixed.find((x) => x.id === id)?.render(d, b) ?? []), ...(e.closing?.(d) ?? [])];
   const subject = "fixed" in e.subject ? e.subject.fixed(d, b)
     : (e.subject.wrap ?? ((_d: D, s: string) => s))(d, renderSubject(w.subject ?? e.subject.default, e.fields, values));
   const attachments = e.attachments?.(d);

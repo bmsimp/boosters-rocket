@@ -55,8 +55,8 @@ const CALLS: Call[] = [
   ["volunteer due", (m) => m.volunteerDueMessage(B, "a@x.org", { dueWords: "Friday", daysLeft: 7, items: [{ title: "Hours", whoMust: "Anyone", standing: "2 of 6" }, { title: "B", whoMust: "C", standing: "D" }], link: "https://p/v" })],
   ["requirement due, one", (m) => m.requirementDueMessage(B, "a@x.org", { dueWords: "Friday", daysLeft: 3, items: [{ title: "Fee", forName: "Maya", standing: "Not paid yet" }], season: "https://p/season", payments: "https://p/payments" })],
   ["requirement due, many", (m) => m.requirementDueMessage(B, "a@x.org", { dueWords: "Friday", daysLeft: 3, items: [{ title: "Fee", forName: null, standing: "Due" }, { title: "Form", forName: "Leo", standing: "Not done" }], season: "https://p/season", payments: null })],
-  ["club message", (m) => m.clubMessageMail(B, "a@x.org", { poster: "Dana", title: "Fittings <Sat>", update: false, body: { text: "Hi", html: "<p>Hi</p>" }, files: ["a.pdf", "b <x>.docx"], link: "https://p/messages/1" })],
-  ["club message, update, empty body", (m) => m.clubMessageMail(B, "a@x.org", { poster: "Dana", title: "Fittings", update: true, body: { text: "", html: "" }, files: [], link: "https://p/messages/1" })],
+  ["club message", (m) => m.clubMessageMail(B, "a@x.org", { poster: "Dana", title: "Fittings <Sat>", update: false, body: { text: "Hi", html: "<p>Hi</p>" }, files: ["a.pdf", "b <x>.docx"], link: "https://p/messages/1", stop: "https://p/sign-in/stop-emails/t" })],
+  ["club message, update, empty body", (m) => m.clubMessageMail(B, "a@x.org", { poster: "Dana", title: "Fittings", update: true, body: { text: "", html: "" }, files: [], link: "https://p/messages/1", stop: "https://p/sign-in/stop-emails/t" })],
   ["test", (m) => m.testMessage(B, "a@x.org")],
 ];
 

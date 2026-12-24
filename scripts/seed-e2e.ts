@@ -116,7 +116,7 @@ async function main() {
   // parent pages, with the poster's profile (tests/e2e/parent-params.ts); its poster is the seeded Admin, who may edit
   // it. The same for every family: no family's data.
   await sql`INSERT INTO message (id, posted_by) VALUES (${E2E_MESSAGE.id}, ${staff!.id})`;
-  await sql`INSERT INTO message_version (message_id, n, title, body) VALUES (${E2E_MESSAGE.id}, 1, ${E2E_MESSAGE.title},
+  await sql`INSERT INTO message_version (message_id, n, search_text, title, body) VALUES (${E2E_MESSAGE.id}, 1, ${`${E2E_MESSAGE.title} ${"Practice is on Tuesdays and Thursdays at 4."}`.toLowerCase()}, ${E2E_MESSAGE.title},
           ${sql.json({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Practice is on Tuesdays and Thursdays at 4." }] }] })})`;
   // One scheduled for months ahead (issue #278): staff pages open it, and no parent page shows it.
   await sql`INSERT INTO message_scheduled (id, written_by, title, body, audience, email, file_ids, post_at) VALUES (${E2E_SCHEDULED.id}, ${staff!.id}, ${E2E_SCHEDULED.title},
@@ -406,7 +406,7 @@ async function main() {
   }
   // A message to the Rivera family alone (issue #277): staff pages list it, and Zelda, no guardian of theirs, never meets it.
   await sql`INSERT INTO message (id, posted_by, audience, family_id) VALUES (${E2E_OTHER_FAMILY_MESSAGE.id}, ${staff!.id}, 'family', ${await familyRecordOf("E2E-10")})`;
-  await sql`INSERT INTO message_version (message_id, n, title, body) VALUES (${E2E_OTHER_FAMILY_MESSAGE.id}, 1, ${E2E_OTHER_FAMILY_MESSAGE.title},
+  await sql`INSERT INTO message_version (message_id, n, search_text, title, body) VALUES (${E2E_OTHER_FAMILY_MESSAGE.id}, 1, ${`${E2E_OTHER_FAMILY_MESSAGE.title} ${E2E_OTHER_FAMILY_MESSAGE.text}`.toLowerCase()}, ${E2E_OTHER_FAMILY_MESSAGE.title},
           ${sql.json({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: E2E_OTHER_FAMILY_MESSAGE.text }] }] })})`;
   // Zelda's guardian row in a family, by her family's record: a session and a change of sign-in address name the family
   // by that record, as the sign-in stores it and migration 0037 carried them over.

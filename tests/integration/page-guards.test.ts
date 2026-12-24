@@ -162,6 +162,7 @@ const OTHER_PAGES: Record<string, string> = {
   "src/app/sign-in/password/page.tsx": "No session and no token: its guard is its limits and its one answer. The page asks for an email address and its action (askPasswordLinkAction, a beforeSignInAction in src/app/sign-in/password-actions.ts) answers the same words for every address and every outcome, limited per address (counted under a keyed hash) and per IP address, and mails a set-up or reset link only to a person the portal may mail; opening the page writes nothing, and it shows nothing of a person or family (tests/integration/password-request.test.ts).",
   "src/app/sign-in/reset/[token]/page.tsx": "No session: the reset link in its address is the guard, as the set-up page's (linkVerdict(), src/lib/parents/signin-links.ts). Opening it writes nothing; it shows the form or one message, the same for every refusal, and nothing of a person or family (tests/integration/password-links.test.ts).",
   "src/app/sign-in/email/[token]/page.tsx": "No session: the link of a staff change of a sign-in email is the guard (emailLinkVerdict(), src/lib/parents/email-link.ts). Opening it writes nothing; it shows one question or one message, the same for every refusal, and nothing of a person or a family; its action (confirmEmailLinkAction, a beforeSignInAction in src/app/sign-in/password-actions.ts) checks the link again under the person's lock (tests/integration/staff-email-change.test.ts, tests/integration/doors.test.ts, tests/e2e/public-pages.spec.ts).",
+  "src/app/sign-in/stop-emails/[token]/page.tsx": "No session: the link at the end of a club message's email is the guard (stopLinkWorks(), src/lib/parents/message-emails.ts: a signature only the portal can make). Opening it writes nothing; it shows one question or one message, the same for every refusal, and names nobody. Its action (stopMessageEmailsAction, a beforeSignInAction in src/app/sign-in/password-actions.ts) turns off that one person's club message emails and nothing else, limited per IP address and per link (tests/integration/message-emails.test.ts).",
   "src/app/sign-in/register/[token]/page.tsx": "No session: the club's registration link in its address is the guard (clubLinkWorks(), src/lib/registration/link.ts). Opening it writes nothing; it asks for an email address, or gives one of two messages, each the same for everyone, and reads no family, student or person. Its action (askToRegisterAction, a beforeSignInAction in src/app/sign-in/password-actions.ts) answers the same words for every address, limited per IP address, per address and per day (tests/integration/family-registration.test.ts).",
   "src/app/sign-in/register/continue/[token]/page.tsx": "No session: the link mailed to an address someone typed is the guard (askedAddress(), src/lib/registration/send.ts). Opening it writes nothing; it shows the form with the one address the link was mailed to, or one message, the same for every refusal. Its action (sendRegistrationAction, there too) keeps what was typed for staff and makes and reads no family, student or person (tests/integration/family-registration.test.ts).",
   "src/app/staff/sign-in/page.tsx": "Public: the staff sign-in buttons, and the email and password while portal sign-in is on, one answer for every address (tests/integration/staff-password.test.ts). Shows no family data (tests/e2e/public-pages.spec.ts).",
@@ -380,6 +381,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/messages/staff", names: "all", why: "club messages for staff: every message, staff members' held files, posts, edits and an Admin's delete (club messages, slices 2 and 4)" },
   { module: "@/lib/messages/scheduled", names: "all", why: "scheduled messages: written by staff and in no parent read until they post, one family's among them (issue #278)" },
   { module: "@/lib/messages/mail", names: "all", why: "club messages' mail: it reads every parent's sign-in address to queue a message's email, and its results list other families' failed addresses (club messages, slice 4)" },
+  { module: "@/lib/messages/readers", names: "all", why: "who has opened a message: it names parents of every family (issue #279)" },
   { module: "@/lib/backups/download", names: "all", why: "a prepared backup holds every family's records, staff-only notes, the audit log and sealed secrets" },
   { module: "@/lib/backups/requests", names: "all", why: "asking the backup service for a backup, a download or a restore of every family's records" },
   { module: "@/lib/backups/offsite", names: "all", why: "off-site copies of backups: the storage's sealed key and the copies' passphrase" },
@@ -655,6 +657,12 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/messages/audience.ts",
   // How a page names the one family a message is for: pure (issue #277).
   "src/lib/messages/family-words.ts",
+  // Find a message's words and condition, added to a list that is already the reader's own, and the pure rule for New (issue #279).
+  "src/lib/messages/search.ts",
+  "src/lib/messages/read-state.ts",
+  // A parent's own choice of club message emails, on Display or from an email's link with no session (issue #279).
+  "src/lib/parents/message-emails.ts",
+  "src/lib/parents/message-emails-copy.ts",
   // The queueing of a parent's change of their details, in the save's transaction, to be sent on by the worker (stage 3's slice 11b).
   "src/plugins/quickbooks/parent/contact-queue.ts",
   // The Payments page with QuickBooks (the slot parent.payments, issue #355), for the session's family alone.

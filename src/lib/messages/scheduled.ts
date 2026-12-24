@@ -281,7 +281,7 @@ async function postOne(tx: Tx, id: string, now: Date): Promise<"posted" | "stopp
   const familyId = s.familyId === null ? null : String(s.familyId);
   if (familyId !== null && (await whoForStands(tx, { audience: "family", groupIds: [], familyId }))) return refuse("family");
   if (isLate(s.postAt, now)) return refuse(s.failedAt ? "failed" : "late");
-  await writePost(tx, { writtenBy: s.writtenBy, actor: ACTOR, ip: null, title: s.title, body: s.body, files: s.fileIds,
+  await writePost(tx, { writtenBy: s.writtenBy, actor: ACTOR, ip: null, title: s.title, body: s.body as MessageBody, files: s.fileIds,
     who: { audience: s.audience, groupIds: groups.map((g) => g.id), familyId }, email: s.email, scheduledId: id });
   await endScheduled(tx, id);
   return "posted";
