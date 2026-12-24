@@ -87,6 +87,9 @@ import { finishSetup, HOLDER, holderIsAdmin, holderOfAPasskey, NEWCOMER, NEWCOME
  * And questions for families (issue #333): Home's To do, the Questions page open, saved, and closed, staff writing and
  * changing a question, the answers and the Drawer that answers for a family, at both widths, light and dark.
  *
+ * And a requirement to bring back lent items (issue #453): staff adding and changing one, its progress, and a family's
+ * Home, Season and Calendar, at both widths, light and dark.
+ *
  * And checking in at a shift another guardian of the family is on too, with the shift's printed sheet (issue #267).
  *
  * And club files (issue #342): the staff page with its Drawers and Remove asking, the parent's page and Home's card.
@@ -3266,6 +3269,51 @@ test("questions for families, for the owner to look at", async ({ page, context 
     await both("questions-add");
   } finally {
     await removeQuestions(sql, q);
+  }
+});
+
+test("a requirement to bring back lent items, for the owner to look at", async ({ page, context }, info) => {
+  // Issue #453: staff add one, its own page and its progress, then a family's Home, Season and Calendar. Zelda's Xochitl
+  // has two jackets out and Yaretzi no uniform. It is put in the current step and taken away after; nothing is saved from a page.
+  const p = info.project.name;
+  const both = async (name: string) => {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await settle(page);
+      await page.screenshot(shot(`${name}-${scheme}`, p));
+    }
+  };
+  const TITLE = "Bring back your uniform";
+  const [step] = await sql`SELECT s.id, s.season_id FROM season_step s JOIN season x ON x.id = s.season_id WHERE x.is_current AND s.name = 'Uniforms'`;
+  const [r] = await sql`INSERT INTO requirement (step_id, kind, return_of, title, required, applies_to, due_on, covers, position)
+    VALUES (${step!.id as string}, 'return', 'uniform', ${TITLE}, true, 'student', current_date + 10, 'everyone', 90) RETURNING id`;
+  try {
+    await page.goto(`/staff/seasons/${step!.season_id as string}`);
+    await page.getByRole("region", { name: "4. Wrap-up" }).getByRole("link", { name: "Add a requirement to Wrap-up" }).click();
+    const drawer = page.getByRole("dialog");
+    await drawer.getByLabel("Kind").selectOption("return");
+    await drawer.getByLabel("Uniforms").check();
+    await expect(drawer.getByText("Families who still have something are reminded 14 and 3 days before.")).toBeVisible();
+    await expect(drawer.getByText("Asked of")).toHaveCount(0);
+    await both("return-add");
+    await page.goto(`/staff/seasons/${step!.season_id as string}/requirements/${r!.id as string}`);
+    await expect(page.getByRole("radio", { name: "Uniforms" })).toBeChecked();
+    await both("return-change");
+    await page.goto(`/staff/seasons/progress/${r!.id as string}`);
+    await expect(page.locator(".progress-rows")).toContainText("2 uniform pieces to bring back");
+    await both("return-progress");
+    await context.addCookies([parentSessionCookie()]);
+    await page.goto("/");
+    await expect(page.getByRole("region", { name: "To do" })).toContainText("2 uniform pieces to bring back");
+    await both("return-home");
+    await page.goto("/season");
+    await expect(page.getByRole("main")).toContainText("No uniform to bring back");
+    await both("return-season");
+    await page.goto("/calendar");
+    await expect(page.getByRole("link", { name: new RegExp(`${TITLE} due for Xochitl`) }).first()).toHaveAttribute("href", "/family");
+    await both("return-calendar");
+  } finally {
+    await sql`DELETE FROM requirement WHERE id = ${r!.id as string}`;
   }
 });
 

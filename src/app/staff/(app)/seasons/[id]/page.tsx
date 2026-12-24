@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { isUuid } from "@/lib/seasons/ids";
-import { KIND_LABELS, KIND_RULES, REQUIREMENT_KINDS } from "@/lib/seasons/kinds";
+import { KIND_LABELS, KIND_RULES, LENDING_OFF_WORDS, REQUIREMENT_KINDS } from "@/lib/seasons/kinds";
 import { NOT_TRACKED_WORDS, paymentTracking } from "@/lib/settings/payments";
 import { accountingOn } from "@/plugins";
 import { partsInUse } from "@/lib/settings/parts";
@@ -46,7 +46,10 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
   // A payment met by a product of the books chosen on its page (the slot `seasons.requirementBoxes`): the books' name, or null.
   const on = await accountingOn();
   const productOf = on?.slots["seasons.requirementBoxes"] && payments === "books" ? on.nouns?.books ?? on.name : null;
-  const kinds: KindChoice[] = REQUIREMENT_KINDS.map((k) => (k === "payment" && payments === "none"
+  // A club whose members are their own families, with no student in the portal, is offered only requirements for each family: one for each student would be asked of nobody.
+  // Bringing back lent items is asked of each student, and isn't there at all while lending is off.
+  const perStudent = canChange ? !(await noStudentsToAsk()) : true;
+  const kinds: KindChoice[] = REQUIREMENT_KINDS.filter((k) => k !== "return" || (parts.lending && perStudent)).map((k) => (k === "payment" && payments === "none"
     ? { value: k, label: KIND_LABELS[k], available: false, why: "payments aren't tracked" }
     : (k === "form" && !parts.forms) || (k === "volunteer" && !parts.volunteering)
       ? { value: k, label: KIND_LABELS[k], available: false, why: "set to coming soon in Settings" }
@@ -54,8 +57,6 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
   const dated = season.steps.some((s) => s.startsOn !== null || s.endsOn !== null);
   // The current step follows the order of the steps, so one dated out of turn is passed over: staff are told which.
   const outOfOrder = stepsOutOfOrder(season.steps).map((i) => season.steps[i]!.name);
-  // A club whose members are their own families, with no student in the portal, is offered only requirements for each family: one for each student would be asked of nobody.
-  const perStudent = canChange ? !(await noStudentsToAsk()) : true;
   // Said in place of the button, so nobody confirms a delete that would be refused.
   const kept = canChange ? await whySeasonIsKept(season) : null;
   // One asked of a list or of groups may be asked of nobody now: its row says so. With no family at all, every one is.
@@ -113,6 +114,7 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
                   {/* A payment is met by invoices carrying its item: until one is chosen on its page, nothing can meet it. */}
                   {r.kind === "payment" && productOf !== null && r.itemQboId === null && <span className="when"><StateWords state="todo" words={`No ${productOf} product or service chosen yet`} /></span>}
                   {r.kind === "payment" && payments === "none" && <span className="when">{NOT_TRACKED_WORDS}</span>}
+                  {r.kind === "return" && !parts.lending && <span className="when">{LENDING_OFF_WORDS}</span>}
                   {r.kind === "payment" && payments === "byHand" && r.owedCents ? <span className="when">{formatMoney(r.owedCents)} owed by {r.appliesTo === "family" ? "each family" : "each student"}</span> : null}
                 </>) },
               { key: "asked", header: "Asked of", cell: (r) => (

@@ -41,7 +41,8 @@ function askedNow(season: MySeason | null, students: MyStudent[] | null): { key:
 /**
  * The way to a requirement still to do, where the parent can act on it: a form on the Forms page ("Sign" while it waits
  * for their signature), a volunteering one on Volunteer, a question on Questions until its due date has passed. A plain link: the Forms page makes a form's request when it is
- * opened, which must happen when a guardian asks for it and never ahead of time. Nothing for what staff record.
+ * opened, which must happen when a guardian asks for it and never ahead of time. Lent items to bring back open Family,
+ * which names the pieces. Nothing for what staff record.
  */
 function LineAction({ line, who, today }: { line: Line; who: string | null; today: string }) {
   const named = <span className="visually-hidden">: {line.title}{who ? `, ${who}` : ""}</span>;
@@ -49,6 +50,7 @@ function LineAction({ line, who, today }: { line: Line; who: string | null; toda
     return <LinkButton plain size="sm" variant="tonal" href="/forms">{line.words === STATE_WORDS.notSigned ? "Sign" : "Open"}{named}</LinkButton>;
   }
   if (line.kind === "volunteer") return <LinkButton plain size="sm" variant="tonal" href="/volunteer">Open{named}</LinkButton>;
+  if (line.kind === "return") return <LinkButton plain size="sm" variant="tonal" href="/family">Open{named}</LinkButton>;
   if (line.kind === "question" && !isClosed(line.dueOn, today)) return <LinkButton plain size="sm" variant="tonal" href="/season/questions">Answer{named}</LinkButton>;
   return null;
 }

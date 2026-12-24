@@ -13,11 +13,14 @@ import type { AppFamilyId } from "@/lib/families/ids";
 import { sessionFamily } from "@/lib/families/session-family";
 import { partInUse } from "@/lib/settings/parts";
 import { piecesOf } from "./family-words";
+import type { SortLent } from "./return-rules";
 
 export type MyLentRow = {
   studentId: string;
   /** What the family's pages call the student: a first name, or the whole name where two share one. */
   call: string;
+  /** For Calendar's one rule (./return-rules.ts) alone: no page draws it. */
+  sort: SortLent;
   item: string; number: string; size: string | null; belongsTo: "club" | "school"; backBy: string | null;
   /**
    * For the calendar file alone (src/lib/calendar/ics.ts): when anything the student was ever lent last changed, and the
@@ -30,14 +33,14 @@ export async function myLent(familyId: AppFamilyId): Promise<MyLentRow[]> {
   if (!(await partInUse("lending"))) return [];
   const mine = await sessionFamily(familyId);
   if (!mine || mine.students.length === 0) return [];
-  const loans = await db.select({ studentId: lentLoan.studentId, item: lentItem.name, number: lentPiece.number, size: lentPiece.size, belongsTo: lentItem.belongsTo,
+  const loans = await db.select({ studentId: lentLoan.studentId, sort: lentItem.sort, item: lentItem.name, number: lentPiece.number, size: lentPiece.size, belongsTo: lentItem.belongsTo,
     backBy: lentLoan.backBy, endedOn: lentLoan.endedOn, createdAt: lentLoan.createdAt, updatedAt: lentLoan.updatedAt }).from(lentLoan)
     .innerJoin(lentPiece, eq(lentPiece.id, lentLoan.pieceId)).innerJoin(lentItem, eq(lentItem.id, lentPiece.itemId)).innerJoin(student, eq(student.id, lentLoan.studentId))
     .where(and(eq(student.familyId, mine.familyId), eq(student.active, true)));
   return piecesOf(mine.students, loans.filter((l) => l.endedOn === null)).map((p) => {
     const theirs = loans.filter((l) => l.studentId === p.studentId);
     const first = Math.min(...theirs.map((l) => l.createdAt.getTime())), last = Math.max(...theirs.map((l) => l.updatedAt.getTime()));
-    return { studentId: String(p.studentId), call: p.call, item: p.item, number: p.number, size: p.size, belongsTo: p.belongsTo, backBy: p.backBy,
+    return { studentId: String(p.studentId), call: p.call, sort: p.sort, item: p.item, number: p.number, size: p.size, belongsTo: p.belongsTo, backBy: p.backBy,
       modified: new Date(last), sequence: Math.max(0, Math.floor((last - first) / 1000)) };
   });
 }

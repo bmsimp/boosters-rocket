@@ -16,6 +16,7 @@ import type { AppFamilyId } from "@/lib/families/ids";
 import { activeFamilyOf, studentsStillIn } from "@/lib/families/session-family";
 import { bringBackWords } from "@/lib/lent/family-words";
 import { myLent, type MyLentRow } from "@/lib/lent/my-lent";
+import { ownLines, SORTS_LENT, type ReturnAsked } from "@/lib/lent/return-rules";
 import { loadMySeason } from "@/lib/seasons/my-season";
 import type { LineState } from "@/lib/seasons/progress";
 import { isUuid } from "@/lib/seasons/ids";
@@ -64,7 +65,7 @@ export type CalendarItem = ClubItem | SignupItem | DueItem;
 
 const STATE_WORDS: Record<LineState, string> = { done: "Done", waived: "Waived", todo: "To do" };
 /** Where a due date opens: what it is due for. */
-const DUE_HREF: Record<string, string> = { form: "/forms", volunteer: "/volunteer", payment: "/season", checklist: "/season", question: "/season/questions" };
+const DUE_HREF: Record<string, string> = { form: "/forms", volunteer: "/volunteer", payment: "/season", checklist: "/season", question: "/season/questions", return: "/family" };
 
 const allDayOn = (onDate: string): Timed => ({ startsOn: onDate, endsOn: onDate, allDay: true, startsAt: null, endsAt: null });
 
@@ -113,21 +114,28 @@ async function signupsFor(who: CalendarReader, from: string, to: string): Promis
 
 const latest = (...at: Date[]): Date => new Date(Math.max(...at.map((d) => d.getTime())));
 
-/** The family's due dates on these days, from its own standing in the current season: done, waived or to do, in words. */
-async function dueDatesFor(who: CalendarReader, from: string, to: string): Promise<DueItem[]> {
+/**
+ * The family's due dates on these days, from its own standing in the current season: done, waived or to do, in words;
+ * and `returns`, what it asks its students to bring back, which speaks for the pieces due the same day (bringBackFor()).
+ */
+async function dueDatesFor(who: CalendarReader, from: string, to: string): Promise<{ due: DueItem[]; returns: ReturnAsked[] }> {
   const season = await loadMySeason(who);
-  if (!season) return [];
+  if (!season) return { due: [], returns: [] };
   const lines = season.steps.flatMap((step) => [
     ...step.family.map((l) => ({ l, title: `${l.title} due`, subject: "family" })),
     ...step.students.flatMap((s) => s.lines.map((l) => ({ l, title: `${l.title} due for ${s.name}`, subject: String(s.id) }))),
   ]);
   const ids = [...new Set(lines.map((x) => x.l.requirementId))];
   // The due dates of the family's own requirements: the standing leaves a date off a line that is done.
-  const dates = ids.length === 0 ? [] : await db.select({ id: requirement.id, dueOn: requirement.dueOn, createdAt: requirement.createdAt, updatedAt: requirement.updatedAt })
+  const dates = ids.length === 0 ? [] : await db.select({ id: requirement.id, dueOn: requirement.dueOn, returnOf: requirement.returnOf, createdAt: requirement.createdAt, updatedAt: requirement.updatedAt })
     .from(requirement).where(inArray(requirement.id, ids));
   const byId = new Map(dates.map((d) => [d.id, d]));
+  const returns = lines.flatMap(({ l, subject }): ReturnAsked[] => {
+    const r = byId.get(l.requirementId);
+    return r?.returnOf ? [{ studentId: subject, returnOf: r.returnOf, dueOn: r.dueOn, required: l.required, waived: l.state === "waived" }] : [];
+  });
   const seen = new Set<string>();
-  return lines.flatMap(({ l, title, subject }, n) => {
+  const due = lines.flatMap(({ l, title, subject }, n) => {
     const r = byId.get(l.requirementId), on = r?.dueOn;
     const record = `${l.requirementId}:${subject}`;
     if (!r || !on || on < from || on > to || seen.has(record)) return [];
@@ -138,6 +146,7 @@ async function dueDatesFor(who: CalendarReader, from: string, to: string): Promi
     return [{ type: "due" as const, key: `due-${n}-${subject === "family" ? "f" : "s"}`, title, requirementKind: l.kind, state: l.state, stateWords: STATE_WORDS[l.state],
       href: DUE_HREF[l.kind] ?? "/season", record, sequence, modified: r.updatedAt, ...allDayOn(on) }];
   });
+  return { due, returns };
 }
 
 /**
@@ -151,12 +160,18 @@ async function pluginDatesFor(familyId: AppFamilyId, from: string, to: string): 
   }));
 }
 
-/** The days the family's lent pieces go back: one line for each student and day, gone once nothing of that day is out. */
-async function bringBackFor(familyId: AppFamilyId, from: string, to: string): Promise<DueItem[]> {
+/**
+ * The days the family's lent pieces go back: one line for each student and day, gone once nothing of that day is out. It
+ * leaves out the pieces a return requirement due that day speaks for (ownLines()): that due date is on the calendar. The
+ * record says which sorts are left out, so a line keeps its identity, and its version only goes up, while they stay the
+ * same: a calendar app sees another line when a requirement starts or stops speaking, never an old version of this one.
+ */
+async function bringBackFor(familyId: AppFamilyId, from: string, to: string, returns: readonly ReturnAsked[]): Promise<DueItem[]> {
   const days = new Map<string, { on: string; pieces: MyLentRow[] }>();
-  for (const p of await myLent(familyId)) {
+  for (const p of ownLines(await myLent(familyId), returns, "calendar")) {
     if (p.backBy === null || p.backBy < from || p.backBy > to) continue;
-    const record = `lent:${p.studentId}:${p.backBy}`, day = days.get(record) ?? { on: p.backBy, pieces: [] };
+    const spokenFor = SORTS_LENT.filter((sort) => ownLines([{ ...p, sort }], returns, "calendar").length === 0);
+    const record = ["lent", p.studentId, p.backBy, ...spokenFor].join(":"), day = days.get(record) ?? { on: p.backBy, pieces: [] };
     day.pieces.push(p);
     days.set(record, day);
   }
@@ -176,8 +191,9 @@ export async function myCalendar(who: CalendarReader, from: string, to: string):
   const familyId = await activeFamilyOf(who.familyId);
   if (familyId === null) return [];
   const today = await clubToday();
-  const [club, signups, due, plugins, back] = await Promise.all([clubEventsFor(familyId, from, to, today), signupsFor({ ...who, familyId }, from, to),
-    dueDatesFor({ ...who, familyId }, from, to), pluginDatesFor(familyId, from, to), bringBackFor(familyId, from, to)]);
+  const [club, signups, { due, returns }, plugins] = await Promise.all([clubEventsFor(familyId, from, to, today), signupsFor({ ...who, familyId }, from, to),
+    dueDatesFor({ ...who, familyId }, from, to), pluginDatesFor(familyId, from, to)]);
+  const back = await bringBackFor(familyId, from, to, returns);
   return [...club, ...signups, ...due, ...plugins, ...back].sort(order);
 }
 

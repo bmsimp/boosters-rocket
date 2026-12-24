@@ -12,8 +12,7 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { requirement, seasonStep } from "@/lib/db/schema";
 import { clubToday } from "@/lib/settings/club";
-import { paymentTracking } from "@/lib/settings/payments";
-import { KIND_RULES, NO_RULE_YET, pairKey, trackedOnly, type Recorded, type Viewing } from "./kinds";
+import { KIND_RULES, NO_RULE_YET, pairKey, trackedOnly, uncountedKinds, type Recorded, type Viewing } from "./kinds";
 import {
   seasonStanding, subjectsOf, type Facts, type FamilyRoster, type Requirement, type SeasonStanding, type Standing, type Step, type SubjectsAsked,
 } from "./progress";
@@ -33,7 +32,7 @@ export function toRequirement(row: RequirementRow, covers: Covers): Requirement 
   const coveredIds = covers.get(row.id);
   if (!coveredIds) throw new Error("toRequirement: who this requirement is asked of was never loaded");
   return { id: row.id, kind: row.kind, title: row.title, required: row.required, appliesTo: row.appliesTo, amount: row.amount, amountUnit: row.amountUnit,
-    dueOn: row.dueOn, covers: row.covers, coveredIds, owedCents: row.owedCents };
+    dueOn: row.dueOn, covers: row.covers, coveredIds, owedCents: row.owedCents, returnOf: row.returnOf };
 }
 
 type NothingYet = (r: Requirement) => Standing;
@@ -83,7 +82,7 @@ export async function loadFacts(requirements: readonly Requirement[], asked: Sub
  * The caller answers for `family`: a parent's query builds it from the session, a staff one from the roster.
  * `recorded` holds the waiver reasons, which are for staff: a parent's query does not pass it on. While the club
  * doesn't track payments (src/lib/settings/payments.ts), its payment requirements count toward nothing (trackedOnly()),
- * and with `untracked: "hide"`, a parent's, they are dropped here, title and all.
+ * nor do those to bring back lent items while lending is off, and with `untracked: "hide"`, a parent's, they are dropped here, title and all.
  */
 export async function loadFamilyStanding(seasonId: string, family: FamilyRoster, viewing: Viewing, o: { untracked?: "hide" | "show" } = {},
   ): Promise<{ today: string; standing: SeasonStanding; recorded: Recorded[] }> {
@@ -98,9 +97,9 @@ export async function loadFamilyStanding(seasonId: string, family: FamilyRoster,
   const covers = await loadCovers(rows, asked);
   // A requirement that is asked of nobody in this family goes no further than this line.
   const tracked = await trackedOnly(rows.map((r) => toRequirement(r, covers)));
-  const hidden = o.untracked === "hide" && rows.some((r) => r.kind === "payment") && (await paymentTracking()).kind === "none";
+  const hidden = o.untracked === "hide" ? await uncountedKinds(rows.map((r) => r.kind)) : null;
   const asksThem = rows.map((r, i) => ({ stepId: r.stepId, requirement: tracked[i]! }))
-    .filter((r) => subjectsOf(r.requirement, family).length > 0 && !(hidden && r.requirement.kind === "payment"));
+    .filter((r) => subjectsOf(r.requirement, family).length > 0 && !hidden?.has(r.requirement.kind));
   const { facts, recorded } = await loadFacts(asksThem.map((r) => r.requirement), asked, viewing);
   const ordered: Step[] = steps.map((s) => ({ id: s.id, name: s.name, startsOn: s.startsOn, endsOn: s.endsOn,
     requirements: asksThem.filter((r) => r.stepId === s.id).map((r) => r.requirement) }));

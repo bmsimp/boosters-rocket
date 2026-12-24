@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db/client";
 import { requirement, requirementAnswer, requirementCover, requirementProgress, season, seasonStep } from "@/lib/db/schema";
 import { formatMoney } from "@/lib/cents";
+import type { ReturnOf } from "@/lib/lent/return-rules";
 import type { ParentFamilySpec } from "./parent";
 import { subjectColumns, syncAppRecords } from "./app-records";
 
@@ -15,7 +16,9 @@ import { subjectColumns, syncAppRecords } from "./app-records";
  */
 export type SeedRequirement = {
   title: string; appliesTo: "family" | "student"; required?: boolean; dueOn?: string;
-  kind?: "checklist" | "payment" | "question";
+  kind?: "checklist" | "payment" | "question" | "return";
+  /** Bringing back lent items: which of them (requirement.return_of). */
+  returnOf?: ReturnOf;
   /** A question: its choices' words in order, and its line of help. */
   choices?: string[]; help?: string;
   /** A question's answers, by QuickBooks ids and the choice's words, each given by a parent or, for the family, by staff. */
@@ -50,7 +53,7 @@ export async function seedSeason(o: { name: string; current?: boolean; steps: Se
     for (const [at, r] of (step.requirements ?? []).entries()) {
       const choices = (r.choices ?? []).map((label) => ({ id: randomUUID(), label }));
       if (r.kind === "question") seeded.choiceIds[r.title] = Object.fromEntries(choices.map((c) => [c.label, c.id]));
-      const [row] = await db.insert(requirement).values({ question: r.kind === "question" ? { help: r.help ?? null, choices } : null, stepId: made!.id, kind: r.kind ?? "checklist", itemQboId: r.item ?? null, owedCents: r.owedCents ?? null, title: r.title, required: r.required ?? true, appliesTo: r.appliesTo,
+      const [row] = await db.insert(requirement).values({ question: r.kind === "question" ? { help: r.help ?? null, choices } : null, stepId: made!.id, kind: r.kind ?? "checklist", returnOf: r.returnOf ?? null, itemQboId: r.item ?? null, owedCents: r.owedCents ?? null, title: r.title, required: r.required ?? true, appliesTo: r.appliesTo,
         dueOn: r.dueOn ?? null, covers: r.chosen ? "chosen" : "everyone", position: at }).returning();
       seeded.requirementIds[r.title] = row!.id;
       for (const subjectQboId of r.chosen ?? []) await db.insert(requirementCover).values({ requirementId: row!.id, ...(await subjectColumns(subjectQboId, r.appliesTo)) });
@@ -102,11 +105,12 @@ export type FamilySeason = {
  * of a single student of each. Each family has a waiver. A is still on the first step; B has moved on to the second.
  * An optional payment in the last step is asked of both: A has paid it and B has not (TRIP_DEPOSIT_ITEM).
  * Each family has an optional question in the last step, asked of one student of its own and answered by its parent.
+ * And each has an optional one to bring its uniform back, asked of its first student, whom seedTwoFamilyLent() lends a piece.
  * A requirement asked only of one family must not reach the other's pages at all, not even its title.
  */
 export async function seedTwoFamilySeason(a: ParentFamilySpec, b: ParentFamilySpec, parents: { a: string; b: string }): Promise<{ season: SeededSeason; a: FamilySeason; b: FamilySeason }> {
-  const A = { carpool: "Carpool pledge QA71", piccolo: "Piccolo loan agreement QA72", reason: "Plays her own piccolo QA73", paidNote: "Paid by check 4471 QA76", question: "Plume color QA77", choice: "Crimson plume QA78" };
-  const B = { trailer: "Trailer key returned QB82", sousaphone: "Sousaphone harness check QB83", reason: "Lent the key to the director QB84", paidNote: "Cash at the car wash QB87", question: "Spat size QB88", choice: "Spats size nine QB89" };
+  const A = { carpool: "Carpool pledge QA71", piccolo: "Piccolo loan agreement QA72", reason: "Plays her own piccolo QA73", paidNote: "Paid by check 4471 QA76", question: "Plume color QA77", choice: "Crimson plume QA78", bringBack: "Plume back in its tube QA79" };
+  const B = { trailer: "Trailer key returned QB82", sousaphone: "Sousaphone harness check QB83", reason: "Lent the key to the director QB84", paidNote: "Cash at the car wash QB87", question: "Spat size QB88", choice: "Spats size nine QB89", bringBack: "Mellophone back in its case QB90" };
   const seeded = await seedSeason({ name: TWO_FAMILY_SEASON, steps: [
     { name: "Sign-up", requirements: [
       { title: "Handbook read", appliesTo: "family", ticked: [a.family.qboId, b.family.qboId] },
@@ -124,7 +128,9 @@ export async function seedTwoFamilySeason(a: ParentFamilySpec, b: ParentFamilySp
       { title: BAND_CAMP, appliesTo: "family", required: false, kind: "payment", owedCents: 4000, marked: [
         { qboId: a.family.qboId, cents: 4000, on: "2026-09-01", note: A.paidNote }, { qboId: b.family.qboId, cents: 3500, on: "2026-09-02", note: B.paidNote }] },
       { title: A.question, appliesTo: "student", required: false, kind: "question", choices: [A.choice, "No plume"], chosen: [a.students[0]!.qboId], answered: [{ qboId: a.students[0]!.qboId, choice: A.choice, parentId: parents.a }] },
-      { title: B.question, appliesTo: "student", required: false, kind: "question", choices: ["Spats size eight", B.choice], chosen: [b.students[0]!.qboId], answered: [{ qboId: b.students[0]!.qboId, choice: B.choice, parentId: parents.b }] }] },
+      { title: B.question, appliesTo: "student", required: false, kind: "question", choices: ["Spats size eight", B.choice], chosen: [b.students[0]!.qboId], answered: [{ qboId: b.students[0]!.qboId, choice: B.choice, parentId: parents.b }] },
+      { title: A.bringBack, appliesTo: "student", required: false, kind: "return", returnOf: "uniform", chosen: [a.students[0]!.qboId] },
+      { title: B.bringBack, appliesTo: "student", required: false, kind: "return", returnOf: "uniform", chosen: [b.students[0]!.qboId] }] },
   ] });
   const id = (title: string) => seeded.requirementIds[title]!;
   // How the trip deposit stands for a family, in the words its Season page shows: "Paid", or what is left to pay.
@@ -135,11 +141,11 @@ export async function seedTwoFamilySeason(a: ParentFamilySpec, b: ParentFamilySp
   const tripA = tripWords(a), tripB = tripWords(b);
   return {
     season: seeded,
-    a: { markers: [A.carpool, A.piccolo, A.reason, A.paidNote, A.question, A.choice, id(A.question), seeded.choiceIds[A.question]![A.choice]!, id(A.carpool), id(A.piccolo), ...(tripA === "Paid" ? [] : [tripA])], staffOnly: [A.reason, A.paidNote],
+    a: { markers: [A.bringBack, id(A.bringBack), A.carpool, A.piccolo, A.reason, A.paidNote, A.question, A.choice, id(A.question), seeded.choiceIds[A.question]![A.choice]!, id(A.carpool), id(A.piccolo), ...(tripA === "Paid" ? [] : [tripA])], staffOnly: [A.reason, A.paidNote],
       home: [TWO_FAMILY_SEASON, "Step 1 of 3", "Sign-up", A.carpool, "1 thing left to do in Sign-up"],
-      page: [TWO_FAMILY_SEASON, "Sign-up", "Uniforms", "Wrap-up", "Handbook read", A.carpool, A.piccolo, "Uniform fitting attended", "Waived", TRIP_DEPOSIT, tripA, BAND_CAMP, A.question], questions: [a.students[0]!.name, A.question, A.choice] },
-    b: { markers: [B.trailer, B.sousaphone, B.reason, B.paidNote, B.question, B.choice, id(B.question), seeded.choiceIds[B.question]![B.choice]!, id(B.trailer), id(B.sousaphone), ...(tripB === "Paid" ? [] : [tripB])], staffOnly: [B.reason, B.paidNote],
+      page: [TWO_FAMILY_SEASON, "Sign-up", "Uniforms", "Wrap-up", "Handbook read", A.carpool, A.piccolo, "Uniform fitting attended", "Waived", TRIP_DEPOSIT, tripA, BAND_CAMP, A.question, A.bringBack, "1 uniform piece to bring back"], questions: [a.students[0]!.name, A.question, A.choice] },
+    b: { markers: [B.bringBack, id(B.bringBack), B.trailer, B.sousaphone, B.reason, B.paidNote, B.question, B.choice, id(B.question), seeded.choiceIds[B.question]![B.choice]!, id(B.trailer), id(B.sousaphone), ...(tripB === "Paid" ? [] : [tripB])], staffOnly: [B.reason, B.paidNote],
       home: [TWO_FAMILY_SEASON, "Step 2 of 3", "Uniforms", B.sousaphone, "Uniform fitting attended", "1 thing left to do in Uniforms"],
-      page: [TWO_FAMILY_SEASON, "Sign-up", "Uniforms", "Wrap-up", "Handbook read", B.trailer, B.sousaphone, "Uniform fitting attended", "Waived", TRIP_DEPOSIT, tripB, BAND_CAMP, B.question], questions: [b.students[0]!.name, B.question, B.choice] },
+      page: [TWO_FAMILY_SEASON, "Sign-up", "Uniforms", "Wrap-up", "Handbook read", B.trailer, B.sousaphone, "Uniform fitting attended", "Waived", TRIP_DEPOSIT, tripB, BAND_CAMP, B.question, B.bringBack, "1 uniform piece to bring back"], questions: [b.students[0]!.name, B.question, B.choice] },
   };
 }

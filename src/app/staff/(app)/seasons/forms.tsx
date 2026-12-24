@@ -6,6 +6,7 @@ import { ActionOutcome } from "@/app/components/notice";
 import { ChoiceGroup } from "@/app/components/choice-group";
 import { Button, ConfirmDialog, LinkButton, Select, TextArea, TextInput } from "@/app/components/ui";
 import { CHOICES_MAX, CHOICE_MAX, HELP_MAX, type QuestionInput } from "@/lib/seasons/question";
+import { RETURN_LABELS, RETURN_OF, isReturnOf, type ReturnOf } from "@/lib/lent/return-rules";
 import { GroupTicks, reachOf, type GroupOffer } from "../group-ticks";
 
 // The forms of the season pages. No form `action` on a form with a field: React resets a form after one, and what was
@@ -123,7 +124,7 @@ export function StepForm({ initial, save }: { initial: { name: string; startsOn:
   );
 }
 
-export type RequirementFields = { title: string; required: boolean; amount: number | null; amountUnit: "shifts" | "hours" | null; dueOn: string | null; question?: QuestionInput | null };
+export type RequirementFields = { title: string; required: boolean; amount: number | null; amountUnit: "shifts" | "hours" | null; dueOn: string | null; question?: QuestionInput | null; returnOf?: ReturnOf | null };
 
 const NOT_HEALTH = "Don't ask about health, allergies or medicines here.";
 type ChoiceRow = { key: number; id: string | null; label: string };
@@ -170,11 +171,12 @@ export type KindChoice = { value: string; label: string; available: boolean; why
 /**
  * A requirement's settings (v1 spec §10.1). With `kinds` it is the form for a new one, which also asks the kind and
  * who it applies to: both are fixed once it is made. A kind that can't be met yet is listed and can't be picked.
- * An amount is asked only of a volunteering requirement. With `perStudent` false (noStudentsToAsk(): nobody
- * is a student) a new one can only be asked of each family.
+ * An amount is asked only of a volunteering requirement, and what has to come back only of one to bring back lent items,
+ * which is always asked of each student. With `perStudent` false (noStudentsToAsk(): nobody
+ * is a student) a new one can only be asked of each family. With `reminders` false (lending is off) no hint says families are reminded.
  */
-export function RequirementForm({ kinds, kind, initial, perStudent = true, add, save }: {
-  kinds?: KindChoice[]; kind?: string; initial?: RequirementFields; perStudent?: boolean;
+export function RequirementForm({ kinds, kind, initial, perStudent = true, reminders = true, add, save }: {
+  kinds?: KindChoice[]; kind?: string; initial?: RequirementFields; perStudent?: boolean; reminders?: boolean;
   add?: (kind: string, appliesTo: "family" | "student", fields: RequirementFields) => Promise<Done>;
   save?: (fields: RequirementFields) => Promise<Done & { choices?: { id: string; label: string }[] }>;
 }) {
@@ -192,11 +194,12 @@ export function RequirementForm({ kinds, kind, initial, perStudent = true, add, 
   // The choices as the page showed them, sent back so a save never undoes what someone else changed meanwhile.
   const [shown, setShown] = useState(() => (initial?.question?.choices ?? []).flatMap((c) => (c.id === null ? [] : [{ id: c.id, label: c.label }])));
   const [help, setHelp] = useState(initial?.question?.help ?? "");
-  const volunteer = chosenKind === "volunteer", asks = chosenKind === "question";
+  const volunteer = chosenKind === "volunteer", asks = chosenKind === "question", brings = chosenKind === "return";
+  const [returnOf, setReturnOf] = useState<ReturnOf>(initial?.returnOf ?? "everything");
   const [state, run, pending] = useActionState(async () => {
-    const fields: RequirementFields = { title, required, amount: volunteer ? Number(amount) : null, amountUnit: volunteer ? unit : null, dueOn: dueOn || null,
+    const fields: RequirementFields = { title, required, amount: volunteer ? Number(amount) : null, amountUnit: volunteer ? unit : null, dueOn: dueOn || null, returnOf: brings ? returnOf : null,
       question: asks ? { help: help || null, choices: add ? lines.split("\n").map((label) => ({ id: null, label })) : choices.map((c) => ({ id: c.id, label: c.label })), ...(add ? {} : { shown }) } : null };
-    const r: Done & { choices?: { id: string; label: string }[] } = await safely(() => (add ? add(chosenKind, appliesTo, fields) : save!(fields)), failed);
+    const r: Done & { choices?: { id: string; label: string }[] } = await safely(() => (add ? add(chosenKind, brings ? "student" : appliesTo, fields) : save!(fields)), failed);
     if (r.ok && add) { setTitle(""); setDueOn(""); setLines(""); setHelp(""); }
     // The choices as saved, each with its id: a new one is then changed, not added again, by the next save.
     if (r.ok && r.choices) setShown(r.choices.map((c) => ({ id: c.id, label: c.label })));
@@ -207,15 +210,17 @@ export function RequirementForm({ kinds, kind, initial, perStudent = true, add, 
     <form onSubmit={noSubmit} className="stack">
       {kinds && (
         <label className="field"><span>Kind</span>
-          <select value={chosenKind} onChange={(e) => setKind(e.target.value)}>
+          <select value={chosenKind} aria-describedby={brings ? `${formId}-kind-hint` : undefined} onChange={(e) => setKind(e.target.value)}>
             {kinds.map((k) => <option key={k.value} value={k.value} disabled={!k.available}>{k.label}{k.available ? "" : ` (${k.why ?? "coming later"})`}</option>)}
           </select></label>
       )}
+      {kinds && brings && <p className="hint" id={`${formId}-kind-hint`}>A student with nothing out counts as done, so put this in the season&apos;s last step.</p>}
       <label className="field"><span>What it is, in your club&apos;s words</span><input maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
       {asks && add && <TextArea id={`${formId}-choices`} label="Choices, one on each line" hint={NOT_HEALTH} rows={7} value={lines} onChange={(e) => setLines(e.target.value)} />}
       {asks && !add && <ChoicesEditor rows={choices} onChange={setChoices} />}
       {asks && <TextInput id={`${formId}-help`} label="A line of help (optional)" maxLength={HELP_MAX} value={help} onChange={(e) => setHelp(e.target.value)} />}
-      {add && (
+      {brings && <ChoiceGroup name="return-of" legend="What has to come back?" cols={1} value={returnOf} onChange={(v) => { if (isReturnOf(v)) setReturnOf(v); }} options={RETURN_OF.map((value) => ({ value, label: RETURN_LABELS[value] }))} />}
+      {add && !brings && (
         <ChoiceGroup name="applies-to" legend="Asked of" value={appliesTo} onChange={(v) => setAppliesTo(v === "family" ? "family" : "student")}
           options={[...(perStudent ? [{ value: "student", label: "Each student" }] : []), { value: "family", label: "Each family, once" }]} />
       )}
@@ -228,7 +233,8 @@ export function RequirementForm({ kinds, kind, initial, perStudent = true, add, 
             options={[{ value: "shifts", label: "Shifts" }, { value: "hours", label: "Hours" }]} />
         </>
       )}
-      <label className="field"><span>Due date (optional)</span><input type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} /></label>
+      <label className="field"><span>Due date (optional)</span><input type="date" value={dueOn} aria-describedby={brings && required && reminders ? `${formId}-due-hint` : undefined} onChange={(e) => setDueOn(e.target.value)} /></label>
+      {brings && required && reminders && <p className="hint" id={`${formId}-due-hint`}>Families who still have something are reminded 14 and 3 days before.</p>}
       <Outcome state={state} />
       <button type="button" className="btn btn-outlined" disabled={pending} onClick={() => startTransition(() => run())}>{pending ? "Saving…" : add ? "Add requirement" : "Save requirement"}</button>
     </form>

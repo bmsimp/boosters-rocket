@@ -1,7 +1,7 @@
 /**
- * How each kind of requirement is met (v1 spec §10.2): one entry per kind, and the only place that knows. All five are
+ * How each kind of requirement is met (v1 spec §10.2): one entry per kind, and the only place that knows. All six are
  * built: checklist items (a staff tick), forms (signed in the portal or in Documenso), payments (the books, or marks by hand), questions (an answer:
- * docs/superpowers/specs/2026-12-22-questions-for-families-design.md) and volunteering
+ * docs/superpowers/specs/2026-12-22-questions-for-families-design.md), bringing back lent items (the loans still open) and volunteering
  * (confirmed credit: check-ins and what staff credit, spent by allocateCredit() in src/lib/volunteer/allocation.ts).
  * A kind whose entry is null can't be created by staff.
  */
@@ -15,6 +15,9 @@ import { NOT_TRACKED_WORDS, paymentTracking } from "@/lib/settings/payments";
 import { clubToday } from "@/lib/settings/club";
 import { paidOnline } from "@/lib/dues/standings";
 import { creditUsed } from "@/lib/fundraising/standings";
+import { outCounts } from "@/lib/lent/out-counts";
+import { returnStanding } from "@/lib/lent/return-rules";
+import { partInUse } from "@/lib/settings/parts";
 import { answeredStandings } from "./answers";
 import { markedStandings, owedStanding, partStanding } from "./by-hand";
 import type { Requirement, RequirementFields, Standing, SubjectId, SubjectsAsked } from "./progress";
@@ -112,12 +115,23 @@ const payment: AppKindRule = {
 };
 
 /**
- * These requirements as the club tracks them now: while it doesn't track payments, a payment requirement is optional,
- * so it holds no step open and counts toward none, whatever it was set to. The others are as they are.
+ * Which of these kinds the club doesn't count now: a payment while it doesn't track payments, and bringing back lent
+ * items while lending is off. A parent never sees one, and it counts toward no step.
+ */
+export async function uncountedKinds(kinds: readonly RequirementKind[]): Promise<ReadonlySet<RequirementKind>> {
+  const off = new Set<RequirementKind>();
+  if (kinds.includes("payment") && (await paymentTracking()).kind === "none") off.add("payment");
+  if (kinds.includes("return") && !(await partInUse("lending"))) off.add("return");
+  return off;
+}
+
+/**
+ * These requirements as the club tracks them now: one of a kind it doesn't count (uncountedKinds()) is optional, so it
+ * holds no step open and counts toward none, whatever it was set to. The others are as they are.
  */
 export async function trackedOnly<R extends RequirementFields>(requirements: readonly R[]): Promise<R[]> {
-  if (!requirements.some((r) => r.kind === "payment") || (await paymentTracking()).kind !== "none") return [...requirements];
-  return requirements.map((r) => (r.kind === "payment" ? { ...r, required: false } : r));
+  const off = await uncountedKinds(requirements.map((r) => r.kind));
+  return requirements.map((r) => (off.has(r.kind) ? { ...r, required: false } : r));
 }
 
 /**
@@ -159,6 +173,26 @@ const question: AppKindRule = {
   ticked: false,
 };
 
+/** What staff read of a requirement to bring lent items back while lending is off. */
+export const LENDING_OFF_WORDS = "Lending is off, so families don't see this.";
+
+/**
+ * Bringing back lent items (docs/superpowers/specs/2026-12-22-lent-items-design.md, section 4): met while the student
+ * has nothing out of the sort it asks for, returned or never lent. Read from the open loans as they are now, a past
+ * season's too, and nobody ticks it. While lending is off it is never met, and counts toward nothing (trackedOnly()).
+ */
+const bringBack: AppKindRule = {
+  standings: async ({ requirements, asked }) => {
+    if (!(await partInUse("lending"))) return new Map();
+    const out = await outCounts(asked?.students ?? null), standings = new Map<string, Standing>();
+    for (const r of requirements) for (const [student, counts] of out) standings.set(`${r.id}|${student}`, returnStanding(r.returnOf ?? "everything", counts));
+    return standings;
+  },
+  nothingYet: (r) => returnStanding(r.returnOf ?? "everything", undefined),
+  nothingYetNow: async () => ((await partInUse("lending")) ? (r) => returnStanding(r.returnOf ?? "everything", undefined) : () => ({ met: false, words: LENDING_OFF_WORDS })),
+  ticked: false,
+};
+
 /** Each kind's rule, each asked by the app's own ids. */
 export const KIND_RULES: Record<RequirementKind, AppKindRule | null> = {
   checklist,
@@ -166,10 +200,11 @@ export const KIND_RULES: Record<RequirementKind, AppKindRule | null> = {
   payment,
   volunteer,
   question,
+  return: bringBack,
 };
 
 /** What staff call each kind. */
-export const KIND_LABELS: Record<RequirementKind, string> = { checklist: "Checklist item", form: "Form", payment: "Payment", volunteer: "Volunteering", question: "Question" };
+export const KIND_LABELS: Record<RequirementKind, string> = { checklist: "Checklist item", form: "Form", payment: "Payment", volunteer: "Volunteering", question: "Question", return: "Bring back lent items" };
 
 /** Every kind, in the order staff are offered them. */
 export const REQUIREMENT_KINDS = Object.keys(KIND_RULES) as RequirementKind[];

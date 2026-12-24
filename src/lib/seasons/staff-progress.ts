@@ -9,7 +9,7 @@ import { db, type Tx } from "@/lib/db/client";
 import { family, requirement, requirementAnswer, requirementProgress, season, seasonStep, staffUser, student, type QuestionSetting } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
-import { KIND_RULES, pairKey, trackedOnly } from "./kinds";
+import { KIND_RULES, pairKey, trackedOnly, uncountedKinds } from "./kinds";
 import { isCalendarDate, lineFor, type LineState, type Requirement, type SeasonStanding, type SubjectId } from "./progress";
 import { loadFamilyStanding, toRequirement } from "./recorded";
 import { everyAnswer, everyCover, everyonesFacts } from "./everyone";
@@ -69,6 +69,8 @@ export type RequirementProgress = RequirementSetup & {
   rosterTag: string;
   /** A payment requirement: how the club tracks payments now (src/lib/settings/payments.ts); null for the other kinds. */
   payments: PaymentTracking["kind"] | null;
+  /** Bringing back lent items while lending is off: families don't see it, and it counts toward nothing. */
+  lendingOff: boolean;
   /** A question: each choice in its order with how many of those asked now chose it, and how many have no answer; null for the other kinds. */
   answers: { choices: { id: string; label: string; count: number }[]; none: number; waived: number } | null;
   /** The club's date, for a mark's date to start at. */
@@ -114,7 +116,7 @@ export async function loadRequirementProgress(requirementId: string, amounts: "a
   const setup = { ...found, requirement: (await trackedOnly([found.requirement]))[0]! };
   // Read before the roster: a roster read from another company in between makes the tag the older one, and a write is refused.
   const rosterTag = await currentRosterTag();
-  const isPayment = setup.requirement.kind === "payment";
+  const isPayment = setup.requirement.kind === "payment", lendingOff = (await uncountedKinds([setup.requirement.kind])).has("return");
   const [families, { facts, recorded }, payments, marks, today, given, credit, online] = await Promise.all([loadSeasonFamilies(), everyonesFacts([setup.requirement], { amounts, parentId: null }),
     isPayment ? paymentTracking().then((p) => p.kind) : null, isPayment ? marksOf(setup.requirement.id) : new Map<string, Omit<Mark, "by"> & { byId: string | null }>(), clubToday(),
     setup.requirement.kind === "question" ? everyAnswer([setup.requirement.id]) : [],
@@ -155,7 +157,7 @@ export async function loadRequirementProgress(requirementId: string, amounts: "a
     none: rows.filter((r) => r.answer === null && r.waivedAt === null).length,
     waived: rows.filter((r) => r.answer === null && r.waivedAt !== null).length,
   };
-  return { ...setup, ticked: KIND_RULES[setup.requirement.kind]?.ticked ?? false, rows, left, counts: countsOf(rows), rosterTag, payments, today, answers };
+  return { ...setup, ticked: KIND_RULES[setup.requirement.kind]?.ticked ?? false, rows, left, counts: countsOf(rows), rosterTag, payments, lendingOff, today, answers };
 }
 
 /** An answer as staff read it, in the words its choice has now. `who`: staff names by id. */
@@ -170,7 +172,9 @@ async function marksOf(requirementId: string): Promise<Map<string, Omit<Mark, "b
 
 export type OverviewRequirement = { id: string; title: string; required: boolean; appliesTo: Requirement["appliesTo"]; counts: RequirementProgress["counts"];
   /** A payment while the club doesn't track payments: it counts toward nothing. */
-  notTracked: boolean };
+  notTracked: boolean;
+  /** Bringing back lent items while lending is off, the same. */
+  lendingOff: boolean };
 export type ProgressOverview = {
   season: { id: string; name: string; isCurrent: boolean };
   steps: { id: string; name: string; requirements: OverviewRequirement[] }[];
@@ -185,12 +189,12 @@ export async function loadProgressOverview(seasonId: string): Promise<ProgressOv
   const covers = await everyCover(rows);
   const tracked = await trackedOnly(rows.map((r) => toRequirement(r, covers)));
   const requirements = rows.map((r, i) => ({ stepId: r.stepId, requirement: tracked[i]! }));
-  const untracked = rows.some((r) => r.kind === "payment") && (await paymentTracking()).kind === "none";
+  const uncounted = await uncountedKinds(rows.map((r) => r.kind));
   const [families, { facts }] = await Promise.all([loadSeasonFamilies(), everyonesFacts(requirements.map((r) => r.requirement), { amounts: "none", parentId: null })]);
   return {
     season: { id: s.id, name: s.name, isCurrent: s.isCurrent },
     steps: steps.map((x) => ({ id: x.id, name: x.name, requirements: requirements.filter((r) => r.stepId === x.id).map(({ requirement: r }) => ({
-      id: r.id, title: r.title, required: r.required, appliesTo: r.appliesTo, notTracked: untracked && r.kind === "payment",
+      id: r.id, title: r.title, required: r.required, appliesTo: r.appliesTo, notTracked: r.kind === "payment" && uncounted.has("payment"), lendingOff: r.kind === "return" && uncounted.has("return"),
       counts: countsOf(coveredBy(r, families).map((subject) => lineFor(r, subject.id, facts))),
     })) })),
   };
