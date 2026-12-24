@@ -463,7 +463,8 @@ test("staff pin a message in place of another and see who has opened it, a paren
     await expect(dialog).toContainText(`This replaces "${word} old" at the top.`);
     await checked(staff, "/staff/messages/[id], asking to pin");
     await dialog.getByRole("button", { name: "Pin to the top" }).click();
-    await expect(staff.getByText("Pinned to the top of Messages.")).toBeVisible();
+    // Under the page's head, with the focus: the button pressed is another by now.
+    await expect(staff.getByRole("status").filter({ hasText: "Pinned to the top of Messages." })).toBeFocused();
     await expect(staff.getByRole("button", { name: "Take down from the top" })).toBeVisible();
 
     await parent.goto("/messages");
@@ -511,7 +512,7 @@ test("staff pin a message in place of another and see who has opened it, a paren
     await expect(stranger.getByText("You'll still find every message in the portal.")).toBeVisible();
     expect(await emailed()).toBe(true);
     await stranger.getByRole("button", { name: "Stop these emails" }).click();
-    await expect(stranger.getByText("Done. We won't email you club messages anymore.")).toBeFocused();
+    await expect(stranger.getByText("We won't email you club messages anymore.")).toBeFocused();
     await checked(stranger, "/sign-in/stop-emails/[token], done");
     expect(await emailed()).toBe(false);
     await stranger.context().close();

@@ -4,6 +4,7 @@ import { requireStaffPage } from "@/lib/guards";
 import { groupsWords } from "@/lib/groups/words";
 import { oneFamily } from "@/lib/messages/family-words";
 import { messageReaders, openedWords } from "@/lib/messages/readers";
+import { PageAnswer } from "@/app/components/page-answer";
 import { PinnedBadge } from "@/app/components/pinned-badge";
 import { pinnedMessage, seesOneFamily, staffMessage } from "@/lib/messages/staff";
 import { recordFamilyRead } from "../family-read";
@@ -51,14 +52,14 @@ export default async function StaffMessagePage({ params, searchParams }: { param
   const mayDelete = can(ctx.effective, "Messages.Delete.ReadWrite");
   return (
     <main className="wrap single">
-      <PageHeader title={current!.title} back={back}
-        lede={<>{m.pinned && <><PinnedBadge /> </>}For {m.forFamily ? oneFamily(m.forFamily.name) : m.forGroups ? groupsWords(m.forGroups) : "everyone"} · Posted by {m.postedBy.name} · <LocalTime iso={m.postedAt.toISOString()} dateOnly />{earlier.length > 0 && <> · Edited <LocalTime iso={current!.savedAt.toISOString()} dateOnly /></>}</>}
+      <PageAnswer head={<PageHeader title={current!.title} back={back}
+        lede={<>For {m.forFamily ? oneFamily(m.forFamily.name) : m.forGroups ? groupsWords(m.forGroups) : "everyone"} · Posted by {m.postedBy.name} · <LocalTime iso={m.postedAt.toISOString()} dateOnly />{earlier.length > 0 && <> · Edited <LocalTime iso={current!.savedAt.toISOString()} dateOnly /></>}{m.pinned && <> · <PinnedBadge /></>}</>}
         actions={isPoster || !m.forFamily ? (
           <>
             {!m.forFamily && <PinMessage messageId={m.id} pinned={m.pinned} other={top && top.id !== m.id ? top : null} />}
             {isPoster && <LinkButton variant={m.forFamily ? "outlined" : "text"} href={`/staff/messages/${m.id}/edit`}>Edit</LinkButton>}
           </>
-        ) : undefined} />
+        ) : undefined} />}>
       {shown ? (
         <Card title={`Version ${shown.n}`} titleId="version-h" description={<>Saved <LocalTime iso={shown.savedAt.toISOString()} dateOnly />, before it was edited. <a className="link-line" href={`/staff/messages/${m.id}`}>Read the current version</a></>}>
           <h3 className="message-title">{shown.title}</h3>
@@ -106,6 +107,7 @@ export default async function StaffMessagePage({ params, searchParams }: { param
           <DeleteMessage messageId={m.id} toFamily={m.forFamily !== null} />
         </Card>
       )}
+      </PageAnswer>
     </main>
   );
 }

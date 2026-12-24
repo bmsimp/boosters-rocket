@@ -7,17 +7,16 @@ import { Button, LinkButton, Notice, TextInput, Toolbar } from "./ui";
  * `found` whether there was any. `here` is the list's own address, where Show all messages leads.
  */
 export function FindMessage({ here, typed, found }: { here: string; typed: string; found: boolean }) {
-  const all = <LinkButton variant="text" href={here}>Show all messages</LinkButton>;
   return (
     <>
       <form method="get" action={here} role="search">
         <Toolbar label="Find a message">
           <TextInput id="messages-q" label="Find a message" name="q" type="search" defaultValue={typed} maxLength={SEARCH_MAX} autoComplete="off" />
           <Button type="submit" variant="outlined">Find</Button>
-          {typed && found && all}
         </Toolbar>
       </form>
-      {typed && !found && <><Notice tone="info">No messages with &quot;{typed}&quot;.</Notice><div className="row-actions">{all}</div></>}
+      {typed && !found && <Notice tone="info">No messages with &quot;{typed}&quot;.</Notice>}
+      {typed && <div className="row-actions"><LinkButton variant="text" href={here}>Show all messages</LinkButton></div>}
     </>
   );
 }
