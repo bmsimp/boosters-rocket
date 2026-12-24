@@ -82,32 +82,37 @@ The page says so. Their old sign-in is gone all the same, so don't reset again.
 A passkey works only at the address it was made at, so a new address stops every staff passkey. Passwords, authenticator
 apps and backup codes keep working. Everyone is signed out.
 
-**Before you change it,** open **Health**. The portal's address there says how many staff have only a passkey. Give
-each of them another way in first: call them back, reset their sign-in, and have them choose a password and set up an app
-from the link. Links emailed before the change open the old address, so wait until they have finished. Make sure one
-Admin has a password and an app too, or uses Microsoft or Google. An Admin can't reset their own sign-in: another
-Admin does it. If you are the only Admin and have only a passkey, add a second Admin first, or use **Get an Admin back in**
-([when no Admin can sign in](first-install.md#when-no-admin-can-sign-in)) before the change and choose a password there.
+The address is `APP_URL`, in `deploy/.env` on the server.
 
-**If staff use Microsoft or Google,** their redirect address changes with the portal's. Change it at Microsoft or Google as
-well, or nobody can sign in with them: **Settings**, **Staff sign-in** shows the new one.
+**Before you change it:**
+
+1. Open **Health**. Under the portal's address it says how many staff would be locked out, because they have only a
+   passkey.
+2. For each of them, call them back, reset their sign-in, and have them choose a password and set up an app from the link.
+   Wait until they have finished: a link emailed before the change opens the old address.
+3. Make sure one Admin has a password and an app, or uses Microsoft or Google. An Admin can't reset their own sign-in:
+   another Admin does it. If you are the only Admin and have only a passkey, use **Get an Admin back in** now ([when no
+   Admin can sign in](first-install.md#when-no-admin-can-sign-in)) and choose a password there.
+4. If staff use Microsoft or Google, be ready to change the redirect address there too: the address Microsoft or Google
+   sends people back to. Nobody can sign in with them until it matches. It is the portal's address with
+   `/api/auth/staff/callback/microsoft` or `/api/auth/staff/callback/google` after it.
 
 **After you change it,** in this order:
 
 1. **An Admin gets in.** With a password and an authenticator app, or with Microsoft or Google once its redirect address is
    changed. If no Admin can, use **Get an Admin back in** ([when no Admin can sign
    in](first-install.md#when-no-admin-can-sign-in)).
-2. Open **Health**. Its **Staff sign-in** line says how many people have a passkey made at another address, and how many
-   of them have no other way in.
-3. Open **Settings**, **Staff**. The rows of the people with no other way in start "Can't sign in now". One that adds
-   "without a backup code" is of someone whose authenticator app this server can't read either: if they have a backup code
-   left, they sign in with it and set up a new app on **Your account**, with no reset.
-4. Call each of them back, and [reset their sign-in](#resetting), one at a time. A change of address is a good moment for
-   someone to pretend to be locked out, so make every call.
+2. Open **Health**. Its **Staff sign-in** line says how many people have a passkey made at another web address, and how
+   many of them have no other way in.
+3. Open **Settings**, **Staff**. The rows of the people with no other way in start "Can't sign in now".
+4. If a row says a backup code still works, and the person has one, they sign in with their password and the code and set
+   up a new app on **Your account**. For everyone else, call them back and [reset their sign-in](#resetting), one at a
+   time. A change of address is a good moment for someone to pretend to be locked out, so make every call.
 5. Tell all the staff that anyone who still gets in should open **Your account**, add a passkey at the new address if they
    want one, and remove the old one. Someone who already has a new passkey isn't marked on **Settings**, **Staff**.
 
-The line's note goes once nobody has an old passkey left; until then, if everyone has another way in, it does no harm. The portal emails nobody about the change.
+The line's note goes once nobody has an old passkey left; until then, if everyone has another way in, it does no harm. The
+portal emails nobody about the change.
 
 ## At the end of a season: people who leave
 

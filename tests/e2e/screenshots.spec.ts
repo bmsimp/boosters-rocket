@@ -2457,7 +2457,7 @@ test("the Microsoft certificate expiring, on Health, the staff home and in the e
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto("/staff/settings/health");
       await expect(line).toContainText("the portal's email stops with it");
-      await expect(line).toContainText("1 person has 1 staff passkey made at another address, so it doesn't work now.");
+      await expect(line).toContainText("1 person has 1 staff passkey made at another web address, so it doesn't work now.");
       await settle(page);
       await line.scrollIntoViewIfNeeded();
       await page.screenshot(shot(`health-staff-signin-both-${scheme}`, info.project.name));
@@ -2491,17 +2491,17 @@ test("staff passkeys and a new address, on Health and Settings, Staff, for the o
         await page.emulateMedia({ colorScheme: scheme });
         await page.goto("/staff/settings/health");
         await expect(line).toContainText("Staff can sign in with a passkey, or a password and an authenticator app.");
-        const box = page.getByText("1 staff member has only a passkey made at this address, so changing it would lock them out.");
+        const box = page.getByText("If you change this address, 1 staff member will be locked out");
         if (state === "working") await expect(box).toBeVisible();
         else {
           await expect(box).toHaveCount(0);
-          await expect(line).toContainText("They have no other way in. Reset their sign-in in Settings, Staff.");
+          await expect(line).toContainText("They have no other way in. Settings, Staff shows who.");
           await expect(line.getByRole("link", { name: "Open staff settings" })).toBeVisible();
         }
         await look(`staff-passkeys-health-${state}`, scheme);
         await line.screenshot({ path: `test-results/screenshots/staff-passkeys-line-${state}-${scheme}-${info.project.name}.png` });
         await page.goto("/staff/settings/staff");
-        await expect(row).toContainText(state === "working" ? "Signs in with a passkey." : "Can't sign in now. Their passkey was made at another address, so it doesn't work.");
+        await expect(row).toContainText(state === "working" ? "Signs in with a passkey." : "Can't sign in now Their passkey was made at another web address, so it doesn't work.");
         await look(`staff-passkeys-people-${state}`, scheme);
       }
     }

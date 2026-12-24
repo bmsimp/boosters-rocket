@@ -92,7 +92,7 @@ describe("Health's Staff sign-in line with portal sign-in", () => {
     await storePortalSignin(true);
     await microsoft();
     await seedStaffPasskey((await seedStaff({ email: "pat@club.org" })).id, { origin: OLD });
-    const count = "1 person has 1 staff passkey made at another address, so it doesn't work now. They have no other way in. Reset their sign-in in Settings, Staff.";
+    const count = "1 person has 1 staff passkey made at another web address, so it doesn't work now. They have no other way in. Settings, Staff shows who.";
     expect(await line(before(90))).toMatchObject({ state: "attention", notes: [count], fix: { href: "/staff/settings/staff", label: "Open staff settings" } });
     expect(await line(before(29))).toMatchObject({ state: "attention", word: "Needs attention", fix: FIX, notes: [`Staff can also sign in with ${WAYS}.`, count],
       says: "Microsoft: the certificate expires November 9, 2028. Use Replace certificate under Sign-in." });

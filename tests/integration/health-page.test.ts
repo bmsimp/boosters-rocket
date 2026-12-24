@@ -720,12 +720,12 @@ describe("staff passkeys and the portal's address", () => {
     // One old only, one old and new, one old and a password with an app. Not the one turned off.
     await db.delete(staffAuthUser).where(eq(staffAuthUser.id, lost.authUserId));
     expect(await staffLine()).toMatchObject({ state: "attention", word: "Needs attention", fix: { href: "/staff/settings/staff", label: "Open staff settings" },
-      notes: ["3 people have 3 staff passkeys made at another address, so they don't work now. 1 of them has no other way in. Reset their sign-in in Settings, Staff."] });
+      notes: ["3 people have 3 staff passkeys made at another web address, so they don't work now. 1 of them has no other way in. Settings, Staff shows who."] });
     // An app sealed under a key the portal no longer has is no way in.
     await db.update(staffAuthenticator).set({ secretKeyId: "deadbeef" });
     const before = await db.select().from(auditLog);
     const said = await staffLine();
-    expect(said.notes).toEqual(["3 people have 3 staff passkeys made at another address, so they don't work now. 2 of them have no other way in. Reset each one's sign-in in Settings, Staff."]);
+    expect(said.notes).toEqual(["3 people have 3 staff passkeys made at another web address, so they don't work now. 2 of them have no other way in. Settings, Staff shows who."]);
     expect(JSON.stringify(said)).not.toMatch(/Pat|Vic|Una|Wes|Off|club\.org/);
     expect(await db.select().from(auditLog)).toEqual(before);
 
@@ -735,7 +735,7 @@ describe("staff passkeys and the portal's address", () => {
       await db.update(staffUser).set({ authUserId: null, status: "invited" }).where(eq(staffUser.id, id));
       await db.delete(staffAuthUser).where(eq(staffAuthUser.id, p!.authUserId!));
     }
-    expect(await staffLine()).toMatchObject({ state: "ok", word: "Working", fix: null, notes: ["1 person has 1 staff passkey made at another address, so it doesn't work now. They have another way in."] });
+    expect(await staffLine()).toMatchObject({ state: "ok", word: "Working", fix: null, notes: ["1 person has 1 staff passkey made at another web address, so it doesn't work now. They have another way in."] });
     await db.delete(staffAuthPasskey).where(eq(staffAuthPasskey.id, vics.rowId));
     expect(await staffLine()).toMatchObject({ state: "ok", notes: [] });
   });
@@ -744,7 +744,7 @@ describe("staff passkeys and the portal's address", () => {
     const pat = await seedStaffPasskey(await person("Pat"), { origin: "https://old.example" });
     await seedStaffPasskey(await person("Vic"), { origin: "https://old.example" });
     await addStaffPasskey(pat.authUserId, null);
-    expect((await staffLine()).notes).toEqual(["2 people have 3 staff passkeys made at another address, so they don't work now. None of them has another way in. Reset each one's sign-in in Settings, Staff."]);
+    expect((await staffLine()).notes).toEqual(["2 people have 3 staff passkeys made at another web address, so they don't work now. None of them has another way in. Settings, Staff shows who."]);
   });
 
   it("keeps the parents' count and the staff's apart", async () => {
@@ -762,17 +762,17 @@ describe("staff passkeys and the portal's address", () => {
     await admin();
     const una = await person("Una");
     await addStaffPasskey((await seedStaffPassword(una)).authUserId);
-    expect(await box()).not.toContain("lock them out");
+    expect(await box()).not.toContain("locked out");
     await seedStaffPasskey(await person("Pat"));
-    expect(await box()).toContain("1 staff member has only a passkey made at this address, so changing it would lock them out. Give them another way in first: reset their sign-in in Settings, Staff, and have them choose a password. If it's you, another Admin has to do it.");
+    expect(await box()).toContain("If you change this address, 1 staff member will be locked out, because they have only a passkey. Before you do, reset their sign-in in Settings, Staff, and have them choose a password.");
     await seedStaffPasskey(await person("Vic"));
-    expect(await box()).toContain("2 staff members have only a passkey made at this address, so changing it would lock them out. Give each of them another way in first:");
+    expect(await box()).toContain("If you change this address, 2 staff members will be locked out, because they have only a passkey. Before you do, reset each one's sign-in");
     // Setup's box, drawn before the setup code is entered, is the shared one, which reads no person.
     await updateSetupState({ status: "open" });
     const setup = await renderPage(SetupPage);
     expect(setup).toContain("Choose it for good");
     expect(setup).not.toContain("staff member");
     await storePortalSignin(false);
-    expect(await box()).not.toContain("lock them out");
+    expect(await box()).not.toContain("locked out");
   });
 });

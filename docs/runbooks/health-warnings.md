@@ -320,15 +320,16 @@ This line is here only while Documenso is turned on, under **Settings**, **Integ
 Shown once Microsoft or Google is set up for staff, or while portal sign-in (a passkey, or a password and an
 authenticator app) is on. "Working" says how staff can sign in, and when the Microsoft certificate expires.
 
-- **"1 person has 1 staff passkey made at another address, so it doesn't work now."**, or **"1 person has ... staff
+- **"1 person has 1 staff passkey made at another web address, so it doesn't work now."**, or **"1 person has ... staff
   passkeys ..."** or **"... people have ... staff
-  passkeys made at another address, so they don't work now."** A passkey works only at the address it was made at, and
+  passkeys made at another web address, so they don't work now."** A passkey works only at the address it was made at, and
   `APP_URL` has changed since. What follows says who needs help:
   - **"They have another way in."** or **"Each of them has another way in."** The line stays "Working". They sign in
     another way, and on **Your account** add a passkey at this address and remove the old one.
   - **"They have no other way in."**, **"None of them has another way in."**, **"1 of them has no other way in."** or
-    **"... of them have no other way in."** The line says "Needs attention". Those people can't sign in
-    (at best with a backup code): their rows say so on **Settings**, **Staff**, which **Open staff settings** opens. Call each one back, then reset their sign-in
+    **"... of them have no other way in."** The line says "Needs attention". **"Settings, Staff shows who"**: those
+    rows start "Can't sign in now", and **Open staff settings** opens them. A row that says a backup code still works needs
+    no reset if the person has one left. For the others, call each one back, then reset their sign-in
     ([after a change of the portal's address](staff-sign-in.md#after-a-change-of-the-portals-address)).
   - If the address in `APP_URL` is a mistake, put the right one back instead: the passkeys made there work again.
 - **"Staff can also sign in with a passkey, or a password and an authenticator app."** Beside one of the warnings below:
