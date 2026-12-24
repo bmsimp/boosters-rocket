@@ -226,6 +226,16 @@ families see the copy. After a failure it tries again in 1 hour, then in 6, then
   - "The last read didn't finish", "Something went wrong in the portal": wait a day. If it stays, tell whoever maintains
     the portal.
 
+## Stripe
+
+Shown only while the club's store is in Stripe, Stripe Tax is on and Stripe says its tax setup isn't finished. There is
+no line when all is well, or when Stripe doesn't answer within 3 seconds.
+
+- **"Needs attention"**, "Stripe can't work out sales tax, so families can't check out.": press **Open Settings, Store**,
+  then **Open tax setup in Stripe** on Stripe's card. Finish what Stripe asks for, often the club's address, and press
+  **Check again**. To let families check out meanwhile, press **Turn off Stripe Tax**: orders then carry no sales tax,
+  so ask the treasurer first.
+
 ## Outgoing mail
 
 - **"Not set up"** or **"Not tested."** Parents can't sign in: they can't get password links or sign-in codes. **Settings**, **Outgoing mail**: save the

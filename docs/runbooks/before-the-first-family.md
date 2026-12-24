@@ -932,8 +932,31 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
    now 1; and the other family sees nothing of it. In Stripe, the payment carries no family name or email but what was
    typed on Stripe's page. **If not:** press **Check again**, and note what it says.
 6. **Refund one, and leave one unpaid**, as in check 3, in Stripe. **Pass** and **If not** are the same. Then, with
-   nothing waiting, **Disconnect Stripe** and connect the club's live key before families pay: test mode takes no money.
-   A Stripe order carries no sales tax, even with Stripe Tax on; ask the treasurer whether that will do.
+   nothing waiting and checks 6a to 6d done, **Disconnect Stripe** and connect the club's live key before families pay:
+   test mode takes no money.
+
+Only if the club will have Stripe add sales tax, still in test mode, before that Disconnect:
+
+- **6a. Turn on Stripe Tax.** On Store settings, before touching Stripe's tax pages, Stripe's card should say its tax setup
+  isn't finished. Press **Open tax setup in Stripe**, finish it there, and press **Check again**. Then **Turn on Stripe
+  Tax**, and add a place where the club collects tax in Stripe's tax locations.
+  **Pass:** the button opens Stripe's test-mode tax pages; the card goes from "isn't finished" to "Not added to
+  orders.", then, once on, says Stripe has no place until you add one, and "Added by Stripe Tax." after.
+  **If not:** note the words shown and the page Stripe opened.
+- **6b. Pay for a taxed order.** Buy an item as in check 5, and type an address in the place you added.
+  **Pass:** Stripe's page asks for the address and shows the tax before you pay; the order reads **Paid** with the same
+  tax and total as Stripe's page; and Store orders shows the tax under the total. Record this one on
+  [#181](https://github.com/bmsimp/boosters-rocket/issues/181). **If not:** note what each page says.
+- **6c. Try the odd ones.** Buy one item whose price in Stripe already includes tax; set a pickup place on a clothing
+  product in Stripe and buy it with an address in another town; and type an address Stripe can't place.
+  **Pass:** the first goes through, and the order says its total includes the tax; the second is taxed for the pickup
+  place; the third is refused or put right on Stripe's own page, with nothing charged. **If not:** note which one and
+  what Stripe's page said.
+- **6d. Try a restricted key and an unfinished setup.** Connect a restricted key without Stripe's `tax_settings_read`
+  permission, then one with it. If Stripe lets you undo its tax setup (its head office address), do so with tax on and
+  check out. **Pass:** the first says the key can't read the club's tax setup, and the second can turn tax on; the
+  checkout is refused with "The club's store can't take payments right now", and Health has a Stripe line.
+  **If not:** note the words shown. Connecting another key turns Stripe Tax off: turn it on again after.
 
 **QuickBooks**, connected to an Intuit sandbox company:
 

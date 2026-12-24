@@ -50,7 +50,7 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: signing in | 40 | 0 | 0 | 0 | 4 |
 | Staff sign in with a passkey, or a password and an app | 16 | 0 | 0 | 1 | 2 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
-| The club store | 65 | 3 | 3 | 3 | 3 |
+| The club store | 66 | 3 | 2 | 3 | 3 |
 | Students' health details | 9 | 0 | 0 | 0 | 0 |
 | Outside calendars | 26 | 0 | 0 | 0 | 0 |
 | Signing in the portal | 10 | 0 | 0 | 0 | 0 |
@@ -65,9 +65,9 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Scheduled messages | 10 | 0 | 0 | 0 | 0 |
 | Finding, pinning and stopping messages | 10 | 0 | 0 | 0 | 0 |
 | Fundraising credit | 19 | 0 | 0 | 0 | 0 |
-| **All** | **498** | **6** | **4** | **23** | **11** |
+| **All** | **499** | **6** | **3** | **23** | **11** |
 
-Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), two of the public shop's, still to be built (S.79 and S.80), and one of lending's, which waits for Bill this family (LI.36). The four owner checks of
+Nothing the v1 spec asks for is missing outright. Two rows of the public shop's are, still to be built (S.79 and S.80), and one of lending's, which waits for Bill this family (LI.36). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; staff portal sign-in's two, only on
 real devices and in a real mailbox; the store's three, only at Square,
 Stripe and Intuit; the one of notifications, only on real phones;
@@ -615,7 +615,7 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.40 | Active Products and their Prices, a Price's nickname its size; the stock count is the portal's (1, 3, 4) | Built | `src/plugins/stripe/catalog.ts`, `stock.ts`; `store-stripe.test.ts` "keeps the stock staff set when products are read again…" |
 | S.41 | One Checkout Session for the whole order, closed when its subtotal isn't the order's (4) | Built | `store-stripe.test.ts` "makes one Session for the whole order…", "closes a Session whose subtotal isn't the order's at once…" |
 | S.42 | Paid, expired and refunded as Stripe says when asked again; Disconnect waits for open orders (4, 5) | Built | `store-stripe.test.ts` "marks an order paid only when Stripe, asked again…", "the worker reads a waiting order back…", "a bank debit still clearing stays waiting…", "never attaches a Session the portal didn't make…", "Disconnect waits for orders waiting on Stripe" |
-| S.43 | Stripe Tax, for a club that has turned it on (1) | Missing | `src/plugins/stripe/checkout.ts` never asks for it, so a Stripe order carries no sales tax. The sales tax spec's slice T2 |
+| S.43 | Stripe Tax, for a club that has turned it on (1) | Built, not yet tried at Stripe | The sales tax spec's slice T2: `setSalesTax()` (`src/plugins/stripe/connection.ts`), `tax-setup.ts`, `tax-words.ts`, `checkout.ts`, `orders.ts`, `health.ts`; `tests/integration/store-stripe-tax.test.ts`, `tests/unit/stripe-tax-card.test.ts`. A taxed test-mode payment is the owner's: `docs/runbooks/before-the-first-family.md`, part 9, checks 6a to 6d |
 | S.44 | Against Stripe's test mode: the same as S.37 (6, P2) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 4 to 6 |
 
 ### In QuickBooks
@@ -1020,7 +1020,6 @@ credit memos in QuickBooks, is not built. Tests are in `tests/integration/fundra
 | 14.6 | Both databases of a full installation restored once (one backup has been restored into a scratch database) | An hour of the owner's | The owner's runbook, part 4 item 18, and its Results table |
 | S.13 | A photo from Stripe, copied into the portal as Square's is | An hour or two, once a test-mode answer shows the host Stripe serves an uploaded product image from | `src/plugins/stripe/catalog.ts`, `plugin.ts` |
 | S.15, S.18 | A test for Move up and Move down, and for the staff home's line | An hour or two | `tests/integration/store.test.ts`, `staff-home.test.ts` |
-| S.43 | Stripe Tax on the payment page, for a club that has turned it on | A day: the owner decided on Stripe Tax (2026-12-22), the sales tax spec's slice T2 | `src/plugins/stripe/checkout.ts` |
 | S.79, S.80 | The public shop's bag, checkout, orders and Open the shop | Two slices; the first merges only with sandbox payments recorded (#181) | `src/app/shop/`, `src/lib/store/`, `src/plugins/square/`, `src/plugins/stripe/` |
 
 ## Fixed in this step
