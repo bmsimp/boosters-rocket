@@ -7,7 +7,7 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { staffAuthUser } from "@/lib/db/schema";
+import { staffAuthUser, staffUser } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { anyoneIsAdmin, lockFirstAdmin, makeFirstAdmin } from "@/lib/auth/bootstrap";
 import { mailWorking } from "@/lib/mail/settings";
@@ -22,6 +22,7 @@ import { takeSetupPress } from "./back-in";
 import { STAFF_SIGNIN_COPY as COPY } from "./copy";
 import { holdAdmins } from "./last-admin";
 import { dropUnusedStaffLinks } from "./links";
+import { MOST_STAFF_ADDRESS } from "./password-signin";
 import { bindNewAccount, type SetUpWay } from "./setup";
 import { holdSwitch, portalSigninOn } from "./state";
 import { onDuringSetup, startNewClubWithPortalSignin } from "./switch";
@@ -82,8 +83,8 @@ export async function startFirstAdmin(u: SetupUnlock, name: unknown, email: unkn
   if (stop) return stop;
   const no = await blocked(await onDuringSetup());
   if (no) return refuse(no.reason, no.said, o.ip);
-  const saved = await saveFirstAdmin(typeof name === "string" ? name : "", typeof email === "string" && email.length <= 1000 ? email : "", o.ip);
-  if (!saved.ok) return refuse("name_or_email", saved.error, o.ip);
+  const saved = await saveFirstAdmin(typeof name === "string" ? name : "", typeof email === "string" && email.length <= MOST_STAFF_ADDRESS ? email : "", o.ip);
+  if (!saved.ok) return refuse((await getSetupState()).status === "open" ? "name_or_email" : "setup_ended", saved.error, o.ip);
   await startNewClubWithPortalSignin(o.ip);
   const who = await savedAdmin();
   return who ? { ok: true, context: contextOf(u, who), email: who.email } : refuse("setup_ended", COPY.firstGone, o.ip);
@@ -140,13 +141,16 @@ export const firstAdminWay = (u: SetupUnlock): SetUpWay => ({
       if (!who) throw gone("other_context");
       const no = await blocked(on, tx);
       if (no) throw gone(no.reason);
+      // A record already there with this email, such as somebody added before their role was taken away: it is used again.
+      const [was] = await tx.select({ status: staffUser.status, authUserId: staffUser.authUserId }).from(staffUser).where(eq(staffUser.email, who.email)).for("update");
       const p = await makeFirstAdmin(tx, who, o.ip);
       const wrote = await bindNewAccount(tx, p, o.now, write);
       if ("refused" in wrote) throw new Undo(wrote.refused);
       // One kind of sign-in each: what a record already there signed in with goes, as when an Admin is let back in.
       if (p.authUserId) await tx.delete(staffAuthUser).where(eq(staffAuthUser.id, p.authUserId));
-      await dropUnusedStaffLinks(tx, p.id);
-      await writeAudit({ actor: SETUP, action: "staff.signin.first_admin", targetType: "staff_user", targetId: p.id, after: wrote.after, ip: o.ip }, tx);
+      const linksRemoved = await dropUnusedStaffLinks(tx, p.id);
+      await writeAudit({ actor: SETUP, action: "staff.signin.first_admin", targetType: "staff_user", targetId: p.id,
+        ...(was ? { before: { status: was.status, hadSignIn: was.authUserId !== null } } : {}), after: { ...wrote.after, linksRemoved }, ip: o.ip }, tx);
       await closeSetup(tx, { actor: SETUP, email: p.email, ip: o.ip });
       return { made: wrote.made };
     }).catch((e: unknown) => { if (e instanceof Undo) return e; throw e; });

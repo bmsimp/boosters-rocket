@@ -51,7 +51,7 @@ async function adminWho(q: Reader, which: { id: string } | { email: string }): P
   return p ?? null;
 }
 
-/** Whether the setup page offers it: portal sign-in is on, and there is an Admin. Never on a new installation, whose setup is as it was. */
+/** Whether the setup page offers it: portal sign-in is on, and there is an Admin. Never on a new installation, whose first Admin is made by ./first-admin.ts. */
 export async function backInOffered(): Promise<boolean> {
   if (!(await portalSigninOn())) return false;
   const [one] = await db.select({ id: staffUser.id }).from(staffUser).innerJoin(roleAssignment, eq(roleAssignment.staffUserId, staffUser.id))

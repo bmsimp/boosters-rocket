@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/parents/breach-check", () => ({ checkBreach: async () => ({ outcome: "clear" }) }));
 import { cookieFromActions, cookiesSetByActions, fromBrowser } from "../helpers/page-request";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, rateLimitEvent, roleAssignment, setting, staffAuthPasskey, staffAuthSession, staffAuthUser, staffUser } from "@/lib/db/schema";
+import { auditLog, rateLimitEvent, roleAssignment, setting, staffAuthPasskey, staffAuthSession, staffAuthUser, staffSigninToken, staffUser } from "@/lib/db/schema";
 import { addFirstAdminPasskeyAction, chooseFirstAdminPasswordAction, finishFirstAdminPasswordAction, startFirstAdminAction } from "@/app/setup/first-admin-actions";
 import { addBackInPasskeyAction, chooseBackInPasswordAction } from "@/app/setup/back-in/actions";
 import { chooseStaffPasswordAction } from "@/app/staff/sign-in/actions";
 import { goToStepAction, saveFirstAdminAction } from "@/app/setup/actions";
 import SetupPage from "@/app/setup/page";
-import { claimBootstrapAdmin } from "@/lib/auth/bootstrap";
+import { claimBootstrapAdmin, lockFirstAdmin } from "@/lib/auth/bootstrap";
 import { RATE_LIMITS } from "@/lib/parents/rate-limit";
 import { PUSH_KEYS_KEY } from "@/lib/push/keys";
 import { saveClubSettings } from "@/lib/settings/club";
@@ -18,6 +18,7 @@ import { SETUP_COOKIE, SETUP_SESSION_MS, signSetupSession } from "@/lib/setup/se
 import { getSetupState, goToSetupStep, saveFirstAdmin, updateSetupState } from "@/lib/setup/state";
 import { SETUP_SESSION_ENDED } from "@/lib/setup/guard";
 import { STAFF_SIGNIN_COPY as COPY } from "@/lib/staff/signin/copy";
+import { firstAdminWay } from "@/lib/staff/signin/first-admin";
 import { hashStaffLink } from "@/lib/staff/signin/links";
 import { contextOfSession } from "@/lib/staff/signin/proof";
 import { PORTAL_SIGNIN_SETTING } from "@/lib/staff/signin/state";
@@ -25,7 +26,7 @@ import { startNewClubWithPortalSignin } from "@/lib/staff/signin/switch";
 import { appCode } from "../helpers/authenticator";
 import { resetDb, seedProvider, seedStaff, seedWorkingMail } from "../helpers/db";
 import { makePasskeyKey, registrationFor } from "../helpers/passkey-keys";
-import { STAFF_IP, STAFF_ORIGIN, STAFF_PASSWORD, STAFF_RP_ID, seedStaffLink, staffCodeStep, staffPasskeySignin, staffPasswordStep, staffRegisterOptions, storePortalSignin } from "../helpers/staff-door";
+import { STAFF_IP, STAFF_ORIGIN, STAFF_PASSWORD, STAFF_RP_ID, seedStaffLink, seedStaffPassword, staffCodeStep, staffPasskeySignin, staffPasswordStep, staffRegisterOptions, storePortalSignin } from "../helpers/staff-door";
 
 /** A new club's setup with no Microsoft or Google app, and its first Admin's sign-in set up on the last step (slice 5, issue #452; section 6 of the staff sign-in spec). */
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
@@ -272,22 +273,98 @@ describe("the first Admin's sign-in, on setup's last step", () => {
     expect((await getSetupState()).status).toBe("open");
   });
 
-  it("makes one Admin of two presses at once, and of a set-up racing a Microsoft or Google sign-in", async () => {
+  it("asks everything again at the end, under its locks: what changed since the press was let through ends it, and nothing is written", async () => {
+    const changes: [string, () => Promise<unknown>][] = [
+      ["admin_exists", () => seedStaff({ email: "eve@example.org", admin: true, status: "invited" })],
+      ["club_first", () => db.delete(setting).where(eq(setting.key, "club"))],
+      ["mail_first", () => db.delete(setting).where(eq(setting.key, "mail.status"))],
+      ["books_first", async () => { await db.delete(setting).where(eq(setting.key, "plugins.on")); await updateSetupState({ books: null }); }],
+      ["portal_signin_off", () => storePortalSignin(false)],
+      ["other_context", () => saveFirstAdmin("Ann Admin", "anne@example.org", null)],
+      ["setup_ended", () => issueSetupCode()],
+      ["setup_ended", () => updateSetupState({ status: "finished" })],
+    ];
+    for (const [reason, change] of changes) {
+      await resetDb();
+      await saveClubSettings(CLUB, { door: "system", id: null, label: "setup" }, null);
+      await seedWorkingMail();
+      await updateSetupState({ status: "open", step: "admin", books: "none" });
+      const at = Date.now(), context = await contextFor(await unlocked(at)), o = { ip: STAFF_IP, now: new Date() };
+      const by = firstAdminWay({ codeHash: (await readStoredCode())!.hash, unlockedAt: at });
+      const link = await by.take(context, o);
+      if (!link.ok) throw new Error(link.errors[0]);
+      await change();
+      const before = await counts(), write = vi.fn();
+      expect(await by.complete(link, o, write), reason).toEqual(GONE);
+      expect(write, reason).not.toHaveBeenCalled();
+      expect(await counts(), reason).toEqual(before);
+      expect((await refusals()).at(-1)).toBe(reason);
+    }
+  });
+
+  it("uses a staff record already there with that email, whatever its status, and its old sign-in and links go", async () => {
+    for (const status of ["active", "invited", "disabled"] as const) {
+      const ann = await seedStaff({ email: "ann@example.org", name: "Ann Old", status });
+      const old = await seedStaffPassword(ann.id);
+      await db.update(staffUser).set({ status }).where(eq(staffUser.id, ann.id));
+      await seedStaffLink(ann.id);
+      const cookie = await unlocked();
+      expect((await addPasskey(cookie, await contextFor(cookie))).said).toMatchObject({ ok: true });
+      const [now] = await db.select().from(staffUser);
+      expect(now).toMatchObject({ id: ann.id, status: "active" });
+      expect((await db.select().from(staffAuthUser)).map((u) => u.id)).toEqual([now!.authUserId]);
+      expect(now!.authUserId).not.toBe(old.authUserId);
+      expect(await db.select().from(staffSigninToken)).toEqual([]);
+      expect(await audits("staff.signin.first_admin")).toMatchObject([{ before: { status, hadSignIn: true }, after: { linksRemoved: 1 } }]);
+      await db.delete(staffUser); await db.delete(staffAuthUser); await db.delete(auditLog); await db.delete(rateLimitEvent);
+      await updateSetupState({ status: "open" });
+    }
+  });
+
+  it("makes one Admin of two browsers that each entered the same code", async () => {
+    const x = await unlocked(), y = `${SETUP_COOKIE}=${signSetupSession((await readStoredCode())!.hash, Date.now() - 5000)}`;
+    const [cx, cy] = [await contextFor(x), await contextFor(y)];
+    expect(cx).not.toBe(cy);
+    const [a, b] = [await choose(x, cx), await choose(y, cy)];
+    expect((await finish(a.cookie, cy, appCode(a.secret))).ok).toBe(false);
+    const said = [await finish(a.cookie, cx, appCode(a.secret)), await finish(b.cookie, cy, appCode(b.secret))];
+    expect(said.map((r) => r.ok)).toEqual([true, false]);
+    expect(await counts()).toEqual([1, 1, 1]);
+  });
+
+  it("queues with a Microsoft or Google first sign-in for one lock, and whoever is first makes the only Admin", async () => {
+    const waiting = async (n: number) => vi.waitFor(async () => {
+      const [r] = await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`);
+      expect(r!.n).toBe(n);
+    }, { timeout: 10_000, interval: 50 });
+    for (const first of ["portal", "outside"] as const) {
+      const cookie = await unlocked(), context = await contextFor(cookie), z = await choose(cookie, context);
+      let release = () => {}, held = () => {};
+      const isHeld = new Promise<void>((r) => { held = r; }), go = new Promise<void>((r) => { release = r; });
+      const holder = db.transaction(async (tx) => { await lockFirstAdmin(tx); held(); await go; });
+      await isHeld;
+      const portal = () => finish(z.cookie, context, appCode(z.secret)), outside = () => claimBootstrapAdmin("ann@example.org");
+      let p: ReturnType<typeof portal>, c: ReturnType<typeof outside>;
+      try {
+        if (first === "portal") { p = portal(); await waiting(1); c = outside(); } else { c = outside(); await waiting(1); p = portal(); }
+        await waiting(2);
+      } finally { release(); await holder; }
+      expect([(await p).ok, (await c) !== null], first).toEqual(first === "portal" ? [true, false] : [false, true]);
+      expect((await counts()).slice(0, 2)).toEqual([1, 1]);
+      expect(await audits("admin.bootstrap")).toHaveLength(1);
+      if (first === "outside") expect((await refusals()).at(-1)).toBe("admin_exists");
+      await db.delete(staffUser); await db.delete(staffAuthUser); await db.delete(rateLimitEvent); await db.delete(auditLog);
+      await updateSetupState({ status: "open" });
+    }
+  });
+
+  it("makes one Admin of two presses at once", async () => {
     const cookie = await unlocked(), context = await contextFor(cookie);
     const [x, y] = [await choose(cookie, context), await choose(cookie, context)];
     const said = await Promise.all([finish(x.cookie, context, appCode(x.secret)), finish(y.cookie, context, appCode(y.secret))]);
     expect(said.filter((r) => r.ok)).toHaveLength(1);
     expect(await counts()).toEqual([1, 1, 1]);
     expect(await audits("setup.finish")).toHaveLength(1);
-    for (let i = 0; i < 4; i++) {
-      await db.delete(staffUser); await db.delete(staffAuthUser); await db.delete(rateLimitEvent); await db.delete(auditLog);
-      await updateSetupState({ status: "open" });
-      const again = await unlocked(), c = await contextFor(again), z = await choose(again, c);
-      const [portal, outside] = await Promise.all([finish(z.cookie, c, appCode(z.secret)), claimBootstrapAdmin("ann@example.org")]);
-      expect([portal.ok, outside !== null].filter(Boolean)).toHaveLength(1);
-      expect((await counts()).slice(0, 2)).toEqual([1, 1]);
-      expect(await audits("admin.bootstrap")).toHaveLength(1);
-    }
   });
 
   it("is never opened again by a save or a step pressed as it finishes", async () => {
