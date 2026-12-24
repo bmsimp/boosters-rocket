@@ -545,7 +545,9 @@ describe("the progress page and what parents read", () => {
     const text = await noLongerAsked();
     expect(text).toContain("Marks, waivers and online payments recorded for");
     expect(text).toContain("families don't see them on their Season page.");
-    expect(text).toMatch(/Aurelio.* Paid \$60\.00 on Test Pay, .*Paid \$25\.00 on Test Pay, /);
+    expect(text).toContain("recorded for someone it is no longer asked of.");
+    for (const paid of ["Paid $60.00 on Test Pay, ", "Paid $25.00 on Test Pay, "]) expect(text.split("Aurelio")[1]).toContain(paid);
+    expect(text).not.toContain("What you can do");
   });
 
   it("No longer asked shows credit and an online payment on one row, with what was given back", async () => {
@@ -570,8 +572,8 @@ describe("the progress page and what parents read", () => {
     expect(await noLongerAsked()).toBe("");
     await handMark(15_000);
     const text = await noLongerAsked();
-    expect(text).toContain("Marks and waivers recorded for");
-    expect(text).toContain("families don't see them.");
+    expect(text).toContain("Marks and waivers recorded for someone who has left the roster, or whom the chosen list no longer names. They are kept, and families don't see them.");
+    expect(text).toContain("Undo this payment");
   });
 
   it("Home, Season and Pay your dues read as before, and say nothing of what staff kept or looked at", async () => {

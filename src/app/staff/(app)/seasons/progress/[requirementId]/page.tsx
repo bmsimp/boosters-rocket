@@ -131,6 +131,8 @@ export default async function RequirementProgressPage({ params, searchParams }: 
     const closes = open && `, and ${open.familyId === String(row.familyId) ? "their" : "another family's"} open payment on ${open.service} closes.${open.others.length > 0 ? ` It was also for ${open.others.join(" and ")}, which they can pay again.` : ""}`;
     return `The family sees it as paid at once${closes ?? "."}`;
   };
+  // Money paid online has nothing to press here, so a list of it alone has no column for that.
+  const leftOnline = left.some((row) => row.online.length > 0);
   const acts = canChange || (canPutBack && rows.some((row) => row.credit.length > 0));
   const table = shown.length > 0 && <DataTable caption={typed ? `Matching "${typed}"` : `Every ${r.appliesTo === "family" ? "family" : "student"} it is asked of`} captionHidden
           className="progress-rows" rows={shown} rowKey={(row) => String(row.id)} select={byHand && unmarked.length > 0 ? { label: (row) => row.name, when: mayMark } : undefined} columns={[
@@ -214,8 +216,8 @@ export default async function RequirementProgressPage({ params, searchParams }: 
 
       {left.length > 0 && (
         <section className="box" aria-labelledby="left-h"><h2 id="left-h">No longer asked</h2>
-          <p>{r.kind === "payment" ? keptWords(left) : answers ? "Answers and waivers" : "Ticks and waivers"} recorded for someone who has left the roster, or whom the chosen list no longer names. They are kept, and families don&apos;t see them{left.some((row) => row.online.length > 0) && " on their Season page"}.</p>
-          <DataTable caption={`${answers ? "Answers" : "Ticks"} and waivers kept for someone no longer asked`} captionHidden rows={left} rowKey={(row) => String(row.subjectId)} columns={[
+          <p>{r.kind === "payment" ? keptWords(left) : answers ? "Answers and waivers" : "Ticks and waivers"} recorded for {leftOnline ? "someone it is no longer asked of" : "someone who has left the roster, or whom the chosen list no longer names"}. They are kept, and families don&apos;t see them{leftOnline && " on their Season page"}.</p>
+          <DataTable caption={`${leftOnline ? keptWords(left) : `${answers ? "Answers" : "Ticks"} and waivers`} kept for someone no longer asked`} captionHidden rows={left} rowKey={(row) => String(row.subjectId)} columns={[
             { key: "name", header: "Who", rowHeader: true, cell: (row) => recordNameWords(row.name, row.kind) },
             { key: "recorded", header: "Recorded", cell: (row) => (
               <>{row.answer && <span className="t-line"><AnswerWords answer={row.answer} /></span>}
@@ -223,7 +225,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
                 {row.waivedAt && <span className="t-line">Waived <LocalTime iso={row.waivedAt} />: {row.waivedReason}</span>}
                 {row.credit.length > 0 && <span className="t-line">{formatMoney(row.credit.reduce((n, u) => n + u.cents, 0))} fundraising credit</span>}
                 <PaidOnlineWords paid={row.online} /></>) },
-            ...(canChange || (canPutBack && left.some((row) => row.credit.length > 0)) ? [{ key: "do", header: "What you can do", quiet: true, cell: (row: (typeof left)[number]) => (
+            ...((canChange && left.some((row) => row.answer || row.metAt || row.waivedAt)) || (canPutBack && left.some((row) => row.credit.length > 0)) ? [{ key: "do", header: "What you can do", quiet: true, cell: (row: (typeof left)[number]) => (
               <div className="row-actions">
                 {canChange && <>
                 {row.answer && answerDrawer(String(row.subjectId), recordNameWords(row.name, row.kind), row.answer)}
