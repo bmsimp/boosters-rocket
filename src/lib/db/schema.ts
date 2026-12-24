@@ -2750,11 +2750,13 @@ export const storeBagCode = pgTable("store_bag_code", {
  * `ship_cents` is what shipping cost, on an order to ship; no code takes anything off it, and
  * null is an order to pick up. One to ship is never paid at the booster table nor picked up: staff mark it sent
  * (`sent_at`, `sent_by`, with the carrier and tracking number when there are any). Its address is store_order_address.
+ * `family_id` and `placed_by` are both null for one bought in the public shop, by someone with no sign-in: who that was
+ * is its store_buyer row, and no family is ever put on it.
  */
 export const storeOrder = pgTable("store_order", {
   id: uuid("id").primaryKey().defaultRandom(),
-  familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
-  placedBy: uuid("placed_by").notNull().references(() => parent.id, { onDelete: "restrict" }),
+  familyId: uuid("family_id").references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  placedBy: uuid("placed_by").references(() => parent.id, { onDelete: "restrict" }),
   source: text("source").notNull(),
   state: text("state", { enum: STORE_ORDER_STATES }).notNull(),
   totalCents: integer("total_cents").notNull(),
@@ -2785,6 +2787,7 @@ export const storeOrder = pgTable("store_order", {
   createdAt: created(),
   updatedAt: updated(),
 }, (t) => [
+  check("store_order_family_with_parent", sql`(${t.familyId} is null) = (${t.placedBy} is null)`),
   uniqueIndex("store_order_provider_ref_uq").on(t.payPlugin, t.providerRef).where(sql`provider_ref is not null`),
   check("store_order_ref_with_plugin", sql`${t.providerRef} is null or ${t.payPlugin} is not null`),
   check("store_order_table_no_plugin", sql`${t.state} <> 'table' or ${t.payPlugin} is null`),
@@ -2853,7 +2856,40 @@ export const storeOrderMail = pgTable("store_order_mail", {
   check("store_order_mail_reason_length", sql`${t.reason} is null or char_length(${t.reason}) <= 200`),
 ]);
 
-/** A line of an order: the size, for whom and the price, with the item's and size's words as they were when it was placed. */
+/**
+ * Who bought an order in the public shop (docs/superpowers/specs/2026-12-22-public-shop-design.md, sections 5 and 6): one
+ * row for each order with no family. The name, the email and the name of anyone else who may collect it are what the
+ * buyer typed, for that order alone: never looked up among the portal's people, never in the audit log, on a line of the
+ * order or told to the payment service. The daily clean-up removes them (`removed_at`) 12 months after the order was
+ * paid, or 7 days after it closed unpaid; the row and the order stay. `press_id` is the bag page's own random id of one
+ * press, so pressing twice makes one order. The `receipt_` columns are the one email that it is paid: null until it is,
+ * queued in the transaction that marks it paid, and sent by the worker (src/lib/store/receipt-mail.ts).
+ */
+export const storeBuyer = pgTable("store_buyer", {
+  orderId: uuid("order_id").primaryKey().references(() => storeOrder.id, { onDelete: "restrict" }),
+  name: text("name"),
+  email: text("email"),
+  pickupName: text("pickup_name"),
+  pressId: uuid("press_id").notNull().unique("store_buyer_press_uq"),
+  receiptStatus: text("receipt_status", { enum: ["queued", "sent", "failed"] }),
+  receiptTries: integer("receipt_tries").notNull().default(0),
+  receiptReason: text("receipt_reason"),
+  receiptQueuedAt: timestamp("receipt_queued_at", { withTimezone: true }),
+  receiptSentAt: timestamp("receipt_sent_at", { withTimezone: true }),
+  receiptNextTryAt: timestamp("receipt_next_try_at", { withTimezone: true }),
+  removedAt: timestamp("removed_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [
+  index("store_buyer_receipt_ix").on(t.receiptQueuedAt).where(sql`receipt_status = 'queued'`),
+  check("store_buyer_removed", sql`(${t.removedAt} is null) = (${t.name} is not null) and (${t.removedAt} is null) = (${t.email} is not null) and (${t.removedAt} is null or (${t.pickupName} is null and ${t.receiptReason} is null))`),
+  check("store_buyer_lengths", sql`char_length(${t.name}) between 1 and 100 and char_length(${t.email}) between 3 and 254 and char_length(${t.pickupName}) between 1 and 100 and char_length(${t.receiptReason}) <= 200`),
+  check("store_buyer_receipt", sql`${t.receiptStatus} in ('queued', 'sent', 'failed') and (${t.receiptStatus} is null) = (${t.receiptQueuedAt} is null)`),
+]);
+
+/**
+ * A line of an order: the size, for whom and the price, with the item's and size's words as they were when it was placed.
+ * `for_name` is empty on a line bought in the public shop: who may collect it is store_buyer's, removed on its day.
+ */
 export const storeOrderLine = pgTable("store_order_line", {
   id: uuid("id").primaryKey().defaultRandom(),
   orderId: uuid("order_id").notNull().references(() => storeOrder.id, { onDelete: "restrict" }),

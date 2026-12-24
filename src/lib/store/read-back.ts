@@ -9,7 +9,7 @@ import { db } from "@/lib/db/client";
 import { storeOrder } from "@/lib/db/schema";
 import { installedPlugin } from "@/plugins/index";
 import { applyOne } from "./apply";
-import { WAITING_MS } from "./rules";
+import { BUYER_WAITING_MS, WAITING_MS } from "./rules";
 import { toShip } from "./staff";
 
 /** At most this many ids are asked of a plugin at once. */
@@ -39,7 +39,7 @@ export async function readOrdersAgain(pluginKey: string, providerRefs: readonly 
 /**
  * The worker's read-back (every 15 minutes, ./job.ts): every waiting order, and paid ones of the last 60 days (for
  * refunds) or still to be sent, however old (one refunded late leaves To ship, and its address goes in time), asked of the plugin each was paid through, one plugin at a time, so one that fails stops no other. A waiting
- * order older than WAITING_MS is closed only once its plugin says its page can no longer be paid (`cancel`). Answers how
+ * order older than WAITING_MS (BUYER_WAITING_MS for one from the public shop) is closed only once its plugin says its page can no longer be paid (`cancel`). Answers how
  * many were asked and changed, and how many plugins failed.
  */
 export async function readBackOrders(now = new Date()): Promise<{ asked: number; changed: number; failed: number }> {
@@ -65,11 +65,15 @@ export async function readBackOrders(now = new Date()): Promise<{ asked: number;
   return { asked, changed, failed };
 }
 
+/** Orders placed longer ago than they may wait: `ms` for a family's, BUYER_WAITING_MS for one from the public shop (no family). */
+const pastItsWait = (now: Date, ms: number) => or(lt(storeOrder.createdAt, new Date(now.getTime() - ms)),
+  and(isNull(storeOrder.familyId), lt(storeOrder.createdAt, new Date(now.getTime() - BUYER_WAITING_MS))));
+
 /** Waiting orders of this plugin past its wait (`waitingMs`, or WAITING_MS): cancelled at the plugin first, then closed here. */
 async function expireOld(pluginKey: string, now: Date): Promise<number> {
   const orders = installedPlugin(pluginKey)?.slots["store.orders"];
   const old = await db.select({ id: storeOrder.id, ref: storeOrder.providerRef }).from(storeOrder)
-    .where(and(eq(storeOrder.payPlugin, pluginKey), eq(storeOrder.state, "waiting"), lt(storeOrder.createdAt, new Date(now.getTime() - (orders?.waitingMs ?? WAITING_MS)))));
+    .where(and(eq(storeOrder.payPlugin, pluginKey), eq(storeOrder.state, "waiting"), pastItsWait(now, orders?.waitingMs ?? WAITING_MS)));
   let n = 0;
   for (const o of old) {
     // Never closed here while it could still be paid there: only once the plugin says it cancelled the page.
@@ -81,11 +85,11 @@ async function expireOld(pluginKey: string, now: Date): Promise<number> {
 
 /**
  * A waiting order that never got its payment page (its plugin made none, or the server stopped between): closed after
- * WAITING_MS, its stock given back. No page was ever sent to the family for it.
+ * its wait, its stock given back. No page was ever sent to the family for it.
  */
 async function expireWithoutPage(now: Date): Promise<number> {
   const old = await db.select({ id: storeOrder.id }).from(storeOrder)
-    .where(and(eq(storeOrder.state, "waiting"), isNull(storeOrder.providerRef), lt(storeOrder.createdAt, new Date(now.getTime() - WAITING_MS))));
+    .where(and(eq(storeOrder.state, "waiting"), isNull(storeOrder.providerRef), pastItsWait(now, WAITING_MS)));
   let n = 0;
   for (const o of old) if (await applyOne(o.id, { state: "expired", paidCents: null }, now)) n += 1;
   return n;

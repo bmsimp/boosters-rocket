@@ -857,6 +857,24 @@ export const storeOrderSent: EmailDef<OrderSentData> = {
   sample: (b) => ({ items: ["Band hoodie, Medium, 2 for Maya"], address: ["Ana Ortiz", "12 Example Street", "Springfield, IL 62701"], carrier: "USPS", tracking: "9400 1000 0000 0000 0000 00", link: sampleLink(b, "/store") }),
 };
 
+/* ---- A buyer's receipt (docs/superpowers/specs/2026-12-22-public-shop-design.md, section 6) ---- */
+
+type ShopReceiptData = { number: string; items: string[]; tax: { amount: string; added: boolean } | null; total: string; pickUp: string; link: string };
+export const shopReceipt: EmailDef<ShopReceiptData> = {
+  key: "shop_receipt", group: "Store", title: "Shop receipt", sentWhen: "To someone who bought from the public shop, once their order is paid.",
+  fields: COMMON, values: (_d, b) => common(b),
+  fixed: [
+    { id: "items", label: "the order's number and what was bought", render: (o) => lines([`Order ${o.number}`, ...o.items]) },
+    { id: "total", label: "the total paid", render: (o) => lines([...(o.tax?.added ? [`Sales tax: ${o.tax.amount}`] : []), `Total paid: ${o.total}`, ...(o.tax && !o.tax.added ? [`Includes ${o.tax.amount} sales tax.`] : [])]) },
+    { id: "pickUp", label: "how to pick up", render: (o) => lines(o.pickUp ? ["How to pick up:", ...o.pickUp.split("\n").filter((l) => l.trim() !== "")] : []) },
+    { id: "link", label: "the link to the order", render: (o) => lines([`See your order: ${o.link}`]) },
+  ],
+  links: true,
+  subject: { default: "Your {Club name} shop receipt" },
+  body: doc(para("Thank you for your order from ", f("clubName"), ". It's paid."), fixedPart("items"), fixedPart("total"), fixedPart("pickUp"), fixedPart("link"), questions()),
+  sample: (b) => ({ number: "7f3a91c2", items: ["Band hoodie, Medium: 1 at $38.00"], tax: null, total: "$38.00", pickUp: "At the booster table, any home game.", link: sampleLink(b, "/shop") }),
+};
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Every email, in the list's order. */
 export const EMAILS = [
@@ -864,7 +882,7 @@ export const EMAILS = [
   formReminder, formCopy, formCopyWords,
   volunteerSignup, volunteerChange, volunteerCancel, volunteerRemoved, waitlistPlace, waitlistOpened, waitlistEnded, volunteerReminder, volunteerDue,
   requirementDue, clubMessage, calendarEventCancelled, calendarEventChanged, absenceNotice, absenceDayMoved,
-  storeOrderSent,
+  storeOrderSent, shopReceipt,
 ] as const satisfies readonly EmailDef<any>[];
 /* eslint-enable @typescript-eslint/no-explicit-any */
 type AnyEmail = EmailDef<unknown>;

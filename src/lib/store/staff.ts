@@ -5,15 +5,17 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { family, setting, storeItem, storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
+import { family, setting, storeBuyer, storeItem, storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { recordNameWords } from "@/lib/families/words";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { isUuid } from "@/lib/seasons/ids";
 import { INSTALLED, PLUGINS_ON_KEY } from "@/plugins/index";
 import { storedDuesService } from "@/lib/dues/stored";
-import { leftOf, shipOf, STORE_WHERE_KEY, taxOf, type OrderShip, type OrderState } from "./rules";
-import { canSellPublicly } from "./public-shop";
+import { leftOf, orderNumber, shipOf, STORE_WHERE_KEY, taxOf, type OrderShip, type OrderState } from "./rules";
+import { canSellPublicly, openShop } from "./public-shop";
+import { closeShopIn, NO_PUBLIC_SHOP } from "./public-shop-staff";
+import { receiptStanding, type ReceiptStanding } from "./receipt-mail";
 import { shippingSetting } from "./shipping";
 import { STORE_SHIPPING_KEY, type ItemShips } from "./shipping-rules";
 import { booksCatalog, holdStoreWhere, sourceOf, storedWhere, storeWhere } from "./where";
@@ -75,7 +77,9 @@ export async function setStoreWhere(where: string, op: StaffOp): Promise<Done> {
       await writeAudit({ actor: op.actor, action: "store.shipping.changed", permission: op.permission, before: shipping, after: off, ip: op.ip }, tx);
     }
     const said = where === "none" ? "The store is off. Families don't see it." : plugin ? `The club's store is in ${plugin.name}.` : inBooks ? `The club's store is in ${books.name}.` : "The club's store is the portal's own.";
-    return { ok: true as const, message: shipping.on ? `${said} Shipping is off.` : said };
+    // So was the public shop: it is opened again by an Admin, for the items chosen in the new one.
+    const shopClosed = await closeShopIn(tx, op);
+    return { ok: true as const, message: `${said}${shipping.on ? " Shipping is off." : ""}${shopClosed ? " The public shop is closed." : ""}` };
   });
 }
 
@@ -118,16 +122,16 @@ export async function storeItemsForStaff(): Promise<{ source: string | null; ite
 export async function setItemShown(id: string, shown: boolean, op: StaffOp): Promise<Done> {
   return db.transaction(async (tx) => {
     await holdStoreWhere(tx);
-    const source = sourceOf(await storeWhere(tx));
+    const w = await storeWhere(tx), source = sourceOf(w);
     if (!source) return { ok: false as const, errors: [NO_STORE] };
-    const [row] = await tx.select({ id: storeItem.id, shown: storeItem.shown }).from(storeItem)
+    const [row] = await tx.select({ id: storeItem.id, shown: storeItem.shown, publicShop: storeItem.publicShop }).from(storeItem)
       .where(and(eq(storeItem.id, id), eq(storeItem.source, source), isNull(storeItem.goneAt))).for("update");
     if (!row) return { ok: false as const, errors: ["It isn't in the store any more."] };
     if (row.shown === shown) return { ok: false as const, errors: [shown ? "It is already shown." : "It is already hidden."] };
     const [{ top } = { top: 0 }] = await tx.select({ top: sql<number>`coalesce(max(${storeItem.place}), 0)::int` }).from(storeItem).where(eq(storeItem.source, source));
     await tx.update(storeItem).set({ shown, ...(shown ? { place: top + 1 } : {}), updatedAt: new Date() }).where(eq(storeItem.id, id));
     await writeAudit({ actor: op.actor, action: shown ? "store.item.shown" : "store.item.hidden", permission: op.permission, targetType: "store_item", targetId: id, ip: op.ip }, tx);
-    return { ok: true as const, message: shown ? "Shown to families." : "Hidden from families." };
+    return { ok: true as const, message: shown ? (row.publicShop && (await openShop(tx)) ? "Shown to families, and in the public shop." : "Shown to families.") : "Hidden from families." };
   });
 }
 
@@ -167,9 +171,6 @@ export async function itemsFromBefore(): Promise<{ id: string; name: string; pri
   return items.map((i) => ({ id: i.id, name: i.name, description: i.description, priceCents: options.find((o) => o.itemId === i.id)?.priceCents ?? 0 }));
 }
 
-/** Said when the club's store can't sell to the public. */
-export const NO_PUBLIC_SHOP = "The public shop is only for a store in Square or Stripe.";
-
 /** Said when no store is chosen: Store items has nothing to work on. */
 export const NO_STORE = "Choose where the club's store is first.";
 
@@ -201,9 +202,16 @@ export const ORDERS_SHOWN_MAX = 500;
 /** Which orders Store orders shows. */
 export type OrdersShown = "waiting" | "ready" | "ship" | "picked" | "all";
 
-/** An order as Store orders lists it: the family by its record's name, for whom, the items in words, and where it stands. */
+/** Whose orders Store orders shows: everyone's, families' alone, or those bought in the public shop. */
+export const SOLD_TO = ["everyone", "families", "public"] as const;
+export type SoldTo = (typeof SOLD_TO)[number];
+
+/** How a public shop order's buyer reads on staff pages: the name they typed, or "Public shop" once it is removed. */
+export const buyerWords = (name: string | null): string => (name === null ? "Public shop" : `${name}, public shop`);
+
+/** An order as Store orders lists it: the family by its record's name (or, with no family, its buyer in the public shop), for whom, the items in words, and where it stands. */
 export type StaffOrder = {
-  id: string; familyId: AppFamilyId; familyName: string; state: OrderState; pickedUp: boolean; ship: OrderShip; totalCents: number; placedAt: Date; paidAt: Date | null;
+  id: string; familyId: AppFamilyId | null; familyName: string; state: OrderState; pickedUp: boolean; ship: OrderShip; totalCents: number; placedAt: Date; paidAt: Date | null;
   /** What the store service took and the sales tax in it, as it said; null when it isn't known. */
   tax: ReturnType<typeof taxOf>;
   forNames: string; items: string;
@@ -213,18 +221,27 @@ export type StaffOrder = {
   canUndoPayment: boolean;
   /** What shipping cost, in `totalCents`; null for an order to pick up. Never its address, which only To ship reads (./sending.ts). */
   shipCents: number | null;
+  /** For an order bought in the public shop: its number, as the buyer has it, how its receipt stands, and whether one can be sent again. Null for a family's. */
+  buyer: { number: string; receipt: ReceiptStanding; canSend: boolean } | null;
 };
 
 /** Paid, to ship and not sent yet: what To ship holds, whether or not the club ships now. */
 export const toShip = () => and(eq(storeOrder.state, "paid"), isNotNull(storeOrder.shipCents), isNull(storeOrder.sentAt));
 
 /** Which orders each view of Store orders holds (its download the same). An order to ship is never ready to pick up. */
-export const ordersWhere = (show: OrdersShown) => (show === "waiting" ? inArray(storeOrder.state, ["waiting", "table"])
+export const ordersWhere = (show: OrdersShown, to: SoldTo = "everyone") => and(to === "families" ? isNotNull(storeOrder.familyId) : to === "public" ? isNull(storeOrder.familyId) : undefined, show === "waiting" ? inArray(storeOrder.state, ["waiting", "table"])
   : show === "ready" ? and(eq(storeOrder.state, "paid"), isNull(storeOrder.pickedUpAt), isNull(storeOrder.shipCents))
     : show === "ship" ? toShip() : show === "picked" ? isNotNull(storeOrder.pickedUpAt) : undefined);
 
-/** The orders of every family, by what is shown: oldest first while there is something to do, newest first for All and Picked up. */
-export const storeOrdersForStaff = (show: OrdersShown): Promise<StaffOrder[]> => ordersBy(ordersWhere(show), show === "all" || show === "picked");
+/** Whether Store orders asks whom orders were sold to: the store can sell to the public, or did. */
+export async function hasBuyers(): Promise<boolean> {
+  if (canSellPublicly(await storeWhere())) return true;
+  const [any] = await db.select({ id: storeOrder.id }).from(storeOrder).where(isNull(storeOrder.familyId)).limit(1);
+  return any !== undefined;
+}
+
+/** The orders of every family and buyer, by what is shown: oldest first while there is something to do, newest first for All and Picked up. */
+export const storeOrdersForStaff = (show: OrdersShown, to: SoldTo = "everyone"): Promise<StaffOrder[]> => ordersBy(ordersWhere(show, to), show === "all" || show === "picked");
 
 /** One order to ship, by the id in its page's address; null for any other id, and for an order to pick up. */
 export async function orderToShip(id: unknown): Promise<StaffOrder | null> {
@@ -234,15 +251,16 @@ export async function orderToShip(id: unknown): Promise<StaffOrder | null> {
 
 async function ordersBy(where: SQL | undefined, newestFirst: boolean): Promise<StaffOrder[]> {
   const source = sourceOf(await storeWhere());
-  const orders = await db.select({ o: storeOrder, familyName: family.name }).from(storeOrder).innerJoin(family, eq(family.id, storeOrder.familyId))
+  const orders = await db.select({ o: storeOrder, familyName: family.name, b: storeBuyer }).from(storeOrder).leftJoin(family, eq(family.id, storeOrder.familyId)).leftJoin(storeBuyer, eq(storeBuyer.orderId, storeOrder.id))
     .where(where).orderBy(newestFirst ? desc(storeOrder.createdAt) : asc(storeOrder.createdAt), asc(storeOrder.id)).limit(ORDERS_SHOWN_MAX);
   const lines = orders.length ? await db.select().from(storeOrderLine).where(inArray(storeOrderLine.orderId, orders.map((r) => r.o.id))).orderBy(asc(storeOrderLine.id)) : [];
-  return orders.map(({ o, familyName }) => {
+  return orders.map(({ o, familyName, b }) => {
     const mine = lines.filter((l) => l.orderId === o.id);
     return {
-      id: o.id, familyId: o.familyId, familyName: recordNameWords(familyName, "family"), state: o.state, pickedUp: o.pickedUpAt !== null, ship: shipOf(o),
+      id: o.id, familyId: o.familyId, familyName: o.familyId === null ? buyerWords(b?.name ?? null) : recordNameWords(familyName ?? "", "family"), state: o.state, pickedUp: o.pickedUpAt !== null, ship: shipOf(o),
       totalCents: o.totalCents, tax: taxOf(o), placedAt: o.createdAt, paidAt: o.paidAt, discount: o.codeId === null ? null : { words: o.codeWords!, cents: o.discountCents! },
-      forNames: [...new Set(mine.map((l) => l.forName))].join(", "),
+      forNames: o.familyId === null ? (b?.pickupName ?? "") : [...new Set(mine.map((l) => l.forName))].join(", "),
+      buyer: o.familyId !== null || !b ? null : { number: orderNumber(o.id), receipt: receiptStanding(b), canSend: o.state === "paid" && b.removedAt === null && b.receiptStatus !== "queued" },
       items: mine.map((l) => `${l.itemName} ${l.optionName} ×${l.quantity}`).join(", "),
       shipCents: o.shipCents,
       canUndoPayment: o.state === "paid" && o.paidBy !== null && o.payPlugin === null && o.pickedUpAt === null && o.source === source,

@@ -4,10 +4,9 @@
 // "For" only among this family's active students (studentsStillIn()). Checkout takes no id at all: it reads the
 // family's own bag again, under locks, makes one order with a line for each, holds the stock and empties the bag in
 // one transaction with its audit row (an order to ship keeps the address typed for it, checked by checkAddress()), and only then asks the store's plugin for a payment page, so nothing is held open
-// across the outside call. Parent code (PARENT_CODE_ELSEWHERE in tests/integration/page-guards.test.ts).
+// across the outside call. The order itself is placed by ./place.ts, the one way for a family and for the public shop. Parent code (PARENT_CODE_ELSEWHERE in tests/integration/page-guards.test.ts).
 import "server-only";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { env } from "@/env";
 import { db, type Tx } from "@/lib/db/client";
 import { setting, storeBagCode, storeBagLine, storeItem, storeOption, storeOrder, storeOrderAddress, storeOrderLine } from "@/lib/db/schema";
 import { takeRateLimit } from "@/lib/parents/rate-limit";
@@ -17,15 +16,14 @@ import { activeFamilyOf, studentsStillIn } from "@/lib/families/session-family";
 import { parentActor } from "@/lib/parents/sessions";
 import { isUuid } from "@/lib/seasons/ids";
 import { formatMoney } from "@/lib/cents";
-import type { StoreAnswer, StoreCountsBefore } from "@/plugins/types";
-import { moveStock } from "./apply";
-import { codeInBag, codesOffered, codeTyped, discountFor, type Discount } from "./codes";
+import { codeInBag, codesOffered, codeTyped, discountFor } from "./codes";
 import { NO_CODE } from "./code-words";
 import { forChoices, myBag } from "./my-store";
-import { bagStamp, leftOf, MAX_BAG_LINES, MAX_QUANTITY, STORE_WHERE_KEY } from "./rules";
+import { closeWithoutPage, NO_COUNT, payingOn, placeOrder, type Fresh, type Placed } from "./place";
+import { leftOf, MAX_BAG_LINES, MAX_QUANTITY, STORE_WHERE_KEY } from "./rules";
 import { bagShipping, removeAddressOf } from "./shipping";
 import { pickupOnlyWords, type ShipAddress } from "./shipping-rules";
-import { payWayOf, sourceOf, storeWhere, type PayWay } from "./where";
+import { payWayOf, sourceOf, storeWhere } from "./where";
 
 /** Who is acting: the session's family and guardian, from the guard alone. */
 export type Shopper = { familyId: AppFamilyId; parentId: string; email: string; ip: string | null };
@@ -152,12 +150,6 @@ export async function takeCodeOut(who: Shopper): Promise<Done> {
 /** What a checkout answers: where to send the browser next (the payment page, or the order's own page), or why not. */
 export type CheckoutDone = { ok: true; go: string; orderId: string } | { ok: false; errors: string[] };
 
-type Placed = { orderId: string; way: PayWay; lines: { optionSourceId: string | null; itemName: string; optionName: string; quantity: number; priceCents: number; forName: string }[]; totalCents: number; shipCents: number | null };
-
-/** Said when a counted size's count couldn't be had: nothing is ordered, and the bag stays as it is. Never why. */
-const NO_COUNT = "We couldn't check how many are left, so nothing was ordered and your bag is as you left it. Try again in a few minutes.";
-type Fresh = { before: StoreCountsBefore; answer: StoreAnswer };
-
 /**
  * The source's own counts, now, of the sizes in this family's bag that it counts (QuickBooks' Inventory items): its
  * catalog is read too seldom for them, and QuickBooks takes an order for more than it has. Asked outside any
@@ -212,163 +204,52 @@ export async function checkoutBag(who: Shopper, seenStamp: string, shipTo: ShipA
     await lockBag(tx, who.familyId);
     const lines = await tx.select().from(storeBagLine).where(eq(storeBagLine.familyId, who.familyId)).orderBy(asc(storeBagLine.createdAt), asc(storeBagLine.id));
     if (lines.length === 0) return { ok: false, errors: ["Your bag is empty."] };
-    // The sizes, locked in one order (by id), so two checkouts holding the same sizes never wait on each other in turn.
-    const optionIds = [...new Set(lines.map((l) => l.optionId))].sort();
-    const options = await tx.select({ o: storeOption, item: storeItem }).from(storeOption).innerJoin(storeItem, eq(storeItem.id, storeOption.itemId))
-      .where(inArray(storeOption.id, optionIds)).orderBy(asc(storeOption.id)).for("update", { of: storeOption });
     const choices = new Map(((await forChoices(who.familyId, tx)) ?? []).map((c) => [c.key, c.label]));
-    const wantedOf = new Map<string, number>();
-    for (const l of lines) wantedOf.set(l.optionId, (wantedOf.get(l.optionId) ?? 0) + l.quantity);
-    const problems: string[] = [];
-    // What is left of the counted sizes, from the newest counts there are. A number that is sure is kept, whatever
-    // becomes of this checkout; one that may be too low for a moment only decides this checkout.
-    const countsOf = w.kind === "provider" ? w.plugin.slots["store.catalog"]?.counts : undefined;
-    const unsure = new Set<string>();
-    if (countsOf && fresh) {
-      const left = await countsOf.left(tx, fresh.before, fresh.answer);
-      for (const r of options) {
-        if (!r.o.stockAtSource || r.o.sourceId === null) continue;
-        const l = left.get(r.o.sourceId);
-        if (l === undefined) { problems.push(`${r.item.name}, ${r.o.name} isn't available now.`); continue; }
-        r.o.stock = l.left + r.o.held;
-        if (l.sure) await tx.update(storeOption).set({ stock: r.o.stock, updatedAt: new Date() }).where(eq(storeOption.id, r.o.id));
-        else unsure.add(r.o.id);
-      }
-    }
-    for (const l of lines) {
-      const r = options.find((x) => x.o.id === l.optionId);
-      const forKey = l.forStudentId === null ? "family" : String(l.forStudentId);
-      if (!r || r.item.source !== source || !r.item.shown || r.item.goneAt || r.o.goneAt || !choices.has(forKey)) problems.push(`${r ? `${r.item.name}, ${r.o.name}` : "An item"} isn't available now.`);
-    }
-    let notSure = false;
-    for (const [optionId, wanted] of wantedOf) {
-      const r = options.find((x) => x.o.id === optionId);
-      const left = r ? leftOf(r.o) : 0;
-      // Short perhaps only because another order's invoice is being made: never said to be sold out on that.
-      if (r && left !== null && left < wanted && unsure.has(optionId)) { notSure = true; continue; }
-      if (r && left !== null && left < wanted) problems.push(left === 0 ? `${r.item.name}, ${r.o.name} is sold out.` : `Only ${left} of ${r.item.name}, ${r.o.name} ${left === 1 ? "is" : "are"} left.`);
-    }
-    if (problems.length) return { ok: false, errors: [...new Set(problems), "Change your bag, then check out again."] };
-    if (notSure) return { ok: false, errors: [NO_COUNT] };
-    // How this family pays for these items: the books may take it online, or not (no link, an item with no product there).
-    const way = (await payWayOf(w, tx, { familyId: who.familyId, itemIds: options.map((r) => r.item.id) }))!;
-    // A size its source counts (a QuickBooks Inventory item) is sold only through the source's own payment: a sale at the
-    // booster table would never reach its count there, and the next read would offer the pieces again.
-    if (way.kind === "table") {
-      const counted = options.filter((r) => r.o.stockAtSource);
-      if (counted.length) return { ok: false, errors: [...new Set(counted.map((r) => `${r.item.name}, ${r.o.name} can't be paid for at the booster table. Remove it to check out, or ask the club.`))] };
-    }
-    // The bag, or how this family pays, changed since the counts were asked for: never an order on an old count.
-    if (countsOf && options.some((r) => r.o.stockAtSource && (!fresh || !fresh.answer.counts.has(r.o.sourceId ?? "")))) return { ok: false, errors: ["Your bag changed since you opened it. Check it, then check out again."] };
-    const out = lines.map((l) => {
-      const r = options.find((x) => x.o.id === l.optionId)!;
-      return { line: l, optionSourceId: r.o.sourceId, itemName: r.item.name, optionName: r.o.name, quantity: l.quantity, priceCents: r.o.priceCents,
-        forName: choices.get(l.forStudentId === null ? "family" : String(l.forStudentId))! };
+    const placed = await placeOrder(tx, {
+      family: { id: who.familyId, parentId: who.parentId }, actor, ip: who.ip, w, seenStamp, fresh,
+      lines: lines.map((l) => {
+        const forKey = l.forStudentId === null ? "family" : String(l.forStudentId);
+        return { key: l.id, optionId: l.optionId, quantity: l.quantity, forKey, forStudentId: l.forStudentId, forName: choices.get(forKey) ?? null };
+      }),
+      wayFor: async (itemIds) => (await payWayOf(w, tx, { familyId: who.familyId, itemIds }))!,
+      extras: async (priced, way) => {
+        // The bag's code, worked out again with its row locked, so its last use is taken once. One that stopped working is no
+        // discount, and the stamp then refuses the total the family was shown.
+        const kept = way.kind === "table" && (await codesOffered(w, tx)) ? await codeInBag(who.familyId, tx) : null;
+        const discount = kept && await discountFor(who.familyId, kept.codeId, priced.map((l) => ({ itemId: l.itemId, itemName: l.itemName, cents: l.priceCents * l.quantity })), { tx, lock: true });
+        if (!shipTo) return { discount, shipCents: null };
+        const offer = await bagShipping(priced, way, tx);
+        if (offer.kind === "pickup_only") return { ok: false, errors: [pickupOnlyWords(offer.items, offer.more)] };
+        if (offer.kind === "none") return { ok: false, errors: ["This order can't be shipped now. You can still pick it up."] };
+        return { discount, shipCents: offer.cents };
+      },
     });
-    // The bag's code, worked out again with its row locked, so its last use is taken once. One that stopped working is no
-    // discount, and the stamp then refuses the total the family was shown.
-    const kept = way.kind === "table" && (await codesOffered(w, tx)) ? await codeInBag(who.familyId, tx) : null;
-    const discount: Discount | null = kept && await discountFor(who.familyId, kept.codeId,
-      out.map((l) => ({ itemId: options.find((x) => x.o.id === l.line.optionId)!.item.id, itemName: l.itemName, cents: l.priceCents * l.quantity })), { tx, lock: true });
-    let shipCents: number | null = null;
-    if (shipTo) {
-      const offer = await bagShipping(lines.map((l) => { const { item } = options.find((x) => x.o.id === l.optionId)!; return { itemName: item.name, ships: item.ships, quantity: l.quantity }; }), way, tx);
-      if (offer.kind === "pickup_only") return { ok: false, errors: [pickupOnlyWords(offer.items, offer.more)] };
-      if (offer.kind === "none") return { ok: false, errors: ["This order can't be shipped now. You can still pick it up."] };
-      shipCents = offer.cents;
-    }
-    // A code takes nothing off shipping (the shipping spec, section 4), so an order whose items are free still owes it.
-    const totalCents = out.reduce((n, l) => n + l.priceCents * l.quantity, 0) - (discount?.cents ?? 0) + (shipCents ?? 0);
-    const stamp = bagStamp(out.map((l) => ({ id: l.line.id, optionId: l.line.optionId, quantity: l.quantity, forKey: l.line.forStudentId === null ? "family" : String(l.line.forStudentId), priceCents: l.priceCents })), discount, shipCents);
-    if (stamp !== seenStamp) return { ok: false, errors: [`Your bag changed since you opened it. The total is now ${formatMoney(totalCents)}. Check it, then check out again.`] };
-    // Nothing left to pay: paid as it is placed, by nobody's mark (the discount codes spec, section 6).
-    const free = discount !== null && totalCents === 0;
-    const [order] = await tx.insert(storeOrder).values({
-      familyId: who.familyId, placedBy: who.parentId, source, state: free ? "paid" : way.kind === "table" ? "table" : "waiting", totalCents, shipCents,
-      payPlugin: way.kind === "table" ? null : way.plugin.key, ...(free ? { paidAt: new Date() } : {}),
-      ...(discount ? { codeId: discount.codeId, codeWords: discount.words, discountCents: discount.cents } : {}),
-    }).returning({ id: storeOrder.id });
-    await tx.insert(storeOrderLine).values(out.map((l) => ({
-      orderId: order!.id, optionId: l.line.optionId, itemName: l.itemName, optionName: l.optionName, forStudentId: l.line.forStudentId, forName: l.forName, quantity: l.quantity, priceCents: l.priceCents,
-    })));
+    if ("ok" in placed) return placed;
     // A failed query's error names its values, and an error reaches the server's log: an address never does.
-    if (shipTo) await tx.insert(storeOrderAddress).values({ orderId: order!.id, ...shipTo, line2: shipTo.line2 || null }).catch(() => { throw new Error("A store order's address could not be saved"); });
-    for (const [optionId, wanted] of wantedOf) await tx.update(storeOption).set({ held: sql`${storeOption.held} + ${wanted}`, updatedAt: new Date() }).where(eq(storeOption.id, optionId));
-    if (free) await moveStock(tx, order!.id, true);
+    if (shipTo) await tx.insert(storeOrderAddress).values({ orderId: placed.orderId, ...shipTo, line2: shipTo.line2 || null }).catch(() => { throw new Error("A store order's address could not be saved"); });
     await tx.delete(storeBagLine).where(eq(storeBagLine.familyId, who.familyId));
     await tx.delete(storeBagCode).where(eq(storeBagCode.familyId, who.familyId));
-    await writeAudit({ actor, action: "store.order.placed", targetType: "store_order", targetId: order!.id,
-      after: { family: String(who.familyId), source, pay: free ? "free" : way.kind === "table" ? "table" : way.plugin.key, totalCents, ...(discount ? { code: discount.codeId, codeWords: discount.words, discountCents: discount.cents } : {}), ...(shipCents === null ? {} : { shipCents }), lines: out.map((l) => ({ option: l.line.optionId, quantity: l.quantity, priceCents: l.priceCents })) }, ip: who.ip }, tx);
-    return { orderId: order!.id, way, lines: out.map((l) => ({ optionSourceId: l.optionSourceId, itemName: l.itemName, optionName: l.optionName, quantity: l.quantity, priceCents: l.priceCents, forName: l.forName })), totalCents, shipCents };
+    return placed;
   });
   if ("ok" in placed) return placed;
-  const ownPage = `/store/orders/${placed.orderId}`;
-  if (placed.way.kind === "table") return { ok: true, go: ownPage, orderId: placed.orderId };
-  return payingOn(placed, who, actor, ownPage);
-}
-
-/**
- * After the order's own transaction: asks the plugin for its payment page, and keeps the page's address and the
- * plugin's id for the order. When it can't make one, the order is cancelled, its stock given back and its lines put back
- * in the bag, in one transaction with its audit row, and the family reads the plugin's words.
- */
-async function payingOn(placed: Placed, who: Shopper, actor: ReturnType<typeof parentActor>, ownPage: string): Promise<CheckoutDone> {
-  if (placed.way.kind === "table") return { ok: true, go: ownPage, orderId: placed.orderId };
-  const plugin = placed.way.plugin;
-  const checkout = plugin.slots["store.checkout"];
-  let answer: Awaited<ReturnType<NonNullable<typeof checkout>["begin"]>>;
-  try {
-    answer = checkout ? await checkout.begin({ reference: placed.orderId, lines: placed.lines, totalCents: placed.totalCents, shipCents: placed.shipCents, returnUrl: new URL(ownPage, env.APP_URL).toString() })
-      : { ok: false, words: "Paying online isn't set up yet." };
-  } catch {
-    answer = { ok: false, words: `We couldn't reach ${plugin.name} just now.` };
-  }
-  const page = answer.ok && answer.url !== null ? safePayUrl(answer.url) : null;
-  // No page yet (`url` null: QuickBooks' invoice is still being made): the family goes to the order's own page, which shows it once it is made.
-  const later = answer.ok && answer.url === null;
-  const refOk = answer.ok && typeof answer.providerRef === "string" && answer.providerRef.length > 0 && answer.providerRef.length <= 200;
-  if (answer.ok && (page || later) && refOk) {
-    const kept = await db.transaction(async (tx) => {
-      const rows = await tx.update(storeOrder).set({ providerRef: answer.providerRef, ...(page ? { payUrl: page } : {}), updatedAt: new Date() })
-        .where(and(eq(storeOrder.id, placed.orderId), eq(storeOrder.state, "waiting"))).returning({ id: storeOrder.id });
-      if (rows.length) await writeAudit({ actor, action: "store.order.payment_page", targetType: "store_order", targetId: placed.orderId, after: { plugin: plugin.key, providerRef: answer.providerRef, page: page !== null }, ip: who.ip }, tx);
-      return rows.length > 0;
-    });
-    if (kept) return { ok: true, go: page ?? ownPage, orderId: placed.orderId };
-  }
-  // A page was made but can't be used here: closed at the plugin first, so nothing can be paid on it.
-  if (answer.ok && refOk) await plugin.slots["store.orders"]?.cancel(answer.providerRef).catch(() => false);
-  await giveBack(placed.orderId, who, actor);
-  return { ok: false, errors: [answer.ok ? `${plugin.name} didn't give us a payment page. Nothing was charged; your bag is as it was.` : `${answer.words} Nothing was charged; your bag is as it was.`] };
-}
-
-/** Only an https page is sent to the browser: never a script, a data address or plain http. */
-function safePayUrl(url: unknown): string | null {
-  if (typeof url !== "string" || url.length > 2000) return null;
-  try {
-    const u = new URL(url);
-    return u.protocol === "https:" ? u.toString() : null;
-  } catch {
-    return null;
-  }
+  const { orderId } = placed;
+  const r = await payingOn(placed, { ownPage: `/store/orders/${orderId}`, toldWho: true, holdMs: null, actor, ip: who.ip, giveBack: () => giveBack(orderId, who, actor) });
+  return r.ok ? { ...r, orderId } : r;
 }
 
 /** An order whose payment page couldn't be made: cancelled, its stock no longer held, its address gone, its lines back in the family's bag. */
 async function giveBack(orderId: string, who: Shopper, actor: ReturnType<typeof parentActor>): Promise<void> {
   await db.transaction(async (tx) => {
     await lockBag(tx, who.familyId);
-    const [order] = await tx.select().from(storeOrder).where(and(eq(storeOrder.id, orderId), eq(storeOrder.familyId, who.familyId), eq(storeOrder.state, "waiting"))).for("update");
-    if (!order) return;
+    const [mine] = await tx.select({ id: storeOrder.id }).from(storeOrder).where(and(eq(storeOrder.id, orderId), eq(storeOrder.familyId, who.familyId)));
+    if (!mine || !(await closeWithoutPage(tx, orderId, actor, who.ip))) return;
     const lines = await tx.select().from(storeOrderLine).where(eq(storeOrderLine.orderId, orderId)).orderBy(asc(storeOrderLine.optionId));
-    await tx.update(storeOrder).set({ state: "cancelled", closedAt: new Date(), updatedAt: new Date() }).where(eq(storeOrder.id, orderId));
     for (const l of lines) {
-      await tx.update(storeOption).set({ held: sql`greatest(0, ${storeOption.held} - ${l.quantity})`, updatedAt: new Date() }).where(eq(storeOption.id, l.optionId));
       const same = l.forStudentId === null ? isNull(storeBagLine.forStudentId) : eq(storeBagLine.forStudentId, l.forStudentId);
       const [had] = await tx.select().from(storeBagLine).where(and(eq(storeBagLine.familyId, who.familyId), eq(storeBagLine.optionId, l.optionId), same));
       if (had) await tx.update(storeBagLine).set({ quantity: Math.min(MAX_QUANTITY, had.quantity + l.quantity), updatedAt: new Date() }).where(eq(storeBagLine.id, had.id));
       else await tx.insert(storeBagLine).values({ familyId: who.familyId, optionId: l.optionId, forStudentId: l.forStudentId, quantity: l.quantity, addedBy: who.parentId });
     }
-    await writeAudit({ actor, action: "store.order.cancelled", targetType: "store_order", targetId: orderId, after: { why: "no_payment_page" }, ip: who.ip }, tx);
     await removeAddressOf(tx, orderId, actor);
   });
 }

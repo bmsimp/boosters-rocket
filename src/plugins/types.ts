@@ -327,15 +327,21 @@ export type StoreCatalogItem = {
  * One order, as the core hands it to the store's plugin to be paid (slot `store.checkout`): the portal's reference (an
  * opaque id), its lines (each with the source's id of its size, or null for the portal's own store, its words, quantity
  * and price) and the total, and where the payment page sends the family back. `forName` is a student's first name, or
- * "The family". Never a family id, a name of the family or an email: the family types its own on the payment page.
+ * "The family"; null for a buyer in the public shop, of whom the plugin is told nothing, so it writes no note. Never a family id, a name of the family or an email: the family types its own on the payment page.
  */
 export type StoreCheckoutOrder = {
   reference: string;
-  lines: readonly { optionSourceId: string | null; itemName: string; optionName: string; quantity: number; priceCents: number; forName: string }[];
+  lines: readonly { optionSourceId: string | null; itemName: string; optionName: string; quantity: number; priceCents: number; forName: string | null }[];
   totalCents: number;
   /** What shipping it costs, in `totalCents` with the lines; null for an order to pick up. Only a plugin that `ships` is given one. */
   shipCents: number | null;
   returnUrl: string;
+  /**
+   * How long the payment page may be paid on, in milliseconds, for a buyer in the public shop, whose order holds its
+   * stock for minutes; null for the plugin's own day. A plugin whose service can't end a page by itself passes it over:
+   * the core closes the order through `store.orders`' `cancel`.
+   */
+  holdMs: number | null;
 };
 
 /**

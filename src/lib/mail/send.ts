@@ -27,11 +27,12 @@ async function deliver(stored: StoredMailConfig, m: MailMessage, o: { purpose: M
   try {
     await (await buildSender(stored, await currentBrand()))(m);
   } catch (e) {
+    // A buyer's address (the public shop) is removed on its day, and an audit row never is, so it is left out of this one.
     // Only MailSendError's sentence is kept; any other error could carry anything, so it becomes a fixed sentence.
     const error = e instanceof MailSendError ? e.message : "Sending failed for an unexpected reason.";
     await patchMailStatus({ lastFailureAt: new Date().toISOString(), lastError: error, lastFailed: true });
     await writeAudit({ actor: o.actor ?? MAIL_ACTOR, action: "mail.failed", targetType: "setting", targetId: MAIL_KEY,
-      after: { purpose: o.purpose, method: stored.method, to: m.to, error }, ip: o.ip ?? null });
+      after: { purpose: o.purpose, method: stored.method, ...(o.purpose === "shop_receipt" ? {} : { to: m.to }), error }, ip: o.ip ?? null });
     return { ok: false, error, ...(e instanceof MailSendError && e.recipientRefused ? { recipientRefused: true as const } : {}) };
   }
   await patchMailStatus({ lastSuccessAt: new Date().toISOString(), lastFailed: false });
