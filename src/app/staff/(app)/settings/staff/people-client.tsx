@@ -80,7 +80,7 @@ type Signin = { passkey: boolean; oldPasskeys: number; lockedOut: boolean; passw
 function Standing({ status, signin }: { status: string; signin: Signin | null }) {
   if (signin?.noSignIn && signin.linkSentAt && status !== "disabled") return <span>Hasn&apos;t set up yet. Link emailed <LocalTime iso={signin.linkSentAt} dateOnly />.</span>;
   if (signin?.noSignIn && signin.wasReset && status !== "disabled") return <span>Sign-in reset. No new link emailed yet.</span>;
-  if (signin?.lockedOut && status === "active") return <span>{STAFF_OLD_PASSKEYS_COPY.rowLockedOut(signin.oldPasskeys)}</span>;
+  if (signin?.lockedOut && status === "active") return <span>{(signin.password ? STAFF_OLD_PASSKEYS_COPY.rowCodeOnly : STAFF_OLD_PASSKEYS_COPY.rowLockedOut)(signin.oldPasskeys)}</span>;
   return <span>{STATUS_WORDS[status] ?? status}{signin?.passkey && status === "active" && ". Signs in with a passkey."}{signin?.password && status === "active" && ". Signs in with a password and an authenticator app."}{signin && signin.oldPasskeys > 0 && status === "active" && ` ${STAFF_OLD_PASSKEYS_COPY.rowOld(signin.oldPasskeys)}`}</span>;
 }
 

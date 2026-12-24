@@ -27,7 +27,7 @@ export async function staffSignins(): Promise<Map<string, StaffSignin>> {
   const has = (id: string, provider: string) => accounts.some((a) => a.id === id && a.provider === provider);
   const passkeyOf = (id: string) => {
     const k = passkeys.get(id);
-    return { passkey: k?.here === true, oldPasskeys: k && !k.here ? k.old : 0, lockedOut: k !== undefined && lockedOut(k) };
+    return { passkey: k?.here === true, oldPasskeys: k && !k.off && !k.here ? k.old : 0, lockedOut: k !== undefined && !k.off && lockedOut(k) };
   };
   return new Map(people.map((p) => [p.id, { ...passkeyOf(p.id), password: has(p.id, "credential"),
     account: has(p.id, "microsoft") ? "Microsoft" as const : has(p.id, "google") ? "Google" as const : null, noSignIn: p.authUserId === null,

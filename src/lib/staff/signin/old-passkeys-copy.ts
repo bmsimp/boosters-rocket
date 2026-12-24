@@ -13,9 +13,11 @@ export const STAFF_OLD_PASSKEYS_COPY = {
   health,
   /** Health's address box: whom a change would lock out. */
   address: (n: number) => (n === 1
-    ? "1 staff member has only a passkey made at this address, so changing it would lock them out. Give them another way in first: reset their sign-in in Settings, Staff, and have them choose a password."
-    : `${n} staff members have only a passkey made at this address, so changing it would lock them out. Give each of them another way in first: reset their sign-in in Settings, Staff, and have them choose a password.`),
+    ? "1 staff member has only a passkey made at this address, so changing it would lock them out. Give them another way in first: reset their sign-in in Settings, Staff, and have them choose a password. If it's you, another Admin has to do it."
+    : `${n} staff members have only a passkey made at this address, so changing it would lock them out. Give each of them another way in first: reset their sign-in in Settings, Staff, and have them choose a password. If you're one of them, another Admin has to reset yours.`),
   /** A person's row, when no passkey of theirs works now: with nothing else, and beside a password that still works. */
   rowLockedOut: (passkeys: number) => `Can't sign in now. Their ${passkeys === 1 ? "passkey was made at another address, so it doesn't" : "passkeys were made at another address, so they don't"} work.`,
+  /** The same for somebody whose password stands beside an app this server can't open: a backup code still works. */
+  rowCodeOnly: (passkeys: number) => `Can't sign in now without a backup code. Their ${passkeys === 1 ? "passkey was" : "passkeys were"} made at another address, and this server can't read their authenticator app.`,
   rowOld: (passkeys: number) => `Their ${passkeys === 1 ? "passkey was made at another address and doesn't" : "passkeys were made at another address and don't"} work now.`,
 } as const;

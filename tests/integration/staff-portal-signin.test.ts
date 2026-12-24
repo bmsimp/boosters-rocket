@@ -25,6 +25,7 @@ import StaffSignIn from "@/app/staff/sign-in/page";
 import { RATE_LIMITS } from "@/lib/parents/rate-limit";
 import { resetDb, seedProvider, seedStaff, seedWorkingMail } from "../helpers/db";
 import { staffPasskeyCounts } from "@/lib/staff/signin/old-passkeys";
+import { staffSignins } from "@/lib/staff/signin/list";
 import { addStaffPasskey, seedStaffLink, seedStaffPasskey, seedStaffPassword, storePortalSignin } from "../helpers/staff-door";
 
 /**
@@ -349,11 +350,12 @@ describe("the screens", () => {
     expect(row("Una")).toContain("Can sign in. Signs in with a password and an authenticator app. Their passkey was made at another address and doesn't work now.");
     expect(row("Vic")).toContain("Can sign in. Signs in with a passkey.");
     expect(row("Vic")).not.toContain("another address");
-    expect(row("Wes")).toContain("Can't sign in now. Their passkeys were made at another address, so they don't work.");
+    expect(row("Wes")).toContain("Can't sign in now without a backup code. Their passkeys were made at another address, and this server can't read their authenticator app.");
     for (const name of ["Pat", "Una", "Wes"]) expect(row(name)).not.toContain("Signs in with a passkey");
     expect(row("Off")).toContain("Sign-in turned off");
     expect(row("Off")).not.toContain("another address");
-    expect(await staffPasskeyCounts()).toEqual({ passkeys: 5, people: 4, lockedOut: page.split("Can't sign in now.").length - 1, onlyHere: 1 });
+    expect((await staffSignins()).get(off)).toMatchObject({ oldPasskeys: 0, lockedOut: false });
+    expect(await staffPasskeyCounts()).toEqual({ passkeys: 5, people: 4, lockedOut: page.split("Can't sign in now").length - 1, onlyHere: 1 });
   });
 
   it("with no Microsoft or Google set up, the card says what comes before turning it off, with no button that would be refused", async () => {

@@ -36,7 +36,8 @@ import { DUE_REMINDERS_KEY } from "@/lib/seasons/due-reminders";
 import { BREACH_MARK, markBreachCheck, readBreachMark } from "@/lib/parents/breach-mark";
 import { readRelayMark, RELAY_MARK } from "@/plugins/quickbooks/connection/relay";
 import { removeOldAddressPasskeys } from "@/lib/parents/signin-reset";
-import { PortalAddress } from "@/app/components/portal-address";
+import SetupPage from "@/app/setup/page";
+import { updateSetupState } from "@/lib/setup/state";
 import { addStaffPasskey, seedStaffPasskey, seedStaffPassword, storePortalSignin } from "../helpers/staff-door";
 import { seedPasskey } from "../helpers/passkey";
 import { seedAuthenticator } from "../helpers/authenticator";
@@ -763,11 +764,14 @@ describe("staff passkeys and the portal's address", () => {
     await addStaffPasskey((await seedStaffPassword(una)).authUserId);
     expect(await box()).not.toContain("lock them out");
     await seedStaffPasskey(await person("Pat"));
-    expect(await box()).toContain("1 staff member has only a passkey made at this address, so changing it would lock them out. Give them another way in first: reset their sign-in in Settings, Staff, and have them choose a password.");
+    expect(await box()).toContain("1 staff member has only a passkey made at this address, so changing it would lock them out. Give them another way in first: reset their sign-in in Settings, Staff, and have them choose a password. If it's you, another Admin has to do it.");
     await seedStaffPasskey(await person("Vic"));
     expect(await box()).toContain("2 staff members have only a passkey made at this address, so changing it would lock them out. Give each of them another way in first:");
     // Setup's box, drawn before the setup code is entered, is the shared one, which reads no person.
-    expect(await renderPage(PortalAddress)).not.toContain("staff member");
+    await updateSetupState({ status: "open" });
+    const setup = await renderPage(SetupPage);
+    expect(setup).toContain("Choose it for good");
+    expect(setup).not.toContain("staff member");
     await storePortalSignin(false);
     expect(await box()).not.toContain("lock them out");
   });
