@@ -512,7 +512,7 @@ test("staff pin a message in place of another and see who has opened it, a paren
     await expect(stranger.getByText("You'll still find every message in the portal.")).toBeVisible();
     expect(await emailed()).toBe(true);
     await stranger.getByRole("button", { name: "Stop these emails" }).click();
-    await expect(stranger.getByText("We won't email you club messages anymore.")).toBeFocused();
+    await expect(stranger.getByRole("status").filter({ hasText: "We won't email you club messages anymore." })).toBeFocused();
     await checked(stranger, "/sign-in/stop-emails/[token], done");
     expect(await emailed()).toBe(false);
     await stranger.context().close();

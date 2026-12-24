@@ -53,7 +53,7 @@ export default async function StaffMessagePage({ params, searchParams }: { param
   return (
     <main className="wrap single">
       <PageAnswer head={<PageHeader title={current!.title} back={back}
-        lede={<>For {m.forFamily ? oneFamily(m.forFamily.name) : m.forGroups ? groupsWords(m.forGroups) : "everyone"} · Posted by {m.postedBy.name} · <LocalTime iso={m.postedAt.toISOString()} dateOnly />{earlier.length > 0 && <> · Edited <LocalTime iso={current!.savedAt.toISOString()} dateOnly /></>}{m.pinned && <> · <PinnedBadge /></>}</>}
+        lede={<>For {m.forFamily ? oneFamily(m.forFamily.name) : m.forGroups ? groupsWords(m.forGroups) : "everyone"} · Posted by {m.postedBy.name} · <LocalTime iso={m.postedAt.toISOString()} dateOnly />{earlier.length > 0 && <> · Edited <LocalTime iso={current!.savedAt.toISOString()} dateOnly /></>}{m.pinned && <> <PinnedBadge /></>}</>}
         actions={isPoster || !m.forFamily ? (
           <>
             {!m.forFamily && <PinMessage messageId={m.id} pinned={m.pinned} other={top && top.id !== m.id ? top : null} />}
