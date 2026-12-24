@@ -73,6 +73,10 @@ const NOT_AUDITED: Record<string, string> = {
   "src/plugins/quickbooks/books/contact-take-in.ts#takeInAsksForARead": "a claim: when the take-in of contact details last asked the worker for a roster read, so it asks at most once an hour; the read is audited (roster.refresh), and so is the take-in (parent.details.taken_in)",
   // Setup's and the connection's own progress, before the thing they lead to is done (and audited).
   "src/lib/setup/state.ts#updateSetupState": "which step of the first-run setup is showing; what the steps save (the first Admin, the keys) is audited",
+  // A staff set-up's writes, whose audit row is written by the transaction they are handed to (issue #442).
+  "src/lib/staff/signin/setup.ts#setUpStaffPasskey": "a set-up's passkey, written inside the transaction of the way that lets the set-up through (SetUpWay.complete, src/lib/staff/signin/setup.ts), which this scan can't follow since it is handed in: a link's writes staff.signin.set_up, and setup's own session staff.signin.back_in, both held by tests/integration/staff-passkey.test.ts, staff-password.test.ts and staff-back-in.test.ts",
+  "src/lib/staff/signin/setup-password.ts#finishStaffPassword": "a set-up's password and app, written as setUpStaffPasskey's passkey is",
+  "src/lib/staff/signin/authenticator.ts#makeStaffBackupCodes": "backup codes made in the caller's transaction: a set-up's (as finishStaffPassword's), or a change on Your account, audited by changing() (src/lib/staff/signin/account.ts)",
   // The import of the app's records from the roster cache (src/plugins/quickbooks/links/roster-import.ts#importInto) left this list
   // in stage 3's slice 10: its one caller under src/, "Create a family from this" (src/plugins/quickbooks/books/no-family.ts), writes
   // its audit row (accounting.family.from_customer) in the same transaction, so the scan covers it.

@@ -12,6 +12,7 @@ import { passkeyOrigin, portal } from "./passkey-origin";
 import { onStaffAssertion, onStaffRegistration, stoppedByPortal } from "./staff-passkey-check";
 import { STAFF_CHALLENGE_PATH, STAFF_CHECK_PATH, STAFF_CODE_PATH, STAFF_PASSWORD_PATH, STAFF_REGISTER_PATH, staffPasskeyPlugin } from "./staff-passkey-plugin";
 import { isStaffFinishing, mayMakeStaffSession } from "./staff-signin-finish";
+import { adminOfBackIn } from "@/lib/staff/signin/back-in";
 import { staffLinkVerdict } from "@/lib/staff/signin/links";
 import { accountOfContext } from "@/lib/staff/signin/proof";
 import { RATE_LIMITS } from "@/lib/parents/rate-limit";
@@ -75,6 +76,8 @@ const staffPasskeys = () => passkey({
     resolveUser: async ({ context }) => {
       const mine = await accountOfContext(context);
       if (mine) return { id: mine.authUserId, name: `${mine.name} (staff)`, displayName: `${mine.name} (staff)` };
+      const back = await adminOfBackIn(context);
+      if (back) return { id: back.id, name: `${back.name} (staff)`, displayName: `${back.name} (staff)` };
       const verdict = await staffLinkVerdict(context);
       if (!verdict.ok) throw new Error("no such link");
       const name = `${verdict.link.name} (staff)`;

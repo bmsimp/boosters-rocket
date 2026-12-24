@@ -11,6 +11,7 @@ export type RateLimitKind = "code_send_email" | "code_send_ip" | "code_check_ip"
   | "staff_passkey_ip" | "staff_link_ip" | "staff_link_token" | "staff_link_person"
   | "staff_password_ip" | "staff_password_email" | "staff_code_ip" | "staff_second_step"
   | "staff_prove_again" | "staff_signin_settings"
+  | "staff_ask_ip" | "staff_ask_email" | "staff_reset_person" | "staff_back_in"
   | "guardian_ask_parent" | "account_trip_state"
   | "register_ask_ip" | "register_ask_email" | "register_ask_day" | "register_send_ip" | "register_send_token"
   | "outside_calendar_read" | "outside_calendar_reads_club";
@@ -166,6 +167,14 @@ export const RATE_LIMITS: Record<RateLimitKind, { max: number; windowMs: number 
   // its place back; and their changes to how they sign in (account.ts), each press that may write counted, refused or not.
   staff_prove_again: { max: 5, windowMs: WINDOW_MS },
   staff_signin_settings: { max: 20, windowMs: 60 * 60 * 1000 },
+  // The ways back (the staff sign-in spec, section 5), at the parents' numbers: asking for a password reset link, per IP
+  // address (not applied with none) and per typed address under a keyed hash (reset-request.ts); an Admin's reset of one
+  // person, by their id (admin-reset.ts). The link itself is held as a set-up link is (staff_link_ip, staff_link_token).
+  // Get an Admin back in (back-in.ts) has one count, whoever presses: only a browser that entered the setup code can.
+  staff_ask_ip: { max: 60, windowMs: WINDOW_MS },
+  staff_ask_email: { max: 3, windowMs: WINDOW_MS },
+  staff_reset_person: { max: 3, windowMs: 24 * 60 * 60 * 1000 },
+  staff_back_in: { max: 30, windowMs: WINDOW_MS },
   // A parent asking the club for another guardian (guardian-requests.ts), five a day counted per person, never per
   // family: a family's count would tell one guardian that another had asked. Only an ask that was stored stays counted.
   guardian_ask_parent: { max: 5, windowMs: 24 * 60 * 60 * 1000 },

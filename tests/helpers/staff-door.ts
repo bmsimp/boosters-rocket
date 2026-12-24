@@ -7,15 +7,15 @@ import { GET, POST } from "@/app/api/auth/staff/[...all]/route";
 import { hashPassword } from "better-auth/crypto";
 import { base32Encode } from "@/lib/parents/totp";
 import { makeStaffBackupCodes, sealStaffAppSecret } from "@/lib/staff/signin/authenticator";
-import { hashStaffLink } from "@/lib/staff/signin/links";
+import { hashStaffLink, type StaffLinkPurpose } from "@/lib/staff/signin/links";
 import { PORTAL_SIGNIN_SETTING } from "@/lib/staff/signin/state";
 import { cookiesSetBy } from "./page-request";
 import { unknownToken } from "./signin-links";
 import { assertionFor, makePasskeyKey, type PasskeyKey } from "./passkey-keys";
 
 /**
- * Staff portal sign-in in a test (slice 1, issue #312): the switch stored as an installation holds it, since no release
- * lets it be turned on yet (src/lib/staff/signin/release.ts); a set-up link and a passkey seeded as the portal stores
+ * Staff portal sign-in in a test (slice 1, issue #312): the switch stored as an installation holds it once an Admin
+ * has turned it on (src/lib/staff/signin/switch.ts); a set-up link and a passkey seeded as the portal stores
  * them; and the staff door's own requests, through its route handler.
  */
 export const STAFF_ORIGIN = new URL(env.APP_URL).origin;
@@ -26,10 +26,11 @@ export async function storePortalSignin(on: boolean): Promise<void> {
   await db.insert(setting).values({ key: PORTAL_SIGNIN_SETTING, value: { on } }).onConflictDoUpdate({ target: setting.key, set: { value: { on } } });
 }
 
-/** A live set-up link for the person: its token. */
-export async function seedStaffLink(staffUserId: string, o: { expiresAt?: Date; usedAt?: Date } = {}): Promise<string> {
+/** A live link for the person, to set up unless `purpose` says otherwise: its token. */
+export async function seedStaffLink(staffUserId: string, o: { expiresAt?: Date; usedAt?: Date; purpose?: StaffLinkPurpose } = {}): Promise<string> {
+  const purpose = o.purpose ?? "setup";
   const token = unknownToken();
-  await db.insert(staffSigninToken).values({ purpose: "setup", staffUserId, tokenHash: hashStaffLink(token), expiresAt: o.expiresAt ?? new Date(Date.now() + 86_400_000), usedAt: o.usedAt ?? null });
+  await db.insert(staffSigninToken).values({ purpose, staffUserId, tokenHash: hashStaffLink(token, purpose), createdAt: new Date(), expiresAt: o.expiresAt ?? new Date(Date.now() + 86_400_000), usedAt: o.usedAt ?? null });
   return token;
 }
 

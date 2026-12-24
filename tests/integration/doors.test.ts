@@ -15,6 +15,7 @@ import { AccessDenied, guardOf } from "@/lib/guards";
 import { can, effectivePermissions } from "@/lib/permissions/effective";
 import { ADMIN_ONLY, type Permission } from "@/lib/permissions/registry";
 import { resetDb, seedStaff, seedWorkingMail } from "../helpers/db";
+import { seedStaffLink, seedStaffPassword } from "../helpers/staff-door";
 import { moneyMarkers, seedTwoFamilies, type SeededParent } from "../helpers/parent";
 import { seedParentSettings } from "../helpers/roster-cache";
 import { openPublicShop, storeIsAt } from "../helpers/public-shop";
@@ -304,12 +305,15 @@ describe("invariant 4: the public pages show no family data", () => {
     } finally { await turnRegistrationOff(op); await seedParentSettings({ welcome: false }); }
   });
 
-  // Every page under src/app/staff/sign-in but the sign-in page itself (PUBLIC, above) is a link's.
-  it("a staff set-up link shows a visitor with no session none of either family's data and names nobody, refused or live", async () => {
+  // Every page under src/app/staff/sign-in but the sign-in page itself (PUBLIC, above): a link's, or Reset my password.
+  it("a staff link's page, and Reset my password, show a visitor with no session none of either family's data and names nobody, refused or live", async () => {
     const pages = filesUnder("src/app/staff/sign-in").filter((f) => /\/page\.tsx$/.test(f) && !PUBLIC.some((p) => p.file === f));
-    expect(pages).toEqual(["src/app/staff/sign-in/set-up/[token]/page.tsx"]);
-    const Page = await load(pages[0]!);
+    expect(pages.sort()).toEqual(["password", "reset/[token]", "set-up/[token]"].map((p) => `src/app/staff/sign-in/${p}/page.tsx`));
+    const [Ask, Reset, Page] = [await load(pages[0]!), await load(pages[1]!), await load(pages[2]!)];
     const pat = await seedStaff({ email: "pat.new@example.org", name: "Pat Newcomer", status: "invited" }), live = unknownToken();
+    const una = await seedStaff({ email: "una.old@example.org", name: "Una Forgetful" });
+    await seedStaffPassword(una.id);
+    const reset = await seedStaffLink(una.id, { purpose: "reset" });
     await db.insert(setting).values({ key: PORTAL_SIGNIN_SETTING, value: { on: true } });
     await db.insert(staffSigninToken).values({ purpose: "setup", staffUserId: pat.id, tokenHash: hashStaffLink(live), expiresAt: new Date(Date.now() + 3_600_000) });
     try {
@@ -320,6 +324,13 @@ describe("invariant 4: the public pages show no family data", () => {
         expect(outcome.html.includes(STAFF_SIGNIN_COPY.usePassword), "a password is offered only for a live link").toBe(form);
         const text = outcome.html.toLowerCase();
         expect([...markers(), "pat.new", "newcomer"].filter((m) => text.includes(m.toLowerCase()))).toEqual([]);
+      }
+      for (const [P, token, form] of [[Reset, unknownToken(), false], [Reset, live, false], [Reset, reset, true], [Page, reset, false], [Ask, "", true]] as const) {
+        const outcome = await pageOutcome(P, token ? { params: { token } } : undefined);
+        if (!("html" in outcome)) expect.fail(`the page did not render for a visitor with no session: ${JSON.stringify(outcome)}`);
+        expect(outcome.html.includes("<form"), "a form only for a live link of the page's own kind").toBe(form);
+        const text = outcome.html.toLowerCase();
+        expect([...markers(), "pat.new", "newcomer", "una.old", "forgetful"].filter((m) => text.includes(m.toLowerCase()))).toEqual([]);
       }
     } finally { await db.delete(setting).where(eq(setting.key, PORTAL_SIGNIN_SETTING)); }
   });

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Field, Notice, TextInput } from "@/app/components/ui";
+import { Button, Field, LinkButton, Notice, TextInput } from "@/app/components/ui";
 import { STAFF_SIGNIN_COPY as COPY } from "@/lib/staff/signin/copy";
 
 /** The server's step ends 10 minutes after the right password (STAFF_STEP_LIFE_MS); the page goes back when it does. */
@@ -73,6 +73,7 @@ export function StaffDoor({ children }: { children: ReactNode }) {
           <Button type="submit" size="lg" busy={busy}>{busy ? COPY.checking : COPY.confirm}</Button>
           <Button variant="outlined" onClick={() => go("password", null)}>{COPY.startAgain}</Button>
         </form>
+        <p className="help">{COPY.lost}</p>
       </>
     );
   }
@@ -85,6 +86,8 @@ export function StaffDoor({ children }: { children: ReactNode }) {
         {said}
         <Button type="submit" variant="outlined" busy={busy}>{busy ? COPY.signingIn : COPY.signIn}</Button>
       </form>
+      <p><LinkButton variant="text" plain href="/staff/sign-in/password">{COPY.resetMine}</LinkButton></p>
+      <p className="help">{COPY.lost}</p>
     </>
   );
 }

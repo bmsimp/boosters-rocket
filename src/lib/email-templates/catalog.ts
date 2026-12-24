@@ -217,6 +217,37 @@ export const staffSetup: EmailDef<LinkData> = {
   sample: (b) => ({ link: sampleLink(b, "/staff/sign-in/set-up/sample"), life: "3 days" }),
 };
 
+export const staffPasswordReset: EmailDef<LinkData> = {
+  key: "staff_password_reset", group: "Sign-in", title: "Reset your staff password", sentWhen: "When a staff member who signs in with a password asks to reset it.",
+  fields: COMMON,
+  values: (_d, b) => common(b),
+  fixed: [
+    { id: "link", label: "the link, and how long it works", render: (d, b) => lines([`We got a request to reset your password for the ${b.clubName} staff pages. To choose a new one, open this link:`, { link: d.link },
+      `The link works once, for ${d.life}. Until you use it, your password stays as it is. You'll still need your authenticator app or a backup code to sign in.`]) },
+    neverAsks(),
+    { id: "didNotAsk", label: "if they didn't ask for this", render: () => lines(["If you didn't ask for this, you can ignore this email: nothing changes unless the link is used. If these emails keep coming, please tell an Admin."]) },
+  ],
+  links: false,
+  subject: { default: "Reset your {Club name} staff password" },
+  body: doc(fixedPart("link"), fixedPart("neverAsks"), fixedPart("didNotAsk")),
+  sample: (b) => ({ link: sampleLink(b, "/staff/sign-in/reset/sample"), life: "1 hour" }),
+};
+
+export const staffSigninReset: EmailDef<LinkData> = {
+  key: "staff_signin_reset", group: "Sign-in", title: "Your staff sign-in was reset", sentWhen: "When an Admin resets how a staff member signs in.",
+  fields: COMMON,
+  values: (_d, b) => common(b),
+  fixed: [
+    { id: "what", label: "what was reset", render: (_d, b) => lines([`An Admin at ${b.clubName} reset how you sign in to the staff pages, and you've been signed out everywhere.`]) },
+    { id: "link", label: "the link, and how long it works", render: (d) => lines(["To set up a new sign-in, open this link:", { link: d.link }, `The link works once, for ${d.life}. If it runs out, ask an Admin to email you a new one.`]) },
+    { id: "notYou", label: "if they didn't ask for this", render: () => lines(["Don't forward this email: whoever opens the link first can sign in as you. If you didn't ask for this, please call the club."]) },
+  ],
+  links: false,
+  subject: { default: "Your {Club name} staff sign-in was reset" },
+  body: doc(fixedPart("what"), fixedPart("link"), fixedPart("notYou")),
+  sample: (b) => ({ link: sampleLink(b, "/staff/sign-in/set-up/sample"), life: "3 days" }),
+};
+
 type CertificateData = { day: string; dayShort: string; mailStops: boolean; link: string };
 export const certificateExpiring: EmailDef<CertificateData> = {
   key: "certificate_expiring", group: "Sign-in", title: "Microsoft certificate expiring", sentWhen: "To every Admin, 30 and 7 days before the certificate for staff sign-in with Microsoft expires.",
@@ -829,7 +860,7 @@ export const storeOrderSent: EmailDef<OrderSentData> = {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Every email, in the list's order. */
 export const EMAILS = [
-  signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, accountConnected, accountsDisconnected, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice, guardianRequestAnswered, registrationContinue, registrationHasSignIn, registrationDeclined, staffSetup, certificateExpiring,
+  signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, accountConnected, accountsDisconnected, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice, guardianRequestAnswered, registrationContinue, registrationHasSignIn, registrationDeclined, staffSetup, staffPasswordReset, staffSigninReset, certificateExpiring,
   formReminder, formCopy, formCopyWords,
   volunteerSignup, volunteerChange, volunteerCancel, volunteerRemoved, waitlistPlace, waitlistOpened, waitlistEnded, volunteerReminder, volunteerDue,
   requirementDue, clubMessage, calendarEventCancelled, calendarEventChanged, absenceNotice, absenceDayMoved,

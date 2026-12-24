@@ -12,6 +12,9 @@ import { PortalAddress } from "../components/portal-address";
 import { clubStepOwed, setupAsksForClub, CLUB_FIRST_URL } from "@/lib/setup/club-step";
 import { getClubSettings, timeZoneChoices } from "@/lib/settings/club";
 import { ProductMark } from "./product-mark";
+import { Card, LinkButton } from "../components/ui";
+import { backInOffered } from "@/lib/staff/signin/back-in";
+import { STAFF_SIGNIN_COPY } from "@/lib/staff/signin/copy";
 
 export const metadata = { title: "Set up Boosters Rocket" };
 export const dynamic = "force-dynamic";
@@ -58,10 +61,19 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
   if (step === "admin" && (await booksStepOwed())) redirect(BOOKS_FIRST_URL);
   const saved = await providerSummaries();
   const byKey = Object.fromEntries([...saved, ...(await pendingOnlySummaries(saved.map((s) => s.key)))].map((s) => [s.key, s])) as Partial<Record<ProviderKey, ProviderSummary>>;
+  // A reopened setup on a portal whose Admins sign in with the portal itself: no step stands before it, since mail or Microsoft may be what broke.
+  const backIn = await backInOffered();
   const appUrl = env.APP_URL.replace(/\/+$/, "");
   return (
     <main className="wrap single setup-page">
       <h1 className="page-title setup-title"><ProductMark />Set up Boosters Rocket</h1>
+      {/* First, since whoever reopened setup for it needs none of the steps. */}
+      {backIn && (
+        <Card title={STAFF_SIGNIN_COPY.backInOffer} titleId="back-in-h">
+          <p>{STAFF_SIGNIN_COPY.backInOfferLede}</p>
+          <p><LinkButton variant="outlined" plain href="/setup/back-in">{STAFF_SIGNIN_COPY.backInOffer}</LinkButton></p>
+        </Card>
+      )}
       <ol className="setup-progress">{steps.map((s) => <li key={s} aria-current={s === step ? "step" : undefined}>{`${n(s)}. ${NAMES[s]}`}</li>)}</ol>
       {step === "club" && <ClubStep initial={await clubValues()} timeZones={timeZoneChoices((await getClubSettings()).timeZone)} saved={!(await clubStepOwed())} error={one("error")} />}
       {step === "staff" && <StaffStep n={n("staff")} appUrl={appUrl} byKey={byKey} error={one("error")} />}

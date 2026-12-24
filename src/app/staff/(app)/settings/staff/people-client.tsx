@@ -1,9 +1,10 @@
 "use client";
 import { ActionOutcome, Notice } from "@/app/components/notice";
 import { startTransition, useActionState, useTransition, useState } from "react";
-import { emailSetupLinkAction, inviteStaffAction, setStaffStatusAction, setStaffRolesAction, renameStaffAction, renameMyselfAction } from "./actions";
+import { emailSetupLinkAction, inviteStaffAction, resetStaffSigninAction, setStaffStatusAction, setStaffRolesAction, renameStaffAction, renameMyselfAction } from "./actions";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
-import { ChoiceGroup, LocalTime } from "@/app/components/ui";
+import { usePageAnswer } from "@/app/components/page-answer";
+import { ChoiceGroup, ConfirmDialog, LocalTime } from "@/app/components/ui";
 import { RoleChecklist, type RoleOption } from "./role-checklist";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
@@ -72,12 +73,31 @@ export function NameEdit({ id, name }: { id?: string; name: string }) {
   );
 }
 
-type Signin = { passkey: boolean; password: boolean; noSignIn: boolean; linkSentAt: string | null };
+type Signin = { passkey: boolean; password: boolean; account: "Microsoft" | "Google" | null; noSignIn: boolean; linkSentAt: string | null; wasReset: boolean; healthReader: boolean };
 
 /** Their sign-in in words. `signin` is null while portal sign-in is off. */
 function Standing({ status, signin }: { status: string; signin: Signin | null }) {
   if (signin?.noSignIn && signin.linkSentAt && status !== "disabled") return <span>Hasn&apos;t set up yet. Link emailed <LocalTime iso={signin.linkSentAt} dateOnly />.</span>;
+  if (signin?.noSignIn && signin.wasReset && status !== "disabled") return <span>Sign-in reset. No new link emailed yet.</span>;
   return <span>{STATUS_WORDS[status] ?? status}{signin?.passkey && status === "active" && ". Signs in with a passkey."}{signin?.password && status === "active" && ". Signs in with a password and an authenticator app."}</span>;
+}
+
+/** An Admin's reset of someone else's sign-in: why, and that they were called back, before anything goes. Its answer is the page's, since the button is gone once it has worked. */
+function ResetSignin({ person, signin }: { person: { id: string; name: string }; signin: Signin }) {
+  const say = usePageAnswer();
+  return (
+    <ConfirmDialog label="Reset sign-in" context={person.name} title={<>Reset {person.name}&apos;s sign-in?</>} busyLabel="Resetting…" answerHere={false}
+      consequence="They'll be signed out, and we'll email them a link to set up a new sign-in."
+      reason={{ label: "Why? (staff only)", maxLength: 500 }} check="I called them back on a number the club already has"
+      act={async (reason) => {
+        const r = await resetStaffSigninAction(person.id, reason, true);
+        if (r.ok) say?.(r);
+        return r;
+      }}>
+      {signin.account && <p>They can still sign in with their {signin.account} account after this. If someone else is using it, turn off {person.name}&apos;s sign-in instead.</p>}
+      {signin.healthReader && <p>They&apos;ll also stop being able to read students&apos; health details, until an Admin chooses them again.</p>}
+    </ConfirmDialog>
+  );
 }
 
 type Person = { id: string; name: string; email: string; status: string; roles: { id: string; name: string }[] };
@@ -118,7 +138,8 @@ export function PersonRow({ person, roles, signin, canEdit, self }: { person: Pe
             const r = await emailSetupLinkAction(person.id);
             return r.ok ? { ok: true } : { ok: false, error: r.errors.join(" ") };
           }, "Set-up link emailed.")}>
-          {signin.linkSentAt ? "Email a new link" : "Email a set-up link"}<span className="visually-hidden"> to {person.name}</span></button>}
+          {signin.linkSentAt || signin.wasReset ? "Email a new link" : "Email a set-up link"}<span className="visually-hidden"> to {person.name}</span></button>}
+        {signin && !signin.noSignIn && !disabled && !self && <ResetSignin person={{ id: person.id, name: person.name }} signin={signin} />}
         <button type="button" className="btn btn-text" disabled={pending}
           onClick={() => run(() => setStaffStatusAction(person.id, disabled ? "active" : "disabled"), disabled ? "Sign-in turned back on." : "Sign-in turned off.")}>
           {disabled ? "Turn sign-in back on" : "Turn off sign-in"}<span className="visually-hidden"> for {person.name}</span></button>

@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
-import { writeAudit } from "@/lib/audit/log";
+import { writeAudit, type Actor } from "@/lib/audit/log";
 import { normalizeEmail } from "@/lib/email";
 import { parseStaffName } from "@/lib/staff/names";
 
@@ -63,17 +63,21 @@ export async function saveFirstAdmin(rawName: string, rawEmail: string, ip: stri
   return { ok: true };
 }
 
+/** Setup finished and its code void, in the caller's transaction, which holds `booster.setup` and found it open. The caller clears the cached status after it. */
+export async function closeSetup(tx: Tx, o: { actor: Actor; email: string; ip: string | null }): Promise<void> {
+  await updateSetupState({ status: "finished", finishedAt: new Date().toISOString() }, tx);
+  await tx.delete(setting).where(eq(setting.key, SETUP_CODE_KEY));
+  await writeAudit({ actor: o.actor, action: "setup.finish", targetType: "setting", targetId: SETUP_STATE_KEY, after: { adminEmail: o.email }, ip: o.ip }, tx);
+}
+
 /** Marks setup finished (once), voids the setup code, and audits. Safe to call twice. */
 export async function finishSetup(o: { staffUserId: string; email: string; ip: string | null }): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('booster.setup'))`);
     if ((await getSetupState(tx)).status === "finished") return;
-    await updateSetupState({ status: "finished", finishedAt: new Date().toISOString() }, tx);
-    await tx.delete(setting).where(eq(setting.key, SETUP_CODE_KEY));
     // The books were chosen at their own step ("Your books", src/lib/setup/books.ts), which stored `plugins.on` then; a
     // setup reopened on an existing installation keeps what it has. Finishing turns nothing on.
-    await writeAudit({ actor: { door: "staff", id: o.staffUserId, label: o.email }, action: "setup.finish", targetType: "setting",
-      targetId: SETUP_STATE_KEY, after: { adminEmail: o.email }, ip: o.ip }, tx);
+    await closeSetup(tx, { actor: { door: "staff", id: o.staffUserId, label: o.email }, email: o.email, ip: o.ip });
   });
   cacheState.cache = null;
 }

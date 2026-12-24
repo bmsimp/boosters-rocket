@@ -5,6 +5,7 @@ import { inviteStaff, setStaffStatus, setStaffRoles } from "@/lib/staff/roles";
 import { mailWorking } from "@/lib/mail/settings";
 import { workingWays } from "@/lib/auth/providers";
 import { emailStaffSetupLink, NO_MAIL, type LinkOutcome } from "@/lib/staff/signin/links";
+import { resetStaffSignin, type StaffResetOutcome } from "@/lib/staff/signin/admin-reset";
 import { portalSigninOn } from "@/lib/staff/signin/state";
 import { renameStaff } from "@/lib/staff/names";
 
@@ -33,6 +34,14 @@ export const inviteStaffAction = staffAction("Staff.Users.ReadWrite", async (ctx
 export const emailSetupLinkAction = staffAction("Staff.Users.ReadWrite", async (ctx, id: unknown): Promise<LinkOutcome> => {
   if (typeof id !== "string" || !UUID.test(id)) return NOT_FROM_PAGE;
   const r = await emailStaffSetupLink(id, { actor: actor(ctx), ip: ctx.ip });
+  revalidatePath("/staff/settings/staff");
+  return r;
+});
+
+/** Resets how someone else signs in, with why, and that they were called back: both are checked again on the server. */
+export const resetStaffSigninAction = staffAction("Staff.Users.ReadWrite", async (ctx, id: unknown, reason: unknown, calledBack: unknown): Promise<StaffResetOutcome> => {
+  if (typeof id !== "string" || !UUID.test(id)) return NOT_FROM_PAGE;
+  const r = await resetStaffSignin(id, { reason, calledBack }, { actor: actor(ctx), ip: ctx.ip });
   revalidatePath("/staff/settings/staff");
   return r;
 });

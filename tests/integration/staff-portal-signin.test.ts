@@ -4,14 +4,14 @@ type Msg = { to: string; subject: string; text: string; html: string };
 const mail = vi.hoisted(() => ({ outbox: [] as { to: string; subject: string; text: string; html: string }[], fails: false }));
 vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password",
   buildSender: async () => async (m: Msg) => { if (mail.fails) throw new Error("the mail server said no"); mail.outbox.push(m); } }));
-// No release lets it be turned on yet; a test may stand in for the one that will.
-const release = vi.hoisted(() => ({ ready: false }));
+// This release may turn it on; a test may stand in for one that may not.
+const release = vi.hoisted(() => ({ ready: true }));
 vi.mock("@/lib/staff/signin/release", () => ({ get PORTAL_SIGNIN_READY() { return release.ready; } }));
 
 import { asStaff, pageOutcome, renderPage, type Page } from "../helpers/signed-in";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, authProvider, healthReader, staffAuthAccount, staffAuthenticator, staffAuthPasskey, staffBackupCode, staffAuthSession, staffAuthUser, staffSigninToken, staffUser } from "@/lib/db/schema";
+import { auditLog, authProvider, healthReader, setting, staffAuthAccount, staffAuthenticator, staffAuthPasskey, staffBackupCode, staffAuthSession, staffAuthUser, staffSigninToken, staffUser } from "@/lib/db/schema";
 import { removeProvider } from "@/lib/auth/providers";
 import { hashStaffLink } from "@/lib/staff/signin/links";
 import { portalSigninOn } from "@/lib/staff/signin/state";
@@ -19,6 +19,7 @@ import { setStaffRoles, setStaffStatus } from "@/lib/staff/roles";
 import { emailSetupLinkAction, inviteStaffAction } from "@/app/staff/(app)/settings/staff/actions";
 import { turnOffPortalSigninAction, turnOnPortalSigninAction } from "@/app/staff/(app)/settings/sign-in/actions";
 import SignInSettings from "@/app/staff/(app)/settings/sign-in/page";
+import IntegrationsPage from "@/app/staff/(app)/settings/integrations/page";
 import StaffSettings from "@/app/staff/(app)/settings/staff/page";
 import StaffSignIn from "@/app/staff/sign-in/page";
 import { RATE_LIMITS } from "@/lib/parents/rate-limit";
@@ -26,7 +27,7 @@ import { resetDb, seedProvider, seedStaff, seedWorkingMail } from "../helpers/db
 import { seedStaffLink, seedStaffPasskey, seedStaffPassword, storePortalSignin } from "../helpers/staff-door";
 
 /**
- * Staff portal sign-in for the Admins who run it (slice 1, issue #312): the switch, which no release can turn on yet and
+ * Staff portal sign-in for the Admins who run it (slice 1, issue #312): the switch, which only an Admin's press turns on and
  * which can't lock every Admin out; the same for removing Microsoft or Google; the set-up link an Admin emails; and the
  * settings screens. The sign-in itself is tests/integration/staff-passkey.test.ts.
  */
@@ -44,10 +45,27 @@ async function outsideAdmin(name: string, providerId: "microsoft" | "google", st
 const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
 const actor = { door: "system" as const, id: null, label: "test" };
 
-beforeEach(async () => { await resetDb(); mail.outbox.length = 0; mail.fails = false; release.ready = false; });
+beforeEach(async () => { await resetDb(); mail.outbox.length = 0; mail.fails = false; release.ready = true; });
 
 describe("turning portal sign-in on", () => {
-  it("is off after the migration, isn't offered, and is refused, with nothing written, in a release that isn't ready", async () => {
+  it("is off after an update: Staff sign in is as it was, Integrations doesn't list it, and only the card offers to turn it on", async () => {
+    await seedProvider("staff-google", { clientId: G });
+    asStaff(await seedStaff({ email: "admin@example.org", admin: true }));
+    expect(await portalSigninOn()).toBe(false);
+    expect(await db.select().from(setting).where(eq(setting.key, "staff.portal_signin"))).toEqual([]);
+    const door = await renderPage(StaffSignIn as Page);
+    expect(door).toContain("Google");
+    expect(door).not.toMatch(/passkey|password/i);
+    expect(await renderPage(IntegrationsPage as Page)).not.toContain("Portal sign-in");
+    const card = await renderPage(SignInSettings as Page);
+    expect(card).toContain("Turn on portal sign-in");
+    expect(card).toContain("Staff can use a passkey, or a password and an authenticator app.");
+    expect(card).toContain("Off");
+    expect(await audits("staff.portal_signin.on")).toEqual([]);
+  });
+
+  it("isn't offered, and is refused, with nothing written, in a release that isn't ready", async () => {
+    release.ready = false;
     asStaff(await seedStaff({ email: "admin@example.org", admin: true }));
     expect(await portalSigninOn()).toBe(false);
     expect(await renderPage(SignInSettings as Page)).not.toContain("Portal sign-in");
@@ -56,8 +74,7 @@ describe("turning portal sign-in on", () => {
     expect(await audits("staff.portal_signin.on")).toEqual([]);
   });
 
-  it("in a release that is ready, turns on once, audited", async () => {
-    release.ready = true;
+  it("turns on once, by an Admin's press, audited, and Integrations then lists it", async () => {
     const admin = await seedStaff({ email: "admin@example.org", admin: true });
     asStaff(admin);
     expect(await renderPage(SignInSettings as Page)).toContain("Turn on portal sign-in");
@@ -65,10 +82,10 @@ describe("turning portal sign-in on", () => {
     expect(await turnOnPortalSigninAction()).toMatchObject({ ok: true });
     expect(await portalSigninOn()).toBe(true);
     expect((await audits("staff.portal_signin.on")).map((r) => [r.actorId, r.permission, r.before, r.after])).toEqual([[admin.id, "Settings.SignIn.ReadWrite", { on: false }, { on: true }]]);
+    expect(await renderPage(IntegrationsPage as Page)).toContain("Portal sign-in");
   });
 
   it("is an Admin's alone: someone else is refused both ways", async () => {
-    release.ready = true;
     asStaff(await seedStaff({ email: "helper@example.org" }));
     await expect(turnOnPortalSigninAction()).rejects.toThrow();
     await expect(turnOffPortalSigninAction()).rejects.toThrow();

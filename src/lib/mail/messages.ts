@@ -44,6 +44,10 @@ export const passwordSetupMessage = (b: Brand, to: string, o: { link: string; li
 export const passwordResetMessage = (b: Brand, to: string, o: { link: string; life: string }): MailMessage => renderEmail(T.passwordReset, b, to, o);
 /** The link an Admin emails someone added to the staff, to set up their portal sign-in. It names nobody. */
 export const staffSetupMessage = (b: Brand, to: string, o: { link: string; life: string }): MailMessage => renderEmail(T.staffSetup, b, to, o);
+/** The link to choose a new staff password, to the person who asked on Staff sign in. */
+export const staffPasswordResetMessage = (b: Brand, to: string, o: { link: string; life: string }): MailMessage => renderEmail(T.staffPasswordReset, b, to, o);
+/** The mail of an Admin's reset of a staff member's sign-in, with their new set-up link. It names nobody, and gives no reason. */
+export const staffSigninResetMessage = (b: Brand, to: string, o: { link: string; life: string }): MailMessage => renderEmail(T.staffSigninReset, b, to, o);
 /** To each Admin before the Microsoft certificate expires: the day, whether the portal's email stops too, and where to replace it. */
 export const certificateExpiringMessage = (b: Brand, to: string, o: { day: string; dayShort: string; mailStops: boolean; link: string }): MailMessage =>
   renderEmail(T.certificateExpiring, b, to, o);

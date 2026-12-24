@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
-import { db } from "@/lib/db/client";
+import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { SETUP_CODE_KEY } from "./state";
@@ -24,8 +24,8 @@ export const formatCode = (c: string) => c.match(/.{1,4}/g)!.join("-");
 export const normalizeCode = (input: string) => input.toUpperCase().replace(/[\s-]/g, "");
 export const hashCode = (normalized: string, salt: string) => createHash("sha256").update(`${salt}:${normalized}`).digest("hex");
 
-export async function readStoredCode(): Promise<StoredCode | null> {
-  const [row] = await db.select().from(setting).where(eq(setting.key, SETUP_CODE_KEY));
+export async function readStoredCode(tx?: Tx): Promise<StoredCode | null> {
+  const [row] = await (tx ?? db).select().from(setting).where(eq(setting.key, SETUP_CODE_KEY));
   return (row?.value as StoredCode | undefined) ?? null;
 }
 

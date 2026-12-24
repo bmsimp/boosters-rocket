@@ -6,19 +6,15 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
-import { hashPassword } from "better-auth/crypto";
 import { db, type Tx } from "@/lib/db/client";
 import { staffAuthAccount, staffAuthPasskey, staffAuthSession, staffAuthenticator, staffBackupCode, staffUser } from "@/lib/db/schema";
 import { passkeyOrigin } from "@/lib/auth/passkey-origin";
 import type { VerifiedRegistration } from "@/lib/auth/staff-passkey-check";
 import { secretBox } from "@/lib/crypto/secret-box";
-import { checkBreach } from "@/lib/parents/breach-check";
-import { checkPasswordRule } from "@/lib/parents/password-rule";
 import { takeRateLimit } from "@/lib/parents/rate-limit";
 import { STAFF_ACCOUNT_COPY as COPY } from "./account-copy";
 import { makeStaffBackupCodes } from "./authenticator";
-import { STAFF_SIGNIN_COPY } from "./copy";
-import { MOST_STAFF_PASSWORD } from "./password-signin";
+import { breachSaid, readNewStaffPassword } from "./new-password";
 import { auditMine, contextOfSession, holdMe, no, proved, quietly, type Answer, type Asker, type Me, type MyRow, type No } from "./proof";
 import { isPortalAccount } from "./state";
 import { readStaffRegistration, type StaffRegistration } from "./webauthn-input";
@@ -201,20 +197,14 @@ export async function changeMyPassword(who: Asker, password: unknown, again: unk
   const change = "password_change";
   const stop = (await takeChange(who, change, now)) ?? (await mayChange(who, change, now));
   if (stop) return stop;
-  const refuse = (reason: string, words: string) => refuseChange(who, change, reason, words);
-  if (typeof password !== "string" || typeof again !== "string" || password.length > MOST_STAFF_PASSWORD || again.length > MOST_STAFF_PASSWORD) return refuse("not_a_password", COPY.failed);
-  if (password !== again) return refuse("mismatch", STAFF_SIGNIN_COPY.mismatch);
-  const rule = checkPasswordRule(password);
-  if (!rule.ok) return rule.problem === "too_long" ? refuse("too_long", STAFF_SIGNIN_COPY.tooLong) : refuse("too_short", STAFF_SIGNIN_COPY.tooShort);
-  const breach = await checkBreach(password);
-  if (breach.outcome === "found") return refuse("breached", STAFF_SIGNIN_COPY.breached);
-  const hash = await hashPassword(password);
+  const chosen = await readNewStaffPassword(password, again, COPY.failed);
+  if (!chosen.ok) return refuseChange(who, change, chosen.reason, chosen.said);
   const r = await changing(who, change, { now }, async (tx, me) => {
-    const [row] = await tx.update(staffAuthAccount).set({ password: hash, updatedAt: now }).where(and(eq(staffAuthAccount.userId, me.authUserId), eq(staffAuthAccount.providerId, "credential")))
+    const [row] = await tx.update(staffAuthAccount).set({ password: chosen.hash, updatedAt: now }).where(and(eq(staffAuthAccount.userId, me.authUserId), eq(staffAuthAccount.providerId, "credential")))
       .returning({ id: staffAuthAccount.id });
     if (!row) return { refused: "no_password", said: COPY.notHere };
     const sessionsEnded = await endSessions(tx, me.authUserId);
-    return { made: null, row: { action: "staff.signin.password_change", after: { breachChecked: breach.outcome !== "not_checked", ...(breach.outcome === "not_checked" ? { breachNotChecked: breach.why } : {}), sessionsEnded } } };
+    return { made: null, row: { action: "staff.signin.password_change", after: { ...breachSaid(chosen.notChecked), sessionsEnded } } };
   });
   return said(r, COPY.passwordChanged);
 }

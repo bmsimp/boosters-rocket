@@ -7,6 +7,7 @@ import { pluginsOn } from "@/plugins";
 import { PluginWarnings } from "./plugin-warnings";
 import { SecretExpiryWarning } from "./secret-expiry";
 import { SigninResets } from "./signin-resets";
+import { StaffSigninResets } from "./staff-signin-resets";
 import { TodayBox } from "./today";
 import { PageHeader } from "@/app/components/ui";
 import { duesHomeLines } from "./dues-home";
@@ -44,6 +45,7 @@ export default async function StaffHome() {
       <PluginWarnings warnings={warnings} />
       {/* Every other Admin's sign-in resets of the last 7 days (the sign-in release, slice SI-9a): Admin-only, as the reset is. */}
       {can(e, "Parents.SignInReset.ReadWrite") && <SigninResets viewerStaffId={ctx.staffUserId} />}
+      {can(e, "Staff.Users.ReadWrite") && <StaffSigninResets viewerStaffId={ctx.staffUserId} />}
     </main>
   );
 }

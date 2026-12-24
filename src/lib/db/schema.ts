@@ -1912,7 +1912,7 @@ export const staffAuthPasskey = pgTable("staff_auth_passkey", {
  */
 export const staffSigninToken = pgTable("staff_signin_token", {
   id: uuid("id").primaryKey().defaultRandom(),
-  purpose: text("purpose", { enum: ["setup"] }).notNull(),
+  purpose: text("purpose", { enum: ["setup", "reset"] }).notNull(),
   staffUserId: uuid("staff_user_id").notNull().references(() => staffUser.id, { onDelete: "cascade" }),
   tokenHash: text("token_hash").notNull(),
   createdAt: created(),
