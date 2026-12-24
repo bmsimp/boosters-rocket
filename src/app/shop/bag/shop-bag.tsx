@@ -1,9 +1,9 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { ACTION_FAILED, safely } from "@/app/components/action-error";
+import { safely } from "@/app/components/action-error";
 import { ActionOutcome, Button, Card, EmptyState, LinkButton, List, ListRow, ListTotal, Notice, Select, TextInput } from "@/app/components/ui";
 import { formatMoney } from "@/lib/cents";
-import { readBag, writeBag, type BagPick } from "../browser-bag";
+import { readBag, SHOP_FAILED, writeBag, type BagPick } from "../browser-bag";
 
 type Refused = { ok: false; errors: string[] };
 type Line = { optionId: string; itemName: string; optionName: string; quantity: number; priceCents: number; upTo: number; left: number | null };
@@ -11,7 +11,7 @@ type Bag = { open: false } | { open: true; lines: Line[]; dropped: number; total
 type About = { name: string; email: string; pickupName: string };
 type Pick = { optionId: string; quantity: number };
 const FIELDS = ["name", "email", "pickupName"] as const;
-const failed: Refused = { ok: false, errors: [ACTION_FAILED] };
+const failed: Refused = { ok: false, errors: [SHOP_FAILED] };
 const asSent = (bag: readonly BagPick[]): Pick[] => bag.map(({ optionId, quantity }) => ({ optionId, quantity }));
 
 /** A random id for one press, so one sent twice makes one order. Made by hand: crypto.randomUUID() is missing on a page without https. */
@@ -29,7 +29,7 @@ function newPress(): string {
  */
 export function ShopBag({ price, checkout }: {
   price: (bag: Pick[]) => Promise<{ ok: true; bag: Bag } | Refused>;
-  checkout: (bag: Pick[], stamp: string, about: About, press: string) => Promise<{ ok: true; go: string } | (Refused & { fields?: Partial<About> })>;
+  checkout: (bag: Pick[], stamp: string, about: About, press: string) => Promise<{ ok: true; go: string } | (Refused & { fields?: Partial<About>; again?: true })>;
 }) {
   const [bag, setBag] = useState<Bag | null>(null);
   const [answer, setAnswer] = useState<Refused | null>(null);
@@ -55,6 +55,12 @@ export function ShopBag({ price, checkout }: {
     }
   }, [price]);
   useEffect(() => { start(() => look(true)); }, [look]);
+  // Back from the payment page can show this page as it was left, waiting: it looks in the bag again, for a new order.
+  useEffect(() => {
+    const shown = (e: PageTransitionEvent) => { if (!e.persisted) return; press.current = null; setLeaving(false); setAnswer(null); start(() => look(true)); };
+    window.addEventListener("pageshow", shown);
+    return () => window.removeEventListener("pageshow", shown);
+  }, [look]);
 
   const change = (optionId: string, quantity: number) => {
     if (pending || leaving) return;
@@ -73,6 +79,7 @@ export function ShopBag({ price, checkout }: {
       const r = await safely(() => checkout(lines.map(({ optionId, quantity }) => ({ optionId, quantity })), stamp, about, id), failed);
       if (r.ok) { setLeaving(true); writeBag([]); window.location.assign(r.go); return; }
       if (r === failed) { say(r); return; } // no answer came: the same press may have made its order
+      if ("again" in r && r.again) { say(r); return; }
       press.current = null;
       if ("fields" in r && r.fields) {
         setWrong(r.fields);

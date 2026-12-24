@@ -1,8 +1,9 @@
 "use client";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ACTION_FAILED, safely } from "@/app/components/action-error";
+import { safely } from "@/app/components/action-error";
 import { ActionOutcome, Button, LinkButton } from "@/app/components/ui";
+import { SHOP_FAILED } from "../../browser-bag";
 
 type Checked = { ok: true; message: string } | { ok: false; errors: string[] };
 
@@ -13,7 +14,7 @@ export function CheckAgain({ check, payUrl }: { check: () => Promise<Checked>; p
   const [answer, setAnswer] = useState<Checked | null>(null);
   const focus = useRef<HTMLDivElement>(null);
   const press = () => { if (!pending) start(async () => {
-    const r = await safely(() => check(), { ok: false, errors: [ACTION_FAILED] } as Checked);
+    const r = await safely(() => check(), { ok: false, errors: [SHOP_FAILED] } as Checked);
     setAnswer(r.ok ? null : r);
     if (!r.ok) requestAnimationFrame(() => focus.current?.focus());
     router.refresh();

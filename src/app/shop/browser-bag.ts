@@ -7,6 +7,8 @@ import { useSyncExternalStore } from "react";
  */
 export type BagPick = { itemId: string; optionId: string; quantity: number };
 const KEY = "shop-bag", CHANGED = "shop-bag-changed";
+/** A press that got no answer. The portal's own words tell people to sign out and back in, and a buyer never signed in. */
+export const SHOP_FAILED = "That didn't go through. Check your connection and try again.";
 /** The server checks the same two numbers again (src/lib/store/rules.ts). */
 export const PER_SIZE = 10, LINES = 30;
 
