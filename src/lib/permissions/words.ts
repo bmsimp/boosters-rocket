@@ -32,7 +32,7 @@ export const PERMISSION_WORDS: Record<Permission, string> = {
   "Volunteer.Event.ReadWrite": "Make, change and cancel volunteer events and shifts",
   "Forms.Signature.Read": "See who has signed each form, and download signed forms",
   "Forms.Signature.ReadWrite": "Remind guardians to sign, and start an unfinished form again",
-  "Finance.Credit.ReadWrite": "Add fundraisers, give families equal shares, and use their credit on payments",
+  "Finance.Credit.ReadWrite": "Add fundraisers, give families credit, and use it on payments",
   "Lent.Items.Read": "See what the club lends, and which students have it",
   "Lent.Items.ReadWrite": "Keep the list of what the club lends: add, change and retire items and pieces",
   "Volunteer.Credit.ReadWrite": "Add, remove and correct a family's volunteer credit",
