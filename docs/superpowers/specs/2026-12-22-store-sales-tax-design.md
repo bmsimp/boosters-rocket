@@ -1,6 +1,7 @@
 # Sales tax on Stripe and Square store orders — design
 
-**Status:** approved by the owner on 2026-12-22 (his answer is in section 9). T1 is built, but for its two sandbox orders.
+**Status:** approved by the owner on 2026-12-22 (his answer is in section 9). T1 is built, but for its two sandbox orders. T2 is
+built (issue #461), but for its taxed sandbox payment.
 **Issue:** [#349](https://github.com/bmsimp/boosters-rocket/issues/349). Research: [#317](https://github.com/bmsimp/boosters-rocket/issues/317), section 3a.
 **Builds on:** `2026-11-29-store-plugin-design.md`, sections 1, 2 and 4 (Square, Stripe and the way back).
 **Changes, once built:** that spec's Tax row. Square's tax is asked for, not assumed, and Stripe Tax is an Admin's
@@ -18,7 +19,7 @@ A club that charges sales tax has it added on the service's own page, before the
 how much it was, and shows it to the family and to staff. The portal never works tax out, and never says whether a
 club owes any.
 
-**Today:** the Stripe checkout never asks for tax, so no order carries it, even for a club with Stripe Tax on. The
+**Before T1 and T2:** the Stripe checkout never asks for tax, so no order carries it, even for a club with Stripe Tax on. The
 Square checkout expects Square to add each item's own tax but doesn't ask it to, and Square's documentation doesn't say
 what a payment link does then. The family's order page says tax was added on the payment page either way.
 
@@ -83,7 +84,8 @@ in its catalog. The check of each line's price stays: that price is before tax.
 
 **Which address, for a pickup order.** Stripe goes by the billing address the buyer types. A buyer from the next town
 may be charged that town's rate, or none. Stripe lets a product carry a place of its own (`performance_location`) when
-its tax code allows one. General goods do. Whether clothing does isn't settled, and slice T2 finds out. The club sets it
+its tax code allows one. General goods do. So do Stripe's clothing codes, by its
+list of [tax codes](https://docs.stripe.com/tax/tax-codes) (read 2026-12-24); the owner's check tries one. The club sets it
 in Stripe, on the product, and the portal only points there.
 
 ## 5. What the portal keeps

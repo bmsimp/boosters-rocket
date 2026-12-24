@@ -2878,6 +2878,8 @@ export const storeOrderLine = pgTable("store_order_line", {
  * The club's key is sealed under `stripe:key`, and the signing secret of the webhook endpoint the portal made on the
  * account under `stripe:webhook`; neither is ever shown, returned by a view, logged or audited. `state_hash` and
  * `refusal` were the relay connect's, no longer written: a connect clears them.
+ * `sales_tax` is the club's choice to have Stripe add sales tax to its orders (the store sales tax spec, slice T2). It
+ * belongs to the account: a connect and Disconnect both leave it off.
  * Not keyed by a QuickBooks id. Kept (KEPT_TABLES): it is the connection, cleared by Disconnect.
  */
 export const stripeConnection = pgTable("stripe_connection", {
@@ -2891,6 +2893,7 @@ export const stripeConnection = pgTable("stripe_connection", {
   webhookEndpointId: text("webhook_endpoint_id"),
   webhookSecretCiphertext: text("webhook_secret_ciphertext"),
   webhookSecretKeyId: text("webhook_secret_key_id"),
+  salesTax: boolean("sales_tax").notNull().default(false), // an Admin's choice: orders ask Stripe Tax for sales tax
   connectedAt: timestamp("connected_at", { withTimezone: true }),
   connectedBy: uuid("connected_by"),                 // staff_user.id
   stateHash: text("state_hash"),
