@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { lentItem, lentLoan, lentPiece, setting } from "@/lib/db/schema";
+import { lentItem, lentLoan, lentPiece, requirement, requirementCover, setting } from "@/lib/db/schema";
 import { PARTS_SETTING, partsInUse } from "@/lib/settings/parts";
 import { clubToday } from "@/lib/settings/club";
 import type { LentOwner, LentSort, LentState } from "@/lib/lent/rules";
@@ -31,6 +31,33 @@ export async function seedLoan(pieceId: string, studentQboId: string, by: string
 }
 export async function endLoan(loanId: string, by: string): Promise<void> {
   await db.update(lentLoan).set({ endedOn: await clubToday(), endedHow: "returned", endedBy: by }).where(eq(lentLoan.id, loanId));
+}
+
+/** A piece lost by the student who has it on this loan, as Mark as lost leaves it (src/lib/lent/lost.ts). */
+export async function seedLost(loanId: string, by: string): Promise<void> {
+  const [l] = await db.update(lentLoan).set({ endedOn: await clubToday(), endedHow: "lost", endedBy: by, updatedAt: new Date() }).where(eq(lentLoan.id, loanId)).returning({ pieceId: lentLoan.pieceId });
+  await db.update(lentPiece).set({ state: "lost" }).where(eq(lentPiece.id, l!.pieceId));
+}
+
+/** This family's part of the lost pieces seedTwoFamilies() gives both: the payment it was asked for. */
+export type FamilyLost = { loanId: string; requirementId: string; title: string; owed: string; markers: string[]; staffOnly: string[] };
+/**
+ * A piece each family's first student lost, which the family was asked to pay for: the payment's title and amount are its
+ * family's alone, and what staff know of the piece (its size, serial number, note and what one costs) reaches no parent.
+ */
+export async function seedTwoFamilyLost(stepId: string, staffId: string, a: { studentQboId: string }, b: { studentQboId: string }): Promise<{ a: FamilyLost; b: FamilyLost }> {
+  const one = async (title: string, tag: string, cents: number, owed: string, studentQboId: string): Promise<FamilyLost> => {
+    const size = `Size ${tag}1`, serial = `Serial ${tag}2`, note = `Left on the bus ${tag}3`;
+    const { itemId, pieces } = await seedLentItem(title.replace(/ \d+$/, ""), ["77"], { size, staffNote: note }), pieceId = pieces["77"]!;
+    await db.update(lentItem).set({ replacementCents: 912_345 }).where(eq(lentItem.id, itemId));
+    await db.update(lentPiece).set({ serialNumber: serial }).where(eq(lentPiece.id, pieceId));
+    const loanId = await seedLoan(pieceId, studentQboId, staffId);
+    await seedLost(loanId, staffId);
+    const [r] = await db.insert(requirement).values({ stepId, kind: "payment", title, required: true, appliesTo: "student", covers: "chosen", owedCents: cents, lentLoanId: loanId, position: 96 }).returning({ id: requirement.id });
+    await db.insert(requirementCover).values({ requirementId: r!.id, studentId: await studentRecord(studentQboId) });
+    return { loanId, requirementId: r!.id, title, owed, markers: [title, r!.id, owed, loanId, pieceId], staffOnly: [size, serial, note, "$9,123.45", loanId, pieceId] };
+  };
+  return { a: await one("Quillfeather gauntlet QA99 77", "QA99", 6137, "$61.37", a.studentQboId), b: await one("Wrenhallow epaulet QB99 77", "QB99", 5823, "$58.23", b.studentQboId) };
 }
 
 /** This family's part of what the club lends in seedTwoFamilies(). */

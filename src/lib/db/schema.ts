@@ -1077,14 +1077,17 @@ export const requirement = pgTable("requirement", {
   formReminders: jsonb("form_reminders").$type<FormReminders>(), // the form kind only: when reminders go (staff Forms page); null for none
   question: jsonb("question").$type<QuestionSetting>(), // a question, always: its line of help and its choices (src/lib/seasons/question.ts)
   returnOf: text("return_of", { enum: ["everything", "uniform", "instrument"] }), // bringing back lent items, always: which sort of item it asks for (src/lib/lent/return-rules.ts)
+  lentLoanId: uuid("lent_loan_id").references(() => lentLoan.id, { onDelete: "restrict" }), // payment only: the loan of a lost piece its student's family is asked to pay for, asked once at most (src/lib/lent/lost.ts); null for every other
   createdAt: created(),
   updatedAt: updated(),
 }, (t) => [
   index("requirement_step_ix").on(t.stepId, t.position),
+  uniqueIndex("requirement_lent_loan_uq").on(t.lentLoanId),
   check("requirement_owed_cents", sql`${t.owedCents} is null or (${t.kind} = 'payment' and ${t.owedCents} > 0)`),
   check("requirement_count_invoices_from", sql`${t.countInvoicesFrom} is null or ${t.kind} = 'payment'`),
   check("requirement_question", sql`(${t.kind} = 'question') = (${t.question} is not null)`),
   check("requirement_return_of", sql`(${t.kind} = 'return') = (${t.returnOf} is not null)`),
+  check("requirement_lent_loan", sql`${t.lentLoanId} is null or ${t.kind} = 'payment'`),
 ]);
 
 /**

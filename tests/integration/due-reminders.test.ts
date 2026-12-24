@@ -20,7 +20,7 @@ import { FIGURES_TELL_MS } from "@/lib/seasons/due-reminder-rules";
 import { accountingOff, resetDb, seedStaff, seedWorkingMail, untilALockIsAwaited } from "../helpers/db";
 import { seedDuesPayment } from "../helpers/dues";
 import { seedUse } from "../helpers/fundraising";
-import { endLoan, lending, seedLentItem, seedLoan } from "../helpers/lent";
+import { endLoan, lending, seedLentItem, seedLoan, seedLost } from "../helpers/lent";
 import { ageMoney } from "../helpers/money";
 import { FAMILY_A, FAMILY_B, seedTwoFamilies, type SeededParent } from "../helpers/parent";
 import { TRIP_DEPOSIT_ITEM } from "../helpers/season";
@@ -522,6 +522,18 @@ describe("the reminders before a lent piece goes back", () => {
     expect(to(a)[0]!.subject).toBe(`Due Wednesday, March 24, 2027: ${BRING}`);
     expect(to(a)[0]!.text).toContain(LINE);
     expect((await db.select().from(pushSend)).map((p) => [p.kind, p.path])).toEqual([["due", "/season"]]);
+  });
+
+  it("leaves a piece lost before the send out of both: its own line and the requirement's", async () => {
+    const { a, staff, jacket, horn } = await jacketAndHorn();
+    await ask();
+    await seedLost(jacket, staff);
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 1, failed: 0 });
+    expect(to(a)[0]!.text).toContain(HORN);
+    for (const never of ["Marching jacket", BRING, "lost"]) expect(to(a)[0]!.text).not.toContain(never);
+    await db.delete(requirementReminder); mail.outbox.length = 0;
+    await seedLost(horn, staff);
+    expect(await sendDueReminders(at(WAKE))).toEqual({ sent: 0, failed: 0 });
   });
 
   it("tells each family of its own student and count alone, when both are owed the same requirement on the same day", async () => {

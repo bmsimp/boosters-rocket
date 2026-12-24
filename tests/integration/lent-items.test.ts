@@ -370,6 +370,6 @@ describe("the pages", () => {
     const { itemId, pieces: p } = await seedLentItem("Marching jacket", ["114"]);
     for (const id of ["x", crypto.randomUUID(), p["114"]!]) expect(await pageOutcome(LentItemPage, { params: { itemId: id } }), id).toEqual({ notFound: true });
     for (const id of ["x", crypto.randomUUID(), itemId]) expect(await pageOutcome(LentPiecePage, { params: { pieceId: id } }), id).toEqual({ notFound: true });
-    for (const html of [await renderPage(LentItemsPage), await itemPage(itemId), await piecePage(p["114"]!)]) expect(html).not.toMatch(/Mark as lost|Bill |remind/i);
+    for (const html of [await renderPage(LentItemsPage), await itemPage(itemId), await piecePage(p["114"]!)]) expect(html).not.toMatch(/Mark as lost|Bill |remind/i); // nobody has it, so it can't be lost
   });
 });

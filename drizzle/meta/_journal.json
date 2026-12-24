@@ -813,6 +813,13 @@
       "when": 1798124784684,
       "tag": "0115_requirement_return",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1798132932573,
+      "tag": "0116_requirement_lent_loan",
+      "breakpoints": true
     }
   ]
 }

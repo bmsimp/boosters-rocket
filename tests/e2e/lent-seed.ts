@@ -2,7 +2,7 @@ import type postgres from "postgres";
 
 /**
  * What the club lends in the browser seed (scripts/seed-e2e.ts; docs/agents/lent-items.md), with fixed ids so the specs
- * can open each page: 24 marching jackets, some lent (one late), one set aside and one lost; a trombone lent to the
+ * can open each page: 24 marching jackets, some lent (one late), one set aside and one lost (107, by the student who has 101); a trombone lent to the
  * second family's Wolfgang alone, whose name and note Zelda's Quetzalcoatl family must never see (OTHER_FAMILIES,
  * tests/e2e/parent-session.spec.ts); the school's tuba, lent to Zelda's Yaretzi; an item with no pieces yet, and a retired one.
  */
@@ -16,6 +16,8 @@ export const E2E_LENT = {
   setAside: "1e470000-0000-4000-8000-000000000105",
   ready: "1e470000-0000-4000-8000-000000000106",
   late: "1e470000-0000-4000-8000-000000000102",
+  /** Jacket 107, lost, with the loan that ended so. */
+  lost: "1e470000-0000-4000-8000-000000000107",
   secondsTrombone: "1e470000-0000-4000-8000-0000000000b1",
   /** The tuba Zelda's Yaretzi has, back in 20 days: her family's own. */
   ownTuba: "1e470000-0000-4000-8000-0000000000b2",
@@ -40,4 +42,6 @@ export async function storeLent(tx: postgres.TransactionSql, staffId: string, st
     (${l.late}, ${await studentOf("E2E-S1")}, current_date - 90, current_date - 14, ${staffId}),
     (${l.secondsTrombone}, ${await studentOf("E2E-S3")}, current_date - 60, current_date + 21, ${staffId}),
     (${l.ownTuba}, ${await studentOf("E2E-S2")}, current_date - 60, current_date + 20, ${staffId})`;
+  await tx`INSERT INTO lent_loan (piece_id, student_id, lent_on, lent_by, ended_on, ended_how, ended_by) VALUES
+    (${l.lost}, ${await studentOf("E2E-S1")}, current_date - 90, ${staffId}, current_date - 10, 'lost', ${staffId})`;
 }

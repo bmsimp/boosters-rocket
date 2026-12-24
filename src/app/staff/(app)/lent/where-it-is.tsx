@@ -3,9 +3,10 @@ import { CalendarDate, StatusBadge } from "@/app/components/ui";
 
 const STATE = { set_aside: "Set aside", lost: "Lost", retired: "Retired" } as const;
 
-/** Where a piece is, in words: who has it, ready to lend, or why it can't be lent. */
-export function WhereItIs({ piece: p }: { piece: Pick<PieceRow, "state" | "lentTo"> }) {
+/** Where a piece is, in words: who has it, ready to lend, or why it can't be lent. `lastWith`: who had a lost piece last, on its own page. */
+export function WhereItIs({ piece: p, lastWith }: { piece: Pick<PieceRow, "state" | "lentTo">; lastWith?: string }) {
   if (p.lentTo) return <>Lent to {p.lentTo.student}{!p.lentTo.active && ", no longer active"}</>;
+  if (p.state === "lost" && lastWith) return <>Lost. {lastWith} had it last.</>;
   return p.state === "ready" ? <>Ready to lend</> : <StatusBadge tone="neutral">{STATE[p.state]}</StatusBadge>;
 }
 
