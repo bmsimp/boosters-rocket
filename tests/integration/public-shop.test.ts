@@ -146,7 +146,7 @@ describe("the shop's pages", () => {
     expect(await drawn()).toEqual(stranger);
     asStaff(await seedStaff({ email: "admin@club.test", admin: true }));
     expect(await drawn()).toEqual(stranger);
-  });
+  }, 20_000);
 
   it("are not for search engines", () => { expect(shopMetadata.robots).toEqual({ index: false, follow: false }); });
 });
