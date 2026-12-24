@@ -1886,12 +1886,12 @@ test("shipping on Square and Stripe, for the owner to look at", async ({ page, c
       for (const scheme of SCHEMES) {
         await page.emulateMedia({ colorScheme: scheme });
         await page.goto("/store/bag");
-        await page.getByText("Ship it", { exact: true }).click();
+        await page.getByRole("radio", { name: /^Ship it/ }).check();
         await expect(page.getByLabel("ZIP code")).toBeVisible();
         await expect(page.getByRole("button", { name: new RegExp(`^Pay .*on ${name}$`) })).toBeVisible();
         await picture(`${service}-ship-bag-${scheme}`);
         await page.goto(`/store/orders/${order}`);
-        await expect(page.getByText("12 Example Street")).toBeVisible();
+        await expect(page.getByText("12 Example Street").first()).toBeVisible();
         await picture(`${service}-ship-order-${scheme}`);
       }
       await clearOrder();
