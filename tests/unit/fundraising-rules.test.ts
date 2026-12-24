@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { comesOff, evenSplit, type OwingLine, typedCredit } from "@/lib/fundraising/rules";
-import { leftOn, partStanding } from "@/lib/seasons/by-hand";
+import { offTheDues } from "@/lib/dues/rules";
+import { extraOn, leftOn, partStanding } from "@/lib/seasons/by-hand";
 
 /** The sums of fundraising credit (docs/agents/fundraising.md): the pages and the server both use these. */
 describe("the even split", () => {
@@ -57,5 +58,29 @@ describe("what is left on a payment, and its words", () => {
     expect(partStanding(r, { credit: others(15000) }, "parent")).toEqual({ met: true, words: "Paid" });
     expect(partStanding(r, { credit: { cents: 12000, byOthers: 10000 } }, "parent")).toEqual({ met: false, words: "$30.00 owed", creditCents: 2000 });
     expect(partStanding(r, { credit: others(15000) }, "staff")).toEqual({ met: true, words: "Paid with fundraising credit" });
+  });
+});
+
+describe("what is extra on a payment", () => {
+  const own = (cents: number) => ({ cents, byOthers: 0 }), none = { markedCents: 0, afterWaiverCents: 0 };
+  it("is the mark, the credit and what was paid online, less the amount, and never more than was paid online", () => {
+    expect(extraOn(15000, { paid: own(6000) }, { ...none, markedCents: 10000 })).toBe(1000);
+    expect(extraOn(15000, { paid: own(6000) }, { ...none, markedCents: 15000 })).toBe(6000);
+    expect(extraOn(15000, { paid: own(6000) }, { ...none, markedCents: 90000 })).toBe(6000);
+    expect(extraOn(15000, { paid: own(6000), credit: own(5000) }, { ...none, markedCents: 9000 })).toBe(5000);
+    expect(extraOn(8000, { paid: own(10000) }, none)).toBe(2000);
+    expect(extraOn(15000, { paid: own(15000) }, none)).toBe(0);
+    expect(extraOn(15000, { credit: own(15000) }, { ...none, markedCents: 15000 })).toBe(0);
+  });
+  it("is what came in after a waiver, and nothing with no amount set", () => {
+    expect(extraOn(15000, { paid: own(9000) }, { ...none, afterWaiverCents: 6000 })).toBe(6000);
+    expect(extraOn(null, { paid: own(9000) }, { markedCents: 9000, afterWaiverCents: 9000 })).toBe(0);
+  });
+});
+
+describe("what a refund took off the dues", () => {
+  it("is nothing until what was paid over the dues has gone back, and never more than the dues", () => {
+    const p = { duesCents: 15000, takenCents: 15400 };
+    for (const [refundedCents, off] of [[0, 0], [400, 0], [401, 1], [5400, 5000], [15400, 15000]] as const) expect(offTheDues({ ...p, refundedCents }), String(refundedCents)).toBe(off);
   });
 });

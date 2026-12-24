@@ -13,7 +13,7 @@ export type MenuEntry = ({ kind: "link" } & MenuLink) | ({ kind: "group" } & Men
 
 type Rule = MenuLink & { when: (e: Effective) => boolean };
 const holds = (p: Permission) => (e: Effective) => can(e, p);
-/** The core's groups and their pages. The Money group holds only pages that come and go: a plugin's (QuickBooks': Balances, Reconciliation) and Fundraising (src/lib/fundraising/menu.ts). */
+/** The core's groups and their pages. The Money group holds only pages that come and go: a plugin's (QuickBooks': Balances, Reconciliation), Dues payments (src/lib/dues/menu.ts) and Fundraising (src/lib/fundraising/menu.ts). */
 const groups: { label: StaffMenuGroup; links: Rule[] }[] = [
   { label: "Families", links: [
     { href: "/staff/roster", label: "Roster", when: holds("Roster.Read") },
@@ -60,7 +60,7 @@ function withPlugins(label: StaffMenuGroup, core: readonly Rule[], plugin: Plugi
  * there only for someone who may open the page it leads to; a group with none is left out. Settings leads to the
  * Overview, or straight to someone's one item when they may not open the Overview (settingsHome()), and is current on
  * every page under /staff/settings. `plugin`: the entries of the plugins that are on (pluginMenu()); with none, no
- * plugin's page is offered, and the Money group is left out unless the club has Fundraising. Pure, so the layout and the tests read
+ * plugin's page is offered, and the Money group is left out unless the club has Dues payments or Fundraising. Pure, so the layout and the tests read
  * the same menu.
  */
 export function staffMenu(e: Effective, plugin: PluginEntries): MenuEntry[] {

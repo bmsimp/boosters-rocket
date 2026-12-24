@@ -109,7 +109,7 @@ export type CreditOn = {
   stamp: string;
 };
 /** How a payment stands beside its marks, for the same page: by the subject's id as text. */
-export type CreditOnPayment = { uses: Map<string, CreditOn[]>; /** What is left to pay, by hand; empty otherwise. */ left: Map<string, number>; ids: ReturnType<typeof cameOffFor>[] };
+export type CreditOnPayment = { uses: Map<string, CreditOn[]>; ids: ReturnType<typeof cameOffFor>[] };
 
 const putStamp = (u: Pick<UseRow, "id" | "cents">, thenOwedCents: number | null) => stampOf(["put_back", u.id, u.cents, thenOwedCents]);
 
@@ -122,23 +122,22 @@ async function owedOn(r: RequirementRow, tx?: Tx) {
     const id = cameOffFor(u), used = credit.get(pairKey(r.id, id));
     return !byHand || settled.has(String(id)) ? null : leftOn(r.owedCents!, { paid: paid.get(pairKey(r.id, id)), credit: { cents: (used?.cents ?? 0) - u.cents, byOthers: 0 } });
   };
-  return { paid, credit, byHand, less };
+  return { less };
 }
 
 /** The credit used on one payment, for staff who may see its progress. */
 export async function creditOnPayment(requirementId: string): Promise<CreditOnPayment> {
   const [r] = await db.select().from(requirement).where(eq(requirement.id, requirementId));
-  if (!r) return { uses: new Map(), left: new Map(), ids: [] };
+  if (!r) return { uses: new Map(), ids: [] };
   const rows = await db.select({ use: fundraisingUse, familyName: family.name }).from(fundraisingUse).innerJoin(family, eq(family.id, fundraisingUse.familyId))
     .where(and(eq(fundraisingUse.requirementId, r.id), eq(fundraisingUse.state, "used"))).orderBy(asc(fundraisingUse.createdAt), asc(fundraisingUse.id));
-  const { paid, credit, byHand, less } = await owedOn(r);
-  const uses = new Map<string, CreditOn[]>(), prefix = `${r.id}|`;
+  const { less } = await owedOn(r);
+  const uses = new Map<string, CreditOn[]>();
   for (const { use, familyName } of rows) {
     const key = String(cameOffFor(use)), thenOwedCents = less(use);
     uses.set(key, [...(uses.get(key) ?? []), { id: use.id, cents: use.cents, familyName: recordNameWords(familyName, "family"), thenOwedCents, stamp: putStamp(use, thenOwedCents) }]);
   }
-  const left = !byHand ? new Map<string, number>() : new Map([...new Set([...paid.keys(), ...credit.keys()])].map((key) => [key.slice(prefix.length), leftOn(r.owedCents!, { paid: paid.get(key), credit: credit.get(key) })]));
-  return { uses, left, ids: rows.map((x) => cameOffFor(x.use)) };
+  return { uses, ids: rows.map((x) => cameOffFor(x.use)) };
 }
 
 /** Marks a use put back; its family's balance then has it again. */

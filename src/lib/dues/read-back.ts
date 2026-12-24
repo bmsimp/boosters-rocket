@@ -4,11 +4,12 @@
 // own plugin, on or not, so a payment open when QuickBooks was turned on or the store moved is still read to its end. It
 // reads every family's payments, so no parent code may import it (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts).
 import "server-only";
-import { and, eq, gt, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, lt, lte, or } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { duesPayment } from "@/lib/db/schema";
 import { installedPlugin } from "@/plugins/index";
 import { applyDues } from "./apply";
+import { paidToLookAt } from "./looks";
 import { DUES_OPEN_MS } from "./rules";
 
 /** At most this many ids are asked of a plugin at once. */
@@ -36,11 +37,18 @@ export async function readDuesAgain(pluginKey: string, providerRefs: readonly st
   return changed;
 }
 
-/** The payments the worker still reads: every one open or clearing, and paid ones of the last 60 days. */
-const stillRead = (now: Date) => or(inArray(duesPayment.state, ["open", "clearing"]), and(eq(duesPayment.state, "paid"), gt(duesPayment.paidAt, new Date(now.getTime() - REFUNDS_MS))));
+/**
+ * The payments the worker still reads: every one open or clearing, paid ones of the last 60 days, and an older paid one
+ * while it needs a person, so a late refund still settles it.
+ */
+async function stillRead(now: Date) {
+  const since = new Date(now.getTime() - REFUNDS_MS), old = and(eq(duesPayment.state, "paid"), lte(duesPayment.paidAt, since));
+  const anyOld = (await db.select({ id: duesPayment.id }).from(duesPayment).where(old).limit(1)).length > 0, look = anyOld ? await paidToLookAt() : [];
+  return or(inArray(duesPayment.state, ["open", "clearing"]), and(eq(duesPayment.state, "paid"), gt(duesPayment.paidAt, since)), look.length > 0 ? inArray(duesPayment.id, look) : undefined);
+}
 
 export async function anyDuesToRead(now: Date): Promise<boolean> {
-  return (await db.select({ id: duesPayment.id }).from(duesPayment).where(stillRead(now)).limit(1)).length > 0;
+  return (await db.select({ id: duesPayment.id }).from(duesPayment).where(await stillRead(now)).limit(1)).length > 0;
 }
 
 /**
@@ -48,7 +56,7 @@ export async function anyDuesToRead(now: Date): Promise<boolean> {
  * is closed only once its service says nothing can be paid on it.
  */
 export async function readBackDues(now = new Date()): Promise<{ asked: number; changed: number; failed: number }> {
-  const rows = await db.select({ plugin: duesPayment.plugin, ref: duesPayment.providerRef }).from(duesPayment).where(and(isNotNull(duesPayment.providerRef), stillRead(now)));
+  const rows = await db.select({ plugin: duesPayment.plugin, ref: duesPayment.providerRef }).from(duesPayment).where(and(isNotNull(duesPayment.providerRef), await stillRead(now)));
   let asked = 0, changed = 0, failed = 0;
   const byPlugin = new Map<string, string[]>();
   for (const r of rows) byPlugin.set(r.plugin, [...(byPlugin.get(r.plugin) ?? []), r.ref!]);

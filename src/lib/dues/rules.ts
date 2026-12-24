@@ -33,5 +33,12 @@ export function typedCents(text: string): number | null {
   return m ? Number(m[1]!.replaceAll(",", "")) * 100 + Number((m[2] ?? "").padEnd(2, "0")) : null;
 }
 
+/**
+ * What a payment given back in part took off its dues: what was paid over the dues, such as a fee, goes back first and
+ * comes off no line.
+ */
+export const offTheDues = (p: { duesCents: number; takenCents: number | null; refundedCents: number }): number =>
+  p.refundedCents === 0 ? 0 : Math.min(Math.max(p.duesCents - ((p.takenCents ?? 0) - p.refundedCents), 0), p.duesCents);
+
 /** What a line is for: "Band camp fee, for Maya", or the title alone for one the family owes. */
 export const lineWords = (title: string, forName: string | null): string => (forName === null ? title : `${title}, for ${forName}`);
