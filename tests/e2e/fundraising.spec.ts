@@ -208,10 +208,18 @@ test("By family is turned on past its tax warning, credits are typed and given, 
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(mine).toHaveValue("60");
   await expect(foot.getByText("$814.50 stays with the club.")).toBeVisible();
+  // Another Admin chooses equal shares meanwhile: refused, and the form stays with what was typed.
+  await sql`UPDATE setting SET value = ${sql.json({ way: "equal" })} WHERE key = 'fundraising.credit'`;
+  await page.getByRole("button", { name: "Give 2 credits" }).click();
+  await dialog.getByRole("button", { name: "Give 2 credits" }).click();
+  await expect(dialog.getByText("How the club gives credit was changed, so nothing was given. Reload the page.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(mine).toHaveValue("60");
+  await sql`UPDATE setting SET value = ${sql.json({ way: "family" })} WHERE key = 'fundraising.credit'`;
   await page.getByRole("button", { name: "Give 2 credits" }).click();
   await dialog.getByRole("button", { name: "Give 2 credits" }).click();
   await expect(title).toHaveText(NAME);
-  await expect(page.getByText("2 credits given, $85.50 in all.")).toBeVisible();
+  await expect(page.getByText("Credits given: $85.50 to 2 families so far.")).toBeVisible();
   await expect(page.locator("main")).not.toContainText(/\bshare/i);
   await pictures(page, "family-given", project);
   await plain(page);

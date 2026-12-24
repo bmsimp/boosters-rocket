@@ -3,7 +3,7 @@ import { startTransition, useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { usePageAnswer } from "@/app/components/page-answer";
-import { ActionOutcome, BulkSelect, Button, Card, ConfirmDialog, DataTable, Select, TextInput, useBulkSelection, type Column } from "@/app/components/ui";
+import { ActionOutcome, BulkSelect, Button, Card, ConfirmDialog, DataTable, EmptyState, Select, TextInput, useBulkSelection, type Column } from "@/app/components/ui";
 import { isSelected } from "@/app/components/ui/selection";
 import { formatMoney } from "@/lib/cents";
 import { typedCents } from "@/lib/dues/rules";
@@ -16,7 +16,7 @@ const failed: Done = { ok: false, errors: [ACTION_FAILED] };
 
 export type FundraiserStart = { name: string; heldOn: string; raised: string };
 
-/** A fundraiser: a new one opens its page, where its shares are given; a change says what it did here. */
+/** A fundraiser: a new one opens its page, where credit is given from it; a change says what it did here. */
 export function FundraiserForm({ id, initial, today, label, save }: { id: string; initial: FundraiserStart; today: string; label: string; save: (f: FundraiserStart) => Promise<Done> }) {
   const router = useRouter();
   const [f, setF] = useState(initial);
@@ -77,16 +77,19 @@ type FamilyBox = { id: string; name: string; students: string };
 
 /**
  * A credit for each family (By family): what the boxes come to and what stays with the club are kept in reach at the
- * foot as they are typed. An empty box gives nothing. What was typed is held here by the family, so a refusal, which
- * draws the page again with what is true now, keeps it.
+ * foot as they are typed. An empty box gives nothing. What was typed is held here by the family, so a refusal keeps it:
+ * one that says the figures changed draws them again (`redraw`), and names any family that left the list with an amount
+ * typed; any other leaves the page as it is, since drawing it again could take the form away.
  */
 export function CreditsForm({ fundraiserId, name, leftCents, families, stamp, give }: { fundraiserId: string; name: string; leftCents: number; families: FamilyBox[]; stamp: string;
-  give: (typed: { familyId: string; amount: string }[], stamp: string) => Promise<Done> }) {
+  give: (typed: { familyId: string; amount: string }[], stamp: string) => Promise<Done & { redraw?: boolean }> }) {
   const router = useRouter();
-  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [typed, setTyped] = useState<Record<string, { name: string; amount: string }>>({});
+  const [given, setGiven] = useState(false); // on the way to the fundraiser's page
   const [checked, setChecked] = useState(false); // a press found something wrong: say it at the boxes until it is put right
   const [refused, setRefused] = useState<Done | null>(null);
-  const boxes = families.map((f) => ({ ...f, amount: typed[f.id] ?? "", cents: typedCredit(typed[f.id] ?? "") }));
+  const boxes = families.map((f) => ({ ...f, amount: typed[f.id]?.amount ?? "", cents: typedCredit(typed[f.id]?.amount ?? "") }));
+  const gone = given ? [] : Object.entries(typed).filter(([id, t]) => t.amount.trim() !== "" && !families.some((f) => f.id === id)).map(([, t]) => t.name);
   const giving = boxes.filter((b) => b.cents !== null && b.cents > 0), total = giving.reduce((n, b) => n + b.cents!, 0);
   const wrong = boxes.filter((b) => b.cents === null), over = total > leftCents;
   const problem = wrong.length > 0 ? "Check the credits marked above." : over ? `These credits come to ${formatMoney(total)}. Only ${formatMoney(leftCents)} is left to give.`
@@ -95,30 +98,31 @@ export function CreditsForm({ fundraiserId, name, leftCents, families, stamp, gi
   const label = giving.length === 0 ? "Give credits" : `Give ${giving.length} ${giving.length === 1 ? "credit" : "credits"}`;
   const boxId = (id: string) => `credit-${id}`;
   const check = () => { setRefused(null); setChecked(true); const at = wrong[0] ?? giving[0] ?? boxes[0]; if (at) document.getElementById(boxId(at.id))?.focus(); };
-  const change = (id: string) => (e: { target: { value: string } }) => { const v = e.target.value; setTyped((old) => ({ ...old, [id]: v })); setRefused(null); if (wrong.length === 0) setChecked(false); };
+  const change = ({ id, name: called }: FamilyBox) => (e: { target: { value: string } }) => { const v = e.target.value; setTyped((old) => ({ ...old, [id]: { name: called, amount: v } })); setRefused(null); if (wrong.length === 0) setChecked(false); };
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (problem) check(); }}>
-      <Card description="An empty box gives that family nothing.">
+      {families.length === 0 && !given ? <EmptyState title="Every family has a credit from this fundraiser." /> : <Card description="An empty box gives that family nothing.">
         <DataTable caption="A credit for each family" captionHidden rows={boxes} rowKey={(b) => b.id} columns={[
           { key: "family", header: "Family", rowHeader: true, cell: (b) => <>{b.name}{b.students && <span className="when">{b.students}</span>}</> },
           { key: "credit", header: "Credit", cell: (b) => (
             <TextInput id={boxId(b.id)} className="credit-box" label={<span className="visually-hidden">Credit, {b.name}{b.students && `, ${b.students}`}</span>} inputMode="decimal" maxLength={20} autoComplete="off"
-              value={b.amount} onChange={change(b.id)} error={checked && b.cents === null ? "Enter dollars and cents, such as 100.00." : undefined} />) },
+              value={b.amount} onChange={change(b)} error={checked && b.cents === null ? "Enter dollars and cents, such as 100.00." : undefined} />) },
         ]} />
-      </Card>
-      <div className="credits-foot">
+      </Card>}
+      {(families.length > 0 || refused || given) && <div className="credits-foot">
         {said && <ActionOutcome state={refused ?? { ok: false, errors: [said] }} />}
-        {!(said && over) && <p>These credits come to <b className="num">{formatMoney(total)}</b>. {over ? <><b className="num">{formatMoney(total - leftCents)}</b> more than is left.</> : <><b className="num">{formatMoney(leftCents - total)}</b> stays with the club.</>}</p>}
-        {problem ? <Button type="submit" size="lg">{label}</Button> : (
+        {gone.length > 0 && <p>No longer listed, so left out: {gone.join(", ")}.</p>}
+        {families.length > 0 && !(said && over && !refused) && <p>These credits come to <b className="num">{formatMoney(total)}</b>. {over ? <><b className="num">{formatMoney(total - leftCents)}</b> more than is left.</> : <><b className="num">{formatMoney(leftCents - total)}</b> stays with the club.</>}</p>}
+        {families.length === 0 ? null : problem ? <Button type="submit" size="lg">{label}</Button> : (
           <ConfirmDialog label={label} title={`Give credits from ${name}?`} variant="filled" size="lg" busyLabel="Giving…" answerHere={false}
             consequence={`${counted(giving.length, "family")} ${giving.length === 1 ? "gets" : "get"} ${formatMoney(total)} of credit in all.`}
             act={async () => {
               const r = await give(giving.map((b) => ({ familyId: b.id, amount: b.amount })), stamp);
-              if (r.ok) router.push(`/staff/fundraising/${fundraiserId}?was=given`); else { setRefused(r); router.refresh(); }
+              if (r.ok) { setGiven(true); router.push(`/staff/fundraising/${fundraiserId}?was=given`); } else { setRefused(r); if (r.redraw) router.refresh(); }
               return r;
             }} />
         )}
-      </div>
+      </div>}
     </form>
   );
 }

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { asc, eq, like } from "drizzle-orm";
-import { asParent, asStaff, pageOutcome, renderPage, signedOut, withoutIds, type Page } from "../helpers/signed-in";
+import { asParent, asStaff, renderPage, signedOut, withoutIds, type Page } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
 import { auditLog, family, fundraiser, fundraisingCredit, fundraisingUse, role, roleAssignment, roleRule } from "@/lib/db/schema";
 import { familyBalances, loadCreditsPage, loadFundraiser, loadGivePage } from "@/lib/fundraising/fundraisers";
@@ -139,8 +139,9 @@ describe("Give credits", () => {
     expect(await renderPage(GivePage as Page, { params: { id } })).toContain("$400.00 raised, $250.50 already given.");
     expect(await give(id, to(b, "149.50"))).toMatchObject({ ok: true });
     expect(await audits("fundraising.credit.given")).toHaveLength(2);
-    expect(await pageOutcome(GivePage as Page, { params: { id } })).toEqual({ redirect: `/staff/fundraising/${id}?was=given` });
-    expect(await page(id, { was: "given" })).toContain("2 credits given, $400.00 in all.");
+    // With everyone given one, the page says so, and never answers a refused press with a success.
+    expect(await renderPage(GivePage as Page, { params: { id } })).toContain("Every family has a credit from this fundraiser.");
+    expect(await page(id, { was: "given" })).toContain("Credits given: $400.00 to 2 families so far.");
   });
 
   it("never passes what was raised, with what was given before counted, and gives none of a press that would", async () => {
@@ -208,6 +209,11 @@ describe("Give credits", () => {
     await setPaymentsByHand(false, op());
     expect(errorsOf(await press())).toBe(NOT_BY_HAND);
     await setPaymentsByHand(true, op());
+    // Only a page whose figures are old is drawn again; any other refusal leaves what was typed where it is.
+    expect(await giveCreditsAction(id, [to(a, "1")], "old")).toMatchObject({ ok: false, redraw: true });
+    await fundraisingCreditSet("equal");
+    expect(await press()).toMatchObject({ ok: false, redraw: false });
+    await fundraisingCreditSet("family");
     const other = await seedStaff({ email: "other@club.example", name: "Ola" });
     for (const become of [() => asStaff(other), () => asParent(a.identity), signedOut]) { become(); await expect(press()).rejects.toBeInstanceOf(AccessDenied); }
     expect(await credits()).toEqual([]);

@@ -36,11 +36,11 @@ export default async function FundraiserPage({ params, searchParams }: { params:
   const byHand = tracking.kind === "byHand", gives = setting !== "off" && byHand;
   const clubCents = f.raisedCents - f.givenCents, shares = f.given?.way === "equal" ? f.given : null, share = shares?.shareCents ?? 0, students = shares?.kind === "student";
   const byFamily = setting === "family" && byHand && f.given?.way !== "equal", more = byFamily && (!f.given || (f.without.length > 0 && clubCents > 0));
-  const giveLabel = !gives ? null : more ? "Give credits" : setting === "equal" && !f.given ? "Give shares" : null, word = shares ? "share" : "credit";
+  const giveLabel = !gives ? null : more ? "Give credits" : setting === "equal" && !f.given ? "Give shares" : null;
   const familyColumn = <R extends { familyName: string; active?: boolean }>(): Column<R> => ({ key: "family", header: "Family", cell: (r) => <>{r.familyName}{r.active === false && <span className="when">Inactive</span>}</> });
   return (
     <main className="wrap single">
-      <PageAnswer first={query?.was === "given" && f.given ? { ok: true, message: `${f.credits.length} ${f.credits.length === 1 ? word : `${word}s`} given, ${formatMoney(f.givenCents)} in all.` } : undefined}
+      <PageAnswer first={query?.was === "given" && f.given ? { ok: true, message: shares ? `${f.credits.length} ${f.credits.length === 1 ? "share" : "shares"} given, ${formatMoney(f.givenCents)} in all.` : `Credits given: ${formatMoney(f.givenCents)} to ${counted(f.credits.length, "family")} so far.` } : undefined}
         head={<PageHeader title={f.name} back={{ href: "/staff/fundraising", label: "Back to Fundraising" }} lede={<CalendarDate iso={f.heldOn} />}
           actions={giveLabel ? <LinkButton size="lg" href={`/staff/fundraising/${f.id}/give`}>{giveLabel}</LinkButton> : undefined} />}>
         <CreditNotice on={setting !== "off"} byHand={byHand} />

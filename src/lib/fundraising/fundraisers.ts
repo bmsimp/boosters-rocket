@@ -196,14 +196,13 @@ export type CreditsPage = {
   stamp: string;
 };
 
-/** What the Give credits page shows (By family); null when there is no such fundraiser, it was given as equal shares, or every family has a credit from it. */
+/** What the Give credits page shows (By family); null when there is no such fundraiser, or it was given as equal shares. */
 export async function loadCreditsPage(id: string): Promise<CreditsPage | null> {
   const [r] = await db.select().from(fundraiser).where(eq(fundraiser.id, id));
   if (!r) return null;
   const credits = await creditsOf(r.id), given = givenAs(r, credits);
   if (given?.way === "equal") return null;
   const tag = await currentRosterTag(), all = await loadSeasonFamilies(), left = without("family", credits, candidatesFor("family", all));
-  if (given && left.length === 0) return null;
   const same = (name: string) => name.trim().toLowerCase(), names = new Map<string, number>();
   for (const f of all) names.set(same(f.name), (names.get(same(f.name)) ?? 0) + 1);
   const studentsOf = new Map(all.map((f) => [String(f.id), f.students.map((s) => s.name).join(", ")]));
