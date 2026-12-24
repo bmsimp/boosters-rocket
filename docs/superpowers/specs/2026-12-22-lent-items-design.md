@@ -3,6 +3,7 @@
 **Status:** approved by the owner, who merged it on 2026-12-22. Slices L1 to L6 are built, but for L6's QuickBooks button,
 which waits for slice B4 of the bill families spec. L1 is the list (issue #365), L2 Hand out (issue #408), L3 Take back
 (issue #422), L4 the parent's side (issue #444), L5 the return requirement (issue #453) and L6 lost pieces (issue #455).
+"Who has had it" on a piece's page (section 2), which no slice names, is built too (issue #460).
 His answers are in section 11.
 **Mock:** `design/mocks/lent-items/index.html`, with the real words.
 **Issue:** [#337](https://github.com/bmsimp/boosters-rocket/issues/337). Research:

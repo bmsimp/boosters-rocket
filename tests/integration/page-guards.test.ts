@@ -292,7 +292,7 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/calendar/staff", names: "all", why: "the club's events with their notes for staff, and how many families each reaches, counted across every family" },
   { module: "@/lib/calendar/attendance", names: "all", why: "who can't make an event and who came: the students of every family it is for, with the reasons their families wrote" },
   { module: "@/lib/calendar/absence-mail", names: "all", why: "the mail about who can't make an event reads a staff member's address and a guardian's, and clears every family's answers when the day moves" },
-  { module: "@/lib/lent/items", names: "all", why: "what the club lends: students of every family who have a piece, and staff notes" },
+  { module: "@/lib/lent/items", names: "all", why: "what the club lends: students of every family who have or had a piece, and staff notes" },
   { module: "@/lib/lent/hand-out", names: "all", why: "Hand out: it lends to students of every family, and names who has a piece" },
   { module: "@/lib/lent/take-back", names: "all", why: "Take back: every piece that is out with the student who has it, of every family, and what staff took back" },
   { module: "@/lib/lent/lost", names: "all", why: "a lost piece: who had it last, of every family, and the press that asks that family to pay" },
