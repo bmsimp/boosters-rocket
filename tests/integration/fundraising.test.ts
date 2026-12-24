@@ -25,7 +25,7 @@ import { seedSeason } from "../helpers/season";
  * Fundraising credit, slice F1 (docs/superpowers/specs/2026-12-22-fundraising-credit-design.md, docs/agents/fundraising.md):
  * the setting, a fundraiser, the shares given from it and what is taken back. Everyone counts in the split, no more is
  * given than was raised, two presses give one share, and what the page showed is checked again. Families A and B have
- * two students each. tests/integration/fundraising-use.test.ts has using it.
+ * two students each. tests/integration/fundraising-use.test.ts has using it, and fundraising-by-family.test.ts By family.
  */
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -74,11 +74,10 @@ describe("the setting", () => {
     expect(rows[0]).toMatchObject({ action: "fundraising.setting.changed", permission: "Settings.Fundraising.ReadWrite", before: { way: "off" }, after: { way: "equal" }, actorId: admin.id });
   });
 
-  it("doesn't draw By family, and refuses it and anything else sent", async () => {
+  it("draws Off, Equal shares and By family in that order, with no tax warning until By family is picked, and refuses anything else sent", async () => {
     const html = await renderPage(FundraisingSettingsPage as Page);
-    expect(html).toContain("Equal shares");
-    expect(html).not.toMatch(/By family|value="family"/);
-    expect(errorsOf(await saveFundraisingAction("family"))).toContain("isn't available");
+    expect([...html.matchAll(/<input type="radio"[^>]*value="([a-z]+)"/g)].map((m) => m[1])).toEqual(["off", "equal", "family"]);
+    expect(html).not.toMatch(/501\(c\)\(3\)|type="checkbox"/);
     for (const way of ["", "EQUAL", null, 1, {}, ["equal"]]) expect(await saveFundraisingAction(way as never)).toMatchObject({ ok: false });
     expect(await creditSetting()).toBe("equal");
   });
@@ -92,7 +91,7 @@ describe("the setting", () => {
     expect(errorsOf(await saveFundraisingAction("equal"))).toBe(NOT_BY_HAND);
     expect(await renderPage(FundraisingSettingsPage as Page)).toContain("Fundraising credit works only while payments are tracked by hand.");
     await fundraisingCreditSet("equal");
-    expect(await saveCreditSetting("off", op())).toEqual({ ok: true, changed: true });
+    expect(await saveCreditSetting("off", false, op())).toEqual({ ok: true, changed: true });
   });
 
   it("Off gives nothing new, and the pages stay once any credit was given", async () => {

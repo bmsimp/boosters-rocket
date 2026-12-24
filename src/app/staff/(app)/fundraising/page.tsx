@@ -25,9 +25,9 @@ export default async function FundraisingPage() {
   await requireStaffPage("Finance.Credit.ReadWrite");
   if (!(await fundraisingShown())) notFound();
   const [setting, tracking, fundraisers, balances, today] = await Promise.all([creditSetting(), paymentTracking(), listFundraisers(), familyBalances(), clubToday()]);
-  const byHand = tracking.kind === "byHand", gives = setting === "equal" && byHand;
+  const byHand = tracking.kind === "byHand", gives = setting !== "off" && byHand;
   const add = gives ? (
-    <Drawer param="add" value="fundraiser" label="Add a fundraiser" variant="filled" description="Next, give every family or student a share.">
+    <Drawer param="add" value="fundraiser" label="Add a fundraiser" variant="filled" description="Next, give families credit from it.">
       <FundraiserForm id="add-fundraiser" initial={{ name: "", heldOn: today, raised: "" }} today={today} label="Add this fundraiser" save={addFundraiserAction} />
     </Drawer>
   ) : undefined;
