@@ -351,7 +351,8 @@ async function voidKept(item: Item, r: Row, flag: NonNullable<Row["flag"]> | nul
  *
  * The void: the invoice is read live before every send and voided only when nothing has been paid on it (its balance is
  * its total), from the version just read. One already voided (a total of 0) is taken as done; one with anything paid,
- * or gone from the customer's invoices, is never voided by the portal: it is flagged for the treasurer.
+ * or gone from the customer's invoices, is never voided by the portal: it is flagged for the treasurer. The void of an
+ * invoice with another total than its order's (`why`) is tried again when it isn't found or is refused.
  */
 export async function sendStoreWrite(item: Item, now: Date, o: { mayWait: boolean; actor?: Actor }): Promise<StoreStep> {
   const w = item.request;
@@ -396,15 +397,20 @@ export async function sendStoreWrite(item: Item, now: Date, o: { mayWait: boolea
     const withLink = inv.link ? inv : await invoicesOf([w.customerQboId], item.realmId, o.mayWait).then((all) => all.find((i) => i.qboId === inv.qboId) ?? inv).catch(() => inv);
     return created(item, w, r, withLink, "sent", actor, o.mayWait);
   }
+  // One not found or refused is left standing for the treasurer. But an invoice with another total than its order's must go:
+  // it is voided seconds after it is made, perhaps before QuickBooks lists it or at an older version, so its void is tried
+  // again, and is stuck on Reconciliation, where staff see it, if it never goes through.
+  const leave = (flag: "missing" | "void_refused", code: string, tid: string | null = null): Promise<StoreStep> =>
+    w.why === "wrong_total" ? tryFailed(item, r, code, item.sent, now, actor, tid) : voidKept(item, r, flag, code, actor);
   let invoices: Invoice[];
   try { invoices = await invoicesOf([w.customerQboId], item.realmId, o.mayWait); } catch (e) {
     if (!(e instanceof QboError)) throw e;
     const f = classify(e.code);
-    if (f.kind !== "retry" && answerFromQuickBooks(e.code)) return voidKept(item, r, "void_refused", e.code, actor);
+    if (f.kind !== "retry" && answerFromQuickBooks(e.code)) return leave("void_refused", e.code, e.tid);
     return tryFailed(item, r, `check_${e.code}`, item.sent, now, actor, e.tid);
   }
   const inv = invoices.find((i) => i.qboId === w.invoiceQboId);
-  if (!inv) return voidKept(item, r, "missing", "invoice_gone", actor);
+  if (!inv) return leave("missing", "invoice_gone");
   if (inv.totalCents === 0) return voided(item, w, r, "found", actor);
   if (inv.balanceCents < inv.totalCents) return voidKept(item, r, inv.balanceCents > 0 ? "part_paid" : w.why ?? null, "paid", actor);
   if (inv.syncToken === null) return tryFailed(item, r, "check_bad_answer", item.sent, now, actor);
@@ -415,7 +421,7 @@ export async function sendStoreWrite(item: Item, now: Date, o: { mayWait: boolea
   } catch (e) {
     if (!(e instanceof QboError)) throw e;
     const f = classify(e.code);
-    if (f.kind !== "retry" && answerFromQuickBooks(e.code)) return voidKept(item, r, "void_refused", e.code, actor);
+    if (f.kind !== "retry" && answerFromQuickBooks(e.code)) return leave("void_refused", e.code, e.tid);
     return tryFailed(item, r, e.code, item.sent || (f.kind === "retry" && f.sent), now, actor, e.tid);
   }
   return voided(item, w, r, "sent", actor);

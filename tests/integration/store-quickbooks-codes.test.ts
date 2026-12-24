@@ -244,6 +244,7 @@ describe("an invoice that comes to another total", () => {
   ];
   it.each(wrong)("%s: voided at once, the usual refusal, and the bag back with its code", async (_name, set, said) => {
     await seedStoreCode({ words: "SAVE5", usesMax: 1 });
+    await db.insert(familyMoney).values({ familyId: a.identity.familyId, staleAt: null } as never);
     set();
     expect(await buy(a)).toEqual(REFUSED);
     expect(createCalls()).toHaveLength(1);
@@ -259,7 +260,7 @@ describe("an invoice that comes to another total", () => {
     expect(row).toMatchObject({ targetId: order!.id, after: { orderCents: 4300, ...said } });
     expect(JSON.stringify(row!.after)).not.toMatch(/@|Rivera/i);
     expect((await audits("quickbooks.store_invoice.voided"))[0]!.after).toMatchObject({ why: "wrong_total" });
-    expect((await db.select().from(familyMoney).where(eq(familyMoney.familyId, a.identity.familyId)))[0]?.staleAt).not.toBeNull();
+    expect((await db.select().from(familyMoney).where(eq(familyMoney.familyId, a.identity.familyId)))[0]!.staleAt).toBeInstanceOf(Date);
   });
 
   it("not voided yet: the order waits with no Pay button and no bag back, whatever reads it, and closes once it is", async () => {
@@ -287,6 +288,61 @@ describe("an invoice that comes to another total", () => {
     expect(await usesOf("SAVE5")).toBe(0);
     expect(await stockOf(tee)).toEqual([5, 0]);
     expect(createCalls()).toHaveLength(1);
+  });
+
+  it.each([["QuickBooks doesn't list it yet", () => {
+    let gets = 0, kept: Record<string, unknown>[] = [];
+    stub.onApiRequest = (c: StubCall) => {
+      if (c.method === "GET" && stub.invoices.length && ++gets === 1) { kept = stub.invoices; stub.invoices = []; }
+    };
+    return () => { stub.invoices = kept; };
+  }], ["QuickBooks refuses it", () => {
+    stub.onApiRequest = (c: StubCall) => { stub.invoiceFault = isVoid(c) ? "6000" : null; };
+    return () => { stub.invoiceFault = null; };
+  }], ["its version moved", () => {
+    stub.beforeVoid = (i) => { i.SyncToken = String(Number(i.SyncToken) + 1); };
+    return () => { stub.beforeVoid = null; };
+  }]] as [string, () => () => void][])("%s: the void isn't dropped but tried again, with no Pay button meanwhile", async (_n, trouble) => {
+    await seedStoreCode({ words: "SAVE5" });
+    stub.quirks.discountLine = "drops";
+    const mend = trouble();
+    const id = await bought(a);
+    expect((await itemsOf(id))[1]).toMatchObject({ state: "waiting", tries: 1 });
+    stub.onApiRequest = null; mend();
+    await readBackOrders(new Date());
+    expect(await orderOf(id)).toMatchObject({ state: "waiting", payUrl: null });
+    await queueNow();
+    expect(stub.invoices[0]).toMatchObject({ TotalAmt: 0 });
+    await readBackOrders(new Date());
+    expect((await orderOf(id)).state).toBe("expired");
+  });
+
+  it("a void QuickBooks always refuses is stuck on Reconciliation, not closed; given up, the 7-day close voids it once it can", async () => {
+    await seedStoreCode({ words: "SAVE5" });
+    stub.quirks.discountLine = "drops";
+    stub.onApiRequest = (c: StubCall) => { stub.invoiceFault = isVoid(c) ? "6000" : null; };
+    const id = await bought(a);
+    await db.update(writeQueue).set({ tries: 7 }).where(eq(writeQueue.state, "waiting"));
+    await queueNow();
+    const item = (await itemsOf(id))[1]!;
+    expect(item).toMatchObject({ state: "stuck" });
+    expect((await rowOf(id)).state).toBe("stuck");
+    expect((await giveUp(item.id, "Looked at it.", { actor: { door: "staff", id: keeper.id, label: keeper.email }, ip: null, permission: "Roster.Family.ReadWrite" })).ok).toBe(true);
+    stub.onApiRequest = null; stub.invoiceFault = null;
+    await readBackOrders(later(8));
+    expect((await rowOf(id)).state).toBe("voided");
+    expect((await orderOf(id)).state).toBe("expired");
+  });
+
+  it("paid, with a tax that can't be read: not read as paid, and flagged once", async () => {
+    await seedStoreCode({ words: "SAVE5" });
+    const id = await bought(a);
+    Object.assign(invoiceIn(id), { Balance: 0, TxnTaxDetail: { TotalTax: "none" } });
+    await readBackOrders(new Date());
+    await readBackOrders(new Date());
+    expect(await orderOf(id)).toMatchObject({ state: "waiting", payUrl: null });
+    expect((await rowOf(id)).flag).toBe("wrong_total");
+    expect(await audits("quickbooks.store_invoice.wrong_total")).toHaveLength(1);
   });
 
   it("paid before the void: never voided, and flagged for the treasurer", async () => {

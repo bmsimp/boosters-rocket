@@ -103,7 +103,9 @@ export async function countsLeft(tx: Tx, before: StoreCountsBefore, answer: Stor
       takeOff(!stands || (p.invoiceId === null && !p.sent));
     } else if (p.state === "paid" || p.state === "refunded") {
       if (!was && (open.has(p.order) || (p.recent && !closed.has(p.order)))) takeOff(false);
-    } else if (was) unsure.add(id); // closed since, its invoice voided: QuickBooks may have answered before it put them back
+    } else if (was || (p.invoiceId !== null && (open.has(p.order) || (p.recent && !closed.has(p.order))))) {
+      unsure.add(id); // closed since, its invoice voided: QuickBooks may have answered before it put them back (one made and voided meanwhile too, for a wrong total)
+    }
   }
   for (const id of ids) {
     const count = newer.has(id) ? newer.get(id)! : answer.counts.get(id)!;
