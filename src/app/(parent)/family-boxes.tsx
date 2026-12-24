@@ -1,4 +1,5 @@
 import type { MyContact, MyStudent } from "@/lib/parents/my-family";
+import type { MyLentRow } from "@/lib/lent/my-lent";
 import type { MyHealthRow } from "@/lib/student-health/my-health";
 import { CalendarDate } from "../components/calendar-date";
 import { Card } from "../components/ui/card";
@@ -33,6 +34,20 @@ export function StudentHealthBoxes({ rows }: { rows: MyHealthRow[] }) {
       </List>
     </Card>
   ));
+}
+
+/** What the family's students have now (myLent()), the club's things and the school's in a box each, drawn only when there is something in it. */
+export function LentBoxes({ rows }: { rows: MyLentRow[] }) {
+  return (["club", "school"] as const).map((owner) => {
+    const theirs = rows.filter((r) => r.belongsTo === owner);
+    return theirs.length > 0 && (
+      <Card key={owner} title={`Lent by the ${owner}`} titleId={`lent-${owner}-h`}>
+        <List>
+          {theirs.map((r, i) => <ListRow key={i} title={`${r.item} ${r.number}`} meta={[r.call, r.size && `Size ${r.size}`, r.backBy && <>Back by <CalendarDate iso={r.backBy} /></>]} />)}
+        </List>
+      </Card>
+    );
+  });
 }
 
 /** Who to ask about a change, mid-sentence: the treasurer at their address when the club has set one, otherwise the club. */

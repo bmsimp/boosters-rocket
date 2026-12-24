@@ -9,7 +9,7 @@ import { getRosterSource, SOURCE_KEY } from "@/plugins/quickbooks/books/source";
 import { seedGuardian, seedParent, seedParentSession } from "./db";
 import { SIGNINS_ON, addToCache, fam, par, seedParentSettings, seedShape, stu } from "./roster-cache";
 import { TRIP_DEPOSIT_ITEM, seedTwoFamilySeason, type FamilySeason } from "./season";
-import { seedTwoFamilyLent } from "./lent";
+import { seedTwoFamilyLent, type FamilyLent } from "./lent";
 import { seedTwoFamilyFundraising, type FamilyCredit } from "./fundraising";
 import { seedTwoFamilyVolunteering, type FamilyVolunteer } from "./volunteer";
 import { seedTwoFamilyForms, type FamilyForms } from "./forms";
@@ -83,6 +83,8 @@ export type SeededParent = {
   scheduled?: FamilyScheduled;
   /** With seedTwoFamilies(): the club calendar, an Everyone event and an event for a group only this family is in (tests/helpers/calendar.ts). */
   calendar?: FamilyCalendar & { everyoneId: string };
+  /** With seedTwoFamilies(): the piece lent to this family's first student, back in 20 days (tests/helpers/lent.ts). */
+  lent?: FamilyLent;
   /** With seedTwoFamilies(): the club store, open, with this family's paid order and bag (tests/helpers/store.ts). */
   store?: FamilyStore;
   /** With seedTwoFamilies(): this family's own fee, part of it paid online, and that payment (tests/helpers/dues.ts). */
@@ -335,8 +337,8 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   }
   // Something the club lends each family's first student: its item's name and ids are its family's, its note is for staff.
   const lent = await seedTwoFamilyLent({ studentQboId: FAMILY_A.students[0]!.qboId }, { studentQboId: FAMILY_B.students[0]!.qboId });
-  a.markers.push(...lent.a.markers); a.season.staffOnly.push(...lent.a.staffOnly);
-  b.markers.push(...lent.b.markers); b.season.staffOnly.push(...lent.b.staffOnly);
+  a.lent = lent.a; a.markers.push(...lent.a.markers); a.season.staffOnly.push(...lent.a.staffOnly);
+  b.lent = lent.b; b.markers.push(...lent.b.markers); b.season.staffOnly.push(...lent.b.staffOnly);
   // The club store, open: the same two items for both, and each family's own paid order and bag, whose totals are its.
   const store = await seedTwoFamilyStore({ familyId: a.identity.familyId, parentId: a.identity.parentId }, { familyId: b.identity.familyId, parentId: b.identity.parentId });
   a.store = store.a; a.markers.push(...store.a.markers); a.season.staffOnly.push(...store.a.staffOnly);
