@@ -1,7 +1,7 @@
 // Portal sign-in's switch (the staff sign-in spec, section 7), on Settings, Staff sign-in: Settings.SignIn.ReadWrite,
 // which only an Admin holds. Server only.
 import "server-only";
-import { count, eq, inArray, sql } from "drizzle-orm";
+import { asc, count, eq, inArray, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { setting, staffAuthUser, staffSigninToken, staffUser } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
@@ -84,8 +84,9 @@ export async function turnOffPortalSignin(o: Opts): Promise<SwitchOutcome> {
         after: { reason: "no_admin_could_sign_in" }, ip: o.ip }, tx);
       return { ok: false as const, errors: ["No Admin could sign in after this. An Admin who signs in with Microsoft or Google has to be added, and sign in once, first."] };
     }
+    // In id order, as every write that holds several staff members' rows takes them (setReaders(), src/lib/student-health/setting.ts).
     const people = await tx.select({ id: staffUser.id, authUserId: staffUser.authUserId }).from(staffUser)
-      .where(isPortalAccount(staffUser.authUserId)).for("update");
+      .where(isPortalAccount(staffUser.authUserId)).orderBy(asc(staffUser.id)).for("update");
     if (people.length) {
       await tx.update(staffUser).set({ authUserId: null, status: sql`CASE WHEN ${staffUser.status} = 'active' THEN 'invited' ELSE ${staffUser.status} END`, updatedAt: new Date() }).where(inArray(staffUser.id, people.map((p) => p.id)));
       // No longer active staff, so no longer readers of students' health details: an Admin names them again.
