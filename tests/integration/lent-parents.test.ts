@@ -130,7 +130,10 @@ describe("the calendar", () => {
     const agenda = await renderPage(CalendarPage);
     expect(agenda).toContain("Aurelio: 2 things to bring back");
     expect(agenda).toContain("Lent items");
+    // The Month opens on this month, whose grid may end before the day: the 12th is in every month's.
+    await db.update(lentLoan).set({ backBy: `${today.slice(0, 8)}12` }).where(eq(lentLoan.backBy, daysAfter(today, 20)));
     const month = await renderPage(CalendarPage, { searchParams: Promise.resolve({ view: "month" }) } as never);
+    for (const line of ["Aurelio: 2 things to bring back", "Azalea: 1 thing to bring back"]) expect(month).toContain(line);
     for (const html of [agenda, month]) for (const never of ["Bibber QC5", "Quillfeather plume", "Barnaby"]) expect(html).not.toContain(never);
     // Home's next three: the line comes first once it is due today.
     await db.update(lentLoan).set({ backBy: today }).where(isNull(lentLoan.endedOn));

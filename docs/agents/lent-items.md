@@ -52,7 +52,7 @@ It is the core's, not a plugin: it asks no outside service for anything and stan
 - Its words and order are `family-words.ts`, pure and parent code too: a student's first name, or the whole name where two of the family's share one. `byNumber` lives there, and `rules.ts`, which is staff only, passes it on.
 - **Family** has a box for the club's things and one for the school's (`LentBoxes`, `family-boxes.tsx`), each only with something in it. A date that has passed stays as it is, with no "Late".
 - **Calendar** has one line for a student and a day, counted and never named (`docs/agents/calendar.md`).
-- **The reminders** are the season's (`docs/agents/seasons.md`): `piecesDueBack()` (`due-back.ts`, staff and worker only) gives `src/lib/seasons/due-reminders.ts` every piece still out that goes back 14 or 3 days from now, and they join the family's one email of that day. A new date is a new day to remind of; a piece given a day whose email has gone waits for the next one.
+- **The reminders** are the season's (`docs/agents/seasons.md`): `piecesDueBack()` (`due-back.ts`, staff and worker only) gives `src/lib/seasons/due-reminders.ts` every piece still out that goes back 14 or 3 days from now, and they join the family's one email of that day. A new date is a new day to remind of; a piece given a day whose 14-day email has gone is in the 3-day one, and one given it after that is in none.
 
 ## Who may, and the audit
 

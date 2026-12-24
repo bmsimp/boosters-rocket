@@ -1102,7 +1102,10 @@ test("what a family's students were lent, for the owner to look at", async ({ pa
       await page.screenshot(shot(`lent-family-${scheme}`, info.project.name));
       for (const [path, name] of [["/calendar", "agenda"], ["/calendar?view=month", "month"], ["/", "home"]] as const) {
         await page.goto(path);
-        await expect(page.getByRole("link", { name: /Xochitl: 1 thing to bring back/ }).first()).toBeVisible();
+        const line = page.getByRole("link", { name: /Xochitl: 1 thing to bring back/ }).first();
+        // Tomorrow can be past the end of this month's grid.
+        if (name === "month" && await line.count() === 0) await page.getByRole("button", { name: "Next month" }).click();
+        await expect(line).toBeVisible();
         await settle(page);
         await page.screenshot(shot(`lent-${name}-${scheme}`, info.project.name));
       }
