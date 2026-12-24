@@ -1321,6 +1321,44 @@ test("lent items, for the owner to look at", async ({ page }, info) => {
   await page.screenshot(shot("season-hub-lent", p));
 });
 
+// Who has had it, on a lent piece's page (issue #460): a jacket lent now and three times before, a lost one, one never
+// lent (no box), and one whose student has a long name and is no longer active, at each project's width and, on the
+// desktop one, at 2560 too, light and dark. The last one's item, family and student are put in for the pictures and taken away after.
+test("who has had a lent piece, for the owner to look at", async ({ page }, info) => {
+  const p = info.project.name, { hadBefore, lost, ready } = E2E_LENT, item = crypto.randomUUID(), piece = crypto.randomUUID(), fam = crypto.randomUUID(), gone = crypto.randomUUID();
+  const long = "Maximiliana-Josephine Featherstonehaugh-Cholmondeley", own = page.viewportSize()!;
+  await sql`INSERT INTO family (id, name, active) VALUES (${fam}, 'Featherstonehaugh-Cholmondeley Family', true)`;
+  await sql`INSERT INTO student (id, family_id, name, active) VALUES (${gone}, ${fam}, ${long}, false)`;
+  await sql`INSERT INTO lent_item (id, name, sort, belongs_to) VALUES (${item}, ${`Rain cape ${p}`}, 'uniform', 'club')`;
+  await sql`INSERT INTO lent_piece (id, item_id, number, size) VALUES (${piece}, ${item}, '9', 'L')`;
+  await sql`INSERT INTO lent_loan (piece_id, student_id, lent_on, lent_by, ended_on, ended_how, ended_by, created_at, updated_at)
+    SELECT ${piece}, ${gone}, current_date - 400, s.id, current_date - 200, 'returned', s.id, now() - interval '400 days', now() - interval '200 days' FROM (SELECT id FROM staff_user ORDER BY created_at LIMIT 1) s`;
+  try {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      for (const [name, id, rows] of [["past-loans", hadBefore, 4], ["lost", lost, 1], ["never-lent", ready, 0], ["long-name", piece, 1]] as const) {
+        await page.goto(`/staff/lent/pieces/${id}`);
+        await expect(page.getByRole("heading", { name: "About this piece" })).toBeVisible();
+        await expect(page.getByRole("table", { name: "Loans of this piece" }).getByRole("rowheader")).toHaveCount(rows);
+        if (name === "long-name") await expect(page.getByRole("rowheader", { name: `${long}, no longer active` })).toBeVisible();
+        for (const wide of p === "desktop" ? [false, true] : [false]) {
+          await page.setViewportSize(wide ? { width: 2560, height: 1300 } : own);
+          expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), `${name} scrolls sideways`).toBe(false);
+          await settle(page);
+          await page.screenshot(shot(`lent-had-${name}-${scheme}${wide ? "-2560" : ""}`, p));
+        }
+        await page.setViewportSize(own);
+      }
+    }
+  } finally {
+    await sql`DELETE FROM lent_loan WHERE piece_id = ${piece}`;
+    await sql`DELETE FROM lent_piece WHERE id = ${piece}`;
+    await sql`DELETE FROM lent_item WHERE id = ${item}`;
+    await sql`DELETE FROM student WHERE id = ${gone}`;
+    await sql`DELETE FROM family WHERE id = ${fam}`;
+  }
+});
+
 // Groups made inactive and found by name: a group's Make this group inactive asking first (no press), its Add students
 // found by a name (`?q=`), and an inactive group's page (Jazz band, seeded inactive) with Make this group active again,
 // at each project's width. Nothing is saved: no press is ever selected but Find, which only reads.

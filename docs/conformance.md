@@ -58,7 +58,7 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
 | Club files | 10 | 0 | 0 | 0 | 0 |
-| Lent items | 34 | 0 | 1 | 0 | 1 |
+| Lent items | 35 | 0 | 1 | 0 | 1 |
 | Dues paid online | 18 | 0 | 0 | 0 | 0 |
 | Groups for messages | 8 | 0 | 0 | 0 | 0 |
 | Messages to one family | 10 | 0 | 0 | 0 | 0 |
@@ -66,7 +66,7 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Finding, pinning and stopping messages | 10 | 0 | 0 | 0 | 0 |
 | Fundraising credit | 19 | 0 | 0 | 0 | 0 |
 | Billing families in QuickBooks | 14 | 0 | 2 | 0 | 1 |
-| **All** | **512** | **6** | **6** | **23** | **12** |
+| **All** | **513** | **6** | **6** | **23** | **12** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), two of the public shop's, still to be built (S.79 and S.80), one of lending's, which waits for Bill this family (LI.36), and two of billing's, its slices B3 and B4 (BF.16 and BF.17). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; staff portal sign-in's two, only on
@@ -844,7 +844,7 @@ Issue #341, the owner's decision of 2026-12-22. No spec.
 
 ## Lent items
 
-`docs/superpowers/specs/2026-12-22-lent-items-design.md`, its slices L1, the list (issue #365), L2, Hand out (issue #408), L3, Take back (issue #422), L4, the parent's side (issue #444), L5, the season's requirement (issue #453), and L6, lost pieces (issue #455), which override the v1 spec's
+`docs/superpowers/specs/2026-12-22-lent-items-design.md`, its slices L1, the list (issue #365), L2, Hand out (issue #408), L3, Take back (issue #422), L4, the parent's side (issue #444), L5, the season's requirement (issue #453), and L6, lost pieces (issue #455), with who has had a piece (issue #460), which override the v1 spec's
 section 2 ("uniform and instrument inventory" not in v1). L6's QuickBooks button is not built. Tests are in `tests/`,
 named by file; those of `lent-items.test.ts` unless another is named.
 
@@ -886,6 +886,7 @@ named by file; those of `lent-items.test.ts` unless another is named.
 | LI.34 | A lost piece leaves Family, Calendar, the calendar link, the reminders and the return requirement, and no parent page says it is lost; the payment is on its own family's pages alone (3, 4, 8) | Built | `lent-lost.test.ts` "what the family sees"; `due-reminders.test.ts` "leaves a piece lost before the send out of both…"; `parent-isolation.test.ts` |
 | LI.35 | With payments not tracked, or an accounting system on, a lost piece's page offers no way to charge (5) | Built | `lent-lost.test.ts` "offers to ask only a club that tracks payments by hand…" |
 | LI.36 | With QuickBooks on, Bill Maya's family for 114, through "Bill this family" (5) | Missing | Waits for slice B4 of `docs/superpowers/specs/2026-12-21-bill-families-design.md` |
+| LI.37 | A piece's page lists who has had it: the open loan, then each returned or lost one from the newest, with none that was undone; read by staff alone (2, 6, 8, 9) | Built | `pieceLoans()`; `lent-had-it.test.ts`; `staff-pages.spec.ts` |
 
 ## Dues paid online
 
