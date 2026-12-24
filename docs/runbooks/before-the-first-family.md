@@ -887,10 +887,11 @@ assessment, and that can take weeks. Start it as early as you like; it doesn't w
    (after 7 days) unused: press again for them when you choose. **If not:** Health's mail line says why sending failed,
    and while it fails Health's parent sign-ins line says welcome emails are waiting.
 
-## 9. The club store, if the club has one
+## 9. The club store and online dues, if the club has either
 
-Only for a club that wants a store, and before its families see it: do the checks for the place its store will be, and
-skip the others. The portal's tests answer for Square, Stripe and QuickBooks from stand-ins, so none of this has been
+Only for a club that wants a store, or whose families will pay their dues online, and before its families see it. For a
+store, do the checks for the place it will be. For dues, do the checks for the service that takes them, which need no
+store. Skip the others. The portal's tests answer for Square, Stripe and QuickBooks from stand-ins, so none of this has been
 seen at the real ones. Use a test host, a test family with a student, and two test guardians in two families.
 
 The store is chosen in **Settings, Store**, by an Admin, under "Where is the club's store?". It can't be moved while an
@@ -985,6 +986,29 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
     picked up**.
     **Pass:** both take a press or two, and the family's page follows. **If not:** write where it was awkward in
     `docs/ui-backlog.md`.
+
+**Dues on Square**, in Square's sandbox, with no accounting system on and payments tracked by hand. Ask two test families
+for two payments with amounts:
+
+13. **Connect it and pay two at once.** In **Settings, Integrations**, under "Can families pay online?", choose
+    **Square**. On Square settings choose **Square's sandbox**, save, and **Connect Square** through Boosters Rocket. In
+    Square, add a sales tax set to apply to custom amounts too. As a test guardian, open **Pay your dues**, tick both
+    lines and pay with a Square test card.
+    **Pass:** Square's page has a line for each, with a first name and no family name; its total is the portal's, with no
+    tax, tip, coupon or reward asked for; it brings you back, and the payment reads as in within 15 minutes. The other
+    family's Pay your dues hasn't changed. **If not:** press **Check again**, and note the words and Health's Square line.
+14. **Pay a part, and refund.** As the other family, pay part of one line, then pay two lines in one payment. In Square,
+    refund the first payment of check 13 in full, and part of the payment of two lines.
+    **Pass:** the part leaves the rest owed; within 15 minutes the full refund makes both its lines owed again, and the
+    part refund is on **Dues payments** under what needs a look, asking what it was for, with the right two amounts.
+    **If not:** note the amounts on Dues payments and in Square. Half refunded must never read as all of it.
+15. **Cancel one, decline one, and leave one.** Start a payment, copy Square's page address, and press **Cancel this
+    payment**. Start another, try a test card that is declined, then cancel it too. Start a third and leave it.
+    **Pass:** the first two close with nothing charged and their old pages take no payment; the third closes after a
+    day. **If not:** note which stayed open, and what its Square page says.
+16. **Pay with a fee.** Set an **Online payment fee**, and pay one line.
+    **Pass:** Square's page and the portal both show the fee as its own line, and the line reads paid for its own amount.
+    Then take the fee off, and disconnect the sandbox before families pay. **If not:** note both totals.
 
 ## Results
 

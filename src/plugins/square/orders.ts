@@ -11,13 +11,14 @@ import type { StoreOrderStanding } from "@/plugins/types";
 import { field, list, squareCall, SquareError, squareId, usdCents } from "./api";
 import { markSquareFailure, squareSession, type SquareSession } from "./connection";
 
-type Link = typeof squarePaymentLink.$inferSelect;
+/** A link made for a store order: one made for a dues payment is ./dues.ts's, and never answered for here. */
+type Link = typeof squarePaymentLink.$inferSelect & { orderId: string };
 
 async function linksOf(refs: readonly string[], s: SquareSession): Promise<Map<string, Link>> {
   const ids = refs.filter((r) => squareId(r) !== null);
   if (ids.length === 0) return new Map();
   const rows = await db.select().from(squarePaymentLink).where(inArray(squarePaymentLink.squareOrderId, ids));
-  return new Map(rows.filter((r) => r.merchantId === s.merchantId && r.locationId === s.locationId).map((r) => [r.squareOrderId, r]));
+  return new Map(rows.filter((r): r is Link => r.orderId !== null && r.merchantId === s.merchantId && r.locationId === s.locationId).map((r) => [r.squareOrderId, r]));
 }
 
 /** Square's order, if it is the one this link made: at its location, with the portal's reference. */

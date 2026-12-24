@@ -6,6 +6,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { staffUser, storeItem } from "@/lib/db/schema";
+import { serviceUse } from "@/lib/dues/service-use";
 import { duesUnderWay, underWayWords } from "@/lib/dues/under-way";
 import { KeyValue, LinkButton, LocalTime, Notice, StatusDot } from "@/app/components/ui";
 import { squareView, waitingSquareOrders } from "./connection";
@@ -14,7 +15,7 @@ import { ConnectSquare, DisconnectSquare } from "./forms";
 import { beginSquareConnectAction, disconnectSquareAction } from "./actions";
 
 export async function SquareStep({ canChange, onSquarePage = false }: { canChange: boolean; onSquarePage?: boolean }) {
-  const v = await squareView();
+  const [v, use] = await Promise.all([squareView(), serviceUse("square")]);
   if (v.connected) {
     const [by, waiting, dues, [line], [items]] = await Promise.all([
       v.connected.by ? db.select({ name: staffUser.name }).from(staffUser).where(eq(staffUser.id, v.connected.by)).then((r) => r[0]?.name ?? null) : null,
@@ -33,13 +34,13 @@ export async function SquareStep({ canChange, onSquarePage = false }: { canChang
           { key: "through", label: "Connected", value: <>{v.connected.at ? <LocalTime iso={v.connected.at.toISOString()} dateOnly /> : "Yes"}{by ? `, by ${by}` : ""}, {v.connected.mode === "relay" ? "through Boosters Rocket" : "with the club's own Square app"}</> },
           v.connected.environment === "sandbox" && { key: "sandbox", label: "Square", value: "Sandbox: no money moves" },
           { key: "status", label: "Status", value: <StatusDot tone={failing ? "due" : "done"} words={failing ? `Needs attention. ${line!.says}` : "Working"} /> },
-          { key: "items", label: "In the store", value: items && items.all > 0 ? `${items.shown} of ${items.all} items shown` : "No items read from Square yet" },
+          use !== "dues" && { key: "items", label: "In the store", value: items && items.all > 0 ? `${items.shown} of ${items.all} items shown` : "No items read from Square yet" },
         ]} />
-        <p className="hint">Square adds the sales tax set on each item there.</p>
+        {use !== "dues" && <p className="hint">Square adds the sales tax set on each item there.</p>}
         {canChange && (waiting > 0
           ? <p className="hint">You can disconnect once the {waiting === 1 ? "order" : `${waiting} orders`} waiting for payment on Square {waiting === 1 ? "is" : "are"} paid or closed.</p>
           : dues ? <p className="hint">{dues}</p>
-          : <DisconnectSquare disconnect={disconnectSquareAction} />)}
+          : <DisconnectSquare use={use} disconnect={disconnectSquareAction} />)}
         {!onSquarePage && <p><LinkButton variant="text" size="sm" href="/staff/settings/square">Change how Square connects</LinkButton></p>}
       </div>
     );
@@ -47,7 +48,7 @@ export async function SquareStep({ canChange, onSquarePage = false }: { canChang
   const ready = v.mode === "relay" ? v.registered : Boolean(v.ownApp.applicationId && v.ownApp.secretSaved && v.ownApp.webhookKeySaved);
   return (
     <div className="stack">
-      <p>Use the club&apos;s Square account, the one your booster table&apos;s reader is on. A free Square account works.</p>
+      <p>{use === "dues" ? "Use the club's Square account. A free one works." : "Use the club's Square account, the one your booster table's reader is on. A free Square account works."}</p>
       {canChange && ready && <ConnectSquare connect={beginSquareConnectAction} />}
       {canChange && !ready && v.mode === "relay" && (
         <Notice tone="info" live="none">This portal isn&apos;t registered with Boosters Rocket yet. Register it, or connect with the club&apos;s own Square app instead.{" "}

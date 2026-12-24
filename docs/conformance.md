@@ -888,9 +888,9 @@ named by file; those of `lent-items.test.ts` unless another is named.
 
 ## Dues paid online
 
-`docs/superpowers/specs/2026-12-21-online-dues-payment-design.md`, its slices D1 and D4, proved with a test plugin: no
-installed service takes dues yet. Slices D2 and D3 (Stripe with the fee and the email, and Square) have no rows yet. Tests of P.11 on are in
-`dues-staff.test.ts` unless named.
+`docs/superpowers/specs/2026-12-21-online-dues-payment-design.md`, its slices D1 and D4, proved with a test plugin, and
+D3, Square, proved against a stand-in. No screen chooses a service yet: that is slice D2 (with Stripe, the fee and the
+email), which has no rows yet. Tests of P.11 to P.18 are in `dues-staff.test.ts`, and of P.19 on in `square-dues.test.ts`, unless named.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
@@ -912,6 +912,11 @@ installed service takes dues yet. Slices D2 and D3 (Stripe with the fee and the 
 | P.16 | The staff home says how many need a look, a count alone, to those who may read them (3) | Built | `src/app/staff/(app)/dues-home.ts`; "someone who may only read sees it without the buttons…" |
 | P.17 | Mark paid closes the family's open payment at the service first, and is refused when it can't be closed or came in meanwhile (3) | Built | `closeForMark()`, `markPaid()`; "Mark paid and a payment open online" |
 | P.18 | The progress page says what was paid online, on which service and when, with no Undo for it; parents' words don't change (3) | Built | `on-lines.ts`; "the progress page and what parents read" |
+| P.19 | Square's page has a named amount for each line and the fee, tells Square a reference, titles, first names and amounts alone, and is refused when its total isn't the portal's (4, 5) | Built | `src/plugins/square/dues.ts`; "is one link with a named amount for each line…", "is refused, with the link deleted…" |
+| P.20 | A payment on Square is paid only when read back from it, by a notice from Square or the relay or the worker; refunds count, and a short payment never does (4, 5) | Built | "a notice from Square, or passed on by the relay…", "a refund makes the line owed again…", "a short payment is never paid…" |
+| P.21 | One left unpaid closes after a day, or on Cancel, only once Square closed it; a declined card holds nothing (6) | Built | "one abandoned closes after a day…", "a declined card doesn't hold the family's dues…" |
+| P.22 | The store and dues on one Square: neither answers for the other's, and Square for dues alone brings no store (4) | Built | "the store and dues on one Square"; "Square for dues alone" |
+| P.23 | Against Square's sandbox: dues paid there read paid for the right family only (7) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 13 to 16 |
 
 ## Groups for messages
 

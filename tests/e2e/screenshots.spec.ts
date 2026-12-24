@@ -1826,6 +1826,68 @@ test("the Square store, for the owner to look at", async ({ page, context }, inf
 });
 
 /**
+ * Square for dues (docs/superpowers/specs/2026-12-21-online-dues-payment-design.md, slice D3), for the owner to look at:
+ * Square settings and Integrations' Square row, for dues alone and for both uses, not connected and connected, with
+ * Disconnect asking first. The two settings and a connection row are put in for this test alone and put back after.
+ * Nothing calls Square.
+ */
+test("Square for dues, for the owner to look at", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const before = await sql`SELECT key, value FROM setting WHERE key IN ('store.where', 'plugins.on', 'dues.service')`;
+  const was = (key: string) => before.find((r) => r.key === key)?.value as string[] | object | undefined;
+  const set = (key: string, value: object) => sql`INSERT INTO setting (key, value) VALUES (${key}, ${sql.json(value as never)}) ON CONFLICT (key) DO UPDATE SET value = excluded.value`;
+  const registered = (await sql`SELECT 1 FROM qbo_relay`).length > 0;
+  try {
+    if (!registered) {
+      await sql`INSERT INTO qbo_relay (public_key, private_key_ciphertext, private_key_key_id, key_made_at, portal_id)
+        VALUES (${"A".repeat(43)}, 'not-a-key', 'none', now(), 'brp_e2e0000000000001')`;
+    }
+    await set("plugins.on", [...(was("plugins.on") as string[]).filter((k) => k !== "square"), "square"]);
+    await set("dues.service", { service: "square" });
+    for (const use of ["dues", "both"] as const) {
+      await set("store.where", { where: use === "both" ? "square" : "none" });
+      await sql`DELETE FROM square_connection`;
+      await sql`INSERT INTO square_connection (id) VALUES ('singleton')`;
+      for (const connected of [false, true]) {
+        if (connected) {
+          await sql`UPDATE square_connection SET token_mode = 'relay', token_environment = 'production', merchant_id = 'MLE2ESELLER', merchant_name = 'FZN Band Boosters',
+            location_id = 'LE2EMAIN', location_name = 'Booster table', access_token_ciphertext = 'not-a-token', access_token_key_id = 'none', connected_at = now()`;
+        }
+        const name = `square-${use}-${connected ? "connected" : "not-connected"}`;
+        for (const scheme of SCHEMES) {
+          await page.emulateMedia({ colorScheme: scheme });
+          await page.goto("/staff/settings/square");
+          await expect(page.getByRole("button", { name: connected ? "Disconnect Square" : "Connect Square" })).toBeVisible();
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+          await settle(page);
+          await page.screenshot(shot(`${name}-settings-${scheme}`, info.project.name));
+          if (connected) {
+            await page.getByRole("button", { name: "Disconnect Square" }).click();
+            await expect(page.getByRole("dialog")).toBeVisible();
+            await settle(page);
+            await page.screenshot({ path: `test-results/screenshots/${name}-disconnect-${scheme}-${info.project.name}.png` });
+            await page.getByRole("button", { name: "Keep it connected" }).click();
+          }
+          await page.goto("/staff/settings/integrations");
+          const row = page.locator('[data-integration="square"]');
+          await expect(row).toBeVisible();
+          await row.scrollIntoViewIfNeeded();
+          await settle(page);
+          await page.screenshot(shot(`${name}-integrations-${scheme}`, info.project.name));
+        }
+      }
+    }
+  } finally {
+    await sql`DELETE FROM square_connection`;
+    if (!registered) await sql`DELETE FROM qbo_relay`;
+    for (const key of ["store.where", "plugins.on", "dues.service"]) {
+      const value = was(key);
+      if (value === undefined) await sql`DELETE FROM setting WHERE key = ${key}`; else await set(key, value);
+    }
+  }
+});
+
+/**
  * The public shop, slice S1 (docs/superpowers/specs/2026-12-22-public-shop-design.md), for the owner to look at: the shop
  * and an item with no sign-in, light and dark, the not-found and the closed shop, and Store items with its Public shop
  * column, two rows ticked and the press's Drawer open. The shop is open for this test alone; nothing is saved.

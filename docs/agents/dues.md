@@ -1,6 +1,6 @@
 # Online dues
 
-What this covers: a family pays its dues online with no accounting system on: which payment service takes them, a payment and its lines, what counts toward a requirement, the parent's two pages, the staff page Dues payments and what needs a person, Mark paid beside an open payment, and the read-back. The design is `docs/superpowers/specs/2026-12-21-online-dues-payment-design.md` (its owner's answers in section 9). Built so far: slice D1, the core, and D4, the staff side. **No installed plugin fills the dues slots yet**, so for every club `/season/pay` is Not found, there is no Pay your dues button, and no screen chooses a service. Stripe, the question on Integrations, the online fee and the "paid" email are D2; Square is D3.
+What this covers: a family pays its dues online with no accounting system on: which payment service takes them, a payment and its lines, what counts toward a requirement, the parent's two pages, the staff page Dues payments and what needs a person, Mark paid beside an open payment, and the read-back. The design is `docs/superpowers/specs/2026-12-21-online-dues-payment-design.md` (its owner's answers in section 9). Built so far: slice D1, the core; D4, the staff side; and D3, Square, against its test stand-in ("Square" below). **No screen chooses a service yet**, so for every club `/season/pay` is Not found and there is no Pay your dues button. Stripe, the question on Integrations, the online fee and the "paid" email are D2.
 
 ## Which service
 
@@ -46,6 +46,18 @@ What this covers: a family pays its dues online with no accounting system on: wh
 - A payment for other lines too closes whole, and only when the page said so (`closes`). The close is audited as the staff member's, `why: "marked_paid"`.
 - **Locks.** The payment's lock comes last in the one lock order (`docs/agents/fundraising.md`): `applyDues()` takes it alone, `settle.ts` after the records, the settings and the requirements. Mark paid takes no payment's lock: it reads what is under way before what is paid, so one that lands between is seen, and none starts while it holds the records' lock.
 
+## Square
+
+`src/plugins/square/dues.ts` (staff and worker only, reached through the slots) fills `dues.checkout` and `dues.payments`. No payment in Square's sandbox is recorded yet (#181): `docs/runbooks/before-the-first-family.md`, part 9, "Dues on Square", is that check.
+
+- **The page.** One payment link: a named amount for each line, quantity 1, and the fee, when it is handed one, as "Online payment fee". `pageLines()` is the one place that says so: should the sandbox refuse several named amounts, it answers one titled "Dues". The payment's id is the `reference_id` and makes the idempotency key. Taxes and discounts, tips, coupons, rewards, shipping and bank transfers are each turned off by name, since any would change the total or, for a bank transfer, fail days later with no rule for it.
+- **Checked before use.** The order Square made must be at the location, with the reference, each line's amount and the portal's own total, on a page on Square's hosts, and its link kept in `square_payment_link`; or the link is deleted and the family refused.
+- **`square_payment_link` serves both uses**: `order_id` or `dues_payment_id`, exactly one (a check). Each slot answers only for its own kind, at the seller and location connected now.
+- **Reading back.** Each tender's payment is asked for. Paid is what is `COMPLETED` in US dollars; a bank transfer pending is `clearing`; an order canceled with nothing paid or pending is `expired`. An answer that can't be understood (another currency, another order's payment, a status not documented) is left out, never read as unpaid; a call that fails throws. Once anything is refunded, what was taken is the tender's amount: Square's guide says a part refund lowers the payment's own `amount_money`, its reference doesn't, and this is right either way.
+- **`cancel()`** refuses while a payment is completed or unfinished. A declined or canceled one doesn't hold the family's lines (the store's rule is stricter: any tender does).
+- **A refund's notice** names an order Square makes for the refund, not the payment's, so a refund may show only at the worker's next read, 15 minutes at most.
+- **Words.** `serviceUse()` (`service-use.ts`) says whether a service is used for the store, dues or both. Square settings, its Connect step, Disconnect, Health and Integrations go by it.
+
 ## Reading back
 
 - Notices keep coming to `/api/store/webhook/[key]`, which answers while the plugin is on for either use, checks the signature first, and hands the references to both readers: `readOrdersAgain()` and `readDuesAgain()` (`read-back.ts`). Each passes over what isn't its own.
@@ -53,5 +65,5 @@ What this covers: a family pays its dues online with no accounting system on: wh
 
 ## Privacy and tests
 
-- Parent code: `my-dues.ts`, `mine.ts`, `apply.ts`, `standings.ts`, `service.ts`, `stored.ts`, `rules.ts`. Staff and worker only: `set-service.ts`, `under-way.ts`, `read-back.ts`, `job.ts`, `staff.ts`, `looks.ts`, `settle.ts`, `close-for-mark.ts`, `on-lines.ts`, `menu.ts`.
-- `tests/integration/dues.test.ts` and `dues-staff.test.ts`, with the test plugin of `tests/helpers/dues.ts` (`duesOnTestService()`, replacing `duesProvider` from outside `src/`). `seedTwoFamilies()` gives both families a payment (`dues`), and `parent-isolation.test.ts` renders every parent page with dues taken online too.
+- Parent code: `my-dues.ts`, `mine.ts`, `apply.ts`, `standings.ts`, `service.ts`, `stored.ts`, `rules.ts`. Staff and worker only: `set-service.ts`, `under-way.ts`, `read-back.ts`, `job.ts`, `staff.ts`, `looks.ts`, `settle.ts`, `close-for-mark.ts`, `on-lines.ts`, `menu.ts`, `service-use.ts`.
+- `tests/integration/square-dues.test.ts`: Square against `tests/helpers/square-stub.ts`. `tests/integration/dues.test.ts` and `dues-staff.test.ts`, with the test plugin of `tests/helpers/dues.ts` (`duesOnTestService()`, replacing `duesProvider` from outside `src/`). `seedTwoFamilies()` gives both families a payment (`dues`), and `parent-isolation.test.ts` renders every parent page with dues taken online too.

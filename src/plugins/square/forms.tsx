@@ -5,6 +5,7 @@ import { startTransition, useActionState, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome, Button, ChoiceGroup, ConfirmDialog, TextInput, type Confirmed } from "@/app/components/ui";
+import type { ServiceUse } from "@/lib/dues/service-use";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 const failed: Done = { ok: false, errors: [ACTION_FAILED] };
@@ -28,9 +29,11 @@ const SQUARES = [
   { value: "sandbox", label: "Square's sandbox", hint: "Square's test accounts, for trying the store out. No money moves." },
 ];
 
+const SQUARES_FOR_DUES = SQUARES.map((s) => (s.value === "sandbox" ? { ...s, hint: "Square's test accounts, for trying it out. No money moves." } : s));
+
 /** How the portal connects, and to which Square: one press saves both. Refused on the server while Square is connected. */
-export function ConnectWayForm({ mode, environment, registered, locked, save }: {
-  mode: "relay" | "own_app"; environment: "production" | "sandbox"; registered: boolean; locked: boolean; save: (f: FormData) => Promise<Done>;
+export function ConnectWayForm({ mode, environment, registered, locked, use, save }: {
+  mode: "relay" | "own_app"; environment: "production" | "sandbox"; registered: boolean; locked: boolean; use: ServiceUse; save: (f: FormData) => Promise<Done>;
 }) {
   // Through Boosters Rocket needs this portal registered there; until it is, the club's own app is the way.
   const [way, setWay] = useState(registered || locked ? mode : "own_app"), [where, setWhere] = useState(environment);
@@ -46,7 +49,7 @@ export function ConnectWayForm({ mode, environment, registered, locked, save }: 
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!pending && !locked) startTransition(() => run()); }}>
       <ChoiceGroup name="square-way" legend="Which way" options={ways} value={way} onChange={(v) => setWay(v === "own_app" ? "own_app" : "relay")} cols={1} />
-      <ChoiceGroup name="square-environment" legend="Which Square" options={SQUARES} value={where} onChange={(v) => setWhere(v === "sandbox" ? "sandbox" : "production")} cols={1} />
+      <ChoiceGroup name="square-environment" legend="Which Square" options={use === "store" ? SQUARES : SQUARES_FOR_DUES} value={where} onChange={(v) => setWhere(v === "sandbox" ? "sandbox" : "production")} cols={1} />
       {state && <ActionOutcome state={state} ref={answer} />}
       {locked ? <p className="hint">To change these, disconnect Square first.</p>
         : <p><Button type="submit" variant="tonal" busy={pending} aria-disabled={same || undefined}>{pending ? "Saving…" : "Save how Square connects"}</Button></p>}
@@ -80,12 +83,19 @@ export function OwnAppForm({ applicationId, secretSaved, webhookKeySaved, save }
   );
 }
 
+/** What disconnecting stops, by what the club uses Square for. */
+const STOPS: Record<ServiceUse, string> = {
+  store: "The portal stops reading Square, and families can't pay for new orders until it is connected again. Orders already paid stay in Square and here.",
+  dues: "The portal stops reading Square, and families can't pay their dues online until it is connected again. Dues already paid stay in Square and here.",
+  both: "The portal stops reading Square, and families can't pay for new orders or pay their dues online until it is connected again. Orders and dues already paid stay in Square and here.",
+};
+
 /** Disconnect Square, behind a confirm. */
-export function DisconnectSquare({ disconnect }: { disconnect: () => Promise<Done> }) {
+export function DisconnectSquare({ disconnect, use }: { disconnect: () => Promise<Done>; use: ServiceUse }) {
   const act = async (): Promise<Confirmed> => safely(() => disconnect(), failed);
   return (
     <ConfirmDialog label="Disconnect Square" busyLabel="Disconnecting…" cancelLabel="Keep it connected"
-      consequence="The portal stops reading Square, and families can't pay for new orders until it is connected again. Orders already paid stay in Square and here."
+      consequence={STOPS[use]}
       act={act} />
   );
 }

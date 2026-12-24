@@ -28,6 +28,10 @@ export type SquareStub = {
   priceDrift: number;
   /** The tax a club set on an item in Square, by variation: its percent, and whether it is already in the price. Applied only to an order that asks for it. */
   taxes: Map<string, { percent: number; included?: boolean }>;
+  /** A tax the club set to apply to custom amounts too, in percent: on a named amount only when the order asks for taxes. `always` breaks that rule, for a total the portal must refuse. */
+  customTax: { percent: number; always?: boolean } | null;
+  /** Whether a part refund lowers the payment's own amount, as Square's guide to refunds says and its reference doesn't. */
+  refundLowersAmount: boolean;
   /** A status every Square API request answers instead, once. */
   failNext: number | null;
   /** Run once before the seller is read back (/v2/merchants/me): something changing while a connect is under way. */
@@ -35,7 +39,8 @@ export type SquareStub = {
   codes: Set<string>;
   /** Boosters Rocket Connect's side: the portal's registered key, the redemption codes it issued, and its forwarding key. */
   relay: { publicKey: string | null; issued: Map<string, { portalState: string; environment: string }>; started: { portal_state: string; environment: string }[] };
-  pay(orderId: string, cents: number, status?: string): string;
+  /** A payment made on an order's page. `source` is Square's word for how it was paid. Refused on a page that is closed. */
+  pay(orderId: string, cents: number, status?: string, source?: string): string;
   /** What Square's page would charge for an order the portal made: its lines and any tax added. */
   dueOn(orderId: string): number;
   refund(paymentId: string, cents: number): void;
@@ -46,6 +51,9 @@ export type SquareStub = {
 export const STUB_MERCHANT = "MLSTUBMERCHANT1";
 export const STUB_LOCATION = "LSTUBMAIN0001";
 export const STUB_PORTAL_ID = "brp_a1b2c3d4e5f6g7h8";
+
+/** A payment that took nothing and never will. */
+const UNPAID = new Set(["FAILED", "CANCELED"]);
 
 const variation = (id: string, itemId: string, name: string, cents: number, o: { track?: boolean; overrides?: unknown[]; pricing?: string } = {}) => ({
   type: "ITEM_VARIATION", id, version: 1, is_deleted: false, present_at_all_locations: true,
@@ -74,11 +82,11 @@ export function stubCatalog(): Record<string, unknown>[] {
 export async function startSquareStub(): Promise<SquareStub> {
   let n = 0;
   const stub = {
-    calls: [], merchant: {}, locations: [], objects: [], counts: [], orders: new Map(), payments: new Map(), links: new Map(), taxes: new Map(), priceDrift: 0, failNext: null, codes: new Set(),
+    calls: [], merchant: {}, locations: [], objects: [], counts: [], orders: new Map(), payments: new Map(), links: new Map(), taxes: new Map(), customTax: null, refundLowersAmount: false, priceDrift: 0, failNext: null, codes: new Set(),
     relay: { publicKey: null, issued: new Map(), started: [] },
   } as unknown as SquareStub;
   const fill = () => {
-    stub.taxes = new Map();
+    stub.taxes = new Map(); stub.customTax = null; stub.refundLowersAmount = false;
     stub.calls = [];
     stub.merchant = { id: STUB_MERCHANT, business_name: "FZN Band Boosters", country: "US", language_code: "en-US", currency: "USD", status: "ACTIVE", main_location_id: STUB_LOCATION };
     stub.locations = [
@@ -92,15 +100,22 @@ export async function startSquareStub(): Promise<SquareStub> {
   };
   fill();
   stub.reset = fill;
-  stub.pay = (orderId, cents, status = "COMPLETED") => {
+  stub.pay = (orderId, cents, status = "COMPLETED", source = "CARD") => {
     const order = stub.orders.get(orderId)!;
+    if (order.state === "CANCELED") throw new Error("the page of a canceled order takes no payment");
     const id = `PAY${++n}`;
-    stub.payments.set(id, { id, status, order_id: orderId, location_id: order.location_id, amount_money: { amount: cents, currency: "USD" }, total_money: { amount: cents, currency: "USD" }, source_type: "CARD" });
-    order.tenders = [...(order.tenders ?? []), { id: `T${n}`, payment_id: id, amount_money: { amount: cents, currency: "USD" } }];
+    stub.payments.set(id, { id, status, order_id: orderId, location_id: order.location_id, amount_money: { amount: cents, currency: "USD" }, total_money: { amount: cents, currency: "USD" }, source_type: source });
+    order.tenders = [...(order.tenders ?? []), { id, payment_id: id, amount_money: { amount: cents, currency: "USD" } }];
+    // Square: DRAFT until it is paid, then OPEN. What a declined card leaves isn't documented: a tender here, the harder case.
+    if (order.state === "DRAFT" && !UNPAID.has(status)) order.state = "OPEN";
     return id;
   };
   stub.dueOn = (orderId) => (stub.orders.get(orderId)!.total_money as { amount: number }).amount;
-  stub.refund = (paymentId, cents) => { stub.payments.get(paymentId)!.refunded_money = { amount: cents, currency: "USD" }; };
+  stub.refund = (paymentId, cents) => {
+    const p = stub.payments.get(paymentId)!;
+    p.refunded_money = { amount: cents, currency: "USD" };
+    if (stub.refundLowersAmount) p.amount_money = { amount: (p.total_money as { amount: number }).amount - cents, currency: "USD" };
+  };
 
   const priceOf = (variationId: string): number | null => {
     for (const o of stub.objects) for (const v of ((o.item_data as { variations?: { id: string; item_variation_data: { price_money?: { amount: number } } }[] })?.variations ?? [])) {
@@ -150,19 +165,21 @@ export async function startSquareStub(): Promise<SquareStub> {
       if (p === "/v2/online-checkout/payment-links" && req.method === "POST") {
         const key = String(b.idempotency_key);
         const again = [...stub.links.values()].find((l) => l.key === key);
-        const o = b.order as { location_id: string; reference_id: string; line_items: { catalog_object_id: string; quantity: string; note?: string }[]; pricing_options?: { auto_apply_taxes?: boolean } };
+        const o = b.order as { location_id: string; reference_id: string; line_items: { catalog_object_id?: string; name?: string; base_price_money?: { amount: number }; quantity: string; note?: string }[]; pricing_options?: { auto_apply_taxes?: boolean } };
         const orderId = again?.orderId ?? `SQORDER${++n}`;
         if (!again) {
-          const lines = o.line_items.map((l, i) => ({ uid: `L${i}`, catalog_object_id: l.catalog_object_id, quantity: l.quantity, note: l.note, base_price_money: { amount: (priceOf(l.catalog_object_id) ?? 0) + stub.priceDrift, currency: "USD" } }));
+          const lines = o.line_items.map((l, i) => ({ uid: `L${i}`, catalog_object_id: l.catalog_object_id, name: l.name, quantity: l.quantity, note: l.note,
+            base_price_money: { amount: (l.catalog_object_id ? priceOf(l.catalog_object_id) ?? 0 : l.base_price_money!.amount) + stub.priceDrift, currency: "USD" } }));
           // As Square's guide to orders has it: the catalog's taxes, only when the order asks. That a payment link does the
           // same is for a sandbox order to show (docs/runbooks/before-the-first-family.md, part 9): no test here proves it.
           let sum = 0, added = 0, tax = 0;
           for (const l of lines) {
-            const cost = l.base_price_money.amount * Number(l.quantity), t = o.pricing_options?.auto_apply_taxes === true ? stub.taxes.get(l.catalog_object_id) : undefined;
+            const cost = l.base_price_money.amount * Number(l.quantity), asked = o.pricing_options?.auto_apply_taxes === true;
+            const t: { percent: number; included?: boolean } | null | undefined = l.catalog_object_id ? (asked ? stub.taxes.get(l.catalog_object_id) : null) : asked || stub.customTax?.always ? stub.customTax : null;
             const part = !t ? 0 : t.included ? Math.round(cost - cost / (1 + t.percent / 100)) : Math.round((cost * t.percent) / 100);
             sum += cost; tax += part; if (!t?.included) added += part;
           }
-          stub.orders.set(orderId, { id: orderId, location_id: o.location_id, reference_id: o.reference_id, state: "OPEN", line_items: lines, source: { name: "Boosters Rocket" },
+          stub.orders.set(orderId, { id: orderId, location_id: o.location_id, reference_id: o.reference_id, state: "DRAFT", line_items: lines, source: { name: "Boosters Rocket" },
             total_tax_money: { amount: tax, currency: "USD" }, total_money: { amount: sum + added, currency: "USD" } });
           stub.links.set(`LINK${n}`, { id: `LINK${n}`, orderId, key });
         }
@@ -176,8 +193,9 @@ export async function startSquareStub(): Promise<SquareStub> {
         if (!link) return json(404, { errors: [{ code: "NOT_FOUND" }] });
         stub.links.delete(link.id);
         const order = stub.orders.get(link.orderId)!;
-        if (!order.tenders?.length) order.state = "CANCELED";
-        return json(200, { id: link.id, cancelled_order_id: order.tenders?.length ? undefined : order.id });
+        const held = (order.tenders ?? []).some((t) => !UNPAID.has(String(stub.payments.get(t.payment_id)!.status)));
+        if (!held) order.state = "CANCELED";
+        return json(200, { id: link.id, cancelled_order_id: held ? undefined : order.id });
       }
       if (p === "/v2/orders/batch-retrieve") {
         const ids = (b.order_ids as string[]) ?? [];

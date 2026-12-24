@@ -6,6 +6,7 @@ import { SettingsHeader } from "../back-to-settings";
 import { integrationItems, type IntegrationKey } from "../sections";
 import { integrationRows, type IntegrationRow } from "../statuses";
 import { IntegrationLogo } from "../integration-logo";
+import { serviceUse } from "@/lib/dues/service-use";
 import { paymentsByHand } from "@/lib/settings/payments";
 import { PaymentsChoice } from "./payments-choice";
 import { setPaymentsAction, turnOnAccountingAction, turnOnIntegrationAction, turnOnSigningAction } from "./actions";
@@ -33,6 +34,9 @@ const KINDS: { items: readonly (IntegrationKey | string)[]; id: string; title: s
   { items: ["connect"], id: "connect", title: "Boosters Rocket Connect", lede: "Lets QuickBooks and Square connect through Boosters Rocket's shared apps, so the club needs no app of its own.",
     rule: "One registration for this portal, whatever it connects." },
 ];
+
+/** The Store kind while its service takes only the club's dues: no store is there to speak of. */
+const DUES_KIND = { title: "Online dues", lede: "Where families pay their dues online." };
 
 /** A row's status: its words, or for a credential with a date, the date drawn for the reader ("Certificate expires Dec 2"). */
 function RowStatus({ row }: { row: IntegrationRow }): ReactNode {
@@ -114,6 +118,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams?
   const signingOn = (await signingProvider()) !== null, signingOff = signingOn ? null : signingOffWords(asked?.was);
   const on = (await pluginsOn()).map((p) => p.key), integrationOff = integrationOffWords(asked?.was, on);
   const rows = await integrationRows(integrationItems(ctx.effective, await settingsOff()));
+  const duesOnly = on.includes("square") && (await serviceUse("square")) === "dues";
   // With no accounting system on, the payments choice (stage 5's slice P5b; the spec's section 2a, mock screen 2b).
   const payments = (await accountingOn()) ? null : (await paymentsByHand()) ? "byHand" as const : "none" as const;
   return (
@@ -138,7 +143,8 @@ export default async function IntegrationsPage({ searchParams }: { searchParams?
           <PaymentsChoice chosen={payments} save={setPaymentsAction} />
         </section>
       )}
-      {KINDS.map((k) => {
+      {KINDS.map((kind) => {
+        const k = kind.id === "store" && duesOnly ? { ...kind, rule: undefined, ...DUES_KIND } : kind;
         if (k.id === "forms" && !signingOn) return <SigningOffers key={k.id} />;
         if (k.id === "calendars" && !on.includes("outside-calendars")) return <CalendarOffers key={k.id} />;
         const mine = rows.filter((r) => k.items.includes(r.item));

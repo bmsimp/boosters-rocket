@@ -590,7 +590,7 @@ describe("which service takes dues", () => {
   it("is a plugin that fills both slots, chosen in one audited write", async () => {
     await db.update(setting).set({ value: [] }).where(eq(setting.key, PLUGINS_ON_KEY));
     await db.delete(setting).where(eq(setting.key, "dues.service"));
-    for (const no of ["stripe", "square", "quickbooks", "nothing-here"]) expect(await change(no)).toEqual({ ok: false, errors: ["Families can't pay their dues on that service."] });
+    for (const no of ["stripe", "quickbooks", "nothing-here"]) expect(await change(no)).toEqual({ ok: false, errors: ["Families can't pay their dues on that service."] });
     expect(await audits("dues.service.changed")).toEqual([]);
     expect((await change(TEST_DUES)).ok).toBe(true);
     const [on] = await db.select().from(setting).where(eq(setting.key, PLUGINS_ON_KEY));
