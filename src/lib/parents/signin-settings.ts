@@ -60,7 +60,9 @@ export type MySignin = { email: string; canChangeEmail: boolean; hasPassword: bo
   /** The names of the connected accounts they can sign in with now (myAccountsInUse()), for the words of how they sign in. */
   accountsInUse: string[];
   /** Whether they have a passkey made at the portal's present address: one that signs them in now. */
-  passkeyWorks: boolean };
+  passkeyWorks: boolean;
+  /** Whether a password or a connected account signs them in, whatever becomes of their passkeys: by waysIn(), as removing one is checked. */
+  otherWayIn: boolean };
 
 /**
  * One of the person's passkeys as the page lists it (slice SI-7b), and all it is given: the row's id (the value of its
@@ -88,7 +90,7 @@ export async function loadMySignin(ctx: ParentCtx, now = new Date()): Promise<My
   return { email: ctx.email, canChangeEmail, hasPassword: password !== null, provedRecently: provedRecently(strongAt, now), strict: settings.level === "strict",
     devices: devices.map((d) => ({ id: d.id, thisOne: d.id === thisDevice, createdAt: d.createdAt.toISOString(), lastUsedAt: d.lastUsedAt.toISOString() })),
     app: app ? { since: app.since.toISOString(), backupCodesLeft: app.backupCodesLeft } : null,
-    hasPasskey: passkeys.length > 0, backupCodesLeft, accounts, accountsInUse, passkeyWorks: ways.passkey,
+    hasPasskey: passkeys.length > 0, backupCodesLeft, accounts, accountsInUse, passkeyWorks: ways.passkey, otherWayIn: ways.password || ways.accounts.length > 0,
     passkeys: passkeys.map((k) => ({ id: k.id, name: k.name, createdAt: k.createdAt.toISOString(), lastUsedAt: k.lastUsedAt?.toISOString() ?? null })) };
 }
 

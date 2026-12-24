@@ -15,7 +15,7 @@ import { accountConnectedMessage, accountsDisconnectedMessage } from "@/lib/mail
 import { currentBrand, sendMail } from "@/lib/mail/send";
 import { normalizeEmail } from "@/lib/email";
 import { getClubSettings } from "@/lib/settings/club";
-import { ACCOUNT_NAMES, ACCOUNT_PROVIDERS, isAccountProvider, type AccountProvider } from "./account-providers";
+import { ACCOUNT_NAMES, ACCOUNT_PROVIDERS, isAccountProvider, isGmail, type AccountProvider } from "./account-providers";
 import { accountsOn } from "./accounts-on";
 import { currentPassword, sessionProvedRecently } from "./asking-again";
 import { takeRateLimit } from "./rate-limit";
@@ -187,7 +187,8 @@ export function tellAccountsDisconnected(parentId: string, to: string, providers
  * "Disconnect Google": the provider is a word from the page, and whose connection it is comes from the session. The same
  * ten-minute proof as connecting, then the settings' limit, then one transaction under the parents' settings lock and the
  * person's row. A person it would leave with no way in that works now (waysIn(), ways-in.ts) is refused. The answer says
- * when signing in with that account would connect it again: Google, at Standard, whose address is the sign-in address.
+ * when signing in with that account would connect it again: Google, at Standard, whose address is the sign-in address
+ * and a Gmail one (whether Google keeps any other isn't stored, so of those it says nothing).
  */
 export async function disconnectMyAccount(ctx: Me, provider: unknown, now?: Date): Promise<AccountResult> {
   if (!isAccountProvider(provider)) return { ok: false, errors: [COPY.failed] };
@@ -200,7 +201,7 @@ export async function disconnectMyAccount(ctx: Me, provider: unknown, now?: Date
     if (!anyWayIn(await waysIn(ctx.parentId, tx, { account: provider }))) return "only_way_in" as const;
     const [was] = await tx.select({ shownEmail: parentConnectedAccount.shownEmail }).from(parentConnectedAccount)
       .where(and(eq(parentConnectedAccount.parentId, ctx.parentId), eq(parentConnectedAccount.provider, provider)));
-    const matches = provider === "google" && was?.shownEmail != null && normalizeEmail(was.shownEmail) === live.email
+    const matches = provider === "google" && was?.shownEmail != null && normalizeEmail(was.shownEmail) === live.email && isGmail(live.email)
       && (await accountsOn(tx)).google && (await getParentSettings(tx)).level === "standard";
     const gone = await dropConnectedAccounts(tx, ctx.parentId, { actor: parentActor({ id: ctx.parentId, email: live.email }), ip: ctx.ip }, "asked", provider);
     return gone.length > 0 && matches ? "gone_until_used" as const : "gone" as const;

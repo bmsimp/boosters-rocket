@@ -106,7 +106,7 @@ export function PasskeyBox({ email, passkeys, proved, hasPassword, strict, onlyW
   const last = passkeys.length === 1;
   // Before the press, beside the last passkey (open question 33): what the second step will be afterwards.
   const lastWords = !last ? null : app ? (strict ? COPY.passkeyRemoveLastAppWordsStrict : COPY.passkeyRemoveLastAppWords)
-    : strict ? COPY.passkeyRemoveStrict : COPY.passkeyRemoveLastWords;
+    : strict ? COPY.passkeyRemoveStrict : hasPassword ? COPY.passkeyRemoveLastWords : COPY.passkeyRemoveLastWordsAccount;
   // With no password and no account that works, their last passkey stays: the server refuses it in the same words.
   const stays = last && onlyWayIn;
 

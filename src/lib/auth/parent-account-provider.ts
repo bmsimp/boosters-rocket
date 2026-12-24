@@ -7,7 +7,7 @@ import { google, microsoft } from "better-auth/social-providers";
 import { verifyProviderIdToken } from "better-auth/oauth2";
 import { decodeJwt } from "jose";
 import { normalizeEmail } from "@/lib/email";
-import type { AccountProvider } from "@/lib/parents/account-providers";
+import { isGmail, type AccountProvider } from "@/lib/parents/account-providers";
 import { createEntraAssertionGetter } from "./client-assertion";
 import { parentReturnAddress } from "./parent-provider-address";
 import type { ParentProviderKey } from "./provider-fields";
@@ -60,7 +60,7 @@ function vouchedAddress(provider: AccountProvider, claims: Record<string, unknow
   const raw = provider === "google" && claims.email_verified === true ? text(claims.email, 320) : null;
   const address = raw && /^[\x21-\x7e]+$/.test(raw) ? normalizeEmail(raw) : null;
   if (!address) return null;
-  return ["gmail.com", "googlemail.com"].includes(address.slice(address.lastIndexOf("@") + 1)) || text(claims.hd, 255) !== null ? address : null;
+  return isGmail(address) || text(claims.hd, 255) !== null ? address : null;
 }
 
 /**

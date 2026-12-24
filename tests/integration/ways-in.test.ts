@@ -130,6 +130,17 @@ describe("the last way in is never taken away", () => {
     expect(await keysOf(p)).toHaveLength(1);
   });
 
+  it("removing the last passkey beside an account and no password speaks of no emailed code, before the press and after", async () => {
+    const { identity } = await seedSignedInParent(); await db.delete(parentAuthAccount);
+    await seedConnectedAccount(identity.parentId, { provider: "google" });
+    const { rowId } = await seedPasskey(identity.parentId, { createdAt: new Date(Date.now() - 3_600_000) });
+    await db.update(parentAuthSession).set({ strongAt: new Date() }).where(eq(parentAuthSession.id, identity.sessionId));
+    asParent(identity);
+    const page = textOf(await renderPage(SigninSettingsPage));
+    expect(page).toContain(COPY.passkeyRemoveLastWordsAccount); expect(page).not.toContain("email you a code again");
+    expect(await removeMyPasskey({ parentId: identity.parentId, sessionId: identity.sessionId, email: identity.email, ip: null }, rowId)).toEqual({ ok: true, message: COPY.passkeyRemovedLastAccount });
+  });
+
   it("the club's switch counts a parent whose only other way is a passkey from an earlier address", async () => {
     await someone({ accounts: ["google"], passkey: "elsewhere" });
     await someone({ accounts: ["google"], passkey: "here" });
@@ -139,14 +150,18 @@ describe("the last way in is never taken away", () => {
 });
 
 describe("disconnecting Google says when signing in with it would connect it again", () => {
-  it("only while its address is the sign-in address, at Standard", async () => {
-    const said = async (shownEmail: string) => {
+  it("only for a Gmail address that is the sign-in address, at Standard", async () => {
+    const said = async (email: string, shownEmail: string) => {
       const p = await someone({ password: true });
-      await seedConnectedAccount(p.id, { accountId: `g-${p.id}`, shownEmail: shownEmail || p.email.toUpperCase() });
-      return disconnectMyAccount(await proved(p), "google");
+      const ctx = { ...await proved(p), email };
+      await db.update(parent).set({ email }).where(eq(parent.id, p.id));
+      await seedConnectedAccount(p.id, { accountId: `g-${p.id}`, shownEmail });
+      return disconnectMyAccount(ctx, "google");
     };
-    expect(await said("")).toEqual({ ok: true, message: `Google is disconnected. ${ACCOUNT_COPY.connectsAgain}` });
-    expect(await said("other@gmail.com")).toEqual({ ok: true, message: "Google is disconnected." });
+    expect(await said("pat.one@gmail.com", "Pat.One@Gmail.com")).toEqual({ ok: true, message: `Google is disconnected. ${ACCOUNT_COPY.connectsAgain}` });
+    expect(await said("pat.two@gmail.com", "other@gmail.com")).toEqual({ ok: true, message: "Google is disconnected." });
+    // Whether Google keeps any other address isn't stored, so nothing is promised of one.
+    expect(await said("pat.three@example.com", "pat.three@example.com")).toEqual({ ok: true, message: "Google is disconnected." });
   });
 });
 

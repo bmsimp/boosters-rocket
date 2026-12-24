@@ -102,7 +102,7 @@ export default async function SignInSettingsPage({ searchParams }: { searchParam
         </Card>
         <Card title={COPY.passkeysTitle} titleId="passkeys-h">
           {/* Each passkey is given only its row's id, its name and its two times: never a credential id, a key or the device's type. */}
-          <PasskeyBox email={me.email} passkeys={me.passkeys} proved={me.provedRecently} hasPassword={me.hasPassword} strict={me.strict} onlyWayIn={!me.hasPassword && me.accountsInUse.length === 0}
+          <PasskeyBox email={me.email} passkeys={me.passkeys} proved={me.provedRecently} hasPassword={me.hasPassword} strict={me.strict} onlyWayIn={!me.otherWayIn}
             app={me.app !== null} backupCodesLeft={me.backupCodesLeft} portalOrigin={portalOrigin} />
         </Card>
       </SignInSettingsFrame>

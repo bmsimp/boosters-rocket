@@ -6,6 +6,9 @@ export type AccountProvider = (typeof ACCOUNT_PROVIDERS)[number];
 export const isAccountProvider = (v: unknown): v is AccountProvider => (ACCOUNT_PROVIDERS as readonly unknown[]).includes(v);
 export const ACCOUNT_NAMES: Record<AccountProvider, string> = { google: "Google", microsoft: "Microsoft" };
 
+/** Whether an address is Gmail's own, which Google keeps for its holder. */
+export const isGmail = (address: string) => ["gmail.com", "googlemail.com"].includes(address.slice(address.lastIndexOf("@") + 1));
+
 /** From the press to the return: ten minutes. */
 export const ACCOUNT_TRIP_MS = 10 * 60 * 1000;
 

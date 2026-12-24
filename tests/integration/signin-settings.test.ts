@@ -1283,7 +1283,7 @@ describe("the Passkeys box, drawn (slice SI-7b)", () => {
     await proveRecently(a.identity);
     asParent(a.identity);
     const box = passkeysBox(await renderPage(SignInSettingsPage));
-    expect(COPY.passkeyRemoveLastAppWordsStrict).toBe("This is your only passkey. If you remove it, each time you sign in we'll ask for your password and then the code from your authenticator app.");
+    expect(COPY.passkeyRemoveLastAppWordsStrict).toBe("This is your only passkey. If you remove it, each time you sign in we'll ask for the code from your authenticator app.");
     expect(box).toContain(html(COPY.passkeyRemoveLastAppWordsStrict));
     expect(box).not.toContain(html(COPY.passkeyRemoveLastAppWords));
     expect(box).toContain(">Remove<");

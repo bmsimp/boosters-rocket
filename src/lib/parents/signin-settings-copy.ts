@@ -173,6 +173,9 @@ export const SIGNIN_SETTINGS_COPY = {
   passkeyRemoved: "That passkey is removed. If your phone or computer still offers it, it won't work here any more.",
   /** Before the press, beside the last passkey (open question 33), at Standard. */
   passkeyRemoveLastWords: "This is your only passkey. If you remove it, your backup codes stop working too, and when you sign in on a new device, we'll email you a code again.",
+  /** The same for a parent with no password, whose account signs them in: no code is ever emailed to them. */
+  passkeyRemoveLastWordsAccount: "This is your only passkey. If you remove it, your backup codes stop working too.",
+  passkeyRemovedLastAccount: "That passkey is removed, and your backup codes no longer work.",
   passkeyRemoveLastAppWords: "This is your only passkey. If you remove it, when you sign in on a new device, we'll ask for the code from your authenticator app.",
   passkeyRemovedLast: "That passkey is removed, and your backup codes no longer work. When you sign in on a new device, we'll email you a code again.",
   passkeyRemovedLastApp: "That passkey is removed. When you sign in on a new device, we'll ask for the code from your authenticator app.",
@@ -180,8 +183,8 @@ export const SIGNIN_SETTINGS_COPY = {
    * The same two beside an app, at Strict (slice SI-10b): no remembered device stands in for a step there
    * (checkPasswordSignin()), so the app's code is asked at every sign-in.
    */
-  passkeyRemoveLastAppWordsStrict: "This is your only passkey. If you remove it, each time you sign in we'll ask for your password and then the code from your authenticator app.",
-  passkeyRemovedLastAppStrict: "That passkey is removed. Each time you sign in, we'll ask for your password and then the code from your authenticator app.",
+  passkeyRemoveLastAppWordsStrict: "This is your only passkey. If you remove it, each time you sign in we'll ask for the code from your authenticator app.",
+  passkeyRemovedLastAppStrict: "That passkey is removed. Each time you sign in, we'll ask for the code from your authenticator app.",
   /** Under Strict the last second factor stays (open question 33): add another first. */
   passkeyRemoveStrict: "The club asks everyone for a second step, so you can't remove your only one. Add another passkey or an authenticator app first.",
   passkeyNotFound: "That passkey isn't one of yours now. Please reload this page.",
