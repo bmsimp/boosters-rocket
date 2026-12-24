@@ -171,16 +171,20 @@ APP_COMMIT="$(git rev-parse --short HEAD)" docker compose -f compose.yml -f comp
 3. **Step 1, the club.** Enter the club's name, its color and its time zone (the zone decides which day it is for
    everything parents read as due), **Save**, then **Next: staff sign-in**. All three can be changed later under
    **Settings**, **Club**.
-4. **Step 2, staff sign-in.** Set up Microsoft, Google or both: the page walks through registering the portal with
-   them and checks what you paste. The redirect address it shows is built on `APP_URL`.
+4. **Step 2, staff sign-in.** Select **Next: outgoing mail**: staff sign in with a passkey, or a password and an
+   authenticator app, and there is nothing to set up. If your board already uses Microsoft or Google, **Set up
+   Microsoft** or **Set up Google** walks through registering the portal with them and checks what you paste; the
+   redirect address it shows is built on `APP_URL`. It can also be done later, under **Settings**.
 5. **Step 3, outgoing mail.** Follow [outgoing mail](mail.md), then **Save** and **Send test email**. The next step
    opens only once a test email has gone out.
 6. **Step 4, your books.** Choose **QuickBooks Online** if the club keeps its books there, or **No accounting system**,
    and then whether staff track payments by hand. Then **Next: first Admin**. QuickBooks is connected after setup,
    from **Settings** (section 7). With no accounting system, it can be turned on later under **Settings**,
    **Integrations**, where the payments choice can be changed too.
-7. **Step 5, first Admin.** Enter the name and the email of the person who will be Admin, **Save name and email**,
-   and sign in as them with Microsoft or Google. Setup closes and the staff home opens: you are signed in as the Admin.
+7. **Step 5, first Admin.** Do this on the Admin's own device. Enter their name and email, select **Set up my
+   sign-in**, and add a passkey, or choose a password and set up an authenticator app (save the backup codes it shows).
+   Setup closes: sign in at **Staff sign in**. If step 2 set up Microsoft or Google, **Sign in with Microsoft** or
+   **Sign in with Google** works here instead, and opens the staff home.
 8. Open **Settings** in the staff menu, then **Health**. Every line should be there;
    [Health page warnings](health-warnings.md) says what each one means. QuickBooks (when step 4 chose it), Forms and
    parent sign-ins say "Not set up" or "Off" until the next steps (without forms, Forms stays "Off"); with no accounting system there is no QuickBooks

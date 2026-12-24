@@ -424,6 +424,8 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "staff.signin.backup_codes_make": "Staff member made new backup codes",
   "staff.signin.back_in": "An Admin given a new way to sign in from the setup page, by someone with the setup code",
   "staff.signin.back_in_refused": "Getting an Admin back in from the setup page refused",
+  "staff.signin.first_admin": "The first Admin set up their sign-in on the setup page",
+  "staff.signin.first_admin_refused": "Setting up the first Admin's sign-in on the setup page refused",
   "staff.signin.change_refused": "A staff member's change to how they sign in refused",
   "staff.signin.passkey_add": "Staff member added a passkey",
   "staff.signin.passkey_remove": "Staff member removed one of their passkeys",

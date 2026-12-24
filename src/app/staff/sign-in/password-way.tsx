@@ -18,7 +18,7 @@ const failed: No = { ok: false, errors: [COPY.setUpFailed] };
  * everything at once. The page holds the app's key and QR code in this state alone, so a reload starts over.
  * `onDone` is given the backup codes; `onStopped` an answer after which this page can go no further (`gone`, its words for that).
  */
-export function PasswordWay({ acts, gone, onDone, onBack, onStopped }: { acts: PasswordActs; gone: string; onDone: (r: { message: string; codes: string[] }) => void; onBack: () => void; onStopped: (r: No) => void }) {
+export function PasswordWay({ acts, gone, heading: H = "h1", onDone, onBack, onStopped }: { acts: PasswordActs; gone: string; heading?: "h1" | "h2"; onDone: (r: { message: string; codes: string[] }) => void; onBack: () => void; onStopped: (r: No) => void }) {
   const [app, setApp] = useState<AppToScan | null>(null);
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
@@ -53,7 +53,7 @@ export function PasswordWay({ acts, gone, onDone, onBack, onStopped }: { acts: P
   if (!app) {
     return (
       <>
-        <h1 className="page-title" ref={heading} tabIndex={-1}>{COPY.passwordTitle}</h1>
+        <H className="page-title" ref={heading} tabIndex={-1}>{COPY.passwordTitle}</H>
         <form className="stack" onSubmit={(e) => { e.preventDefault(); void choose(); }}>
           <p className="help" id="staff-password-rule">{COPY.passwordRule}</p>
           <Field id="staff-new-password" label={COPY.password}>
@@ -69,7 +69,7 @@ export function PasswordWay({ acts, gone, onDone, onBack, onStopped }: { acts: P
   }
   return (
     <>
-      <h1 className="page-title" ref={heading} tabIndex={-1}>{COPY.appTitle}</h1>
+      <H className="page-title" ref={heading} tabIndex={-1}>{COPY.appTitle}</H>
       <div className="stack">
         <AppScan app={app} />
         <form className="stack" onSubmit={(e) => { e.preventDefault(); void finish(); }}>
@@ -87,12 +87,12 @@ export function PasswordWay({ acts, gone, onDone, onBack, onStopped }: { acts: P
 }
 
 /** The ten backup codes, this once. */
-export function BackupCodes({ codes, onSaved }: { codes: string[]; onSaved: () => void }) {
+export function BackupCodes({ codes, heading: H = "h1", onSaved }: { codes: string[]; heading?: "h1" | "h2"; onSaved: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
   return (
     <>
-      <h1 className="page-title" ref={heading} tabIndex={-1}>{COPY.codesTitle}</h1>
+      <H className="page-title" ref={heading} tabIndex={-1}>{COPY.codesTitle}</H>
       <CodesToKeep codes={codes} done={COPY.codesDone} onSaved={onSaved} />
     </>
   );

@@ -51,7 +51,7 @@ async function adminWho(q: Reader, which: { id: string } | { email: string }): P
   return p ?? null;
 }
 
-/** Whether the setup page offers it: portal sign-in is on, and there is an Admin. Never on a new installation, whose setup is as it was. */
+/** Whether the setup page offers it: portal sign-in is on, and there is an Admin. Never on a new installation, whose first Admin is made by ./first-admin.ts. */
 export async function backInOffered(): Promise<boolean> {
   if (!(await portalSigninOn())) return false;
   const [one] = await db.select({ id: staffUser.id }).from(staffUser).innerJoin(roleAssignment, eq(roleAssignment.staffUserId, staffUser.id))
@@ -63,9 +63,10 @@ async function refuse(reason: string, who: { id: string } | null, said: string, 
   await writeAudit({ actor: SETUP, action: "staff.signin.back_in_refused", ...(who ? { targetType: "staff_user", targetId: who.id } : {}), after: { reason, ...extra }, ip });
   return { ok: false, errors: [said] };
 }
-/** One count for the code, whoever presses, before anything is read. */
+/** One count for the code, whoever presses, before anything is read. The first Admin's set-up (./first-admin.ts) counts in it too. */
+export const takeSetupPress = (u: SetupUnlock, now: Date) => takeRateLimit("staff_back_in", keyed(`staff-back-in-try:${u.codeHash}`), now);
 async function limited(u: SetupUnlock, ip: string | null, now: Date): Promise<No | null> {
-  const take = await takeRateLimit("staff_back_in", keyed(`staff-back-in-try:${u.codeHash}`), now);
+  const take = await takeSetupPress(u, now);
   return take === "taken" ? null : take === "first_refusal" ? refuse("rate_limited", null, COPY.tooManyTries, ip) : { ok: false, errors: [COPY.tooManyTries] };
 }
 

@@ -84,8 +84,10 @@ describe("setup asks for the club first on a new installation", () => {
     await seedWorkingMail();
     await saveSetupClubAction(CLUB);
     await updateSetupState({ books: "none" });
-    expect(await page("admin")).toContain("Admin&#x27;s name");
-    expect(await saveFirstAdminAction(null, form({ name: "  ", email: "ana@club.org" }))).toEqual({ error: "Enter the Admin's name." });
+    // A new club's first Admin may set up their sign-in on the step itself, with Google beside it (issue #452).
+    expect(await page("admin")).toContain("Set up my sign-in");
+    expect(await page("admin")).toContain("Sign in with Google");
+    expect(await saveFirstAdminAction(null, form({ name: "  ", email: "ana@club.org" }))).toEqual({ error: "Enter your name." });
     expect(await saveFirstAdminAction(null, form({ name: " Ana Rivera ", email: "Ana@Club.org" }))).toEqual({ saved: "Saved. Now sign in below as the Admin." });
     expect(await getSetupState()).toMatchObject({ step: "admin", adminEmail: "ana@club.org", adminName: "Ana Rivera" });
     const id = await claimBootstrapAdmin("ana@club.org");

@@ -5,7 +5,7 @@ import { eq, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { setting, staffAuthAccount, staffAuthPasskey } from "@/lib/db/schema";
 
-/** The setting: `{ on: true }` while it is on. Nothing stored, or anything else, is off, as every club starts. */
+/** The setting: `{ on: true }` while it is on. Nothing stored, or anything else, is off. A new club's setup stores it on (./switch.ts). */
 export const PORTAL_SIGNIN_SETTING = "staff.portal_signin";
 
 export async function portalSigninOn(q: Pick<typeof db, "select"> = db): Promise<boolean> {
@@ -16,7 +16,8 @@ export async function portalSigninOn(q: Pick<typeof db, "select"> = db): Promise
 /**
  * Holds the switch where it is until the transaction ends. A set-up, a sign-in and a link's sending share it; turning it
  * on or off takes it alone, so none of them can finish against a switch that is being turned off. Locks are taken in one
- * order: `booster.auth_provider`, `booster.admins`, this, the person's `staff_user` row, then their links.
+ * order: `booster.auth_provider`, `booster.admins`, this, `booster.bootstrap_admin`, `booster.setup`, the person's
+ * `staff_user` row, then their links.
  */
 export async function holdSwitch(tx: Tx, how: "share" | "alone"): Promise<boolean> {
   await tx.execute(how === "alone" ? sql`SELECT pg_advisory_xact_lock(hashtext('booster.staff_portal_signin'))`
