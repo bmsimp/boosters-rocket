@@ -36,7 +36,11 @@ beforeEach(() => {
       *"inspect --format {{.State.Running}}"*) echo true;;
       *" pg_dump "*) [ -z "\${BACKUP_FAIL:-}" ] || exit 1; printf 'PGDMP stand-in for a dump';;
       *"setup-code.mjs"*) echo "\${SETUP_CODE_OUT:-}"; exit \${SETUP_CODE_FAIL:-0};;
-      *"run --rm migrate"*) exit \${MIGRATE_FAIL:-0};;
+      *"run --rm migrate"*) [ -z "\${MIGRATE_FAIL:-}" ] || exit \${MIGRATE_FAIL}; touch "\${BR_DIR}/.migrated";;
+      *"to_regclass('drizzle.__drizzle_migrations')"*) [ -z "\${DB_DOWN:-}" ] || exit 2; [ -z "\${DB_EMPTY:-}" ] && echo t || echo f;;
+      *"from drizzle.__drizzle_migrations"*) if [ -e "\${BR_DIR}/.migrated" ]; then echo "\${MIGRATED_TO:-2000}"; else echo "\${DB_LEVEL:-2000}"; fi;;
+      *"booster-rocket-app:previous /app/tools/drizzle/meta/_journal.json"*) [ -z "\${NO_JOURNAL:-}" ] || exit 1
+        printf '{ "entries": [\n { "idx": 0, "when": 1000, "tag": "0000_a" },\n { "idx": 1, "when": 2000, "tag": "0001_b" }\n] }';;
       *" build app"*) exit \${BUILD_FAIL:-0};;
       *"db check"*) exit \${DB_CHECK_FAIL:-0};;
       *"inspect --format {{.Image}}"*) [ -z "\${NO_RUNNING:-}" ] || exit 1; echo "sha256:running123";;
@@ -133,7 +137,7 @@ describe("scripts/poc/deploy.sh", { timeout: 30_000 }, () => {
     expect(r.status).toBe(3);
     expect(r.stderr).toContain("Migrations failed");
     expect(calls()).not.toContain("--force-recreate"); // the database is started for the backup; the app and worker are not touched
-    expect(calls()).not.toContain("booster-rocket-app:previous");
+    expect(calls()).not.toContain("rollback-candidate booster-rocket-app:previous");
   });
 
   it("backs up the database before it migrates, into the folder it was given, keeping the number it was told", () => {
@@ -178,7 +182,7 @@ describe("scripts/poc/deploy.sh", { timeout: 30_000 }, () => {
     expect(r.stderr).toContain("build failed");
     expect(calls()).not.toContain("run --rm migrate");
     expect(calls()).not.toContain("up -d");
-    expect(calls()).not.toContain("booster-rocket-app:previous");
+    expect(calls()).not.toContain("rollback-candidate booster-rocket-app:previous");
   });
 
   it("stops before building when the database must first be moved to a new Postgres, and says so", () => {
@@ -238,6 +242,106 @@ describe("scripts/poc/deploy.sh", { timeout: 30_000 }, () => {
     expect(r.stdout).toContain("migrations are not reversed");
   });
 
+  const FLAG = "--even-though-the-database-is-newer";
+  const dumps = () => readdirSync(backups).filter((f) => f.endsWith(".dump"));
+  const untouched = () => { for (const step of ["--force-recreate", "up -d", "image tag"]) expect(calls()).not.toContain(step); };
+
+  it("refuses to roll back while the database is one migration ahead, naming no backup it isn't sure of, and changes nothing", () => {
+    const r = run(["--rollback"], { DB_LEVEL: "2001" });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("the database is newer than the previous version. Nothing was changed.");
+    expect(r.stderr).toContain("isn't on record here");
+    expect(r.stderr).toContain(`scripts/poc/deploy.sh --rollback ${FLAG}`);
+    untouched();
+  });
+
+  it("names the backup the deploy made, in the unhealthy deploy's message and in the refusal after it alike", { timeout: 90_000 }, () => {
+    const failed = run([], { MIGRATED_TO: "3000", HEALTH: "unhealthy", PRE_HEALTH: "healthy" });
+    expect(failed.status).toBe(4);
+    expect(dumps()).toHaveLength(1);
+    const restore = `scripts/restore.sh ${backups}/${dumps()[0]} booster --replace`;
+    expect(failed.stderr).toContain(restore);
+    rmSync(log);
+    const refused = run(["--rollback"], { MIGRATED_TO: "3000" });
+    expect(refused.status).toBe(2);
+    const steps = (s: string) => s.slice(s.indexOf("The database has changes"), s.indexOf("says more."));
+    expect(steps(refused.stderr)).toContain(restore);
+    expect(steps(refused.stderr)).toBe(steps(failed.stderr));
+    untouched();
+    // Restored, the database is where the previous version left it, and the same command goes back.
+    rmSync(path.join(dir, ".migrated"));
+    expect(run(["--rollback"]).status).toBe(0);
+    expect(calls()).toContain("--force-recreate app");
+  });
+
+  it("keeps naming the backup that goes with the previous image after a second deploy over an app that never ran", { timeout: 90_000 }, () => {
+    run([], { MIGRATED_TO: "3000", HEALTH: "unhealthy", PRE_HEALTH: "healthy" });
+    const first = dumps()[0]!;
+    rmSync(path.join(dir, ".recreated"));
+    const again = run([], { MIGRATED_TO: "3000", HEALTH: "unhealthy", PRE_HEALTH: "unhealthy" });
+    expect(dumps()).toHaveLength(2);
+    expect(again.stderr).toContain(`scripts/restore.sh ${backups}/${first} booster`);
+  });
+
+  it("names the newest backup the previous image fits, when an app that broke after a deploy is deployed over", { timeout: 90_000 }, () => {
+    expect(run().status).toBe(0);
+    const first = dumps()[0]!;
+    rmSync(path.join(dir, ".migrated")); rmSync(path.join(dir, ".recreated"));
+    const r = run([], { MIGRATED_TO: "3000", HEALTH: "unhealthy", PRE_HEALTH: "unhealthy" });
+    const second = dumps().find((f) => f !== first)!;
+    expect(r.status).toBe(4);
+    expect(r.stderr).toContain(`scripts/restore.sh ${backups}/${second} booster`);
+  });
+
+  it("leaves the running version as :current when the deploy stops before its migrations are in, and only then", () => {
+    const back = "image tag booster-rocket-app:rollback-candidate booster-rocket-app:current";
+    expect(run([], { MIGRATE_FAIL: "1" }).status).toBe(3);
+    expect(calls()).toContain(back);
+    rmSync(log);
+    expect(run().status).toBe(0);
+    expect(calls()).not.toContain(back);
+  });
+
+  it("never names a backup that is gone, or one made when the database was already ahead", () => {
+    mkdirSync(backups);
+    const file = "booster-rocket-20270101T000000Z.dump", record = path.join(backups, ".before-previous-image");
+    writeFileSync(record, `${file} 2000\n`);
+    expect(run(["--rollback"], { DB_LEVEL: "3000" }).stderr).not.toContain(file);
+    writeFileSync(path.join(backups, file), "x");
+    expect(run(["--rollback"], { DB_LEVEL: "3000" }).stderr).toContain(file);
+    writeFileSync(record, `${file} 3000\n`);
+    expect(run(["--rollback"], { DB_LEVEL: "3000" }).stderr).not.toContain(file);
+  });
+
+  it("rolls back onto a newer database only when told to by the flag", () => {
+    const r = run(["--rollback", FLAG], { DB_LEVEL: "3000" });
+    expect(r.status).toBe(0);
+    expect(calls()).toContain("--force-recreate app");
+  });
+
+  it("refuses when it can't tell: the database doesn't answer, or the image's list can't be read", () => {
+    for (const env of [{ DB_DOWN: "1" }, { NO_DB_CONTAINER: "1" }, { NO_JOURNAL: "1" }] as Record<string, string>[]) {
+      rmSync(log, { force: true });
+      const r = run(["--rollback"], env);
+      expect(r.status, JSON.stringify(env)).toBe(2);
+      expect(r.stderr).toContain("couldn't be told");
+      untouched();
+    }
+  });
+
+  it("rolls back on a database with no migration applied", () => {
+    expect(run(["--rollback"], { DB_EMPTY: "1" }).status).toBe(0);
+  });
+
+  it("refuses arguments it doesn't know, and never deploys for them", () => {
+    for (const args of [[FLAG], [FLAG, "--rollback"], ["--rollback", "--yes"], ["--help"]]) {
+      const r = run(args);
+      expect(r.status, args.join(" ")).toBe(2);
+      expect(r.stderr).toContain("Usage:");
+      expect(calls()).toBe("");
+    }
+  });
+
   it("says plainly when there is nothing to roll back to, and changes nothing", () => {
     const r = run(["--rollback"], { NO_PREVIOUS: "1" });
     expect(r.status).toBe(5);
@@ -249,7 +353,7 @@ describe("scripts/poc/deploy.sh", { timeout: 30_000 }, () => {
   it("keeps the existing previous image when the running app is unhealthy, and still deploys", () => {
     const r = run([], { PRE_HEALTH: "unhealthy" });
     expect(r.status).toBe(0);
-    expect(calls()).not.toContain("booster-rocket-app:previous");
+    expect(calls()).not.toContain("rollback-candidate booster-rocket-app:previous");
     expect(calls()).toContain("up -d --no-deps --force-recreate app");
     expect(r.stdout).toContain("previous good image was kept for rollback");
     expect(r.stdout).toContain("Deployed abc1234");
@@ -279,7 +383,7 @@ describe("scripts/poc/deploy.sh", { timeout: 30_000 }, () => {
   it("does not tag a previous image when no container is running", () => {
     const r = run([], { NO_RUNNING: "1" });
     expect(r.status).toBe(0);
-    expect(calls()).not.toContain("booster-rocket-app:previous");
+    expect(calls()).not.toContain("rollback-candidate booster-rocket-app:previous");
     expect(calls()).toContain("up -d --no-deps --force-recreate app");
   });
 
