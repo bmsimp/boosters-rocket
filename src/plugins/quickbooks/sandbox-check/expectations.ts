@@ -293,6 +293,15 @@ export const EXPECTATIONS = [
     ifNot: "A family checking out the portal's store couldn't pay online through QuickBooks.", codeChange: true, where: "INVOICE_WRITES.storeCreate in src/plugins/quickbooks/connection/client.ts",
   },
   {
+    key: "store_invoice_discount", group: "writes", title: "A discount code on a store order's invoice",
+    expects: "When the company allows discounts, QuickBooks makes one invoice on the family with two lines and a discount line, a total that is lower by the discount before any sales tax, and its email status still not set. The check voids it at once. When it doesn't allow them, the check notes what QuickBooks does.",
+    learned: (l) => `${l.allowed === "yes" ? "QuickBooks is set to allow discounts." : l.allowed === "no" ? "QuickBooks isn't set to allow discounts." : "QuickBooks didn't say whether it allows discounts."} ${
+      l.code !== "accepted" ? `It answered the invoice with ${codeWords(l.code)}.`
+        : `It made the invoice, ${yes(l.line) ? "with" : "without"} the discount line, and the total before tax was ${l.total === "right" ? "the lower one, as sent" : l.total === "full" ? "the full price, with nothing taken off" : l.total === "unread" ? "one the portal couldn't read" : "neither the lower one nor the full price"}.${
+          yes(l.taxed) ? " It added sales tax." : ""} It came back ${yes(l.linked) ? "with" : "without"} ${LINK}, and its email status ${l.emailStatus === "NotSet" ? "not set" : `as ${typeof l.emailStatus === "string" && l.emailStatus ? l.emailStatus : "nothing"}`}.`}`,
+    ifNot: "A family couldn't use a discount code on an order paid through QuickBooks. The portal voids any invoice whose total isn't the order's.", codeChange: true, where: "INVOICE_WRITES.storeCreate in src/plugins/quickbooks/connection/client.ts",
+  },
+  {
     key: "repeat_request_id", group: "writes", title: "The same change sent twice with one request ID",
     expects: "The check sends one small invoice twice, exactly the same, and QuickBooks either answers the second with the first invoice or makes a second one; the check voids whatever it made. Either answer is fine: the portal looks in QuickBooks before it sends a change again.",
     learned: (l) => l.second !== "accepted" ? `QuickBooks answered the second with ${codeWords(l.second)}, and ${num(l.made) === 1 ? "made one invoice in all" : `made ${num(l.made)} invoices in all`}.`

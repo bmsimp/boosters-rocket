@@ -30,12 +30,13 @@ export function intuitLike(stub: QboStub): void {
 
 /**
  * The FZN-shaped company of the stub, connected as an Intuit sandbox and its roster read (connectRoster), with
- * products and services and two invoices to read, and the stub answering as the portal expects (intuitLike).
+ * products and services and two invoices to read, discounts allowed, and the stub answering as the portal expects (intuitLike).
  */
 export async function checkCompany(stub: QboStub, o: { environment?: "sandbox" | "production" } = {}): Promise<void> {
   await connectRoster(stub);
   stub.items = CHECK_ITEMS.map((i) => ({ ...i }));
   stub.invoices = [readInvoice("901", "10"), readInvoice("902", "12")];
+  stub.preferences = { SalesFormsPrefs: { AllowDiscount: true } };
   intuitLike(stub);
   if (o.environment === "production") await db.update(qboConnection).set({ environment: "production" });
 }

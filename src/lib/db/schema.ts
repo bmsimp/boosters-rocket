@@ -848,11 +848,13 @@ export type BuyoutWrite =
 /**
  * A store order's invoice (the store spec, slice P3): one line per order line, each a QuickBooks product, how many, the
  * price of one in cents and the line's words (the item, the size, and for whom), and the ordering guardian's sign-in
- * address as the bill-to, kept with the queued create so every try sends the same one; and its void, after 7 days unpaid.
+ * address as the bill-to, kept with the queued create so every try sends the same one; and its void, after 7 days unpaid,
+ * or at once when QuickBooks' total isn't the order's (`why`). `discount`: what the order's code took off, in cents, with
+ * the code's word (issue #467), left out when it has none, as on every one queued before then.
  */
 export type StoreInvoiceWrite =
-  | { op: "store_invoice_create"; orderId: string; customerQboId: string; lines: { itemQboId: string; quantity: number; unitCents: number; description: string }[]; billEmail: string }
-  | { op: "store_invoice_void"; orderId: string; invoiceQboId: string; customerQboId: string };
+  | { op: "store_invoice_create"; orderId: string; customerQboId: string; lines: { itemQboId: string; quantity: number; unitCents: number; description: string }[]; discount?: { cents: number; description: string }; billEmail: string }
+  | { op: "store_invoice_void"; orderId: string; invoiceQboId: string; customerQboId: string; why?: "wrong_total" };
 /**
  * Everything the write queue holds: the staff roster writes, the buy-out invoice writes and the store invoice writes, as
  * they are sent, in QuickBooks ids. Who an item is for in the app is `write_queue.family_id` and `student_id`, never read from here.
@@ -2995,7 +2997,8 @@ export type StoreInvoiceState = (typeof STORE_INVOICE_STATES)[number];
  * the order's. `order_id` is the order the core made from the session's family's bag, and `family_id` that order's
  * family, never a value from a page. What it bills is QuickBooks': the customer, the invoice, its version, its Pay
  * online link (`pay_url`, https only) and the company (`realm_id`). `flag` is for the treasurer: something was paid on
- * an invoice the portal would have voided, it is gone from the customer's invoices, or it landed on another customer.
+ * an invoice the portal would have voided, it is gone from the customer's invoices, it landed on another customer, or an
+ * invoice whose total isn't its order's was paid before it could be voided.
  * A change of company ends a live one (`ended`), its invoice left in the old company's books.
  */
 export const qboStoreInvoice = pgTable("qbo_store_invoice", {
@@ -3007,7 +3010,7 @@ export const qboStoreInvoice = pgTable("qbo_store_invoice", {
   invoiceQboId: text("invoice_qbo_id"),
   invoiceSyncToken: text("invoice_sync_token"),
   payUrl: text("pay_url"),
-  flag: text("flag", { enum: ["missing", "part_paid", "void_refused", "other_customer"] }),
+  flag: text("flag", { enum: ["missing", "part_paid", "void_refused", "other_customer", "wrong_total"] }),
   lastCode: text("last_code"),
   createdAt: created(),
   updatedAt: updated(),

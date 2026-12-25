@@ -1664,7 +1664,7 @@ test("store orders to ship, for the owner to look at", async ({ page, context },
  * QuickBooks is off for the pictures, so the store is paid at the booster table and takes codes, and on again after. A
  * parent types a code that doesn't work and one that does, and takes it out; the bag with a free order; an order with a
  * code; staff's Discount codes, its Drawers and its confirm, and Store orders. The staff page is checked here for
- * scrolling sideways, as it is Not found in the seed (OFF_IN_SEED, tests/e2e/staff-pages.spec.ts).
+ * scrolling sideways with codes on it, as the seed has none.
  */
 test("discount codes, for the owner to look at", async ({ page, context }, info) => {
   // Fifteen pictures: past the default 30 seconds. A stuck press fails by itself, so what the test set is always put back.
@@ -2092,6 +2092,107 @@ test("an order QuickBooks has no invoice for, for the owner to look at", async (
     await sql`DELETE FROM qbo_store_invoice WHERE order_id = ${stuck}`;
     await sql`DELETE FROM store_order_line WHERE order_id = ${stuck}`;
     await sql`DELETE FROM store_order WHERE id = ${stuck}`;
+  }
+});
+
+/**
+ * A discount code with the store paid through QuickBooks (issue #467, slice C3), for the owner to look at: the seed's
+ * store, whose families pay by QuickBooks' invoice. The bag with a code, the free bag, a size QuickBooks counts that
+ * can't be free, the order waiting with its Pay button and while its invoice is being made, and Discount codes while
+ * discounts are allowed, turned off, and not read yet. Nothing is checked out and nothing reaches Intuit.
+ */
+test("a discount code through QuickBooks, for the owner to look at", async ({ page, context }, info) => {
+  test.setTimeout(120_000);
+  page.setDefaultTimeout(10_000);
+  const [own] = await sql`SELECT family_id, placed_by FROM store_order WHERE id = ${E2E_STORE.ownPaid}`;
+  const [staff] = await sql`SELECT id FROM staff_user ORDER BY created_at LIMIT 1`;
+  const id = (n: number) => `57a0e000-0000-4000-8000-0000000000d${n}`;
+  const [five, all, order] = [1, 2, 3].map(id) as [string, string, string];
+  const picture = async (name: string) => { await settle(page); await page.screenshot(shot(name, info.project.name)); };
+  const books = async (allowsDiscounts: boolean | null) => {
+    const value = sql.json({ realmId: REALM, readAt: new Date().toISOString(), accounts: [], tracksQuantity: true, salesTax: false, allowsDiscounts });
+    await sql`INSERT INTO setting (key, value) VALUES ('quickbooks.store.books', ${value}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+  };
+  const counted = async (on: boolean) => sql`UPDATE store_option SET stock_at_source = ${on} WHERE id = ${E2E_STORE.shirtYouthL}`;
+  const lines = await sql`SELECT * FROM store_bag_line WHERE family_id = ${own!.family_id}`;
+  try {
+    await sql`INSERT INTO store_code (id, words, capitals, kind, amount_cents, percent, chosen_items, ends_on, uses_max, once_each, made_by, created_at) VALUES
+      (${five}, 'SHIRT5', 'SHIRT5', 'amount', 500, null, false, null, 50, true, ${staff!.id}, now()),
+      (${all}, 'VOLUNTEER', 'VOLUNTEER', 'percent', null, 100, false, null, 5, true, ${staff!.id}, now() - interval '1 hour')`;
+    await books(true);
+    await page.goto("/staff/store/codes");
+    await expect(page.getByRole("heading", { level: 1, name: "Discount codes" })).toBeVisible();
+    await expect(page.getByText("allow discounts")).toHaveCount(0);
+    await picture("store-codes-qbo-staff-on");
+    await books(false);
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/staff/store/codes");
+      await expect(page.getByText("isn't set to allow discounts, so codes don't work.")).toBeVisible();
+      await picture(`store-codes-qbo-staff-off-${scheme}`);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await books(null);
+    await page.goto("/staff/store/codes");
+    await expect(page.getByText("We haven't been able to check whether")).toBeVisible();
+    await picture("store-codes-qbo-staff-unknown");
+
+    // The shirt sells a product of QuickBooks', and the family's customer has a number there for the pictures (no id in the seed is one), so this family pays online.
+    await sql`INSERT INTO qbo_customer (qbo_id, display_name, active, parent_qbo_id, type_qbo_id, email, phone, sync_token) VALUES ('9401', 'Quetzalcoatl Family picture', true, null, 'E2E-T1', null, null, '0')`;
+    await sql`UPDATE accounting_link SET customer_id = '9401' WHERE family_id = ${own!.family_id} AND realm_id = ${REALM}`;
+    await sql`INSERT INTO qbo_item (qbo_id, name, type, active, unit_price_cents, taxable, realm_id) VALUES ('9301', 'Marching band T-shirt', 'NonInventory', true, 1800, false, ${REALM})`;
+    await sql`INSERT INTO qbo_store_item (item_id, item_qbo_id, realm_id) VALUES (${E2E_STORE.shirt}, '9301', ${REALM})`;
+    await books(true);
+    await sql`DELETE FROM store_bag_line WHERE family_id = ${own!.family_id}`;
+    await sql`INSERT INTO store_bag_line (family_id, option_id, quantity, added_by) VALUES (${own!.family_id}, ${E2E_STORE.shirtYouthL}, 2, ${own!.placed_by})`;
+    await sql`INSERT INTO store_bag_code (family_id, code_id, added_by) VALUES (${own!.family_id}, ${five}, ${own!.placed_by})`;
+    await context.addCookies([parentSessionCookie()]);
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/store/bag");
+      await expect(page.getByText("−$5.00")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Pay $31.00 online" })).toBeVisible();
+      await picture(`store-codes-qbo-bag-${scheme}`);
+    }
+    await sql`UPDATE store_bag_code SET code_id = ${all} WHERE family_id = ${own!.family_id}`;
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/store/bag");
+    await expect(page.getByRole("button", { name: "Place your order" })).toBeVisible();
+    await picture("store-codes-qbo-bag-free");
+    await counted(true);
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/store/bag");
+      await expect(page.getByText("can't be free. Ask the club.")).toBeVisible();
+      await picture(`store-codes-qbo-bag-counted-${scheme}`);
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+
+    await sql`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, code_id, code_words, discount_cents, pay_plugin, provider_ref, pay_url, created_at)
+      VALUES (${order}, ${own!.family_id}, ${own!.placed_by}, 'portal', 'waiting', ${3600 - 500}, ${five}, 'SHIRT5', 500, 'quickbooks', ${order}, 'https://connect.intuit.com/t/scs-v1-picture', now())`;
+    await sql`INSERT INTO store_order_line (order_id, option_id, item_name, option_name, for_name, quantity, price_cents)
+      VALUES (${order}, ${E2E_STORE.shirtYouthL}, 'Marching band T-shirt', 'Youth L', 'The family', 2, 1800)`;
+    await page.goto(`/store/orders/${order}`);
+    await expect(page.getByRole("link", { name: "Pay $31.00 online" })).toBeVisible();
+    await picture("store-codes-qbo-order-waiting");
+    await sql`UPDATE store_order SET pay_url = null WHERE id = ${order}`;
+    await page.goto(`/store/orders/${order}`);
+    await expect(page.getByRole("link", { name: /^Pay \$/ })).toHaveCount(0);
+    await picture("store-codes-qbo-order-making");
+  } finally {
+    await counted(false);
+    await sql`DELETE FROM store_bag_code WHERE family_id = ${own!.family_id}`;
+    await sql`DELETE FROM store_bag_line WHERE family_id = ${own!.family_id}`;
+    for (const l of lines) await sql`INSERT INTO store_bag_line ${sql(l)}`;
+    await sql`DELETE FROM store_order_line WHERE order_id = ${order}`;
+    await sql`DELETE FROM store_order WHERE id = ${order}`;
+    await sql`DELETE FROM store_code WHERE id IN ${sql([five, all])}`;
+    await sql`DELETE FROM qbo_store_item WHERE item_id = ${E2E_STORE.shirt} AND item_qbo_id = '9301'`;
+    await sql`DELETE FROM qbo_item WHERE qbo_id = '9301' AND realm_id = ${REALM}`;
+    await sql`UPDATE accounting_link SET customer_id = 'E2E-FAMILY' WHERE family_id = ${own!.family_id} AND realm_id = ${REALM}`;
+    await sql`DELETE FROM qbo_customer WHERE qbo_id = '9401'`;
+    await sql`DELETE FROM setting WHERE key = 'quickbooks.store.books'`;
   }
 });
 

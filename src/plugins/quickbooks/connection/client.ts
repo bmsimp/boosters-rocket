@@ -2,6 +2,7 @@ import { db } from "@/lib/db/client";
 import { qboConnection, type QboCallReason, type QboEnvironment, type QboMode, type QboWriteReason } from "@/lib/db/schema";
 import { secretBox, SecretBoxError } from "@/lib/crypto/secret-box";
 import { writeAudit } from "@/lib/audit/log";
+import { LEAST_PAID_CENTS } from "@/lib/store/rules";
 import { errorNeedsAdmin, failureWords, intuitTid, qboEndpoints, QboError, QBO_MINOR_VERSION } from "./endpoints";
 import { counted, readKind } from "./call-counts";
 import { oauthEndpoints } from "./discovery";
@@ -815,6 +816,8 @@ export type InvoiceCreate = {
 export type StoreInvoiceCreate = {
   customerQboId: string;
   lines: readonly { itemQboId: string; quantity: number; unitCents: number; description: string }[];
+  /** What the order's discount code took off, in cents, and the code's word (issue #467). Left out for an order with none. */
+  discount?: { cents: number; description: string };
   /** The portal's own order id (a uuid). */
   orderId: string;
   billEmail: string;
@@ -872,11 +875,18 @@ export const INVOICE_WRITES = {
    * requests makes one with two lines (`store_invoice_create`, src/plugins/quickbooks/sandbox-check/run.ts), to confirm
    * that each line keeps its product, quantity, price and words, that `TotalAmt` is their sum before any sales tax
    * QuickBooks adds, and that `AllowOnlineCreditCardPayment` beside ACH is taken and gives the Pay online link.
+   *
+   * An order with a discount code carries one more line, last: an amount off the whole invoice (issue #467), NOT YET
+   * TRIED EITHER: the check makes one (`store_invoice_discount`). Intuit's pages (read 2026-12-24) show the line last
+   * and with a percentage alone, and a forum report has QuickBooks ignore the amount, so an order with a code never
+   * takes an invoice whose total isn't its own (src/plugins/quickbooks/store/writes.ts). No account is named, so
+   * QuickBooks uses the company's own, and nothing is said of `ApplyTaxAfterDiscount`, which leaves tax to QuickBooks.
    */
   storeCreate: (c: StoreInvoiceCreate) => ({
     CustomerRef: { value: c.customerQboId },
-    Line: c.lines.map((l) => ({ DetailType: "SalesItemLineDetail", Amount: qboAmount(l.quantity * l.unitCents), Description: l.description,
+    Line: [...c.lines.map((l) => ({ DetailType: "SalesItemLineDetail", Amount: qboAmount(l.quantity * l.unitCents), Description: l.description,
       SalesItemLineDetail: { ItemRef: { value: l.itemQboId }, Qty: l.quantity, UnitPrice: qboAmount(l.unitCents) } })),
+    ...(c.discount ? [{ DetailType: "DiscountLineDetail", Amount: qboAmount(c.discount.cents), Description: c.discount.description, DiscountLineDetail: { PercentBased: false } }] : [])],
     PrivateNote: `Boosters Rocket store order ${c.orderId}`,
     AllowOnlineACHPayment: true, AllowOnlineCreditCardPayment: true, EmailStatus: "NotSet",
     BillEmail: { Address: c.billEmail },
@@ -955,6 +965,8 @@ export async function qboCreateStoreInvoice(c: StoreInvoiceCreate, o: QboRosterW
   if (!isQboId(c.customerQboId) || !isUuidText(c.orderId) || c.lines.length < 1 || c.lines.length > STORE_LINES_MAX || !c.lines.every((l) => isQboId(l.itemQboId))) throw badInvoiceId();
   if (!c.lines.every((l) => Number.isSafeInteger(l.quantity) && l.quantity >= 1 && l.quantity <= 20 && Number.isSafeInteger(l.unitCents) && l.unitCents >= 0 && l.unitCents <= 10_000_000
     && typeof l.description === "string" && l.description.length >= 1 && l.description.length <= 400)) throw new QboError("That amount can't be sent.", "bad_amount");
+  if (c.discount !== undefined && !(Number.isSafeInteger(c.discount.cents) && c.discount.cents > 0 && c.lines.reduce((n, l) => n + l.quantity * l.unitCents, 0) - c.discount.cents >= LEAST_PAID_CENTS
+    && typeof c.discount.description === "string" && c.discount.description.length >= 1 && c.discount.description.length <= 400)) throw new QboError("That amount can't be sent.", "bad_amount");
   if (typeof c.billEmail !== "string" || c.billEmail.length > 100 || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(c.billEmail)) throw new QboError("That email address can't be sent.", "bad_email");
   return sendInvoiceWrite(INVOICE_WRITES.storeCreate(c), false, o);
 }

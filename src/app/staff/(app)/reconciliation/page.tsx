@@ -33,6 +33,8 @@ const CODE_WORDS: Record<string, string> = {
   token_busy: "QuickBooks was busy with another request", http_429: "QuickBooks asked the portal to slow down", unreachable: "QuickBooks couldn't be reached",
   timeout: "QuickBooks didn't answer in time", bad_answer: "QuickBooks' answer couldn't be read", moved_on: "the record changed in QuickBooks since, so it wasn't sent again",
   gone: "the record is no longer on the roster",
+  // The void of a store order's invoice with another total than its order's (src/plugins/quickbooks/store/writes.ts).
+  invoice_gone: "QuickBooks doesn't list this invoice for the family",
   // A new store item (src/plugins/quickbooks/store/item-create.ts): checked just before it goes.
   other_item: "QuickBooks has an item by this name that doesn't match. If it's yours, make it match there and try again; if not, give this up and use another name",
   items_alike: "QuickBooks has more than one item like this by its name. Make all but the right one inactive there, then try again",

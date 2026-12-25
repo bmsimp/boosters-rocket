@@ -2,7 +2,7 @@
 // slice Q1). Its items are QuickBooks' own products and services, read into `qbo_item` (src/plugins/quickbooks/money/items.ts)
 // and handed to the core's catalog copy (src/lib/store/sync.ts) as the slot `store.catalog`; and, at most once a day
 // by the worker, at once for another company, and whenever staff press Read items from QuickBooks, the accounts a new item's sales may go to and whether the company counts stock and taxes sales are kept for Create an item
-// in QuickBooks (`quickbooks.store.books`). QuickBooks text is kept and drawn as text only. It reads no family. No
+// in QuickBooks (`quickbooks.store.books`), with whether it allows discounts, for the store's codes (./discounts.ts). QuickBooks text is kept and drawn as text only. It reads no family. No
 // parent code may import it (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts).
 import "server-only";
 import { randomUUID } from "node:crypto";
@@ -18,12 +18,12 @@ import { errorNeedsAdmin } from "@/plugins/quickbooks/connection/endpoints";
 import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { getRosterSource, getSwitchRecord } from "@/plugins/quickbooks/books/source";
 import { itemsChangedSince, readItems } from "@/plugins/quickbooks/money/items";
+import { BOOKS_KEY } from "./discounts";
 
 /** The kinds of QuickBooks item the store sells: never a category (it is never on a line) or a bundle (QuickBooks splits it on the invoice). */
 export const SOLD_TYPES = ["Service", "NonInventory", "Inventory"] as const;
 /** Where QuickBooks' own item list is, for staff changing an item's name, price or tax. */
 export const ITEMS_URL = "https://qbo.intuit.com/app/items";
-export const BOOKS_KEY = "quickbooks.store.books";
 export const INCOME_KEY = "quickbooks.store.income";
 
 const ACTOR = { door: "system" as const, id: null, label: "store" };
@@ -34,6 +34,8 @@ const books = z.object({
   realmId: z.string(), readAt: z.string(),
   accounts: z.array(z.object({ id: z.string(), name: z.string(), type: z.enum(["Income", "Cost of Goods Sold", "Other Current Asset"]) })).max(2000),
   tracksQuantity: z.boolean().nullable(), salesTax: z.boolean().nullable(),
+  // Whether an invoice may carry a discount (issue #467). One kept before it was read has none.
+  allowsDiscounts: z.boolean().nullable().optional(),
 });
 export type StoreBooks = z.infer<typeof books>;
 
@@ -155,7 +157,7 @@ async function refreshStoreBooks(realmId: string, o: { asked: boolean; now: Date
 export async function booksProblem(): Promise<string | null> {
   const [last, realmId, copy] = await Promise.all([lastBooksTry(), getRosterSource(), storeBooks()]);
   if (!last || last.realmId !== realmId || last.problem === null) return null;
-  if (last.problem === "preferences") return "Whether QuickBooks counts stock and taxes sales couldn't be read, so what it last said is used.";
+  if (last.problem === "preferences") return "Whether QuickBooks counts stock, taxes sales and allows discounts couldn't be read, so what it last said is used.";
   return copy ? "QuickBooks' accounts couldn't be read, so the ones last read are used." : "QuickBooks' accounts couldn't be read, so no item can be created until you press Read items from QuickBooks again.";
 }
 
@@ -173,7 +175,8 @@ async function readStoreBooks(realmId: string, o: { asked: boolean; now: Date; s
   const had = prefs ? null : await storeBooks();
   const flag = (o: unknown, key: string): boolean | null => (typeof o === "object" && o !== null && typeof (o as Record<string, unknown>)[key] === "boolean" ? (o as Record<string, boolean>)[key]! : null);
   const value: StoreBooks = { realmId, readAt: o.now.toISOString(), accounts,
-    tracksQuantity: prefs ? flag(prefs.ProductAndServicesPrefs, "QuantityOnHand") : had?.tracksQuantity ?? null, salesTax: prefs ? flag(prefs.TaxPrefs, "UsingSalesTax") : had?.salesTax ?? null };
+    tracksQuantity: prefs ? flag(prefs.ProductAndServicesPrefs, "QuantityOnHand") : had?.tracksQuantity ?? null, salesTax: prefs ? flag(prefs.TaxPrefs, "UsingSalesTax") : had?.salesTax ?? null,
+    allowsDiscounts: prefs ? flag(prefs.SalesFormsPrefs, "AllowDiscount") : had?.allowsDiscounts ?? null };
   return { books: value, prefs: prefs !== null };
 }
 

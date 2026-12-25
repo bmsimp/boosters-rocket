@@ -606,8 +606,8 @@ export function describeWrite(w: QueuedWrite, names: Map<string, string>, o: { s
       : `Send ${o.person ?? "a guardian"}'s new sign-in email to ${o.family ?? name(w.qboId)}'s record`;
     case "invoice_create": return `Invoice ${name(w.customerQboId)}${o.showAmounts ? ` ${formatMoney(w.units * w.unitCents)}` : ""} for a volunteer buy-out`;
     case "invoice_void": return `Void the volunteer buy-out invoice of ${name(w.customerQboId)}${w.why === "student_moved" ? ", as the student moved to another family" : ""}`;
-    case "store_invoice_create": return `Invoice ${name(w.customerQboId)}${o.showAmounts ? ` ${formatMoney(w.lines.reduce((n, l) => n + l.quantity * l.unitCents, 0))}` : ""} for a store order`;
-    case "store_invoice_void": return `Void the store order invoice of ${name(w.customerQboId)}, as it wasn't paid in time`;
+    case "store_invoice_create": return `Invoice ${name(w.customerQboId)}${o.showAmounts ? ` ${formatMoney(w.lines.reduce((n, l) => n + l.quantity * l.unitCents, 0) - (w.discount?.cents ?? 0))}` : ""} for a store order`;
+    case "store_invoice_void": return `Void the store order invoice of ${name(w.customerQboId)}, as ${w.why === "wrong_total" ? "its total isn't the order's" : "it wasn't paid in time"}`;
     // All that is compared with an item already there by its name (isWhatWasAsked()), so staff can make the two match.
     case "store_item_create": return `Make the store item “${w.name}” in QuickBooks: ${{ Service: "service", NonInventory: "product", Inventory: "product counted in QuickBooks" }[w.type]}, ${formatMoney(w.priceCents)}, ${w.taxable ? "taxable" : "tax exempt"}, income account ${w.incomeAccountName}${w.inventory ? `, stock account ${w.inventory.assetAccountName}, cost account ${w.inventory.expenseAccountName}` : ""}`;
     case "store_item_update": return describeItemChange(w);
