@@ -3378,7 +3378,8 @@ test("a request for another guardian, for the owner to look at", async ({ browse
 /**
  * A new family registers itself (issue #284): Settings, New families as it needs something, ready and on, and its QR
  * code; the club's link open and stopped, the answer, and the family's page empty, filled in and used; Requests with the
- * link, the seeded registration, one whose addresses and names the portal knows, one part made, and its Decline.
+ * link, the seeded registration, one whose addresses and names the portal knows, one from a guardian welcomed before,
+ * one part made, and its Decline; and the page of the email they are sent (issue #473).
  */
 test("a new family's registration, for the owner to look at", async ({ browser }, info) => {
   test.setTimeout(240_000);
@@ -3423,11 +3424,17 @@ test("a new family's registration, for the owner to look at", async ({ browser }
         await take("family-sent");
         await see("family-used", `/sign-in/register/continue/${mailed}`);
         const known = await put("Ana Rivera", "Rivera Family", "ana@example.com", null);
+        await sql`INSERT INTO parent (name, email, welcomed_at) VALUES ('Robin Alvarez', 'robin@e2e-registered.example', now() - interval '1 year') ON CONFLICT DO NOTHING`;
+        const returning = await put("Robin Alvarez", "Alvarez Family", "robin@e2e-registered.example", null);
         const part = await put("Jordan Rivera", "Rivera Family", "jordan@e2e-registered.example", rivera!.family_id as string);
         await see("staff-home", "/staff");
         await see("requests", "/staff/roster/requests");
         await see("staff-new", `/staff/roster/requests/new-family/${E2E_REGISTRATION.id}`);
         await see("staff-known", `/staff/roster/requests/new-family/${known}`);
+        await see("staff-returning", `/staff/roster/requests/new-family/${returning}`);
+        await page.goto("/staff/settings/emails/registration_added");
+        await expect(page.locator(".rte .rte-fixed").first()).toBeVisible();
+        await take("email-added");
         await see("staff-part", `/staff/roster/requests/new-family/${part}`);
         await page.goto(`/staff/roster/requests/new-family/${E2E_REGISTRATION.id}`);
         await page.getByRole("button", { name: "Decline this request" }).click();
@@ -3437,6 +3444,7 @@ test("a new family's registration, for the owner to look at", async ({ browser }
       }
     }
   } finally {
+    await sql`DELETE FROM parent WHERE email = 'robin@e2e-registered.example'`;
     await clearRegistrations(sql);
   }
 });

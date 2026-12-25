@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { changeCodeMessage, signinCodeMessage, welcomeMessage, emailChangeConfirmMessage, emailChangeNoticeMessage, staffEmailConfirmMessage, staffEmailNoticeMessage, testMessage, signedFormCopyMessage, formReminderMessage, volunteerSignupMessage,
-  passwordSetupMessage, passwordResetMessage, choosePasswordMessage, passwordChangedMessage, accountConnectedMessage, accountsDisconnectedMessage, signinResetMessage, clubMessageMail, guardianRequestAnsweredMessage, continueRegistrationMessage, alreadyRegisteredMessage, registrationDeclinedMessage } from "@/lib/mail/messages";
+  passwordSetupMessage, passwordResetMessage, choosePasswordMessage, passwordChangedMessage, accountConnectedMessage, accountsDisconnectedMessage, signinResetMessage, clubMessageMail, guardianRequestAnsweredMessage, continueRegistrationMessage, alreadyRegisteredMessage, registrationAddedMessage, registrationDeclinedMessage } from "@/lib/mail/messages";
 
 const b = { clubName: "FZN <Band> Boosters", color: "#5b2a86" };
 /** A mail's own words: its text without the "Powered by" footer every mail ends with (tested on its own below). */
@@ -226,6 +226,20 @@ describe("mail messages", () => {
     expect(no.subject).toBe("About your registration");
     expect(ownText(no.text)).toContain("The club didn't add your family to the portal. Questions? Write to the club.");
     expect([go.to, has.to, no.to]).toEqual(["noor@example.com", "ana@example.com", "noor@example.com"]);
+  });
+  it("tells a guardian of an added family how to sign in, by the door and the club's level (issue #473)", () => {
+    const mailed = (o: { signins: boolean; strict: boolean }) => registrationAddedMessage(b, "noor@example.com", { appUrl: "https://p.example.org", ...o });
+    const open = mailed({ signins: true, strict: false }), strict = mailed({ signins: true, strict: true }), off = mailed({ signins: false, strict: false });
+    for (const m of [open, strict, off]) {
+      expect([m.to, m.subject]).toEqual(["noor@example.com", "Your family was added"]);
+      expect(ownText(m.text)).toContain("The club added your family to the portal.");
+      expect(m.text.split("\n")).toContain("https://p.example.org/sign-in");
+    }
+    expect(open.text.split("\n")).toContain("https://p.example.org/sign-in/password");
+    // Under Strict the request page mails a set-up link to nobody, so the club is who can help.
+    expect(strict.text).toContain("If you haven't set up your sign-in, or can't sign in, please ask the club for help.");
+    for (const m of [strict, off]) expect(m.text).not.toContain("/sign-in/password");
+    expect(off.text).toContain("Sign-ins are off right now.");
   });
   it("has a plain test message", () => {
     expect(testMessage(b, "admin@example.org").subject).toBe("Test email from FZN <Band> Boosters");

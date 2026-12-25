@@ -52,7 +52,8 @@ A club link that is off, past its day, replaced or never existed gives one page:
 club for a new one." An emailed link that is used, too old or unknown gives one of its own: "This link can't
 be used. It was used already or is too old. Start again with the link the club gave you."
 
-**After the club answers:** an added family gets the welcome every new guardian gets. A declined one gets "About your
+**After the club answers:** an added family gets the welcome every new guardian gets. A guardian who isn't owed one,
+since they were welcomed before, gets "Your family was added" instead, with the way to sign in (issue #473). A declined one gets "About your
 registration": "The club didn't add your family to the portal. Questions? Write to the club."
 
 ## 4. What staff do
@@ -67,7 +68,7 @@ line. A registration's page is audited before it is shown. It has:
 
 **Add this family** makes the family, then its students, then its guardians, by the ways staff use today
 (`families.howToAdd` and `addGuardian()`). An address that belongs to someone is shown with their name and families,
-and needs a tick before they are joined. **Decline this request** is a `ConfirmDialog` that says who is
+and needs a tick before they are joined. The page says who will be emailed, and what, before the press. **Decline this request** is a `ConfirmDialog` that says who is
 emailed, with an optional note only staff see.
 
 **For a family already here,** staff add what is missing on that family's page, then press **Close this request**. It
@@ -109,8 +110,9 @@ The link itself is one setting, `registration.link`. A waiting registration stay
 
 ## 7. The emails
 
-Four in the catalog's Sign-in group, whose links are always the portal's own: Continue your registration, You already
-have a sign-in, About your registration, and the welcome that exists. The first three are new.
+Five in the catalog's Sign-in group, whose links are always the portal's own: Continue your registration, You already
+have a sign-in, About your registration, Your family was added (issue #473), and the welcome that exists. All but the
+welcome are new.
 
 ## 8. Slices
 

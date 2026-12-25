@@ -7,7 +7,7 @@ import { addRegistration, closeRegistration, declineRegistration, type NotAnswer
 import { MAX_STUDENTS } from "@/lib/registration/rules";
 import { isUuid } from "@/lib/seasons/ids";
 import { booksNouns } from "@/plugins";
-import { addRefused, BLOCKED_WORDS, NOT_FROM_PAGE_WORDS, withBooks } from "../../../parents/guardian-words";
+import { addRefused, BLOCKED_WORDS, listed, NOT_FROM_PAGE_WORDS, withBooks } from "../../../parents/guardian-words";
 import { waitWords, type AddAnswer, type AddForm, type Done } from "./answers";
 
 // The answers to a new family's registration: under the permission that makes a family and gives an address its sign-in.
@@ -21,6 +21,7 @@ const NOT_ANSWERED: Record<NotAnswered["reason"], string> = {
   answered: "This registration has been answered already, so nothing was changed.",
   being_answered: "Someone else is answering this registration at this moment. Reload the page to see how it stands.",
 };
+const mailFailed = (...who: string[]) => `The email${who.length > 1 ? "s" : ""} to ${listed(who)} couldn't be sent. Check outgoing mail under Settings, Outgoing mail.`;
 const notAnswered = (r: NotAnswered) => ({ ok: false as const, errors: [NOT_ANSWERED[r.reason]], ...(r.reason === "answered" ? { settled: true as const } : {}) });
 
 const name = (v: unknown): v is string => typeof v === "string" && v.length <= NAME_MAX * 4;
@@ -44,7 +45,12 @@ export const addRegistrationAction = staffAction(R, async (ctx, id: string, form
   const r = await addRegistration(id, ask, ctx.staffUserId, { ...op(ctx), staffUserId: ctx.staffUserId, mayLink: can(ctx.effective, "Accounting.Link.ReadWrite"), showAmounts: can(ctx.effective, "Finance.Balance.Read") });
   refresh(); // a refusal too: part of the add may be made
   if (r.ok) {
-    if (r.done) return { ok: true, message: withBooks(`Added ${r.familyName}.`, r.notes), ...(r.attention ? { status: "attention" as const } : {}) };
+    if (r.done) {
+      const names = (mailed: boolean) => r.told.filter((t) => t.mailed === mailed).map((t) => t.name);
+      const sent = names(true), failed = names(false);
+      const told = [...(sent.length ? [`${listed(sent)} ${sent.length > 1 ? "were" : "was"} emailed.`] : []), ...(failed.length ? [mailFailed(...failed)] : [])];
+      return { ok: true, message: withBooks(`Added ${r.familyName}.`, [...told, ...r.notes]), ...(r.attention || failed.length > 0 ? { status: "attention" as const } : {}) };
+    }
     const { books } = await booksNouns();
     const said = r.said ? `${r.said} Then come back here to add the students and guardians.` : waitWords(r.waits, r.familyName, books);
     return { ok: true, status: r.waits === "not_there" ? "attention" : "waiting", message: r.waits === "not_there" ? said : waitWords(r.waits, r.familyName, books) };
@@ -65,7 +71,7 @@ export const declineRegistrationAction = staffAction(R, async (ctx, id: string, 
   const r = await declineRegistration(id, note, ctx.staffUserId, op(ctx));
   if (r.ok) {
     refresh();
-    return { ok: true, message: r.mailed ? `Declined. ${r.name} was emailed.` : `Declined. The email to ${r.name} couldn't be sent. Check outgoing mail under Settings, Outgoing mail.`, ...(r.mailed ? {} : { status: "attention" as const }) };
+    return { ok: true, message: r.mailed ? `Declined. ${r.name} was emailed.` : `Declined. ${mailFailed(r.name)}`, ...(r.mailed ? {} : { status: "attention" as const }) };
   }
   if (r.reason === "invalid_note") return { ok: false, errors: ["Keep the note to 500 characters."] };
   refresh();
