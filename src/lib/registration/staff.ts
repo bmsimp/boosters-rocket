@@ -71,6 +71,8 @@ export type RegistrationShownToStaff = {
   answer: { by: string | null; at: Date; note: string | null } | null;
   /** When someone sent the welcome gets it: `later`, once parent sign-ins are on. */
   welcomes: "now" | "later";
+  /** The club is at Strict: someone never welcomed can set up no sign-in from the short email, which tells them to ask the club. */
+  strict: boolean;
 };
 
 /** `queued`: on its way to the books, or stuck there; `sending`: being made there now; `not_there`: the books refused it, weren't asked or it was given up. */
@@ -122,7 +124,7 @@ export async function openRegistration(id: string, o: StaffOp & { mayLink: boole
     made: r.familyId ? { id: r.familyId, name: recordNameWords(row.familyName, "family"), waits } : null,
     matches: waiting && !r.familyId ? await matchesOf(r.familyName, students.map((s) => s.name), [own, other]) : [],
     answer: r.answeredAt ? { by: row.staffName || row.staffEmail, at: r.answeredAt, note: r.note } : null,
-    welcomes: parentDoorClosed(settings) ? "later" : "now",
+    welcomes: parentDoorClosed(settings) ? "later" : "now", strict: settings.level === "strict",
   };
 }
 

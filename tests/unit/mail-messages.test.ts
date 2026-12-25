@@ -237,7 +237,7 @@ describe("mail messages", () => {
     }
     expect(open.text.split("\n")).toContain("https://p.example.org/sign-in/password");
     // Under Strict the request page mails a set-up link to nobody, so the club is who can help.
-    expect(strict.text).toContain("If you can't sign in, please ask the club for help.");
+    expect(strict.text).toContain("If you haven't set up your sign-in, or can't sign in, please ask the club for help.");
     for (const m of [strict, off]) expect(m.text).not.toContain("/sign-in/password");
     expect(off.text).toContain("Sign-ins are off right now.");
   });

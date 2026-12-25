@@ -25,9 +25,12 @@ function mailWords(r: RegistrationShownToStaff): string | null {
     return names.length === 2 ? "Both guardians" : names[0];
   };
   const welcome = who("welcome"), added = who("added");
+  // At Strict only the welcome, or a staff member, gets someone their first sign-in.
+  const stuck = r.strict && r.guardians.some((g) => g.mail === "added" && (g.holder ? !g.holder.welcomed : !g.added));
   const said = [
     welcome && `${welcome} will get an email to set up their sign-in${r.welcomes === "later" ? " once parent sign-ins are on" : ""}.`,
     added && `${added} will get an email saying the club added their family.`,
+    stuck && "Welcome emails are off, so they'll need the club's help to set up their sign-in.",
     ...r.guardians.filter((g) => g.mail === "blocked").map((g) => `${g.holder?.name ?? g.name} is blocked, so they won't be emailed.`),
   ].filter(Boolean);
   return said.length ? said.join(" ") : null;

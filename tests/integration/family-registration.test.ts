@@ -541,8 +541,13 @@ describe("staff answer, with no books", () => {
     await seedParentSettings({ signin: true, welcome: false });
     mail.outbox.length = 0;
     expect(await page(id)).toContain("Noor Haddad will get an email saying the club added their family.");
+    const help = "Welcome emails are off, so they'll need the club's help to set up their sign-in.";
+    expect(await page(id)).not.toContain(help);
+    await seedParentSettings({ level: "strict" }); // no set-up link can be asked for
+    expect(await page(id)).toContain(help);
     expect(await add(id)).toMatchObject({ ok: true });
     expect(sent()).toEqual([[EMAIL, ADDED]]);
+    expect(mail.outbox[0]!.text).toContain("please ask the club for help.");
   });
 
   it("keeps the add when its email can't be sent, and says so", async () => {
@@ -551,6 +556,14 @@ describe("staff answer, with no books", () => {
     expect(await add(id, { same: { own: noor.id, other: null } })).toEqual({ ok: true, status: "attention",
       message: "Added Haddad Family. The email to Noor Haddad couldn't be sent. Check outgoing mail under Settings, Outgoing mail." });
     expect((await row(id)).state).toBe("added");
+  });
+
+  it("says once that neither email could be sent", async () => {
+    const noor = await returning(), omar = await returning("omar@haddad.example", "Omar Haddad"), id = await registered(club);
+    expect(await page(id)).toContain("Both guardians will get an email saying the club added their family.");
+    mail.down = true;
+    expect(await add(id, { same: { own: noor.id, other: omar.id } })).toEqual({ ok: true, status: "attention",
+      message: "Added Haddad Family. The emails to Noor Haddad and Omar Haddad couldn't be sent. Check outgoing mail under Settings, Outgoing mail." });
   });
 
   it("declines with staff's own note, which is never sent, and mails the confirmed address alone", async () => {
