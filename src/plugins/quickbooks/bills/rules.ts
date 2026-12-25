@@ -30,21 +30,31 @@ export const BILL_CODES = {
   voidedThere: "voided_in_quickbooks", goneThere: "gone_from_quickbooks", earlierCompany: "earlier_company",
 } as const;
 
-/** Why a bill wasn't made, for its row ("Couldn't be made: ..."): the portal's words, with QuickBooks' code only where nothing better is known. */
+/** Why a bill wasn't made, a sentence under its row's "Couldn't be made". QuickBooks' own code is in the bill's audit row. */
 export function whyNotMade(code: string | null): string {
   switch (code) {
-    case BILL_CODES.givenUp: return "it was given up";
-    case BILL_CODES.unlinked: return "the link to QuickBooks had changed";
-    case BILL_CODES.moved: return "the student had moved to another family";
-    case BILL_CODES.inactive: return "they were no longer active";
-    case BILL_CODES.waived: return "it was waived first";
-    case BILL_CODES.notAsked: return "they were no longer asked for it";
-    case BILL_CODES.invoicedSince: return "they had an invoice for it by the time its turn came";
-    case BILL_CODES.duePast: return "its due date had passed by the time its turn came";
-    case "fault_2500": return "the customer or the product is inactive in QuickBooks";
-    case "fault_610": return "QuickBooks no longer has the customer or the product";
-    default: return code === null ? "QuickBooks didn't accept it" : `QuickBooks didn't accept it (${code})`;
+    case BILL_CODES.givenUp: return "It was given up.";
+    case BILL_CODES.unlinked: return "The link to QuickBooks had changed.";
+    case BILL_CODES.moved: return "The student had moved to another family.";
+    case BILL_CODES.inactive: return "They were no longer active.";
+    case BILL_CODES.waived: return "It was waived first.";
+    case BILL_CODES.notAsked: return "They were no longer asked for it.";
+    case BILL_CODES.invoicedSince: return "They had an invoice for it by the time its turn came.";
+    case BILL_CODES.duePast: return "Its due date had passed by the time its turn came.";
+    case "fault_2500": return "The customer or the product is inactive in QuickBooks.";
+    case "fault_610": return "QuickBooks no longer has the customer or the product.";
+    default: return "QuickBooks didn't accept it.";
   }
+}
+
+/** The write queue makes this many a minute at most, so a long list says how long it takes. */
+const A_MINUTE = 10, FEW = 30;
+/** How the bills asked for together are getting on: `left` still on their way, `failed` refused or stuck. Null when none is left, or nothing has come of any yet (the press has just said so, and each row does). */
+export function gettingOn(of: number, left: number, failed: number): string | null {
+  const made = of - left - failed;
+  if (left === 0 || left === of) return null;
+  const when = left > FEW ? `in about ${Math.ceil(left / A_MINUTE)} minutes` : "in the next few minutes";
+  return failed === 0 ? `${made} of ${of} made. The rest follow ${when}.` : `${made} of ${of} made, and ${failed} couldn't be. ${left} more ${left === 1 ? "follows" : "follow"} ${when}.`;
 }
 
 /** An invoice as QuickBooks answers with it, before the portal decides what a family is shown: a paid one of any age, and a voided one (a total of 0), are here too. */

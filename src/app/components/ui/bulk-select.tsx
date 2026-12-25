@@ -21,6 +21,8 @@ type Bulk = {
   toggleRow: (id: string, range: boolean) => void; togglePage: () => void; clear: () => void;
   /** Unticks these rows, leaving every other as it is: after a bulk press, the ones it did. */
   untick: (ids: readonly string[]) => void;
+  /** Closes the phone's Drawer of actions, for a press whose answer is said on the page behind it. */
+  closeMenu: () => void;
 };
 const BulkContext = createContext<Bulk | null>(null);
 
@@ -49,6 +51,7 @@ export function BulkSelect({ pageIds, total, noun, actions, initial, children }:
     togglePage: () => setSelection((s) => togglePage(s, pageIds)),
     clear: () => { setSelection(NOTHING); setMenu(false); },
     untick: (ids) => setSelection((s) => untick(s, ids)),
+    closeMenu: () => setMenu(false),
   };
   const words = `${count} ${count === 1 ? noun.one : noun.many} selected`;
   return (

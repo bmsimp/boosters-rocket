@@ -122,6 +122,8 @@ export async function getSeasonSetup(seasonId: string, tx?: Tx): Promise<SeasonS
 export type RequirementSetup = { requirement: SetupRequirement; step: { id: string; name: string }; season: { id: string; name: string; isCurrent: boolean }; recorded: number;
   /** A question's answers, how many there are, someone no longer asked included. */
   answered: number;
+  /** How many bills were made of it in the books, whatever became of each. */
+  billed: number;
   /** Where it stands among its step's requirements: `index` from 0, of `of`. */
   place: { index: number; of: number } };
 /** One requirement with the step and season it is in, its place in the step, and how many ticks and waivers are recorded against it; null when there is none. */
@@ -130,13 +132,14 @@ export async function getRequirementSetup(requirementId: string, tx?: Tx): Promi
   const [row] = await q.select({ r: requirement, step: { id: seasonStep.id, name: seasonStep.name }, season: { id: season.id, name: season.name, isCurrent: season.isCurrent } })
     .from(requirement).innerJoin(seasonStep, eq(requirement.stepId, seasonStep.id)).innerJoin(season, eq(seasonStep.seasonId, season.id)).where(eq(requirement.id, requirementId));
   if (!row) return null;
-  const [covers, [recorded], inStep, answers] = await Promise.all([
+  const [covers, [recorded], inStep, answers, billed] = await Promise.all([
     everyCover([row.r], tx),
     q.select({ n: count() }).from(requirementProgress).where(eq(requirementProgress.requirementId, row.r.id)),
     requirementsOf([row.step.id], tx),
     row.r.kind === "question" ? everyAnswer([row.r.id], tx) : [],
+    row.r.kind === "payment" ? billsHeld([row.r.id], q) : 0,
   ]);
-  return { requirement: { ...toRequirement(row.r, covers), position: row.r.position, itemQboId: row.r.itemQboId, question: row.r.question }, step: row.step, season: row.season, recorded: recorded?.n ?? 0, answered: answers.length,
+  return { requirement: { ...toRequirement(row.r, covers), position: row.r.position, itemQboId: row.r.itemQboId, question: row.r.question }, step: row.step, season: row.season, recorded: recorded?.n ?? 0, answered: answers.length, billed,
     place: { index: inStep.findIndex((x) => x.id === row.r.id), of: inStep.length } };
 }
 
@@ -250,7 +253,7 @@ async function duesHeld(requirementIds: string[], tx: Tx): Promise<number> {
 }
 
 /** How many of these requirements' families and students were billed in the books, whatever became of the invoice: each is history. */
-async function billsHeld(requirementIds: string[], tx: Tx): Promise<number> {
+async function billsHeld(requirementIds: string[], tx: Tx | typeof db): Promise<number> {
   if (requirementIds.length === 0) return 0;
   const [r] = await tx.select({ n: sql<number>`count(*)::int` }).from(qboBill).where(inArray(qboBill.requirementId, requirementIds));
   return r?.n ?? 0;

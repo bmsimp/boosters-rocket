@@ -258,7 +258,7 @@ describe("making a bill's invoice", () => {
     expect(by[R]!.state).toBe("made");
     expect(by["20002"]!.state).toBe("made");
     const rows = Object.fromEntries((await billsView(payment, staff.id))!.rows.map((r) => [r.id, r]));
-    expect(rows[ash]!.now.words).toBe("Couldn't be made: the customer or the product is inactive in QuickBooks");
+    expect(rows[ash]).toMatchObject({ now: { words: "Couldn't be made" }, note: "The customer or the product is inactive in QuickBooks. Check who to bill again to bill them." });
     expect(await audits("bill.refused")).toHaveLength(1);
   });
 
@@ -266,7 +266,7 @@ describe("making a bill's invoice", () => {
     const student = RIVERA.students[0]!.qboId, perStudent = await seedPayment({ title: "Uniform fee", appliesTo: "student", position: 11 });
     await addToCache([fam("20001", "Ashgrove Family")]);
     await syncAppRecords();
-    const words = async (id: string, who: string) => (await billsView(id, staff.id))!.rows.find((r) => r.id === who)!.now.words;
+    const row = async (id: string, who: string) => (await billsView(id, staff.id))!.rows.find((r) => r.id === who)!;
     // Waived since it was asked for.
     await ask();
     await db.insert(requirementProgress).values({ requirementId: payment, ...(await subjectColumns(R, "family")), waivedAt: new Date(), waivedReason: "hardship" });
@@ -287,7 +287,7 @@ describe("making a bill's invoice", () => {
     await syncAppRecords();
     await due(); await wake();
     expect((await billsOf(perStudent))[0]).toMatchObject({ state: "refused", lastCode: "moved" });
-    expect(await words(perStudent, studentId)).toBe("Couldn't be made: the student had moved to another family");
+    expect(await row(perStudent, studentId)).toMatchObject({ now: { words: "Couldn't be made" }, note: expect.stringContaining("The student had moved to another family.") });
     expect(sent()).toEqual([]);
   });
 

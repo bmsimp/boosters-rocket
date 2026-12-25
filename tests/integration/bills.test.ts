@@ -13,6 +13,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, family, qboBill, qboBillCheck, qboCustomer, qboItem, requirement, requirementProgress, student, writeQueue } from "@/lib/db/schema";
 import { AccessDenied } from "@/lib/guards";
+import { getRequirementSetup } from "@/lib/seasons/setup";
 import { clubToday } from "@/lib/settings/club";
 import { billThemAction, checkWhoAction } from "@/plugins/quickbooks/bills/actions";
 import { BILL_COPY, CHANGED, checkWho } from "@/plugins/quickbooks/bills/check";
@@ -347,7 +348,7 @@ describe("billing the ticked ones", () => {
     const id = await seedPayment();
     await seedBill({ requirementId: id, familyQboId: R, state: "refused", code: "given_up", updatedAt: new Date(Date.now() - 120_000) });
     await check(id);
-    expect((await rowsBy(id))[riverquill]).toMatchObject({ now: { words: "Couldn't be made: it was given up" }, may: true, ticked: false });
+    expect((await rowsBy(id))[riverquill]).toMatchObject({ now: { words: "Couldn't be made" }, note: "It was given up.", may: true, ticked: false });
     expect(await press(id, [riverquill])).toMatchObject({ ok: true });
     expect((await billsOf(id)).map((x) => x.state).sort()).toEqual(["being_made", "refused"]);
   });
@@ -460,7 +461,10 @@ describe("the Bill families page and its actions", () => {
     const id = await seedPayment(), other = await seedPayment({ title: "Late dues", position: 11 });
     asStaff(staff);
     expect(await page(id)).toContain("Late dues is billed as Season dues too, so an invoice for one counts for both.");
-    expect(await pageOutcome(BillsPage as Page, { params: { requirementId: id }, searchParams: { who: "1" } })).toEqual({ redirect: `/staff/bills/${id}` });
+    // With no check yet, everyone is there and nobody can be ticked.
+    const unread = await page(id, { who: "1" });
+    expect(unread).toContain("Not checked yet");
+    expect(unread).not.toContain("Bill 1 family");
     stub.invoices = [invoiceFor("1042", C)];
     expect(await checkWhoAction(id, ASK)).toEqual({ ok: true, message: "Checked with QuickBooks." });
     const html = await page(id, { who: "1" });
@@ -469,8 +473,9 @@ describe("the Bill families page and its actions", () => {
     expect(html).toContain("Bill 1 family");
     await billThemAction(id, (await checkOf(id, staff.id))!.id, [riverquill]);
     const after = await page(id, { who: "1" });
-    expect(after).toContain("0 of 1 made. The rest follow in the next few minutes.");
     expect(after).toContain("Being made");
+    // Billed, it can't be removed, and its own page says so before anyone presses.
+    expect((await getRequirementSetup(id))!.billed).toBe(1);
     expect(await billsOf(other)).toEqual([]);
   });
 

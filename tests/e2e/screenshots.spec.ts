@@ -917,13 +917,28 @@ test("billing families for a payment, for the owner to look at", async ({ page }
       await settle(page);
       await page.screenshot({ path: `test-results/screenshots/bill-families-3-ask-${scheme}-${info.project.name}.png` });
       await ask.getByRole("button", { name: "Go back" }).click(); // nothing is made
+      if (info.project.name === "phone") await page.getByRole("button", { name: "Close" }).click();
+
+      // A press refused because the check has changed: said on the page, the dialog and the sheet closed, and who staff
+      // unticked still unticked.
+      await page.getByRole("checkbox", { name: "Select Lee Family" }).uncheck();
+      await sql`UPDATE qbo_bill_check SET id = gen_random_uuid() WHERE requirement_id = ${feeId}`;
+      if (info.project.name === "phone") await sheet.click();
+      await press.click();
+      await ask.getByRole("button", { name: /^Make \d+ invoices?$/ }).click();
+      await expect(page.getByText("This page was checked again since it was drawn, so nothing was billed.")).toBeVisible();
+      await expect(page.locator("dialog[open]")).toHaveCount(0);
+      await expect(page.getByRole("checkbox", { name: "Select Lee Family" })).not.toBeChecked();
+      await expect(page.getByRole("checkbox", { name: "Select Okafor Family" })).toBeChecked();
+      await settle(page);
+      await page.screenshot(shot(`bill-families-3-refused-${scheme}`, info.project.name));
 
       await bill(okafor, "E2E-40", "made", { invoice: "1187" });
       await bill(rivera, "E2E-10", "being_made");
       await bill(lee, "E2E-50", "refused", { code: "fault_2500" });
       await page.reload();
-      await expect(page.getByText("1 of 3 made. The rest follow in the next few minutes.")).toBeVisible();
-      await expect(page.getByText("Couldn't be made: the customer or the product is inactive in QuickBooks")).toBeVisible();
+      await expect(page.getByText("1 of 3 made, and 1 couldn't be. 1 more follows in the next few minutes.")).toBeVisible();
+      await expect(page.getByText("The customer or the product is inactive in QuickBooks.")).toBeVisible();
       await settle(page);
       await page.screenshot(shot(`bill-families-4-after-${scheme}`, info.project.name));
 

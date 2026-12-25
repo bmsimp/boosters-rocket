@@ -1,5 +1,5 @@
 "use client";
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { usePageAnswer } from "@/app/components/page-answer";
@@ -29,26 +29,38 @@ export function BillTermsForm({ initial, each, product, today, maySetCountFrom, 
       <TextInput id="bill-amount" label={`Amount for each ${each}`} inputMode="decimal" maxLength={20} autoComplete="off" value={f.amount} onChange={set("amount")} />
       <TextInput id="bill-due" label="Due date" type="date" min={today} value={f.dueOn} onChange={set("dueOn")} />
       {maySetCountFrom && <TextInput id="bill-count-from" label="Count invoices from" type="date" max={today} value={f.countFrom} onChange={set("countFrom")}
-        hint={`Older invoices for ${product} are left out, so last year's don't count as paid.`} />}
+        hint={`Older invoices for ${product} are left out, so last year's don't count as paid. Changing it here changes it for this payment.`} />}
       {state && !state.ok && <ActionOutcome state={state} />}
       <p><Button type="submit" size="lg" busy={pending}>{pending ? "Reading QuickBooks…" : "Check who to bill"}</Button></p>
     </form>
   );
 }
 
+/** Reads QuickBooks again on the terms of the check shown. What is ticked stays so, but for anyone who can't be billed now. */
+export function CheckAgain({ check }: { check: () => Promise<Done> }) {
+  const router = useRouter(), say = usePageAnswer();
+  const [, run, pending] = useActionState(async () => { say?.(await safely(check, failed)); router.refresh(); return null; }, null);
+  return <Button variant="outlined" size="sm" busy={pending} onClick={() => { if (!pending) startTransition(() => run()); }}>{pending ? "Reading QuickBooks…" : "Check again"}</Button>;
+}
+
 /** Bill the ticked ones: how many invoices, of how much, and what they come to, before anything is made. */
 export function BillPress({ each, amountCents, act }: { each: { one: string; many: string }; amountCents: number; act: (ids: string[]) => Promise<Done> }) {
-  const router = useRouter(), say = usePageAnswer(), { selection, untick } = useBulkSelection();
-  const ids = [...selection.ids], n = ids.length, label = `Bill ${n} ${n === 1 ? each.one : each.many}`;
+  const router = useRouter(), say = usePageAnswer(), { selection, pageIds, untick, closeMenu } = useBulkSelection();
+  const ids = [...selection.ids].filter((id) => pageIds.includes(id)), gone = [...selection.ids].filter((id) => !pageIds.includes(id)).join(), n = ids.length, label = `Bill ${n} ${n === 1 ? each.one : each.many}`;
+  // Ticked, and no longer to be billed since a newer check: the count is of those who can be.
+  useEffect(() => { if (gone) untick(gone.split(",")); });
   if (n === 0) return null;
   return (
     <ConfirmDialog label={label} variant="filled" cancelLabel="Go back" confirmLabel={`Make ${n} ${n === 1 ? "invoice" : "invoices"}`} busyLabel="Billing…" answerHere={false}
       consequence={<>{n === 1 ? "1 invoice" : `${n} invoices`} of {formatMoney(amountCents)} will be added to QuickBooks, <b className="num">{formatMoney(amountCents * n)}</b> in all. QuickBooks won&apos;t email them.</>}
       act={async () => {
         const r = await act(ids);
-        if (r.ok) { say?.(r); untick(ids); }
+        if (r.ok) untick(ids);
+        // Said on the page, a refusal too, and the dialog closes either way: what the press found may have redrawn the list under it.
+        closeMenu();
+        say?.(r);
         router.refresh();
-        return r;
+        return { ok: true as const, message: "" };
       }} />
   );
 }

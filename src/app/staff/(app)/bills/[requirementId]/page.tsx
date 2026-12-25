@@ -1,4 +1,4 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { requirePluginPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { formatMoney } from "@/lib/cents";
@@ -8,7 +8,7 @@ import { PageAnswer } from "@/app/components/page-answer";
 import { BulkSelect, CalendarDate, Card, DataTable, EmptyState, LinkButton, LocalTime, Notice, PageHeader, StatusBadge, type Column } from "@/app/components/ui";
 import { billsPage } from "@/plugins/quickbooks/bills/address";
 import { billThemAction, checkWhoAction } from "@/plugins/quickbooks/bills/actions";
-import { BillPress, BillTermsForm } from "@/plugins/quickbooks/bills/bill-forms";
+import { BillPress, BillTermsForm, CheckAgain } from "@/plugins/quickbooks/bills/bill-forms";
 import { billsView, type BillRow, type BillsView } from "@/plugins/quickbooks/bills/view";
 
 export const metadata = { title: "Bill families" };
@@ -18,7 +18,7 @@ const NOUN = { family: { one: "family", many: "families" }, student: { one: "stu
 
 /** How the last bills asked for are getting on, while some are still on their way. */
 const UnderWay = ({ v }: { v: BillsView }) => (v.underWay === null ? null
-  : <Notice tone="info">{v.underWay.made} of {v.underWay.of} made. The rest follow in the next few minutes.</Notice>);
+  : <Notice tone="info">{v.underWay}</Notice>);
 
 /** Step 1: what each is billed, and which invoices count already. */
 function Terms({ v, today, maySetCountFrom, mayOpenSeason }: { v: BillsView; today: string; maySetCountFrom: boolean; mayOpenSeason: boolean }) {
@@ -35,8 +35,8 @@ function Terms({ v, today, maySetCountFrom, mayOpenSeason }: { v: BillsView; tod
         {!maySetCountFrom && (r.countFrom === null
           ? <Notice tone="warning" live="none">Nobody can be billed until this payment has a day to count invoices from. Someone who can change the season sets it.</Notice>
           : <p>Invoices for {v.product.name} count from <CalendarDate iso={r.countFrom} />.</p>)}
-        <BillTermsForm each={r.appliesTo} product={v.product.name} today={today} maySetCountFrom={maySetCountFrom} next={`${billsPage(r.id)}?who=1`}
-          initial={{ amount: v.start.amountCents === null ? "" : formatMoney(v.start.amountCents), dueOn: v.start.dueOn ?? "", countFrom: r.countFrom ?? "" }} check={checkWhoAction.bind(null, r.id)} />
+        {(maySetCountFrom || r.countFrom !== null) && <BillTermsForm each={r.appliesTo} product={v.product.name} today={today} maySetCountFrom={maySetCountFrom} next={`${billsPage(r.id)}?who=1`}
+          initial={{ amount: v.start.amountCents === null ? "" : formatMoney(v.start.amountCents), dueOn: v.start.dueOn ?? "", countFrom: r.countFrom ?? "" }} check={checkWhoAction.bind(null, r.id)} />}
       </Card>
     </>
   );
@@ -65,10 +65,11 @@ function Who({ v, mayLink, mayReconcile }: { v: BillsView; mayLink: boolean; may
     <>
       <UnderWay v={v} />
       <Card title={r.appliesTo === "family" ? "Families" : "Students"} titleId="who-h" description={v.check ? <>Checked with QuickBooks <LocalTime iso={v.check.readAt} />.</> : "Check who to bill to see what QuickBooks holds now."}
-        actions={<LinkButton variant="outlined" size="sm" href={billsPage(r.id)}>{v.check ? "Check again" : "Check who to bill"}</LinkButton>}>
+        actions={v.check ? <CheckAgain check={checkWhoAction.bind(null, r.id, { amount: formatMoney(v.check.amountCents), dueOn: v.check.dueOn, countFrom: r.countFrom })} />
+          : <LinkButton variant="outlined" size="sm" href={billsPage(r.id)}>Check who to bill</LinkButton>}>
         {v.rows.length === 0 ? <EmptyState title="This payment is asked of nobody right now." />
           : can.length === 0 || !v.check ? table : (
-            <BulkSelect key={v.check.id} pageIds={can.map((x) => x.id)} initial={can.filter((x) => x.ticked).map((x) => x.id)} noun={noun}
+            <BulkSelect pageIds={can.map((x) => x.id)} initial={can.filter((x) => x.ticked).map((x) => x.id)} noun={noun}
               actions={<BillPress each={noun} amountCents={v.check.amountCents} act={billThemAction.bind(null, r.id, v.check.id)} />}>{table}</BulkSelect>
           )}
       </Card>
@@ -86,7 +87,6 @@ export default async function BillsPage({ params, searchParams }: { params: Prom
   const { requirementId } = await params, who = (await searchParams).who === "1";
   const v = isUuid(requirementId) ? await billsView(requirementId, ctx.staffUserId) : null;
   if (!v) notFound();
-  if (who && !v.check && !v.billed) redirect(billsPage(v.requirement.id));
   const r = v.requirement, maySetUp = can(ctx.effective, "Season.Steps.ReadWrite"), maySee = can(ctx.effective, "Season.Steps.Read");
   const back = who ? { href: billsPage(r.id), label: "The bill" } : maySee ? { href: `/staff/seasons/${r.seasonId}/requirements/${r.id}`, label: r.title } : undefined;
   return (

@@ -12,7 +12,7 @@ import { getRequirementSetup } from "@/lib/seasons/setup";
 import type { Tone } from "@/app/components/ui/tone";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { mayBill } from "./press";
-import { BILL_CODES, endedSince, whyNotMade } from "./rules";
+import { BILL_CODES, endedSince, gettingOn, whyNotMade } from "./rules";
 import { billedElsewhere, customersOf, everyoneAsked, type Asked } from "./who";
 
 type Bill = typeof qboBill.$inferSelect;
@@ -38,8 +38,8 @@ export type BillsView = {
   /** The amount and due date to start step 1 with. */
   start: { amountCents: number | null; dueOn: string | null };
   rows: BillRow[];
-  /** The bills asked for together last, while some are still on their way. */
-  underWay: { made: number; of: number } | null;
+  /** How the bills asked for together last are getting on, while some are still on their way and once any has come to something. */
+  underWay: string | null;
   billed: boolean;
 };
 
@@ -64,18 +64,19 @@ function rowOf(a: Asked, bill: Bill | undefined, check: typeof qboBillCheck.$inf
   if (made) return { ...base, now: { tone: "due", words: `${invoiceWords(made.invoiceNumber)} for ${formatMoney(made.amountCents)}` },
     note: made.lastCode === BILL_CODES.otherTotal ? "QuickBooks made it for a different amount, perhaps with sales tax. Look at it there." : null };
   if (a.cant !== null) return { ...base, now: { tone: "neutral", words: CANT[a.cant].words }, note: CANT[a.cant].note, fix: CANT[a.cant].fix };
-  const refused = bill?.state === "refused" ? { tone: "late" as const, words: `Couldn't be made: ${whyNotMade(bill.lastCode)}` } : null;
+  const refused = bill?.state === "refused" ? { tone: "late" as const, words: "Couldn't be made" } : null, why = refused && whyNotMade(bill!.lastCode);
+  const notes = (...n: (string | false | null)[]) => [why, ...n].filter(Boolean).join(" ") || null;
   const other = customersOf(a).map((id) => elsewhere.get(id)).filter((x) => x !== undefined), onItsWay = other.find((x) => !x.ended);
   if (onItsWay) return { ...base, now: { tone: "info", words: "Being billed" }, note: `For ${onItsWay.title}, billed as the same product, so that invoice counts for this too.` };
   if (!mayBill(found) || other.length > 0 || found!.read.join() !== customersOf(a).join() || (bill && check && endedSince(bill, check.readAt))) {
-    return { ...base, now: refused ?? { tone: "neutral", words: "Not checked yet" }, note: check ? "Check who to bill again to bill them." : null };
+    return { ...base, now: refused ?? { tone: "neutral", words: "Not checked yet" }, note: notes(check !== null && "Check who to bill again to bill them.") };
   }
   const noLink = a.email === null ? "No email address is on file, so their invoice won't have a Pay button." : null;
   if (found!.as === "on_family") {
     return { ...base, now: refused ?? { tone: "due", words: `On the family: ${heldWords(found as Extract<BillFound, { as: "on_family" }>).words}` }, may: true,
-      note: ["The family itself has an invoice for this. Tick them only if it was for someone else.", noLink].filter(Boolean).join(" ") };
+      note: notes("The family itself has an invoice for this. Tick them only if it was for someone else.", noLink) };
   }
-  return { ...base, now: refused ?? { tone: "neutral", words: "Not billed" }, note: noLink, may: true, ticked: refused === null };
+  return { ...base, now: refused ?? { tone: "neutral", words: "Not billed" }, note: notes(noLink), may: true, ticked: refused === null };
 }
 
 /** Bills that didn't go through for someone no longer asked (they moved, or were made inactive): their rows still say why. */
@@ -88,9 +89,9 @@ async function noLongerAsked(bills: readonly Bill[], asked: ReadonlySet<string>)
   ]);
   const familyName = new Map(families.map((f) => [String(f.id), recordNameWords(f.name, "family")])), studentName = new Map(students.map((s) => [String(s.id), recordNameWords(s.name, "student")]));
   return left.map((b) => ({ id: String(b.studentId ?? b.familyId), name: b.studentId ? studentName.get(String(b.studentId))! : familyName.get(String(b.familyId))!, family: b.studentId ? familyName.get(String(b.familyId))! : null,
-    familyId: b.familyId, may: false, ticked: false, fix: b.state === "stuck" ? "stuck" as const : null, note: b.state === "refused" ? null : "This payment isn't asked of them any more.",
+    familyId: b.familyId, may: false, ticked: false, fix: b.state === "stuck" ? "stuck" as const : null, note: b.state === "refused" ? whyNotMade(b.lastCode) : "This payment isn't asked of them any more.",
     now: b.state === "made" ? { tone: "due" as const, words: `${invoiceWords(b.invoiceNumber)} for ${formatMoney(b.amountCents)}` } : b.state === "being_made" ? { tone: "info" as const, words: "Being made" }
-      : b.state === "stuck" ? { tone: "late" as const, words: "Stuck on its way to QuickBooks" } : { tone: "late" as const, words: `Couldn't be made: ${whyNotMade(b.lastCode)}` } }));
+      : b.state === "stuck" ? { tone: "late" as const, words: "Stuck on its way to QuickBooks" } : { tone: "late" as const, words: "Couldn't be made" } }));
 }
 
 /** The page of one payment, for one staff member; null for anything that isn't a payment. */
@@ -120,7 +121,7 @@ export async function billsView(requirementId: string, staffUserId: string): Pro
     check: check && { id: check.id, amountCents: check.amountCents, dueOn: check.dueOn, readAt: check.readAt.toISOString() },
     start: { amountCents: kept?.amountCents ?? bills[0]?.amountCents ?? r.owedCents, dueOn: check?.dueOn ?? r.dueOn },
     rows: [...everyone.map((a) => rowOf(a, newest.get(a.id), check, elsewhere)), ...(await noLongerAsked([...newest.values()], new Set(everyone.map((a) => a.id))))],
-    underWay: last.some((b) => b.state === "being_made") ? { made: last.filter((b) => b.state === "made").length, of: last.length } : null,
+    underWay: gettingOn(last.length, last.filter((b) => b.state === "being_made").length, last.filter((b) => b.state === "refused" || b.state === "stuck").length),
     billed: bills.length > 0,
   };
 }
