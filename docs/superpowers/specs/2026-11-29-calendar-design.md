@@ -50,8 +50,9 @@ Tables (none keyed by a QuickBooks id: a change of company clears nothing here):
 - **Everyone** events: every family whose record is active.
 - **Group** events: a family with an active student in one of its groups (`studentsStillIn()`). A group is a list of
   the app's students that staff keep ("Drumline", "Color guard", "Jazz band"); a student who moves takes their groups
-  with them, so the new family sees them and the old one doesn't. A parent sees an event's group by name, never
-  who else is in it.
+  with them, so the new family sees them and the old one doesn't. A parent sees by name the event's groups that the
+  family's own students are in, never another group the event is for, nor who else is in one (issue #471, by section 9
+  of `2026-12-21-groups-everywhere-design.md`).
 - **The family's own items**: its season's due dates for the students they cover (a requirement covering nobody in
   the family is dropped, title and all, as `loadMySeason()` does), its own sign-ups, never who else filled a place.
 - **Never**: another family, a staff note, a waiver's reason, a payment's note, who else is in a group or a shift.
@@ -59,7 +60,9 @@ Tables (none keyed by a QuickBooks id: a change of company clears nothing here):
 One reader, `myCalendar(familyId, from, to)` in `src/lib/calendar/my-calendar.ts` (parent code,
 `PARENT_CODE_ELSEWHERE`), takes the family from the session (`ctx.familyId`) on a page and from the feed's own row in
 the feed: nothing in an address or a form names a family. An event's page (`/calendar/[id]`) finds the id among the
-events this family may see, else `notFound()`, the same answer for an event that doesn't exist.
+events this family may see, else those another family of the same guardian may see, since an email's link goes to the
+person and may be opened while the other family is showing (issue #471, as messages do), else `notFound()`, the same
+answer for an event that doesn't exist.
 
 ## 4. The parent's screens
 

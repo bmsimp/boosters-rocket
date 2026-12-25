@@ -112,8 +112,8 @@ test("staff add a weekly event, change and cancel one, and the parent sees it on
     await expect(parent.getByRole("heading", { level: 1 })).toHaveText(title);
     await expect(parent.getByRole("main")).toContainText("Rained out. See you next week.");
     await checked(parent, "a cancelled event's page");
-    const other = await parent.goto(`/calendar/${E2E_CALENDAR.other}`);
-    expect(other?.status()).toBe(404);
+    const neighbor = await parent.goto(`/calendar/${E2E_CALENDAR.neighbor}`);
+    expect(neighbor?.status()).toBe(404);
   } finally {
     if (was) await sql`UPDATE setting SET value = ${sql.json(was.value as never)} WHERE key = 'messages.email_allowed'`;
     else await sql`DELETE FROM setting WHERE key = 'messages.email_allowed'`;
@@ -138,7 +138,9 @@ test("a parent says a student can't make it, staff move the day and mark who cam
 
   await parent.goto(`/calendar/${id}`);
   const main = parent.getByRole("main");
-  await expect(main).not.toContainText("Wolfgang");
+  // Her second family's Wolfgang is there to read, with one press to switch to it (the test below), and nothing to say for him here.
+  await expect(main.getByRole("button", { name: "Switch to Second Family" })).toBeVisible();
+  await expect(main.getByRole("button", { name: /^Wolfgang/ })).toHaveCount(0);
   await main.getByRole("button", { name: `${kid} can't make it` }).click();
   await expect(main).toContainText(`The club knows ${kid} can't make it.`);
   await main.getByRole("link", { name: `Add a reason for ${kid}` }).click();
@@ -198,6 +200,38 @@ test("a parent says a student can't make it, staff move the day and mark who cam
   await expect(staff.getByRole("checkbox", { name: "Yaretzi Quetzalcoatl" })).not.toBeChecked();
   await expect(choice).toHaveCount(0);
   await checked(parent, "who came, on the parent's page");
+});
+
+// Issue #471: Zelda guards two families. The link in an email about Wolfgang, of her second, opens while the first is
+// showing: his group's event, and one for everyone whose day moved, where one press switches family and comes back to the
+// same page to answer. In a session of its own, so the seeded one keeps its family.
+test("an event's emailed link opens while the parent's other family is showing, and switches to it to answer", async ({ page, context }, info) => {
+  title = `Rehearsal for both families (${info.project.name})`;
+  const token = `e2e-two-families-${info.project.name}`;
+  const [made] = await sql<{ id: string }[]>`INSERT INTO club_event (series_id, title, kind, starts_on, ends_on, all_day, starts_at, ends_at, audience, asks_absence, created_by)
+    SELECT gen_random_uuid(), ${title}, 'practice', current_date + 5, current_date + 5, false, '18:00', '20:00', 'everyone', true, created_by FROM club_event WHERE id = ${E2E_CALENDAR.game} RETURNING id`;
+  await sql`INSERT INTO event_absence (event_id, student_id, said_by, day_moved_at)
+    SELECT ${made!.id}, s.id, p.id, now() FROM student s, parent p WHERE s.name = 'Wolfgang Secondborn' AND p.email = 'zelda@example.com'`;
+  await sql`INSERT INTO parent_auth_session (id, token, user_id, family_id, device_id, expires_at, created_at, strong_at)
+    SELECT ${token}, ${token}, user_id, family_id, device_id, expires_at, created_at, strong_at FROM parent_auth_session WHERE id = 'e2e-parent-session'`;
+  try {
+    await context.addCookies([parentSessionCookie(token)]);
+    const main = page.getByRole("main"), viewing = page.locator(".switch-family");
+    await page.goto(`/calendar/${E2E_CALENDAR.other}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(E2E_CALENDAR.otherTitle);
+    await page.goto(`/calendar/${made!.id}`);
+    await expect(viewing).toContainText("Viewing Quetzalcoatl Family.");
+    await expect(main).toContainText("Expected. The day changed. If Wolfgang Secondborn can't make the new one, please tell us again.");
+    await checked(page, "an event with the other family's student");
+    await main.getByRole("button", { name: "Switch to Second Family" }).click();
+    await expect(viewing).toContainText("Viewing Second Family.");
+    await expect(page).toHaveURL(new RegExp(`/calendar/${made!.id}$`));
+    await expect(main.getByRole("button", { name: "Switch to Quetzalcoatl Family" })).toBeVisible();
+    await main.getByRole("button", { name: "Wolfgang Secondborn can't make it" }).click();
+    await expect(main).toContainText("The club knows Wolfgang Secondborn can't make it.");
+  } finally {
+    await sql`DELETE FROM parent_auth_session WHERE id = ${token}`;
+  }
 });
 
 // Slice C2: the Month and Home's Coming up. Zelda switches to Month by its link (Back brings the Agenda again), finds

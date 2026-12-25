@@ -451,16 +451,28 @@ describe("one family never sees another's data on a parent page", () => {
     }
   });
 
+  // An event for both families' groups (issue #471): each is told of its own group alone, never that the other exists.
+  it("names only the family's own group on the page of an event for both families' groups", async () => {
+    const page = await load(`${PARENT_DIR}/calendar/[id]/page.tsx`);
+    for (const [viewer, other, group] of [[a, b, "Quillfeather ensemble"], [b, a, "Wrenhallow ensemble"]] as const) {
+      asParent(viewer.identity);
+      const outcome = await pageOutcome(page, { params: { id: viewer.calendar!.sharedEventId } });
+      if (!("html" in outcome)) expect.fail(`the event for both groups ${describeOutcome(outcome)} for ${viewer.spec.family.name}; it must render.`);
+      expect(outcome.html).toContain(group);
+      expect(markersIn(outcome.html, other.markers), `the event for both groups, for ${viewer.spec.family.name}`).toEqual([]);
+    }
+  });
+
   // The Calendar's Month (slice C2): the same page with ?view=month, drawn by FullCalendar's dayGrid on the server. For
   // each family it shows the Everyone event and its own group's event, each a link to its page, and nothing of the
   // other family's group, its event or any note for staff. Whatever else the address says, it names no family.
   it("shows each family its own Month on /calendar?view=month, and nothing of the other family's", async () => {
     const page = await load(`${PARENT_DIR}/calendar/page.tsx`);
-    // The Month opens on this month, whose grid may end before the seeded days: the three seeded events are moved to
-    // days every month's grid holds (the 10th, 12th and 14th), and put back after.
+    // The Month opens on this month, whose grid may end before the seeded days: the four seeded events are moved to
+    // days every month's grid holds (the 10th, 12th, 14th and 16th), and put back after.
     const month = (await clubToday()).slice(0, 8);
     const ids = await db.select({ id: clubEvent.id, startsOn: clubEvent.startsOn, endsOn: clubEvent.endsOn, title: clubEvent.title }).from(clubEvent);
-    const seeded = [a.calendar!.page[0]!, a.calendar!.markers[0]!, b.calendar!.markers[0]!].map((title) => ids.find((e) => e.title === title)!);
+    const seeded = [a.calendar!.page[0]!, a.calendar!.markers[0]!, b.calendar!.markers[0]!, a.calendar!.page[2]!].map((title) => ids.find((e) => e.title === title)!);
     for (const [n, e] of seeded.entries()) await db.update(clubEvent).set({ startsOn: `${month}${10 + 2 * n}`, endsOn: `${month}${10 + 2 * n}` }).where(eq(clubEvent.id, e.id));
     try {
       for (const [viewer, other] of [[a, b], [b, a]] as const) {

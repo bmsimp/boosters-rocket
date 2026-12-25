@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanReason, dayWords, endsAtInstant, hasEnded, listOpen, mayMark, maySay, monthDayWords, outWords, startWords, startingMark, startsAtInstant, type AbsenceWhen } from "@/lib/calendar/absence-rules";
+import { cleanReason, dayWords, endsAtInstant, hasEnded, listOpen, mayMark, maySay, monthDayWords, outWords, standingWords, startWords, startingMark, startsAtInstant, type AbsenceWhen } from "@/lib/calendar/absence-rules";
 
 /** When a family may say it and staff may mark (docs/superpowers/specs/2026-12-22-cant-make-it-design.md), by the club's clock in Chicago (UTC-6 in January). */
 const ZONE = "America/Chicago";
@@ -46,4 +46,10 @@ it("the words", () => {
   expect(outWords(2, 38)).toBe("2 of 38 can't make it.");
   expect(cleanReason("  Away \n this week ")).toBe("Away this week");
   expect(cleanReason(" \t ")).toBeNull();
+});
+
+it("says where a student stands: expected, out, or asked again after the day moved", () => {
+  expect(standingWords("Maya", { out: false, dayMoved: false })).toBe("Expected");
+  expect(standingWords("Maya", { out: true, dayMoved: false })).toBe("The club knows Maya can't make it.");
+  expect(standingWords("Maya", { out: false, dayMoved: true })).toBe("Expected. The day changed. If Maya can't make the new one, please tell us again.");
 });

@@ -4,7 +4,8 @@
 // one of its groups that counts for it (groupCounts()), the student read in that family now (a student who moves takes
 // their groups with them).
 // Callers check the family's record is active first (activeFamilyOf()). It reads only the family it is asked about,
-// and of a group only its name, never who else is in it: parent code may import it (PARENT_CODE_ELSEWHERE in
+// and of a group only its name, never who else is in it. A parent is told only of the groups the family's own students
+// are in (myForWords()); forWords() names them all, for staff. Parent code may import it (PARENT_CODE_ELSEWHERE in
 // tests/integration/page-guards.test.ts).
 import "server-only";
 import { and, asc, eq, exists, inArray, lt, or, sql, type SQL } from "drizzle-orm";
@@ -65,16 +66,30 @@ export async function myStudentsFor(familyId: AppFamilyId, eventId: string, tx?:
     .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || String(a.id).localeCompare(String(b.id)));
 }
 
+type ForWhom = readonly { id: string; audience: "everyone" | "groups" }[];
+
 /**
- * Who each of these events is for, in the words a page shows: "Everyone", or the groups that count for it by name
+ * Who each of these events is for, in the words a staff page shows: "Everyone", or the groups that count for it by name
  * ("Drumline, Color guard"). A group event with none left reads "No group". Names only: nothing of who is in a group.
+ * Never for a parent, who isn't told of a group none of their students is in: myForWords().
  */
-export async function forWords(events: readonly { id: string; audience: "everyone" | "groups" }[]): Promise<Map<string, string>> {
+export const forWords = (events: ForWhom): Promise<Map<string, string>> => wordsOf(events);
+
+/**
+ * The same for a parent's pages and a family's calendar link: of an event's groups, only those an active student of
+ * these families is in now (docs/superpowers/specs/2026-12-21-groups-everywhere-design.md, section 9).
+ */
+export const myForWords = (events: ForWhom, familyIds: readonly AppFamilyId[]): Promise<Map<string, string>> =>
+  wordsOf(events, exists(db.select({ one: sql`1` }).from(clubGroupMember)
+    .innerJoin(student, and(eq(student.id, clubGroupMember.studentId), eq(student.active, true), inArray(student.familyId, [...familyIds])))
+    .where(eq(clubGroupMember.groupId, clubGroup.id))));
+
+async function wordsOf(events: ForWhom, only?: SQL): Promise<Map<string, string>> {
   const grouped = events.filter((e) => e.audience === "groups").map((e) => e.id);
   const rows = grouped.length === 0 ? [] : await db.select({ eventId: clubEventGroup.eventId, name: clubGroup.name }).from(clubEventGroup)
     .innerJoin(clubEvent, eq(clubEvent.id, clubEventGroup.eventId))
     .innerJoin(clubGroup, and(eq(clubGroup.id, clubEventGroup.groupId), groupCounts()))
-    .where(inArray(clubEventGroup.eventId, grouped)).orderBy(asc(clubGroup.name));
+    .where(and(inArray(clubEventGroup.eventId, grouped), only)).orderBy(asc(clubGroup.name));
   const names = new Map<string, string[]>();
   for (const r of rows) names.set(r.eventId, [...(names.get(r.eventId) ?? []), r.name]);
   return new Map(events.map((e) => [e.id, e.audience === "everyone" ? "Everyone" : (names.get(e.id)?.join(", ") || "No group")]));

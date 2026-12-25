@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 type Msg = { to: string; subject: string; text: string; html: string };
-const state = vi.hoisted(() => ({ outbox: [] as Msg[], cookie: "" }));
+const state = vi.hoisted(() => ({ outbox: [] as Msg[], cookie: "", revalidated: [] as string[] }));
 vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password", buildSender: async () => async (m: Msg) => { state.outbox.push(m); } }));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ cookie: state.cookie, "cf-connecting-ip": "203.0.113.31" }),
   cookies: async () => ({ get: () => undefined }),
 }));
+vi.mock("next/cache", () => ({ revalidatePath: (path: string, type?: string) => { state.revalidated.push(`${path} ${type}`); } }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw Object.assign(new Error("NEXT_REDIRECT"), { url }); }, usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 
 import { db } from "@/lib/db/client";
@@ -31,7 +32,7 @@ async function signInAna() {
 const redirectOf = async (p: Promise<unknown>) => { try { await p; return null; } catch (e) { return (e as { url?: string }).url ?? String(e); } };
 
 describe("chooseFamilyAction", () => {
-  beforeEach(async () => { await resetDb(); state.outbox.length = 0; state.cookie = ""; await seedWorkingMail(); await seedParentSettings(SIGNINS_ON); });
+  beforeEach(async () => { await resetDb(); state.outbox.length = 0; state.revalidated.length = 0; state.cookie = ""; await seedWorkingMail(); await seedParentSettings(SIGNINS_ON); });
 
   it("the chooser says 'more than one family' only when there is more than one to choose from", async () => {
     const a = await seedParent({ name: "Ana", email: "ana@example.com" });
@@ -61,6 +62,8 @@ describe("chooseFamilyAction", () => {
     const first = await seedGuardianInFamily({ parentId: a.id, familyQboId: "F1" }); const second = await seedGuardianInFamily({ parentId: a.id, familyQboId: "F2" });
     await signInAna();
     expect(await redirectOf(chooseFamilyAction(first.id))).toBe("/");
+    // A switch drops every page the browser holds, the frame included; a refusal below drops none.
+    expect(state.revalidated).toEqual(["/ layout"]);
 
     const marker = "x".repeat(10_000);
     // A family's QuickBooks id is not a row's id, and neither is a row's id in capitals or with anything around it.
@@ -70,6 +73,7 @@ describe("chooseFamilyAction", () => {
       expect(await redirectOf((chooseFamilyAction as (x: unknown) => Promise<void>)(v))).toBe("/choose-family");
       expect((await db.select().from(parentAuthSession))[0]!.familyId).toBe(first.familyId);
     }
+    expect(state.revalidated).toEqual(["/ layout"]);
     const refused = (await db.select().from(auditLog)).filter((x) => x.action === "signin.refused");
     expect(refused).toHaveLength(bad.length);
     for (const r of refused) expect(r).toMatchObject({ actorId: a.id, targetId: a.id, after: { reason: "family_not_enabled" } });
