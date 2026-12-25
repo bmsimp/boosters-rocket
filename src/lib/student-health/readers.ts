@@ -15,8 +15,8 @@ export async function isHealthReader(staffUserId: string): Promise<boolean> {
 
 export type ReaderChoice = { id: string; name: string; reader: boolean };
 /** Every active staff member, and whether each is a reader. */
-export async function readerChoices(tx?: Tx): Promise<ReaderChoice[]> {
-  const rows = await (tx ?? db).select({ id: staffUser.id, name: staffUser.name, email: staffUser.email, reader: healthReader.staffUserId }).from(staffUser)
+export async function readerChoices(): Promise<ReaderChoice[]> {
+  const rows = await db.select({ id: staffUser.id, name: staffUser.name, email: staffUser.email, reader: healthReader.staffUserId }).from(staffUser)
     .leftJoin(healthReader, eq(healthReader.staffUserId, staffUser.id)).where(eq(staffUser.status, "active")).orderBy(asc(staffUser.name), asc(staffUser.id));
   return rows.map((r) => ({ id: r.id, name: r.name || r.email, reader: r.reader !== null }));
 }

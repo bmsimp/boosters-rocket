@@ -1,0 +1,1 @@
+ALTER TABLE "form_withdrawal" ADD COLUMN "reason" text DEFAULT 'student_moved' NOT NULL;

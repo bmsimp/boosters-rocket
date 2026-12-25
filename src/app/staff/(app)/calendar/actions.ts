@@ -78,7 +78,8 @@ function marksOf(v: unknown): Mark[] | null {
   for (const m of v as unknown[]) {
     if (typeof m !== "object" || m === null) return null;
     const { id, came, was } = m as Record<string, unknown>;
-    if (!isUuid(id) || typeof came !== "boolean" || typeof was !== "boolean") return null;
+    // Null is not marked: a row goes back to it only from itself, so a mark is never taken away by a save.
+    if (!isUuid(id) || !(typeof came === "boolean" || (came === null && was === null)) || !(typeof was === "boolean" || was === null)) return null;
     out.push({ id, came, was });
   }
   return out;

@@ -1175,6 +1175,9 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
    Give credits (Fundraising) keeps its sum and its button in reach the same way. */
 .who-came form { margin-top: var(--s4); max-width: 1280px; }
 .who-came .checks { display: grid; gap: var(--s3); margin-top: var(--s4); }
+.who-came form > .box + .box { margin-top: var(--s4); }
+.who-came-unmarked { display: grid; gap: var(--s5); margin-top: var(--s4); }
+.who-came-unmarked legend { font: var(--title-l); overflow-wrap: anywhere; }
 .who-came-note { font: var(--body-m); color: var(--on-surface-variant); }
 .who-came .checks label { min-height: 56px; font: var(--title-l); }
 :is(.who-came-foot, .credits-foot) { position: sticky; bottom: 0; z-index: 5; display: grid; gap: var(--s3); justify-items: start; margin-top: var(--s4); padding: var(--s3) var(--s4); border-radius: var(--shape-l) var(--shape-l) 0 0; background: var(--card); box-shadow: var(--shadow-3); }

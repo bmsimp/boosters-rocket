@@ -23,7 +23,7 @@ import IntegrationsPage from "@/app/staff/(app)/settings/integrations/page";
 import StaffSettings from "@/app/staff/(app)/settings/staff/page";
 import StaffSignIn from "@/app/staff/sign-in/page";
 import { RATE_LIMITS } from "@/lib/parents/rate-limit";
-import { resetDb, seedProvider, seedStaff, seedWorkingMail } from "../helpers/db";
+import { resetDb, seedProvider, seedStaff, seedWorkingMail, untilALockIsAwaited } from "../helpers/db";
 import { staffPasskeyCounts } from "@/lib/staff/signin/old-passkeys";
 import { staffSignins } from "@/lib/staff/signin/list";
 import { addStaffPasskey, seedStaffLink, seedStaffPasskey, seedStaffPassword, storePortalSignin } from "../helpers/staff-door";
@@ -121,6 +121,26 @@ describe("turning it off", () => {
     expect((await db.select().from(healthReader)).map((r) => r.staffUserId)).toEqual([admin.id]);
     expect((await audits("health.reader.remove")).map((r) => r.targetId)).toEqual([pat.id]);
     expect((await audits("staff.portal_signin.off")).map((r) => [r.before, r.after])).toEqual([[{ on: true, people: expect.toSatisfy((p: string[]) => [...p].sort().join() === [pat.id, una.id].sort().join()) }, { on: false, linksRemoved: 1 }]]);
+  });
+
+  it("holds its people in id order, as a save of who can read health details does, so the two never wait in a ring", async () => {
+    await seedProvider("staff-google", { clientId: G });
+    const admin = await outsideAdmin("gail", "google");
+    const [low, high] = ["00000000-0000-4000-8000-000000000001", "ffffffff-ffff-4fff-8fff-ffffffffffff"];
+    // The higher id is stored first, so an unordered read would hold it first.
+    for (const [email, id] of [["high@example.org", high], ["low@example.org", low]] as const) {
+      await db.update(staffUser).set({ id }).where(eq(staffUser.id, (await seedStaff({ email })).id));
+      await seedStaffPasskey(id);
+    }
+    asStaff(admin);
+    let off: ReturnType<typeof turnOffPortalSigninAction> | undefined;
+    await db.transaction(async (tx) => {
+      await tx.select().from(staffUser).where(eq(staffUser.id, low)).for("share");
+      off = turnOffPortalSigninAction();
+      await untilALockIsAwaited();
+      expect(await tx.select({ id: staffUser.id }).from(staffUser).where(eq(staffUser.id, high)).for("share", { skipLocked: true })).toEqual([{ id: high }]);
+    });
+    expect(await off).toMatchObject({ ok: true });
   });
 
   it("is refused when no active Admin has signed in with an outside account that works, and changes nothing", async () => {

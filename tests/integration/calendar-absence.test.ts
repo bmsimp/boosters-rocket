@@ -427,7 +427,11 @@ describe("staff see who is out", () => {
 });
 
 describe("who came", () => {
-  const row = (id: string, came: boolean, was: boolean) => ({ id, came, was });
+  const row = (id: string, came: boolean | null, was: boolean | null) => ({ id, came, was });
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
+  /** Every student there is was in the club, and in any group they are in, long before the events here. */
+  const joinedLongAgo = async () => { await db.update(student).set({ createdAt: ago(60) }); await db.update(clubGroupMember).set({ createdAt: ago(60) }); };
+  const unmarkedPart = (page: string) => page.split('id="unmarked-h"')[1] ?? "";
 
   it("starts everyone ticked but those out, and saves what staff leave", async () => {
     const id = await onNow();
@@ -469,11 +473,68 @@ describe("who came", () => {
       expect((await saveAttendanceAction(id, [row(aurelio, true, true)])).ok).toBe(false);
     }
     const last = await seedClubEvent({ title: "Still open", createdBy: dana.id, on: daysAfter(today, -14), asks: true, groups: [await seedClubGroup("Drumline", [FAMILY_A.students[0]!.qboId])] });
+    await joinedLongAgo();
     expect(await saveAttendanceAction(last, [row(aurelio, true, true), row(barnaby, true, true)])).toEqual({ ok: true, message: "Saved. 1 of 1 came." });
     expect(await marks(last)).toEqual({ [aurelio]: true });
     const reader = await staffWith("rae@club.example", "Rae Reader", ["Calendar.Attendance.Read", "Calendar.Event.Read"]);
     asStaff(reader);
     await expect(saveAttendanceAction(last, [row(aurelio, false, true)])).rejects.toThrow();
+  });
+
+  it("a student added to the group after who came was saved stays unmarked when staff correct someone else", async () => {
+    const group = await seedClubGroup("Drumline", [FAMILY_A.students[0]!.qboId, FAMILY_A.students[1]!.qboId]);
+    const id = await seedClubEvent({ title: "Rehearsal", createdBy: dana.id, on: daysAfter(today, -3), asks: true, groups: [group] });
+    await joinedLongAgo();
+    asStaff(dana);
+    expect(await saveAttendanceAction(id, [row(aurelio, true, true), row(azalea, true, true)])).toEqual({ ok: true, message: "Saved. 2 of 2 came." });
+    await db.insert(clubGroupMember).values({ groupId: group, studentId: barnaby as never });
+
+    const page = await renderPage(WhoCamePage, { params: { id } });
+    expect(page.match(/type="checkbox"/g)).toHaveLength(2);
+    expect(unmarkedPart(page)).toContain(BARNABY);
+    expect(unmarkedPart(page)).not.toContain(AURELIO);
+    expect(unmarkedPart(page)).toMatch(/<input(?=[^>]*value="")(?=[^>]*checked="")[^>]*>Not marked/);
+
+    // As the page sends it, and as one drawn before this rule did, ticked: neither makes a mark.
+    expect(await saveAttendanceAction(id, [row(aurelio, false, true), row(azalea, true, true), row(barnaby, null, null)])).toEqual({ ok: true, message: "Saved. 1 of 2 came." });
+    expect(await saveAttendanceAction(id, [row(aurelio, false, false), row(azalea, true, true), row(barnaby, true, true)])).toEqual({ ok: true, message: "Saved. 1 of 2 came." });
+    expect(await marks(id)).toEqual({ [aurelio]: false, [azalea]: true });
+    expect((await audits("calendar.attendance.save")).at(-1)!.after).toMatchObject({ came: 1, of: 2, changed: [{ studentId: aurelio }] });
+    expect(await parentPage(id, b)).not.toContain("was marked");
+    asStaff(dana);
+    expect(await (await download(id)).text()).not.toContain(BARNABY);
+
+    // Staff may still say, either way, and then it is a mark like any other.
+    expect(await saveAttendanceAction(id, [row(barnaby, false, null)])).toEqual({ ok: true, message: "Saved. 1 of 3 came." });
+    expect(await parentPage(id, b)).toContain(`${BARNABY} was marked as not there.`);
+    asStaff(dana);
+    expect(await (await download(id)).text()).toContain(`"${BARNABY}","${FAMILY_B.family.name}","Didn't come"`);
+  });
+
+  it("a first save marks no one who joined the group, or the club, after the event ended", async () => {
+    const group = await seedClubGroup("Drumline", [FAMILY_A.students[0]!.qboId, FAMILY_B.students[0]!.qboId]);
+    const on = daysAfter(today, -3);
+    const forGroup = await seedClubEvent({ title: "Sectional", createdBy: dana.id, on, asks: true, groups: [group] });
+    const forAll = await seedClubEvent({ title: "Rehearsal", createdBy: dana.id, on, asks: true });
+    await joinedLongAgo();
+    await db.update(clubGroupMember).set({ createdAt: ago(1) }).where(eq(clubGroupMember.studentId, barnaby as never));
+    await db.update(student).set({ createdAt: ago(1) }).where(eq(student.id, azalea as never));
+    asStaff(dana);
+    expect(unmarkedPart(await renderPage(WhoCamePage, { params: { id: forGroup } }))).toContain(BARNABY);
+    expect(await saveAttendanceAction(forGroup, [row(aurelio, true, true), row(barnaby, true, true)])).toEqual({ ok: true, message: "Saved. 1 of 1 came." });
+    expect(await marks(forGroup)).toEqual({ [aurelio]: true });
+    // For everyone, joining the group late says nothing: only the club's day counts.
+    expect(await saveAttendanceAction(forAll, [aurelio, azalea, barnaby].map((s) => row(s, true, true)))).toEqual({ ok: true, message: "Saved. 2 of 2 came." });
+    expect(await marks(forAll)).toEqual({ [aurelio]: true, [barnaby]: true });
+  });
+
+  it("saves nothing while no one is marked, and refuses a row that would take a mark away", async () => {
+    const id = await seedClubEvent({ title: "Rehearsal", createdBy: dana.id, on: daysAfter(today, -3), asks: true });
+    asStaff(dana);
+    expect(await saveAttendanceAction(id, [row(aurelio, null, null)])).toEqual({ ok: false, errors: ["No one is marked yet. Choose There or Not there for a student first."] });
+    expect((await saveAttendanceAction(id, [row(aurelio, null, true)])).ok).toBe(false);
+    expect(await marks(id)).toEqual({});
+    expect(await audits("calendar.attendance.save")).toEqual([]);
   });
 
   it("a parent reads only their own students' marks, only once it has ended, and is asked to correct one only while staff can", async () => {

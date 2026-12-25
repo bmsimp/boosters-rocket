@@ -1007,6 +1007,13 @@ test("a student can't make it, and who came, for the owner to look at", async ({
     await page.goto(`/staff/calendar/${id}/who-came`);
     await expect(page.getByRole("button", { name: "Save who came" })).toBeVisible();
     await inBothSchemes("absence-who-came");
+    // Issue #479: once anyone is marked, those with no mark are apart.
+    await sql`INSERT INTO event_attendance (event_id, student_id, came, marked_by) SELECT ${id}, id, name <> 'Xochitl Quetzalcoatl', ${made!.staff} FROM student WHERE name IN ('Xochitl Quetzalcoatl', 'Yaretzi Quetzalcoatl')`;
+    await page.goto(`/staff/calendar/${id}/who-came`);
+    await expect(page.getByRole("region", { name: "Not marked" })).toBeVisible();
+    await page.getByRole("region", { name: "Not marked" }).getByRole("radio", { name: "There", exact: true }).first().check();
+    await inBothSchemes("absence-who-came-not-marked");
+    await sql`DELETE FROM event_attendance WHERE event_id = ${id}`;
     await page.goto(`/staff/calendar/${id}`);
     await page.screenshot(shot("absence-staff-event-on-now", info.project.name));
     await page.goto("/staff");
@@ -1025,6 +1032,7 @@ test("a student can't make it, and who came, for the owner to look at", async ({
   } finally {
     await sql`DELETE FROM absence_mail WHERE event_id = ${id}`;
     await sql`DELETE FROM event_absence WHERE event_id = ${id}`;
+    await sql`DELETE FROM event_attendance WHERE event_id = ${id}`;
     await sql`DELETE FROM club_event WHERE id = ${id}`;
   }
 });
@@ -3618,6 +3626,56 @@ test("students' health details, for the owner to look at", async ({ page, browse
     await sql`INSERT INTO setting (key, value) VALUES ('student_health', ${sql.json(was!.value)}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
     await sql`INSERT INTO student_health ${sql(kept)} ON CONFLICT (student_id) DO NOTHING`;
     await parent.close();
+  }
+});
+
+test("a save of who can read health details from an older page, for the owner to look at", async ({ page }, info) => {
+  // Issue #476, at both widths, light and dark: the list changes while the page is open, so the save is refused and the
+  // ticks are drawn again as the list is now; the same when turning health details on, where the date picked stays.
+  const p = info.project.name, id = crypto.randomUUID();
+  const [was] = await sql`SELECT value FROM setting WHERE key = 'student_health'`;
+  const readers = await sql`SELECT * FROM health_reader`;
+  const asSeeded = async () => { await sql`DELETE FROM health_reader`; await sql`INSERT INTO health_reader ${sql(readers)}`; };
+  const refused = page.getByText("Who can read them changed since you opened this page, so nothing was saved.");
+  const dana = page.getByRole("checkbox", { name: "Dana Reyes" }), seeded = page.getByRole("checkbox", { name: "E2E Admin" });
+  await sql`INSERT INTO staff_user (id, email, name, status) VALUES (${id}, ${`dana-${id}@example.com`}, 'Dana Reyes', 'active')`;
+  try {
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      const look = async (name: string) => { await settle(page); await page.screenshot(shot(`health-readers-${name}-${scheme}`, p)); };
+      await page.goto("/staff/settings/student-health?readers=1");
+      await expect(seeded).toBeChecked();
+      await dana.check();
+      await sql`DELETE FROM health_reader`; // another Admin takes the only reader off
+      await page.getByRole("button", { name: "Save who can read them" }).click();
+      await expect(refused).toBeVisible();
+      await expect(seeded).not.toBeChecked();
+      await expect(dana).not.toBeChecked();
+      expect(await sql`SELECT 1 FROM health_reader`).toHaveLength(0);
+      await look("changed");
+      await asSeeded();
+
+      await sql`DELETE FROM setting WHERE key = 'student_health'`;
+      await page.goto("/staff/settings/student-health");
+      await page.getByLabel(/^A lawyer has answered/).check();
+      const day = page.getByLabel("Delete all health details on"), last = (await day.getAttribute("max"))!;
+      await day.fill(last);
+      await sql`INSERT INTO health_reader (staff_user_id, added_by) VALUES (${id}, ${id})`; // another Admin adds one
+      await page.getByRole("button", { name: "Turn on student health details" }).click();
+      await expect(refused).toBeVisible();
+      await expect(dana).toBeChecked();
+      await expect(seeded).toBeChecked();
+      await expect(day).toHaveValue(last);
+      await expect(page.getByLabel(/^A lawyer has answered/)).toBeChecked();
+      await look("changed-turning-on");
+      await asSeeded();
+      await sql`INSERT INTO setting (key, value) VALUES ('student_health', ${sql.json(was!.value)}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+    }
+  } finally {
+    await page.emulateMedia({ colorScheme: null });
+    await asSeeded();
+    await sql`INSERT INTO setting (key, value) VALUES ('student_health', ${sql.json(was!.value)}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+    await sql`DELETE FROM staff_user WHERE id = ${id}`;
   }
 });
 

@@ -185,6 +185,20 @@ test("a parent says a student can't make it, staff move the day and mark who cam
   await parent.goto(`/calendar/${id}`);
   await expect(main).toContainText(`${kid} was marked as not there. You told us ${kid} couldn't make it.`);
   await expect(main).toContainText("Yaretzi Quetzalcoatl was marked as there.");
+
+  // Issue #479: with her mark gone, as for a student who joined later, Yaretzi is apart, a save leaves her so, and staff may choose.
+  await sql`DELETE FROM event_attendance WHERE event_id = ${id} AND student_id IN (SELECT id FROM student WHERE name = 'Yaretzi Quetzalcoatl')`;
+  await staff.goto(`/staff/calendar/${id}/who-came`);
+  const choice = staff.getByRole("region", { name: "Not marked" }).getByRole("group", { name: "Yaretzi Quetzalcoatl" });
+  await expect(choice.getByRole("radio", { name: "Not marked" })).toBeChecked();
+  await checked(staff, "Mark who came with a student not marked");
+  await staff.getByRole("button", { name: "Save who came" }).click();
+  await expect(staff.getByRole("status").filter({ hasText: /Saved\. \d+ of \d+ came\./ })).toBeVisible();
+  await expect(choice.getByRole("radio", { name: "Not marked" })).toBeChecked();
+  await choice.getByRole("radio", { name: "Not there" }).check();
+  await staff.getByRole("button", { name: "Save who came" }).click();
+  await expect(staff.getByRole("checkbox", { name: "Yaretzi Quetzalcoatl" })).not.toBeChecked();
+  await expect(choice).toHaveCount(0);
   await checked(parent, "who came, on the parent's page");
 });
 
