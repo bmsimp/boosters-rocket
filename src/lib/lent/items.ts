@@ -1,10 +1,10 @@
 // Staff only: the list of what the club lends (docs/superpowers/specs/2026-12-22-lent-items-design.md; the rules are in
-// docs/agents/lent-items.md). Items ("Marching jacket") and their numbered pieces, with who has each one now: students
-// of every family, by name, and staff notes. Parent code never imports it (STAFF_ONLY_IMPORTS in
+// docs/agents/lent-items.md). Items ("Marching jacket") and their numbered pieces, with who has each one now and who has
+// had it: students of every family, by name, and staff notes. Parent code never imports it (STAFF_ONLY_IMPORTS in
 // tests/integration/page-guards.test.ts). Every write is one transaction with its audit row, refused while lending is
 // off, and takes its locks in one order: the switch, the item, the piece. Whatever lends a piece takes the same.
 import "server-only";
-import { and, asc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { family, lentItem, lentLoan, lentPiece, setting, student } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
@@ -74,6 +74,9 @@ const loanPick = { loanId: lentLoan.id, studentName: student.name, studentActive
 const lentToOf = (r: { loanId: string | null; studentName: string | null; studentActive: boolean | null; familyActive: boolean | null; backBy: string | null }, today: string): LentTo | null =>
   (r.loanId === null ? null : { loanId: r.loanId, student: recordNameWords(r.studentName, "student"), active: r.studentActive === true && r.familyActive === true, backBy: r.backBy, late: r.backBy !== null && r.backBy < today });
 
+/** In a query that joins `student`: whether anyone else has the student's name, so a page can tell the two apart by their family. */
+export const nameShared = sql<boolean>`exists (select 1 from student s where s.id <> ${student.id} and lower(coalesce(s.name, '')) = lower(coalesce(${student.name}, '')))`;
+
 /**
  * One item with its pieces by number, or null for any other id. Not audited: like the roster and a group, it lists
  * students of every family and shows no one family's data.
@@ -109,6 +112,23 @@ export async function pieceForStaff(id: unknown): Promise<StaffPiece | null> {
   if (!r) return null;
   return { id: r.id, number: r.number, size: r.size, state: r.state, serialNumber: r.serialNumber, staffNote: r.staffNote,
     itemId: r.itemId, itemName: r.itemName, itemActive: r.itemActive, replacementCents: r.replacementCents, lentTo: lentToOf(r, today), everLent: await everLent(db, [r.id]) };
+}
+
+/** One time a piece was lent, in words: `family` only when another student has the same name; `ended` null while it is still out. */
+export type PastLoan = { student: string; family?: string; active: boolean; lentOn: string; ended: { how: "returned" | "lost"; on: string } | null };
+
+/**
+ * Who has had a piece: the loan that is open, then the others from the newest, all of them. A loan undone is left out; it
+ * is in the audit log. The student is named as they are today. Not audited: it is a piece's list, of students of many
+ * families, and shows no one family's data.
+ */
+export async function pieceLoans(pieceId: string): Promise<PastLoan[]> {
+  const rows = await db.select({ name: student.name, family: family.name, shared: nameShared, studentActive: student.active, familyActive: family.active, lentOn: lentLoan.lentOn, endedOn: lentLoan.endedOn, endedHow: lentLoan.endedHow })
+    .from(lentLoan).innerJoin(student, eq(student.id, lentLoan.studentId)).leftJoin(family, eq(family.id, student.familyId))
+    .where(and(eq(lentLoan.pieceId, pieceId), or(isNull(lentLoan.endedHow), ne(lentLoan.endedHow, "undone"))))
+    .orderBy(desc(isNull(lentLoan.endedOn)), desc(lentLoan.lentOn), desc(lentLoan.createdAt));
+  return rows.map((r) => ({ student: recordNameWords(r.name, "student"), ...(r.shared ? { family: recordNameWords(r.family, "family") } : {}), active: r.studentActive && r.familyActive === true, lentOn: r.lentOn,
+    ended: r.endedOn === null ? null : { how: r.endedHow === "lost" ? "lost" : "returned", on: r.endedOn } }));
 }
 
 // ---- Items ----
