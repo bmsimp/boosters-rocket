@@ -1926,6 +1926,16 @@ test("buying in the public shop, and staff's side of it, for the owner to look a
     await settle(shop);
     await shop.screenshot(shot("shop-bag-refused", name));
 
+    // Too few left of one item: said right above the button, which goes to it instead of paying.
+    await sql`UPDATE store_option SET stock = 1, held = 0 WHERE id = ${E2E_STORE.hoodieAdultM}`;
+    await shop.goto("/shop/bag");
+    const short = shop.getByText("There aren't enough left of one item.");
+    await expect(short).toBeVisible();
+    await pay.click();
+    await expect(shop.locator(".notice:focus")).toContainText("There aren't enough left of one item.");
+    await settle(shop);
+    await shop.screenshot(shot("shop-bag-short", name));
+
     for (const [state, id] of Object.entries(E2E_SHOP_ORDERS)) {
       await shop.goto(shopOrderAddress(id));
       await expect(shop.getByRole("heading", { level: 1, name: "Your order" })).toBeVisible();
@@ -1949,8 +1959,13 @@ test("buying in the public shop, and staff's side of it, for the owner to look a
     await expect(page.getByRole("button", { name: "Open the shop" })).toBeVisible();
     await settle(page);
     await page.screenshot(shot("shop-settings-closed", name));
+    await page.getByRole("button", { name: "Open the shop" }).click();
+    await expect(page.getByRole("dialog", { name: "Open the public shop?" })).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: `test-results/screenshots/shop-settings-asks-${name}.png` });
   } finally {
     await sql`UPDATE store_option SET price_cents = 1800 WHERE id = ${E2E_STORE.shirtYouthM}`;
+    await sql`UPDATE store_option SET stock = 10, held = 1 WHERE id = ${E2E_STORE.hoodieAdultM}`;
     await stranger.close();
     await shut();
   }
