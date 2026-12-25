@@ -2,6 +2,8 @@
 // With --backup-check (deploy/compose.yml's migrate service) it first refuses to change a database that holds data
 // unless a backup was made recently (scripts/backup-check.mjs); without it (the proof of concept, which backs up first
 // itself, and the image's smoke test) it migrates as it always has.
+// Before either, it refuses to touch a database that isn't UTF-8 (issue #502): one made in SQL_ASCII is converted by a
+// backup and a restore first, by hand.
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
@@ -18,9 +20,19 @@ const folder = process.env.MIGRATIONS_DIR ?? path.resolve(path.dirname(fileURLTo
 
 const checked = process.argv.includes("--backup-check");
 
+/** The owner's words, printed for a database that isn't UTF-8 (docs/runbooks/updates.md has the section they name). */
+const NOT_UTF8 = "The portal's database was made in an old text format (SQL_ASCII), and this version needs UTF-8. Nothing has been changed and the portal has not started. The database can be converted with a backup and a restore, which keeps everything: follow \"Converting an old database to UTF-8\" in docs/runbooks/updates.md.";
+
+/** What stops this start before anything is applied, or go. The encoding first: a fresh backup alone wouldn't help it. */
+async function mayMigrate() {
+  const [{ server_encoding: encoding }] = await pg`show server_encoding`;
+  if (encoding !== "UTF8") return { go: false, words: null, message: NOT_UTF8 };
+  return checked ? await backupCheck(pg, { folder }) : { go: true, words: null };
+}
+
 const pg = postgres(url, { max: 1, onnotice: () => {}, connect_timeout: 10 });
 try {
-  const check = checked ? await backupCheck(pg, { folder }) : { go: true, words: null };
+  const check = await mayMigrate();
   if (check.words) console.log(check.words);
   if (!check.go) {
     console.error(check.message);

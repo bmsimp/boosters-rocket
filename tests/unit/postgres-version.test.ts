@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 
 /**
  * Every place that names Postgres names the same major version, and every compose file starts it the one safe way:
@@ -106,6 +108,24 @@ describe("the guard", () => {
     expect(guard).toContain('NEW_ROOT="/var/lib/postgresql"');
     expect(guard).toContain('OLD="/old-data"');
     expect(guard).toMatch(/DATA="\$\{PGDATA:\?/);
+  });
+
+  it("starts the image in one place, with the locale it was given and never its own (issue #502)", () => {
+    expect(guard.split("\n").filter((l) => /^\s*exec\b/.test(l))).toEqual(['  exec docker-entrypoint.sh "$@"']);
+    // The guard really run, with a stand-in for the image's entrypoint that says what it was started with.
+    const bin = mkdtempSync(path.join(tmpdir(), "br-guard-"));
+    try {
+      writeFileSync(path.join(bin, "docker-entrypoint.sh"), '#!/usr/bin/env bash\nprintf "%s|%s" "${LC_ALL-unset}" "$*"\n', { mode: 0o755 });
+      const start = (given: Record<string, string>) => {
+        const env: NodeJS.ProcessEnv = { ...process.env, PGDATA: "/var/lib/postgresql/br-guard-test/docker", PG_MAJOR: MAJOR, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}` };
+        delete env.LC_ALL;
+        const r = spawnSync("bash", [path.resolve("scripts/postgres-guard.sh"), "postgres"], { encoding: "utf8", env: { ...env, ...given } });
+        expect(r.status, r.stderr).toBe(0);
+        return r.stdout;
+      };
+      expect(start({})).toBe("unset|postgres");
+      expect(start({ LC_ALL: "C.UTF-8" })).toBe("C.UTF-8|postgres");
+    } finally { rmSync(bin, { recursive: true, force: true }); }
   });
 
   it("writes to the old volume nowhere", () => {

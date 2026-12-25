@@ -6,6 +6,9 @@
 #   scripts/restore.sh <backup file> <database> --owner <role>   the restored database and everything in it belong to
 #                                                                <role> (the portal's or Documenso's own database role)
 # Without --owner, a database that is replaced keeps the owner it had, and a new one belongs to the user restoring it.
+# The restored database is always UTF-8, in the locale a new installation has, whatever the server makes by default: a
+# backup of an old SQL_ASCII database is converted by restoring it (docs/runbooks/updates.md). One that holds text that
+# isn't valid UTF-8 doesn't load. The server needs the locale en_US.utf8, which the official Postgres image has.
 # Either way only its owner (and superusers) may connect to it, as on a new installation.
 # The backup is first loaded into a database of its own beside the one you name. Only when all of it has loaded does
 # it take that name, so a restore that fails leaves the database you named exactly as it was.
@@ -133,11 +136,25 @@ fi
 owned_by="" as_role=()
 if [ -n "$OWNER" ]; then owned_by=" owner \"$OWNER\""; as_role=(--role="$OWNER"); fi
 run "drop database if exists \"$STAGING\"" || die 4 "Couldn't clear $STAGING, left by an earlier restore. Nothing was changed."
-run "create database \"$STAGING\"$owned_by" || die 4 "Couldn't create a database to load the backup into. Nothing was changed."
+# From template0, the only one that lets a database differ from the server's own encoding and locale.
+run "create database \"$STAGING\"$owned_by template template0 encoding 'UTF8' locale_provider libc locale 'en_US.utf8'" || die 4 "Couldn't create a database to load the backup into. Nothing was changed."
 # A new database lets every role connect to it. The installation lets only each database's owner in
 # (deploy/initdb/10-databases.sql), so the portal's role and Documenso's can't open each other's: a restore keeps that.
 run "revoke all on database \"$STAGING\" from public" || { run "drop database if exists \"$STAGING\"" || true; die 4 "Couldn't close the restored database to other roles. Nothing was changed."; }
-if ! pg_in pg_restore "${CONN[@]}" -d "$STAGING" --no-owner --no-acl "${as_role[@]}" --exit-on-error --single-transaction < "$FILE"; then
+# A backup of an SQL_ASCII database says its text is SQL_ASCII, and Postgres then loads any bytes into a UTF-8 database
+# without checking them. So that one is loaded as a script that says UTF-8 instead: the same bytes, each one checked.
+load() {
+  local encoding
+  encoding="$(pg_in pg_restore --schema-only -f - < "$FILE" | awk -F "'" '/^SET client_encoding = / && !e { e = $2 } END { print e }')" || return 1
+  if [ "$encoding" = "SQL_ASCII" ]; then
+    pg_in pg_restore -f - --no-owner --no-acl "${as_role[@]}" < "$FILE" \
+      | sed "1,/^SET client_encoding = /s/^SET client_encoding = 'SQL_ASCII';\$/SET client_encoding = 'UTF8';/" \
+      | pg_in psql "${CONN[@]}" -d "$STAGING" -X -q -v ON_ERROR_STOP=1 --single-transaction >/dev/null
+  else
+    pg_in pg_restore "${CONN[@]}" -d "$STAGING" --no-owner --no-acl "${as_role[@]}" --exit-on-error --single-transaction < "$FILE"
+  fi
+}
+if ! load; then
   run "drop database if exists \"$STAGING\"" || true
   if [ "$exists" != "0" ]; then die 4 "The backup didn't load. The database $DB was left as it was."; fi
   die 4 "The backup didn't load. Nothing was created."

@@ -161,8 +161,10 @@ then. To turn forms on later:
 2. Make the role, with the same password as `DOCUMENSO_DB_PASSWORD`, and its database:
    ```bash
    docker compose exec db psql -U postgres -c "create role documenso login password '<DOCUMENSO_DB_PASSWORD>'"
-   docker compose exec db psql -U postgres -c "create database documenso owner documenso"
+   docker compose exec db psql -U postgres -c "create database documenso owner documenso template template0 encoding 'UTF8' locale 'en_US.utf8'"
    docker compose exec db psql -U postgres -c "revoke all on database documenso from public"
    ```
+   The database is asked for in UTF-8 because an older installation's server would make it in another text format
+   ([Converting an old database to UTF-8](updates.md#converting-an-old-database-to-utf-8)).
 3. Add `documenso` to `COMPOSE_PROFILES` in `deploy/.env`, start with `docker compose up -d`, and go on from part 2
    above. The nightly backup takes in Documenso's database from then on.

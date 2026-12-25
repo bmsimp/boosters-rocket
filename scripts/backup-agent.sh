@@ -292,12 +292,21 @@ do_upload() {
   fi
 }
 
-# Loads one dump into <target>_restoring, owned by <owner>, closed to other roles. 0 when all of it loaded.
+# Loads one dump into <target>_restoring, owned by <owner>, closed to other roles, and always UTF-8 in the locale a new
+# installation has, as scripts/restore.sh does. 0 when all of it loaded.
 load_beside() {
-  local file="$1" target="$2" owner="$3" staging="${2}_restoring"
+  local file="$1" target="$2" owner="$3" staging="${2}_restoring" encoding
   server "drop database if exists \"$staging\"" >/dev/null || return 1
-  server "create database \"$staging\" owner \"$owner\"" >/dev/null || return 1
+  server "create database \"$staging\" owner \"$owner\" template template0 encoding 'UTF8' locale_provider libc locale 'en_US.utf8'" >/dev/null || return 1
   server "revoke all on database \"$staging\" from public" >/dev/null || return 1
+  # A backup that says SQL_ASCII is loaded as a script that says UTF-8, so its bytes are checked (restore.sh says why).
+  encoding="$(pg_in pg_restore --schema-only -f - < "$file" 2>/dev/null | awk -F "'" '/^SET client_encoding = / && !e { e = $2 } END { print e }')" || return 1
+  if [ "$encoding" = "SQL_ASCII" ]; then
+    pg_in pg_restore -f - --no-owner --no-acl --role="$owner" < "$file" 2>/dev/null \
+      | sed "1,/^SET client_encoding = /s/^SET client_encoding = 'SQL_ASCII';\$/SET client_encoding = 'UTF8';/" \
+      | pg_in psql "${CONN[@]}" -d "$staging" -X -q -v ON_ERROR_STOP=1 --single-transaction >/dev/null 2>&1
+    return
+  fi
   pg_in pg_restore "${CONN[@]}" -d "$staging" --no-owner --no-acl --role="$owner" --exit-on-error --single-transaction < "$file" >/dev/null 2>&1
 }
 owner_of() { server "select pg_get_userbyid(datdba) from pg_database where datname = '$1'"; }

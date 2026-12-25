@@ -12,6 +12,10 @@ same steps. A backup made by Postgres 18 can't be restored into Postgres 16 (`sc
 a newer version of Postgres than this server's`; the file is fine): going back to 16 is done with its old volume, not
 a backup ([updates](updates.md#going-back-to-postgres-16)).
 
+The restored database is always UTF-8, whatever the backup's was: this is how an old SQL_ASCII database is converted
+([updates](updates.md#converting-an-old-database-to-utf-8)). A backup holding text that isn't valid UTF-8 doesn't load, and
+the database is left as it was.
+
 The commands run in `~/booster-rocket/deploy`; add the `-f` files and `--profile` you start the installation with.
 
 ## From the portal

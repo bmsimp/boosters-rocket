@@ -82,7 +82,7 @@ Disagreeing with a reviewer is allowed; an unexplained omission is not. When tor
 ## 5. Fix and commit
 
 - Group fixes by file or concern. **One commit per group**, its body naming the finding IDs it fixes. Fill in the manifest's Fix column as you go.
-- Message: `type(scope): what is now true`, a short body saying why, and the trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` (or the model the session's attribution names). Match `git log`.
+- Message: `type(scope): what is now true`, a short body saying why, and the `Co-Authored-By:` trailer your session's attribution gives, which names the model you are running as. This skill names no model: `git log` shows the form, and its older commits name older models.
 - Before each commit, run lint and typecheck on what changed and the tests for the touched files. After each, `git show --stat HEAD` to confirm it holds what you staged and nothing else.
 - **Never amend, never force-push, never skip hooks** (`--no-verify`), never rewrite history. Every fix is a new commit.
 - A change to an area's rule changes its document in the same commit (`AGENTS.md`, "Area documents").

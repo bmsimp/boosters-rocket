@@ -25,6 +25,9 @@
 # BR_MOVE_RUNBOOK names the runbook section a person follows to move the data (set in each compose file).
 # Exit codes: 2 refused (nothing was started or changed), 3 something here is not as the move expects.
 set -euo pipefail
+# This file's own text handling is in the C locale. The image's entrypoint never sees it: a first start makes the server
+# in the locale it is started with, and with C that is SQL_ASCII, not UTF-8 (issue #502). start_image puts back what was here.
+IMAGE_LC_ALL="${LC_ALL-}"
 export LC_ALL=C
 
 NEW_ROOT="/var/lib/postgresql"
@@ -67,6 +70,12 @@ new_state() {
 moved_from() { sed -n 's/^fingerprint=//p' "$MOVED" 2>/dev/null | head -n 1; }
 moved_at() { sed -n 's/^moved=\([0-9TZ:-]*\)$/\1/p' "$MOVED" 2>/dev/null | head -n 1; }
 
+# Every start of Postgres goes through here: the image's own entrypoint, in the image's own locale.
+start_image() {
+  if [ -n "$IMAGE_LC_ALL" ]; then export LC_ALL="$IMAGE_LC_ALL"; else unset LC_ALL; fi
+  exec docker-entrypoint.sh "$@"
+}
+
 # Why a normal start must not go ahead, or nothing when it may.
 start_problem() {
   local new
@@ -103,7 +112,7 @@ cmd="${1:-}"
 case "$cmd" in
   postgres|-*)
     start_problem
-    exec docker-entrypoint.sh "$@"
+    start_image "$@"
     ;;
   check)
     start_problem
@@ -149,7 +158,7 @@ case "$cmd" in
     shift
     [ -e "$MOVING" ] || { printf 'No move is marked under way, so this start is refused.\n' >&2; exit 2; }
     [ "${1:-}" = "postgres" ] || { printf 'Usage: postgres-guard.sh moving postgres\n' >&2; exit 3; }
-    exec docker-entrypoint.sh "$@"
+    start_image "$@"
     ;;
   look)
     shift
@@ -157,7 +166,7 @@ case "$cmd" in
     [ -s "$DATA/PG_VERSION" ] || { printf 'There is no Postgres %s database here to look at.\n' "$PG_MAJOR" >&2; exit 3; }
     [ "${1:-}" = "postgres" ] || { printf 'Usage: postgres-guard.sh look postgres\n' >&2; exit 3; }
     # Read only, and listening inside the container alone: the move reads it to back it up, and nothing else may.
-    exec docker-entrypoint.sh postgres -c default_transaction_read_only=on -c listen_addresses=127.0.0.1
+    start_image postgres -c default_transaction_read_only=on -c listen_addresses=127.0.0.1
     ;;
   finish)
     want="${2:-}"
