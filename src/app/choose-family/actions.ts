@@ -1,4 +1,5 @@
 "use server";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { parentSessionAction } from "@/lib/guards";
 import { chooseFamily } from "@/lib/parents/family-choice";
@@ -21,5 +22,7 @@ export const chooseFamilyAction = parentSessionAction(async (ctx, guardianId: st
   const usable = usableGuardianId(guardianId as unknown);
   const ok = await chooseFamily({ sessionId: ctx.sessionId, parentId: ctx.parentId, guardianId: usable,
     sent: usable === null ? recordable(guardianId as unknown) : undefined, ip: ctx.ip });
+  // Every page the browser holds is the old family's: the frame's "Viewing" line too, on a switch made inside it.
+  if (ok) revalidatePath("/", "layout");
   redirect(ok ? landingPath(next as unknown) : withReturnPath("/choose-family", next as unknown));
 });

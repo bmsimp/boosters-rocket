@@ -292,13 +292,14 @@ export type OtherFamily = { guardianId: string; name: string; students: Pick<MyA
  */
 export async function myOtherFamilies(who: CalendarReader, id: unknown, now: Date = new Date()): Promise<OtherFamily[]> {
   const found: OtherFamily[] = [];
-  for (const row of await otherRows(who)) {
+  const rows = await enterableGuardianRows(who.parentId);
+  for (const row of rows.filter((r) => r.familyId !== who.familyId)) {
     const a = await myEventAnswers({ familyId: row.familyId }, id, now);
     if (a?.card !== "ask" || !a.open) continue;
     found.push({ guardianId: row.id, name: "", students: a.students.map(({ studentId, name, out, dayMoved }) => ({ studentId, name, out, dayMoved })) });
   }
   if (found.length === 0) return found;
   // Named among all of them, as the chooser and "Viewing" are, so two of one name keep their numbers.
-  const names = await myFamilyNames(who.parentId, (await enterableGuardianRows(who.parentId)).map((r) => r.id));
+  const names = await myFamilyNames(who.parentId, rows.map((r) => r.id));
   return found.map((f) => ({ ...f, name: names.get(f.guardianId)! }));
 }

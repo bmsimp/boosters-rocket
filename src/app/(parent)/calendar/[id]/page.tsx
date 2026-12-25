@@ -37,16 +37,13 @@ function Answers({ eventId, a }: { eventId: string; a: MyAnswers }) {
  * The students of the person's other family, whom an emailed link may be about: where each stands, and one press that
  * switches to that family and comes back here, since an answer is taken only for the family showing.
  */
-function InOtherFamily({ eventId, f }: { eventId: string; f: OtherFamily }) {
-  const h = `other-${f.guardianId}`;
+function InOtherFamily({ eventId, f, titleId }: { eventId: string; f: OtherFamily; titleId: string }) {
   return (
-    <Card title={f.name} titleId={h} description="To tell the club who can't make it, switch to this family.">
+    <Card title={f.name} titleId={titleId} description="To tell the club who can't make it, switch to this family."
+      // Both arguments are bound, as the chooser binds them: the form's FormData comes after.
+      actions={<form action={chooseFamilyAction.bind(null, f.guardianId, `/calendar/${eventId}`)}><Button type="submit">Switch to {f.name}</Button></form>}>
       <List label={`Students in ${f.name}`}>{f.students.map((s) => (
         <ListRow key={s.studentId} title={s.name} meta={standingWords(s.name, s)} status={s.out ? { tone: "done" } : undefined} />))}</List>
-      {/* Both arguments are bound, as the chooser binds them: the form's FormData comes after. */}
-      <form action={chooseFamilyAction.bind(null, f.guardianId, `/calendar/${eventId}`)}>
-        <Button type="submit">Switch to {f.name}</Button>
-      </form>
     </Card>
   );
 }
@@ -81,7 +78,7 @@ export default async function CalendarEventPage({ params }: { params: Promise<{ 
         {e.details && <p className="calendar-details">{e.details}</p>}
       </Card>
       {answers && <Answers eventId={e.id} a={answers} />}
-      {others.map((f) => <InOtherFamily key={f.guardianId} eventId={e.id} f={f} />)}
+      {others.map((f, n) => <InOtherFamily key={n} titleId={`other-${n}-h`} eventId={e.id} f={f} />)}
     </main>
   );
 }

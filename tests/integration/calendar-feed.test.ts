@@ -254,7 +254,7 @@ describe("a renamed or moved item replaces the copy a calendar app holds", () =>
   });
 
   // Issue #471: the file names only the groups the family's own students are in, so its words can change with no change
-  // to the event. The UID stays, once, its SEQUENCE no lower and its DTSTAMP the time
+  // to the event. The UID stays, once, its SEQUENCE as it was and its DTSTAMP the time
   // of writing, which is what replaces a copy.
   it("keeps an event for two groups under its one UID as its words change with the family's groups", async () => {
     const uid = `UID:club-event-${a.calendar!.sharedEventId}@booster-rocket`;
@@ -269,7 +269,7 @@ describe("a renamed or moved item replaces the copy a calendar app holds", () =>
     await db.insert(clubGroupMember).values({ groupId: b.calendar!.groupId, studentId: mine!.studentId });
     const after = await block();
     expect(after.words).toBe("Practice\\, for Quillfeather ensemble\\, Wrenhallow ensemble");
-    expect(after.sequence).toBeGreaterThanOrEqual(before.sequence);
+    expect(after.sequence).toBe(before.sequence);
     expect(after.stamp >= before.stamp).toBe(true);
   });
 

@@ -45,6 +45,10 @@ staff can still change it. This card, **Who came**, takes the place of Who can't
 It is plain text with no warning color. Before the event ends it says nothing, so a student who comes late isn't shown as
 missing. If nobody was marked, it says nothing. It is on the event's page alone: no email, no push, nothing on Home.
 
+A guardian of two families may open an email's link while the other family is showing (issue #471). The page then has a
+card for the family the email was about: where each of its students stands, with no reason, and **Switch to** that family,
+which comes back to the event to answer.
+
 ## 3. When the event changes
 
 - **A new day** clears what was said, since it was about the old day, and the guardian who said it is always emailed:
