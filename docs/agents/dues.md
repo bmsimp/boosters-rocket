@@ -29,7 +29,7 @@ What this covers: a family pays its dues online with no accounting system on: wh
 ## The email that a payment is in
 
 - `applyDues()` adds a `dues_payment_mail` row (`KEPT_TABLES`) in the transaction that moves a payment to paid, so there is one, whoever read it first. One first read as already refunded adds none. The worker's `sendDuesPaidMail()` (`paid-mail.ts`, staff and worker only) sends it to the guardian who started the payment and nobody else: what it was for, the fee, the total, what is still left on each line, and a link to the payment. Its words are the catalog's `dues_payment_paid`, "Payment received" (`docs/agents/email-templates.md`).
-- Not sent, the reason kept on the row: they can't sign in for that family now, or it was refunded first. Mail that is down is tried again and uses up no try; an address refused three times is given up. What was sent and what failed is in the audit log only (`dues.mail.sent`, counts): no screen or Health line says so. A line for a student who has moved to another family says nothing of what is left.
+- Not sent, the reason kept on the row: they can't sign in for that family now, or it was refunded first. The turns, the tries and the waits are every mail queue's (`startMailRun()`, `src/lib/mail/queue.ts`; `docs/agents/messages.md`, "What a failed send does"). What was sent and what failed is in the audit log only (`dues.mail.sent`, counts): no screen or Health line says so. A line for a student who has moved to another family says nothing of what is left.
 - The due-date reminder (`src/lib/seasons/due-reminders.ts`) carries `duesToPay()`'s link when a payment it lists can be paid online. It still goes while a payment is open: the link is then that payment's.
 
 ## Stripe

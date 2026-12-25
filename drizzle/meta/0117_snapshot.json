@@ -1,5 +1,5 @@
 {
-  "id": "dd6b4357-6018-4582-9b77-c5f36dddce5e",
+  "id": "8bdea4c5-6f6a-4a26-b3a9-9a84fe31fd8d",
   "prevId": "d736086e-ec84-47f5-a18d-8f6e3dc6383e",
   "version": "7",
   "dialect": "postgresql",
@@ -76,6 +76,19 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "last_tried_at": {
+          "name": "last_tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "try_uncounted": {
+          "name": "try_uncounted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -1626,6 +1639,19 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "last_tried_at": {
+          "name": "last_tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "try_uncounted": {
+          "name": "try_uncounted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -3265,123 +3291,6 @@
         "dues_payment_line_kept": {
           "name": "dues_payment_line_kept",
           "value": "\"dues_payment_line\".\"kept_cents\" >= 0 and \"dues_payment_line\".\"kept_cents\" <= \"dues_payment_line\".\"cents\""
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.dues_payment_mail": {
-      "name": "dues_payment_mail",
-      "schema": "",
-      "columns": {
-        "payment_id": {
-          "name": "payment_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "to_parent_id": {
-          "name": "to_parent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'queued'"
-        },
-        "tries": {
-          "name": "tries",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "next_try_at": {
-          "name": "next_try_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "dues_payment_mail_queued_ix": {
-          "name": "dues_payment_mail_queued_ix",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "status = 'queued'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "dues_payment_mail_payment_id_dues_payment_id_fk": {
-          "name": "dues_payment_mail_payment_id_dues_payment_id_fk",
-          "tableFrom": "dues_payment_mail",
-          "tableTo": "dues_payment",
-          "columnsFrom": [
-            "payment_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "dues_payment_mail_to_parent_id_parent_id_fk": {
-          "name": "dues_payment_mail_to_parent_id_parent_id_fk",
-          "tableFrom": "dues_payment_mail",
-          "tableTo": "parent",
-          "columnsFrom": [
-            "to_parent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "dues_payment_mail_status": {
-          "name": "dues_payment_mail_status",
-          "value": "\"dues_payment_mail\".\"status\" in ('queued', 'sent', 'failed') and (\"dues_payment_mail\".\"sent_at\" is not null) = (\"dues_payment_mail\".\"status\" = 'sent')"
-        },
-        "dues_payment_mail_reason_length": {
-          "name": "dues_payment_mail_reason_length",
-          "value": "\"dues_payment_mail\".\"reason\" is null or char_length(\"dues_payment_mail\".\"reason\") <= 200"
         }
       },
       "isRLSEnabled": false
@@ -6397,6 +6306,19 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "last_tried_at": {
+          "name": "last_tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "try_uncounted": {
+          "name": "try_uncounted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -16013,6 +15935,19 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "last_tried_at": {
+          "name": "last_tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "try_uncounted": {
+          "name": "try_uncounted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",

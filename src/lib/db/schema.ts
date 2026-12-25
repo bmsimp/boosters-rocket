@@ -1259,15 +1259,21 @@ export const duesPaymentLine = pgTable("dues_payment_line", {
  * address and no amount. `reason` is why the last try failed, a short sentence. Kept with the payment (KEPT_TABLES).
  */
 export const duesPaymentMail = pgTable("dues_payment_mail", {
-  paymentId: uuid("payment_id").primaryKey().references(() => duesPayment.id, { onDelete: "restrict" }),
+  id: uuid("id").primaryKey().defaultRandom(),
+  paymentId: uuid("payment_id").notNull().references(() => duesPayment.id, { onDelete: "restrict" }),
   toParentId: uuid("to_parent_id").notNull().references(() => parent.id, { onDelete: "restrict" }),
   status: text("status", { enum: ["queued", "sent", "failed"] }).notNull().default("queued"),
   tries: integer("tries").notNull().default(0),
   reason: text("reason"),
   sentAt: timestamp("sent_at", { withTimezone: true }),
   nextTryAt: timestamp("next_try_at", { withTimezone: true }),
+  /** When a send last failed for a reason that wasn't its address (src/lib/mail/queue.ts): it goes behind the others. */
+  lastTriedAt: timestamp("last_tried_at", { withTimezone: true }),
+  /** That failure hasn't counted a try: it does once an email of any queue goes after it. */
+  tryUncounted: boolean("try_uncounted").notNull().default(false),
   createdAt: created(),
 }, (t) => [
+  uniqueIndex("dues_payment_mail_payment_uq").on(t.paymentId),
   index("dues_payment_mail_queued_ix").on(t.createdAt).where(sql`status = 'queued'`),
   check("dues_payment_mail_status", sql`${t.status} in ('queued', 'sent', 'failed') and (${t.sentAt} is not null) = (${t.status} = 'sent')`),
   check("dues_payment_mail_reason_length", sql`${t.reason} is null or char_length(${t.reason}) <= 200`),
@@ -2218,8 +2224,9 @@ export const messageRead = pgTable("message_read", {
 /**
  * One email of one emailed version to one address (a parent's sign-in address, trimmed and lower-cased, once however
  * many families it is in), queued in the post's or edit's transaction and sent by the worker (slice 4): staff only,
- * since it holds every family's addresses. `reason` is short, with no secret. `tries` counts only the tries this
- * address was refused; a failure of the mail itself counts none and puts the queue off (`next_try_at`, migration 0058).
+ * since it holds every family's addresses. `reason` is short, with no secret. `tries` counts the tries this
+ * address was refused, and those that failed another way while other mail went (src/lib/mail/queue.ts); an outage counts
+ * none and puts the queue off (`next_try_at`, migration 0058).
  * Rows of a version saved over 90 days ago are removed by the daily clean-up.
  */
 export const messageMail = pgTable("message_mail", {
@@ -2232,6 +2239,10 @@ export const messageMail = pgTable("message_mail", {
   sentAt: timestamp("sent_at", { withTimezone: true }),
   /** While the mail itself is failing (not this address), not tried before this time: 5, 15, then every 60 minutes. Null: due now. */
   nextTryAt: timestamp("next_try_at", { withTimezone: true }),
+  /** When a send last failed for a reason that wasn't its address (src/lib/mail/queue.ts): it goes behind the others. */
+  lastTriedAt: timestamp("last_tried_at", { withTimezone: true }),
+  /** That failure hasn't counted a try: it does once an email of any queue goes after it. */
+  tryUncounted: boolean("try_uncounted").notNull().default(false),
   createdAt: created(),
 }, (t) => [
   uniqueIndex("message_mail_address_uq").on(t.versionId, t.address),
@@ -2483,8 +2494,8 @@ export const calendarFeed = pgTable("calendar_feed", {
  * (`event_ids` every event that one cancel cancelled, in order, the one pressed first) or `changed` (`event_ids` the one
  * event, `revision` the one it was changed to, `was_when` and `was_place` what it was before). The worker reads the events
  * as they are at the send, sends `queued` rows a batch at a wake, and keeps `queued`, `tries`, `reason` and `next_try_at`
- * as `message_mail` does: only a refusal of the address counts a try (three, then `failed`), and a failure of the mail
- * itself puts the queue off, 5, 15, then 60 minutes. Not keyed by a QuickBooks id. Rows over 90 days old are removed by
+ * as `message_mail` does: src/lib/mail/queue.ts says what counts a try (three, then `failed`) and
+ * when a failure puts the queue off, 5, 15, then 60 minutes. Not keyed by a QuickBooks id. Rows over 90 days old are removed by
  * the daily clean-up.
  */
 export const calendarMail = pgTable("calendar_mail", {
@@ -2502,6 +2513,10 @@ export const calendarMail = pgTable("calendar_mail", {
   sentAt: timestamp("sent_at", { withTimezone: true }),
   /** While the mail itself is failing (not this address), not tried before this time: 5, 15, then every 60 minutes. Null: due now. */
   nextTryAt: timestamp("next_try_at", { withTimezone: true }),
+  /** When a send last failed for a reason that wasn't its address (src/lib/mail/queue.ts): it goes behind the others. */
+  lastTriedAt: timestamp("last_tried_at", { withTimezone: true }),
+  /** That failure hasn't counted a try: it does once an email of any queue goes after it. */
+  tryUncounted: boolean("try_uncounted").notNull().default(false),
   createdAt: created(),
 }, (t) => [
   uniqueIndex("calendar_mail_address_uq").on(t.eventId, t.kind, t.revision, t.address),
@@ -2568,6 +2583,10 @@ export const absenceMail = pgTable("absence_mail", {
   reason: text("reason"),
   sentAt: timestamp("sent_at", { withTimezone: true }),
   nextTryAt: timestamp("next_try_at", { withTimezone: true }),
+  /** When a send last failed for a reason that wasn't its address (src/lib/mail/queue.ts): it goes behind the others. */
+  lastTriedAt: timestamp("last_tried_at", { withTimezone: true }),
+  /** That failure hasn't counted a try: it does once an email of any queue goes after it. */
+  tryUncounted: boolean("try_uncounted").notNull().default(false),
   createdAt: created(),
 }, (t) => [
   index("absence_mail_queued_ix").on(t.status).where(sql`status = 'queued'`),
@@ -2866,6 +2885,10 @@ export const storeOrderMail = pgTable("store_order_mail", {
   reason: text("reason"),
   sentAt: timestamp("sent_at", { withTimezone: true }),
   nextTryAt: timestamp("next_try_at", { withTimezone: true }),
+  /** When a send last failed for a reason that wasn't its address (src/lib/mail/queue.ts): it goes behind the others. */
+  lastTriedAt: timestamp("last_tried_at", { withTimezone: true }),
+  /** That failure hasn't counted a try: it does once an email of any queue goes after it. */
+  tryUncounted: boolean("try_uncounted").notNull().default(false),
   createdAt: created(),
 }, (t) => [
   uniqueIndex("store_order_mail_queued_uq").on(t.orderId).where(sql`status = 'queued'`),
