@@ -17,7 +17,7 @@ export const HEALTH_PERMISSION = "Settings.StudentHealth.ReadWrite" as const;
 export type HealthOp = { staffUserId: string; name: string; actor: Actor; ip: string | null };
 /** `changed`: refused because the page is older than the list, so the page is drawn again. */
 export type Done = { ok: true; message: string } | { ok: false; errors: string[]; changed?: true };
-const READERS_CHANGED = "Who can read them changed since you opened this page, so nothing was saved. Check the ticks above, which show the list as it is now, then try again.";
+const READERS_CHANGED = "Who can read them changed since you opened this page, so nothing was saved. The ticks above show the list as it is now, so make your change again.";
 const refuse = (...errors: string[]): Done => ({ ok: false, errors });
 
 /** The last day that can be picked: the same day next year (February 28 for the 29th). */
