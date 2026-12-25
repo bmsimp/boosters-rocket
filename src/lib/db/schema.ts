@@ -1567,7 +1567,7 @@ export const qboBillCheck = pgTable("qbo_bill_check", {
   countFrom: date("count_from", { mode: "string" }).notNull(),
   paymentDueOn: date("payment_due_on", { mode: "string" }), // the payment's own due date then, which a change of refuses Bill
   readAt: timestamp("read_at", { withTimezone: true }).notNull(), // when the read of QuickBooks began
-  found: jsonb("found").$type<Record<string, BillFound>>().notNull(), // by the app's own family or student id
+  found: jsonb("found").$type<Record<string, BillFound & { read: string[] }>>().notNull(), // by the app's own family or student id; `read`: the customers whose invoices were read for them
   createdAt: created(),
 }, (t) => [uniqueIndex("qbo_bill_check_uq").on(t.staffUserId, t.requirementId), index("qbo_bill_check_requirement_ix").on(t.requirementId)]);
 

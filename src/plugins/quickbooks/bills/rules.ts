@@ -14,6 +14,9 @@ export const HALF_DONE_BILLS: readonly BillState[] = ["being_made", "being_voide
 /** A check who to bill is good for this long; after it, Bill reads QuickBooks again first. */
 export const CHECK_MINUTES = 15;
 
+/** A bill whose turn comes this long after it was asked for has QuickBooks read again for them first: staff may have made the invoice by hand meanwhile. */
+export const LATE_MS = 60 * 60_000;
+
 /** A send under way when its bill is given up has landed, or never will, by this long after. */
 const SEND_ENDS_MS = 60_000;
 /** Whether a check says nothing of a bill that ended without an invoice: it ended since the check began, or was given up too shortly before it for a send under way to have shown. */
@@ -23,6 +26,7 @@ export const endedSince = (b: { state: BillState; lastCode: string | null; updat
 /** The codes the portal gives a bill itself, beside QuickBooks' own (`fault_...`). */
 export const BILL_CODES = {
   givenUp: "given_up", unlinked: "unlinked", moved: "moved", inactive: "inactive", waived: "waived", notAsked: "not_asked",
+  invoicedSince: "invoiced_since", duePast: "due_past", otherTotal: "other_total",
   voidedThere: "voided_in_quickbooks", goneThere: "gone_from_quickbooks", earlierCompany: "earlier_company",
 } as const;
 
@@ -35,6 +39,8 @@ export function whyNotMade(code: string | null): string {
     case BILL_CODES.inactive: return "they were no longer active";
     case BILL_CODES.waived: return "it was waived first";
     case BILL_CODES.notAsked: return "they were no longer asked for it";
+    case BILL_CODES.invoicedSince: return "they had an invoice for it by the time its turn came";
+    case BILL_CODES.duePast: return "its due date had passed by the time its turn came";
     case "fault_2500": return "the customer or the product is inactive in QuickBooks";
     case "fault_610": return "QuickBooks no longer has the customer or the product";
     default: return code === null ? "QuickBooks didn't accept it" : `QuickBooks didn't accept it (${code})`;

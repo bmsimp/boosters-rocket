@@ -20,8 +20,8 @@ import { BILL_MAX_CENTS, qboInvoices } from "@/plugins/quickbooks/connection/cli
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { chooseItem } from "@/plugins/quickbooks/money/items";
 import { BILL_CODES, billNote, foundOf, rawInvoiceOf, stopping, type RawInvoice } from "./rules";
-import { everyoneAsked, type Asked } from "./who";
-import { anotherLive, invoiceColumns, invoiceFacts } from "./writes";
+import { customersOf, everyoneAsked, type Asked } from "./who";
+import { anotherLive, invoiceColumns, invoiceFacts, totalCode } from "./writes";
 
 export type BillOp = { actor: Actor; staffUserId: string; ip: string | null; permission: string };
 export type Refused = { ok: false; errors: string[] };
@@ -97,6 +97,7 @@ function foundFor(a: Asked, byCustomer: ReadonlyMap<string, RawInvoice[]>, p: Pa
 async function settle(tx: Tx, requirementId: string, realmId: string, read: { customers: ReadonlySet<string>; invoices: readonly RawInvoice[]; began: Date }, o: BillOp): Promise<void> {
   const bills = await tx.select().from(qboBill).where(and(eq(qboBill.requirementId, requirementId), eq(qboBill.realmId, realmId), inArray(qboBill.state, ["made", "refused"]), lt(qboBill.updatedAt, read.began)))
     .orderBy(qboBill.createdAt, qboBill.id).for("update");
+  const changed: typeof bills = [];
   for (const b of bills) {
     if (!read.customers.has(b.customerQboId)) continue;
     const inv = read.invoices.find((i) => i.qboId === b.invoiceQboId) ?? read.invoices.find((i) => i.totalCents > 0 && i.note.includes(billNote(b.id)));
@@ -106,22 +107,26 @@ async function settle(tx: Tx, requirementId: string, realmId: string, read: { cu
       await tx.update(qboBill).set({ state: "voided", lastCode: code, updatedAt: new Date() }).where(eq(qboBill.id, b.id));
       await writeAudit({ actor: o.actor, action: "bill.voided", permission: o.permission, ip: o.ip, targetType: "qbo_bill", targetId: b.id,
         before: { state: "made", invoiceQboId: b.invoiceQboId, number: b.invoiceNumber, amountCents: b.amountCents }, after: { state: "voided", code } }, tx);
-      await markBuyoutMoneyStale(tx, b);
+      changed.push(b);
     } else if (inv && inv.totalCents > 0 && !(await anotherLive(tx, b))) {
-      await tx.update(qboBill).set({ state: "made", lastCode: null, ...invoiceColumns(inv), updatedAt: new Date() }).where(eq(qboBill.id, b.id));
+      await tx.update(qboBill).set({ state: "made", lastCode: totalCode(b, inv), ...invoiceColumns(inv), updatedAt: new Date() }).where(eq(qboBill.id, b.id));
       await writeAudit({ actor: o.actor, action: "bill.made", permission: o.permission, ip: o.ip, targetType: "qbo_bill", targetId: b.id,
         before: { state: "refused", code: b.lastCode }, after: { state: "made", ...invoiceFacts(inv), amountCents: b.amountCents, how: "found" } }, tx);
-      await markBuyoutMoneyStale(tx, b);
+      changed.push(b);
     }
   }
+  // In one order whatever the payment, so two checks at once can't each hold a family's figures the other waits for.
+  for (const b of changed.sort((x, y) => (String(x.familyId) < String(y.familyId) ? -1 : 1))) await markBuyoutMoneyStale(tx, b);
 }
 
 /** The read and what is kept of it, for a payment and terms already checked. */
 export async function readAndKeep(r: typeof requirement.$inferSelect, terms: { realmId: string; itemQboId: string; amountCents: number; dueOn: string; countFrom: string }, o: BillOp): Promise<{ ok: true; check: Check } | Refused> {
   const everyone = await everyoneAsked(r), began = new Date();
-  if (everyone.length === 0) return refuse(BILL_COPY.nobody);
   const linked = everyone.filter((a) => a.customerQboId !== null);
-  const customers = [...new Set(linked.flatMap((a) => [a.customerQboId!, ...(a.studentId === null ? a.familyCustomers : a.familyCustomers.slice(0, 1))]))];
+  // Those billed for it before are read too, asked still or not: one whose invoice was voided since can only end here.
+  const billed = await db.selectDistinct({ customer: qboBill.customerQboId }).from(qboBill).where(and(eq(qboBill.requirementId, r.id), eq(qboBill.realmId, terms.realmId), inArray(qboBill.state, ["made", "refused"])));
+  if (everyone.length === 0 && billed.length === 0) return refuse(BILL_COPY.nobody);
+  const customers = [...new Set([...linked.flatMap(customersOf), ...billed.map((b) => b.customer)])];
   const invoices = customers.length ? await readInvoices(customers, terms.realmId) : [];
   if (invoices === null) {
     // An older check says nothing of now: with this read failed, nobody is billed from either.
@@ -134,11 +139,13 @@ export async function readAndKeep(r: typeof requirement.$inferSelect, terms: { r
     const [now] = await tx.select().from(requirement).where(eq(requirement.id, r.id)).for("update");
     if (!now || now.itemQboId !== terms.itemQboId || now.countInvoicesFrom !== terms.countFrom) return refuse(CHANGED);
     await settle(tx, r.id, terms.realmId, { customers: new Set(customers), invoices, began }, o);
-    const bills = await tx.select({ id: qboBill.id, invoiceQboId: qboBill.invoiceQboId }).from(qboBill).where(eq(qboBill.requirementId, r.id));
+    if (everyone.length === 0) return refuse(BILL_COPY.nobody);
+    // This company's alone: an earlier company's invoice numbers are other invoices here.
+    const bills = await tx.select({ id: qboBill.id, invoiceQboId: qboBill.invoiceQboId }).from(qboBill).where(and(eq(qboBill.requirementId, r.id), eq(qboBill.realmId, terms.realmId)));
     const p = { itemQboId: terms.itemQboId, countFrom: terms.countFrom, ours: { ids: new Set(bills.flatMap((b) => (b.invoiceQboId ? [b.invoiceQboId] : []))), billIds: bills.map((b) => b.id) } };
     const byCustomer = new Map<string, RawInvoice[]>();
     for (const i of invoices) byCustomer.set(i.customerQboId, [...(byCustomer.get(i.customerQboId) ?? []), i]);
-    const values = { id: randomUUID(), ...terms, paymentDueOn: now.dueOn, readAt: began, found: Object.fromEntries(linked.map((a) => [a.id, foundFor(a, byCustomer, p)])), createdAt: new Date() };
+    const values = { id: randomUUID(), ...terms, paymentDueOn: now.dueOn, readAt: began, found: Object.fromEntries(linked.map((a) => [a.id, { ...foundFor(a, byCustomer, p), read: customersOf(a) }])), createdAt: new Date() };
     const [check] = await tx.insert(qboBillCheck).values({ staffUserId: o.staffUserId, requirementId: r.id, ...values })
       .onConflictDoUpdate({ target: [qboBillCheck.staffUserId, qboBillCheck.requirementId], set: values }).returning();
     return { ok: true as const, check: check! };

@@ -16,7 +16,7 @@ import { ROSTER_LOCK, shapeHolds } from "@/plugins/quickbooks/books/shape";
 import { writable } from "@/plugins/quickbooks/buyouts/writes";
 import { BILL_COPY, billable, CHANGED, readAndKeep, refuse, type BillOp, type Refused } from "./check";
 import { CHECK_MINUTES, endedSince, LIVE_BILLS } from "./rules";
-import { everyoneAsked } from "./who";
+import { billedElsewhere, customersOf, everyoneAsked } from "./who";
 
 export const PRESS_COPY = {
   nobody: "Tick at least one to bill.",
@@ -24,6 +24,8 @@ export const PRESS_COPY = {
   duePast: "The due date has passed since you checked, so nothing was billed. Check who to bill again with a later day.",
   notTheirs: "Someone ticked can't be billed for this any more, so nothing was billed. Check who to bill again.",
   already: "Someone ticked is billed already, so nothing was billed. Reload the page to see where each one stands.",
+  relinked: "Someone ticked is on another customer in QuickBooks since you checked, so nothing was billed. Check who to bill again.",
+  elsewhere: "Someone ticked is being billed for another payment with the same product, so nothing was billed. Check who to bill again in a few minutes.",
   ended: "A bill for someone ticked was given up or refused since you checked, so nothing was billed. Check who to bill again in a minute.",
   moved: "QuickBooks has changed since you checked, and someone ticked has an invoice now, so nothing was billed. Look over who to bill, and try again.",
 } as const;
@@ -31,6 +33,8 @@ const onTheirWay = (n: number) => (n === 1 ? "1 invoice is on its way to QuickBo
 
 /** Whether someone may be billed on what a check found: nothing for them, or an invoice on their family that staff looked at and ticked anyway. */
 export const mayBill = (f: BillFound | undefined): boolean => f !== undefined && f.as !== "invoiced";
+
+const invoicesIn = (f: BillFound | undefined): number => (f === undefined || f.as === "none" ? 0 : f.invoices);
 
 /** Bills the ticked families or students, from one check of the person's own. */
 export async function billThem(requirementId: string, checkId: string, ids: readonly string[], o: BillOp, now: Date = new Date()): Promise<{ ok: true; message: string } | Refused> {
@@ -46,7 +50,7 @@ export async function billThem(requirementId: string, checkId: string, ids: read
     const again = await readAndKeep(r, { realmId: check.realmId, itemQboId: check.itemQboId, amountCents: check.amountCents, dueOn: check.dueOn, countFrom: check.countFrom }, o);
     if (!again.ok) return again;
     const before = check.found;
-    if (!wanted.every((id) => again.check.found[id]?.as === before[id]!.as)) return refuse(PRESS_COPY.moved);
+    if (!wanted.every((id) => again.check.found[id]?.as === before[id]!.as && invoicesIn(again.check.found[id]) === invoicesIn(before[id]))) return refuse(PRESS_COPY.moved);
     check = again.check;
   }
   const c = check;
@@ -54,6 +58,8 @@ export async function billThem(requirementId: string, checkId: string, ids: read
     await tx.execute(sql`set local lock_timeout = '10s'`);
     await tx.execute(sql`select pg_advisory_xact_lock_shared(${ROSTER_LOCK})`);
     if (!(await pluginOn("quickbooks", tx)) || !(await shapeHolds(tx)) || (await getRosterSource(tx)) !== c.realmId || !(await writable(tx, c.realmId))) return refuse(BILL_COPY.notConnected);
+    // One press at a time for a product, whichever payment it is for: an invoice for one counts for the other.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`qbo_bill:${c.realmId}:${c.itemQboId}`}, 0))`);
     // Held alone: two presses for one payment go one after the other, and its product can't change between them.
     const [r] = await tx.select().from(requirement).where(eq(requirement.id, requirementId)).for("update");
     if (!r || r.itemQboId !== c.itemQboId || r.countInvoicesFrom !== c.countFrom || r.dueOn !== c.paymentDueOn) return refuse(CHANGED);
@@ -66,6 +72,10 @@ export async function billThem(requirementId: string, checkId: string, ids: read
     const asked = new Map((await everyoneAsked(r, tx)).map((a) => [a.id, a]));
     const them = wanted.map((id) => asked.get(id));
     if (!them.every((a) => a !== undefined && a.cant === null && a.customerQboId !== null && !a.waived)) return refuse(PRESS_COPY.notTheirs);
+    // What was read was of the customers they were on then.
+    if (!them.every((a) => c.found[a!.id]?.read.join() === customersOf(a!).join())) return refuse(PRESS_COPY.relinked);
+    const elsewhere = await billedElsewhere({ requirementId: r.id, itemQboId: c.itemQboId, realmId: c.realmId, since: c.readAt }, tx);
+    if (them.some((a) => customersOf(a!).some((id) => elsewhere.has(id)))) return refuse(PRESS_COPY.elsewhere);
     const bills = await tx.select().from(qboBill).where(and(eq(qboBill.requirementId, r.id), inArray(qboBill.state, [...LIVE_BILLS, "refused"])));
     const those = (which: (b: (typeof bills)[number]) => boolean) => new Set(bills.filter(which).map((b) => String(b.studentId ?? b.familyId)));
     const billed = those((b) => b.state !== "refused"), ended = those((b) => endedSince(b, c.readAt));

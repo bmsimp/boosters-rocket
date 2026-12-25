@@ -353,6 +353,64 @@ describe("billing the ticked ones", () => {
   });
 });
 
+describe("what a check doesn't answer for", () => {
+  it("refuses someone linked to another customer since the check, whose invoices nobody read", async () => {
+    const id = await seedPayment();
+    await addToCache([fam("20001", "Riverquill again")]);
+    await check(id);
+    stub.invoices = [invoiceFor("9001", "20001")];
+    await db.update(accountingLink).set({ customerId: "20001" }).where(eq(accountingLink.customerId, R));
+    expect(await press(id, [riverquill])).toEqual({ ok: false, errors: [PRESS_COPY.relinked] });
+    expect((await rowsBy(id))[riverquill]).toMatchObject({ now: { words: "Not checked yet" }, may: false });
+    await nothingSaved();
+    await check(id);
+    expect((await rowsBy(id))[riverquill]).toMatchObject({ now: { words: "Invoice 9001, $150.00 to pay" }, may: false });
+  });
+
+  it("bills nobody for two payments with one product while the first one's invoice is on its way", async () => {
+    const dues = await seedPayment(), trip = await seedPayment({ title: "Trip", position: 11 });
+    await check(dues); await check(trip);
+    // Pressed together, only one of them goes through: neither check knew of the other's bills.
+    const both = await Promise.all([press(dues, [riverquill]), press(trip, [riverquill])]);
+    expect(both.filter((r) => r.ok)).toHaveLength(1);
+    expect(both.find((r) => !r.ok)).toEqual({ ok: false, errors: [PRESS_COPY.elsewhere] });
+    const [first, second, title] = both[0]!.ok ? [dues, trip, "Season dues"] : [trip, dues, "Trip"];
+    await check(second);
+    const row = (await rowsBy(second))[riverquill]!;
+    expect(row).toMatchObject({ now: { words: "Being billed" }, may: false });
+    expect(row.note).toContain(title);
+    expect(await press(second, [riverquill])).toEqual({ ok: false, errors: [PRESS_COPY.elsewhere] });
+    // Another family isn't held by it.
+    expect(await press(second, [chenoweth])).toMatchObject({ ok: true });
+    expect(await billsOf(first)).toHaveLength(1);
+  });
+
+  it("ends a bill whose invoice was voided for someone the payment no longer asks, so its product can change", async () => {
+    const id = await seedPayment({ chosen: [R] });
+    await seedBill({ requirementId: id, familyQboId: C, invoiceQboId: "6001", updatedAt: new Date(Date.now() - 60_000) });
+    stub.invoices = [invoiceFor("6001", C, { dollars: 0, balance: 0 })];
+    await check(id);
+    expect((await billsOf(id))[0]).toMatchObject({ state: "voided", lastCode: "voided_in_quickbooks" });
+  });
+
+  it("passes over the invoice numbers of an earlier company", async () => {
+    const id = await seedPayment();
+    await seedBill({ requirementId: id, familyQboId: C, state: "voided", code: "earlier_company", invoiceQboId: "145", realmId: "9130000000000555" });
+    stub.invoices = [invoiceFor("145", R, { item: OTHER_ITEM })];
+    await check(id);
+    expect((await rowsBy(id))[riverquill]).toMatchObject({ now: { words: "Not billed" }, ticked: true });
+  });
+
+  it("bills nobody on an old check when a second invoice has appeared on the family", async () => {
+    const id = await seedPayment({ appliesTo: "student" }), theirs = String(await recordOfCustomer(CHENOWETH.students[0]!.qboId, "student"));
+    stub.invoices = [invoiceFor("9002", C)];
+    await check(id);
+    stub.invoices = [invoiceFor("9002", C), invoiceFor("9003", C)];
+    expect(await press(id, [theirs], { now: new Date(Date.now() + 16 * 60_000) })).toEqual({ ok: false, errors: [PRESS_COPY.moved] });
+    await nothingSaved();
+  });
+});
+
 describe("the Bill families page and its actions", () => {
   const page = (id: string, s: Record<string, string> = {}) => renderPage(BillsPage as Page, { params: { requirementId: id }, searchParams: s });
 

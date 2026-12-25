@@ -869,8 +869,11 @@ test("billing families for a payment, for the owner to look at", async ({ page }
   const linked = await sql`SELECT customer_id, family_id FROM accounting_link WHERE system = 'quickbooks' AND family_id IS NOT NULL AND realm_id = ${realm}`;
   const familyOf = (customer: string) => linked.find((l) => l.customer_id === customer)!.family_id as string;
   const rivera = familyOf("E2E-10"), okafor = familyOf("E2E-40"), lee = familyOf("E2E-50");
-  const found = Object.fromEntries(linked.map((l) => [l.family_id as string, l.customer_id === "E2E-FAMILY" ? { as: "invoiced", invoices: 1, number: "QZ-1017", balanceCents: 0 }
-    : l.customer_id === "E2E-FAMILY-2" ? { as: "invoiced", invoices: 1, number: "WS-2201", balanceCents: 15000 } : { as: "none" }]));
+  // Whose invoices were read for each: the family's customer and its active students and parents, as the check keeps them.
+  const under = await sql`SELECT qbo_id, parent_qbo_id FROM qbo_customer WHERE active AND type_qbo_id IN ('E2E-T2', 'E2E-T3')`;
+  const read = (customer: string) => [customer, ...under.filter((u) => u.parent_qbo_id === customer).map((u) => u.qbo_id as string)].sort();
+  const found = Object.fromEntries(linked.map((l) => [l.family_id as string, { read: read(l.customer_id as string), ...(l.customer_id === "E2E-FAMILY" ? { as: "invoiced", invoices: 1, number: "QZ-1017", balanceCents: 0 }
+    : l.customer_id === "E2E-FAMILY-2" ? { as: "invoiced", invoices: 1, number: "WS-2201", balanceCents: 15000 } : { as: "none" }) }]));
   const check = (readAt: Date) => sql`INSERT INTO qbo_bill_check (staff_user_id, requirement_id, realm_id, item_qbo_id, amount_cents, due_on, count_from, read_at, found)
     VALUES (${E2E_MESSAGE.posterId}, ${feeId}, ${realm}, '4101', 15000, '2030-10-15', '2026-08-01', ${readAt}, ${sql.json(found as never)})`;
   const bill = (family: string, customer: string, state: string, more: { invoice?: string; code?: string } = {}) => sql`INSERT INTO qbo_bill

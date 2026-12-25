@@ -902,6 +902,8 @@ export const isFamilyCreateItem = (w: QueuedWrite) => w.op === "create" && (w.ro
  */
 export async function tryAgainNow(id: string, o: QueueOp & { mayLink?: boolean }): Promise<Done> {
   return db.transaction(async (tx) => {
+    // Before the item, as every finish of a bill takes them: a change of company holds it while it ends the bills.
+    if (o.mayBill) await tx.execute(sql`select pg_advisory_xact_lock_shared(${ROSTER_LOCK})`);
     const [item] = await tx.select().from(writeQueue).where(and(eq(writeQueue.id, id), inArray(writeQueue.state, ["waiting", "stuck", "refused"]))).for("update");
     if (!item) return GONE;
     const no = pressRefused(item.request, o);

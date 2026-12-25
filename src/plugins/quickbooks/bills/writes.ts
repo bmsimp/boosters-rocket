@@ -9,6 +9,7 @@ import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { qboBill, requirement, writeQueue, type BillWrite, type QueuedWrite } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
+import { clubToday } from "@/lib/settings/club";
 import { pluginOn } from "@/plugins";
 import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { markBuyoutMoneyStale } from "@/plugins/quickbooks/buyouts/writes";
@@ -16,8 +17,8 @@ import { qboCreateBillInvoice, qboInvoices, WORKER_ACTOR } from "@/plugins/quick
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { requestIdOf } from "@/plugins/quickbooks/connection/request-id";
 import { afterFailedTry, classify } from "@/plugins/quickbooks/writes/write-rules";
-import { BILL_CODES, billNote, LIVE_BILLS, rawInvoiceOf, type RawInvoice } from "./rules";
-import { everyoneAsked } from "./who";
+import { BILL_CODES, billNote, LATE_MS, LIVE_BILLS, rawInvoiceOf, stopping, type RawInvoice } from "./rules";
+import { everyoneAsked, type Asked } from "./who";
 
 const SEND_TIMEOUT_MS = 10_000;
 const READ_TIMEOUT_MS = 8_000;
@@ -72,6 +73,8 @@ async function refused(item: Item, b: Bill, code: string): Promise<BillStep> {
 
 /** What is kept of an invoice on its bill. */
 export const invoiceColumns = (inv: RawInvoice) => ({ invoiceQboId: inv.qboId, invoiceNumber: inv.number, invoiceSyncToken: inv.syncToken });
+/** Kept on a bill that is made when QuickBooks' total isn't the amount confirmed (sales tax, say): its row says so. */
+export const totalCode = (b: Bill, inv: RawInvoice): string | null => (inv.totalCents === b.amountCents ? null : BILL_CODES.otherTotal);
 /** What an audit row says of an invoice made: never the address it carries. */
 export const invoiceFacts = (inv: RawInvoice) => ({ invoiceQboId: inv.qboId, number: inv.number, customerQboId: inv.customerQboId, totalCents: inv.totalCents });
 
@@ -103,7 +106,7 @@ async function finishCreated(item: Item, b: Bill, inv: RawInvoice, how: "sent" |
     // then stays given up, naming its invoice. One a change of company ended stays ended, naming it too.
     const again = now!.state === "refused" && now!.lastCode === BILL_CODES.givenUp && !(await anotherLive(tx, now!));
     const stands = now!.state === "being_made" || now!.state === "stuck" || again;
-    await tx.update(qboBill).set({ ...invoiceColumns(inv), ...(stands ? { state: "made" as const, lastCode: null } : {}), updatedAt: new Date() }).where(eq(qboBill.id, b.id));
+    await tx.update(qboBill).set({ ...invoiceColumns(inv), ...(stands ? { state: "made" as const, lastCode: totalCode(b, inv) } : {}), updatedAt: new Date() }).where(eq(qboBill.id, b.id));
     if (stands) await markBuyoutMoneyStale(tx, b);
     await writeAudit({ actor: WORKER_ACTOR, action: stands ? "bill.made" : "bill.made_after_ending", targetType: "qbo_bill", targetId: b.id, before: { state: now!.state },
       after: { state: stands ? "made" : now!.state, ...invoiceFacts(inv), amountCents: b.amountCents, how, queueId: item.id, ...(live ? {} : { queue: "given_up" }) } }, tx);
@@ -119,15 +122,30 @@ export async function anotherLive(tx: Tx, b: Bill): Promise<boolean> {
 }
 
 /** Whether a bill still fits as its turn comes: its payment still asked of them and not waived, and the invoice still theirs to have on that customer; else the code its row reads. */
-async function whyNotNow(tx: Tx, b: Bill): Promise<string | null> {
+async function whyNotNow(tx: Tx, b: Bill, now: Date): Promise<{ code: string } | { code: null; who: Asked }> {
   const [r] = b.requirementId === null ? [] : await tx.select().from(requirement).where(eq(requirement.id, b.requirementId));
-  if (!r) return BILL_CODES.notAsked;
+  if (!r) return { code: BILL_CODES.notAsked };
   const [who] = await everyoneAsked(r, tx, { familyId: b.familyId, studentId: b.studentId });
-  if (!who) return (await stillInFamily(tx, b)) ?? BILL_CODES.notAsked;
-  if (who.waived) return BILL_CODES.waived;
-  if (who.cant !== null) return BILL_CODES[who.cant];
+  if (!who) return { code: (await stillInFamily(tx, b)) ?? BILL_CODES.notAsked };
+  if (who.waived) return { code: BILL_CODES.waived };
+  if (who.cant !== null) return { code: BILL_CODES[who.cant] };
   // Linked to another customer since: the invoice confirmed was for the one it was linked to then.
-  return who.customerQboId === b.customerQboId ? null : BILL_CODES.unlinked;
+  if (who.customerQboId !== b.customerQboId) return { code: BILL_CODES.unlinked };
+  return b.dueOn < (await clubToday(now, tx)) ? { code: BILL_CODES.duePast } : { code: null, who };
+}
+
+/**
+ * For a bill that waited over an hour (QuickBooks was disconnected, or down): whether they have an invoice that counts by
+ * now, by the check's own rule. A student's own customer alone is read: staff ticked them whatever the family has.
+ */
+async function invoicedSince(b: Bill, realmId: string): Promise<boolean> {
+  const [r] = b.requirementId === null ? [] : await db.select().from(requirement).where(eq(requirement.id, b.requirementId));
+  const [who] = r ? await everyoneAsked(r, undefined, { familyId: b.familyId, studentId: b.studentId }) : [];
+  if (!r || !who || who.customerQboId === null) return false; // whyNotNow() says why it isn't sent
+  const raw = await qboInvoices(b.studentId === null ? who.familyCustomers : [b.customerQboId], { reason: "write_queue", realmId, retry: true, timeoutMs: READ_TIMEOUT_MS, signal: AbortSignal.timeout(READ_TIMEOUT_MS * 2) });
+  const read = raw.map(rawInvoiceOf);
+  if (read.includes(null)) throw new QboError("An invoice couldn't be read.", "bad_answer");
+  return stopping(read as RawInvoice[], { itemQboId: b.itemQboId, countFrom: r.countInvoicesFrom ?? "", ours: { ids: new Set(), billIds: [b.id] } }).length > 0;
 }
 /** Of someone no longer asked: the student is in another family now, or they (or their family) aren't active; null for neither. */
 async function stillInFamily(tx: Tx, b: Bill): Promise<string | null> {
@@ -155,19 +173,30 @@ export async function sendBill(item: Item, now: Date): Promise<BillStep> {
     }
     if (found) return created(item, b, found, "found");
   }
+  if (now.getTime() - b.createdAt.getTime() > LATE_MS) {
+    try {
+      if (await invoicedSince(b, item.realmId)) return refused(item, b, BILL_CODES.invoicedSince);
+    } catch (e) {
+      if (!(e instanceof QboError)) throw e;
+      return tryFailed(item, b, `check_${e.code}`, item.sent, now, e.tid);
+    }
+  }
   // Under the roster lock, held shared: still on, still waiting, and still theirs. Marked as maybe sent before it goes, so
   // a try cut off mid-send is looked for by its id first.
-  const ready = await db.transaction(async (tx): Promise<{ go: true } | { go: false; code: string | null }> => {
+  const ready = await db.transaction(async (tx): Promise<{ go: true; billEmail: string | undefined } | { go: false; code: string | null }> => {
     if (!(await lockForFinish(tx, item)) || !(await pluginOn("quickbooks", tx))) return { go: false, code: null };
-    const code = await whyNotNow(tx, b);
-    if (code !== null) return { go: false, code };
-    await tx.update(writeQueue).set({ sent: true, updatedAt: new Date() }).where(eq(writeQueue.id, item.id));
-    return { go: true };
+    const fit = await whyNotNow(tx, b, now);
+    if (fit.code !== null) return { go: false, code: fit.code };
+    // Never sent yet, it carries the address that is theirs now: a guardian removed since it was asked for isn't named on
+    // it. One that may have gone keeps its own, so the request ID stays the same request's.
+    const billEmail = item.sent ? w.billEmail : fit.who.email ?? undefined;
+    await tx.update(writeQueue).set({ sent: true, request: { ...w, billEmail }, updatedAt: new Date() }).where(eq(writeQueue.id, item.id));
+    return { go: true, billEmail };
   });
   if (!ready.go) return ready.code === null ? "stuck" : refused(item, b, ready.code);
   let answer: Record<string, unknown>;
   try {
-    const ask = { customerQboId: w.customerQboId, itemQboId: w.itemQboId, amountCents: w.amountCents, dueOn: w.dueOn, billedOn: w.billedOn, billId: b.id, billEmail: w.billEmail };
+    const ask = { customerQboId: w.customerQboId, itemQboId: w.itemQboId, amountCents: w.amountCents, dueOn: w.dueOn, billedOn: w.billedOn, billId: b.id, billEmail: ready.billEmail };
     answer = await qboCreateBillInvoice(ask, { realmId: item.realmId, reason: "write_queue", mayWait: true, timeoutMs: SEND_TIMEOUT_MS, signal: AbortSignal.timeout(SEND_TIMEOUT_MS * 1.5),
       requestId: requestIdOf(item.requestKey, "invoice.bill", ask) });
   } catch (e) {

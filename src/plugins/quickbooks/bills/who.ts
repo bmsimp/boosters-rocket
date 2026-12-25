@@ -3,9 +3,9 @@
 // would carry. The one place that says who may be billed: the check reads it before QuickBooks is asked, Bill reads it
 // again under the roster lock, and a send reads it once more for its own bill (./writes.ts).
 import "server-only";
-import { and, asc, eq, inArray, isNotNull, ne } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { family, guardian, parent, qboCustomer, student, type requirement } from "@/lib/db/schema";
+import { family, guardian, parent, qboBill, qboCustomer, requirement, student } from "@/lib/db/schema";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { recordNameWords } from "@/lib/families/words";
 import { everyCover, everyRecorded } from "@/lib/seasons/everyone";
@@ -65,4 +65,18 @@ export async function everyoneAsked(r: typeof requirement.$inferSelect, tx?: Tx,
     : students.map((s) => ({ id: s.id, familyId: s.familyId!, studentId: s.id, name: recordNameWords(s.name, "student") }));
   return everyone.filter((w) => isCovered(asked, w.id)).map(of)
     .sort((a, b) => COLLATOR.compare(a.name, b.name) || COLLATOR.compare(a.familyName, b.familyName) || (a.id < b.id ? -1 : 1));
+}
+
+/** The customers whose invoices say whether someone may be billed: a family's are all of its own, a student's their own and then the family's, which staff look at. */
+export const customersOf = (a: Asked): string[] => (a.studentId === null ? [...a.familyCustomers].sort() : [a.customerQboId, ...a.familyCustomers.slice(0, 1)].filter((id) => id !== null));
+
+/**
+ * The customers another payment's bill for the same product is on its way to, with that payment's title: an invoice for
+ * one counts for both, and QuickBooks doesn't have this one yet, or didn't when `since` was read.
+ */
+export async function billedElsewhere(p: { requirementId: string; itemQboId: string; realmId: string; since: Date }, tx?: Tx): Promise<Map<string, string>> {
+  const rows = await (tx ?? db).select({ customer: qboBill.customerQboId, title: requirement.title }).from(qboBill).leftJoin(requirement, eq(requirement.id, qboBill.requirementId))
+    .where(and(eq(qboBill.realmId, p.realmId), eq(qboBill.itemQboId, p.itemQboId), or(ne(qboBill.requirementId, p.requirementId), isNull(qboBill.requirementId)),
+      or(inArray(qboBill.state, ["being_made", "being_voided", "stuck"]), and(eq(qboBill.state, "made"), gt(qboBill.updatedAt, p.since)))));
+  return new Map(rows.map((r) => [r.customer, r.title ?? "another payment"]));
 }

@@ -132,6 +132,75 @@ describe("making a bill's invoice", () => {
     expect(await theBill()).toMatchObject({ state: "made", invoiceQboId: "7007" });
   });
 
+  it("makes one invoice for a family two people bill at once", async () => {
+    const second = await seedStaff({ email: "second@club.org", admin: true }), as = { ...op(), staffUserId: second.id };
+    const terms = { amount: "150.00", dueOn: FAR_OFF, countFrom: "2025-07-01" };
+    await checkWho(payment, terms, { ...op(), maySetCountFrom: true }); await checkWho(payment, terms, { ...as, maySetCountFrom: true });
+    await Promise.all([billThem(payment, (await checkOf(payment, staff.id))!.id, [riverquill], op()), billThem(payment, (await checkOf(payment, second.id))!.id, [riverquill], as)]);
+    await Promise.all([wake(), wake()]);
+    expect(sent()).toHaveLength(1);
+    expect(stub.invoices).toHaveLength(1);
+    expect(await billsOf(payment)).toHaveLength(1);
+  });
+
+  it("records the invoice on a bill given up while it was being sent", async () => {
+    await ask();
+    const item = await theItem();
+    let gaveUp: unknown = null;
+    stub.onApiRequest = async (c) => { if (c.method === "POST" && c.path.endsWith("/invoice")) gaveUp = await giveUp(item.id, "", { ...op(), mayBill: true }); };
+    await wake();
+    expect(gaveUp).toMatchObject({ ok: true });
+    expect(await theBill()).toMatchObject({ state: "made", invoiceQboId: "5001", lastCode: null });
+    expect(stub.invoices).toHaveLength(1);
+  });
+
+  it("looks for an invoice made by hand before it sends one that waited over an hour, and sends none if that look fails", async () => {
+    await ask();
+    await db.update(qboBill).set({ createdAt: new Date(Date.now() - 2 * 3_600_000) });
+    stub.oddInvoiceAnswer = { body: { odd: true } };
+    await wake();
+    expect(sent()).toEqual([]);
+    expect(await theItem()).toMatchObject({ state: "waiting", sent: false });
+    stub.oddInvoiceAnswer = null;
+    stub.invoices = [invoiceFor("9001", R)];
+    await due(); await wake();
+    expect(sent()).toEqual([]);
+    expect(await theBill()).toMatchObject({ state: "refused", lastCode: "invoiced_since" });
+  });
+
+  it("sends none whose due date has passed, and waits when QuickBooks asks it to slow down, whatever comes with the answer", async () => {
+    await ask();
+    stub.rateLimitNext = 1;
+    await wake();
+    expect(await theItem()).toMatchObject({ state: "waiting", lastCode: "http_429" });
+    expect((await theBill()).state).toBe("being_made");
+    stub.rateLimitNext = 0;
+    await db.update(qboBill).set({ dueOn: "2026-01-02" });
+    await due(); await wake();
+    expect(sent().length).toBeLessThanOrEqual(1); // the one turned away
+    expect(stub.invoices).toEqual([]);
+    expect(await theBill()).toMatchObject({ state: "refused", lastCode: "due_past" });
+  });
+
+  it("carries the address that is theirs when it goes, not one of a guardian removed since", async () => {
+    await ask();
+    const [item] = await db.select().from(writeQueue);
+    await db.update(writeQueue).set({ request: { ...item!.request, billEmail: "removed@example.com" } as never });
+    await wake();
+    expect(JSON.stringify(sent())).not.toContain("removed@example.com");
+    expect(sent()).toHaveLength(1);
+  });
+
+  it("says so when QuickBooks made the invoice for another amount", async () => {
+    await ask();
+    const b = await theBill();
+    await db.update(writeQueue).set({ sent: true });
+    stub.invoices = [invoiceFor("7007", R, { dollars: 162, balance: 162, PrivateNote: `Boosters Rocket bill ${b.id}` })];
+    await due(); await wake();
+    expect(await theBill()).toMatchObject({ state: "made", lastCode: "other_total" });
+    expect((await billsView(payment, staff.id))!.rows.find((r) => r.id === riverquill)!.note).toContain("a different amount");
+  });
+
   it("makes one invoice from Try again now, pressed on a stuck one whose first try got through", async () => {
     const b = await seedBill({ requirementId: payment, familyQboId: R, state: "stuck" });
     const item = await seedBillItem(b, { state: "stuck", sent: true, tries: 8, code: "timeout" });
