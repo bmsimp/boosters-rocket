@@ -29,15 +29,17 @@ function installation(documensoPassword: string) {
     CLUB_TIME_ZONE: "UTC", APP_URL: "http://localhost:3000", BETTER_AUTH_SECRET: "not-secret", SETTINGS_ENCRYPTION_KEY: "not-secret",
     CLIENT_IP_HEADER: "none", BACKUP_DIR: backups, BACKUP_AT: "off",
   };
-  // Only so the test can run the portal's migrations: the compose file gives the database no port on this machine.
-  writeFileSync(path.join(work, "port.yml"), 'services:\n  db:\n    ports: ["127.0.0.1::5432"]\n');
+  // Only so the test can run the portal's migrations: the compose file gives the database no port on this machine, and
+  // makes it in SQL_ASCII, where they stop (issue #502: the encoding goes from here once that is fixed).
+  writeFileSync(path.join(work, "for-migrations.yml"),
+    'services:\n  db:\n    ports: ["127.0.0.1::5432"]\n    environment:\n      POSTGRES_INITDB_ARGS: "--encoding=UTF8"\n');
   const save = (change: Record<string, string> = {}) => {
     Object.assign(settings, change);
     writeFileSync(path.join(work, ".env"), Object.entries(settings).map(([k, v]) => `${k}=${v}\n`).join(""));
   };
   save();
   const compose = (...args: string[]) => spawnSync("docker", ["compose", "-p", project, "--env-file", path.join(work, ".env"),
-    "-f", path.join(root, "deploy/compose.yml"), "-f", path.join(work, "port.yml"), ...args], { encoding: "utf8", timeout: 240_000, env });
+    "-f", path.join(root, "deploy/compose.yml"), "-f", path.join(work, "for-migrations.yml"), ...args], { encoding: "utf8", timeout: 240_000, env });
   const sql = (query: string, database = "booster") => {
     const r = compose("exec", "-T", "db", "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1", "-Atqc", query);
     expect(r.status, r.stderr).toBe(0);
