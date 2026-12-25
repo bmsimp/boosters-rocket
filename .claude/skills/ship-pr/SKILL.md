@@ -192,7 +192,7 @@ Read `docs/agents/merge-policy.md` and check every condition, before the report.
 
    This is `ssh linuxdev 'cd ~/booster-rocket && bash scripts/poc/deploy.sh'`, run so it survives the connection. Claude Code asks Brian to confirm it in a pop-up, as it does any `ssh linuxdev` command with `docker rm` or `DROP`.
 4. Success: `Deployed <short commit>.` then `deploy-exit-0`; `ssh linuxdev 'docker ps --filter name=booster-rocket'` shows the app `(healthy)` and the worker up. Any other exit code: its meaning is in `docs/runbooks/poc-linuxdev.md`, section 8. Report it to Brian; don't retry blind.
-5. Going back is Brian's call: `scripts/poc/deploy.sh --rollback` doesn't undo migrations; restoring the dump from step 2 is in `docs/runbooks/poc-linuxdev.md`, section 4, "Upgrading a site that already finished setup", step 5.
+5. Going back is Brian's call: `scripts/poc/deploy.sh --rollback` doesn't undo migrations, and refuses while the database is newer than the previous image, naming the backup to restore first: `docs/runbooks/poc-linuxdev.md`, section 8, step 4.
 
 ## The `.reviews/` folder
 
