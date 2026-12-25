@@ -4,9 +4,9 @@
 // as last read, of the company the roster was read from. The one address it reads is that of the order it is handed. Parent code: the bag and checkout reach it
 // (PARENT_CODE_ELSEWHERE in tests/integration/page-guards.test.ts). Staff's choice of the product is ./shipping-product.ts.
 import "server-only";
-import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { qboItem, qboStoreInvoice, setting, storeOrder, storeOrderAddress } from "@/lib/db/schema";
+import { qboItem, qboStoreInvoice, setting, storeOrder, storeOrderAddress, writeQueue } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { shippingSetting } from "@/lib/store/shipping";
 import { INVOICE_WRITES, isQboId, type StoreShipTo } from "@/plugins/quickbooks/connection/client";
@@ -76,11 +76,13 @@ export async function uncheckedStoreNotes(familyId: AppFamilyId, tx: Tx): Promis
 
 /**
  * The slot `store.orders`' `wrong`: whether this shipped order's invoice came out wrong, as its family's page says it:
- * it has no Pay online link, and its void is under way or the treasurer has it. One still being made isn't.
+ * it has no Pay online link, and the portal asked for its void because its total isn't the order's. One still being
+ * made, or right but with no link from QuickBooks, isn't. The void is known for as long as finished writes are kept.
  */
 export async function invoiceIsWrong(orderId: string): Promise<boolean> {
-  const [row] = await db.select({ id: qboStoreInvoice.orderId }).from(qboStoreInvoice).innerJoin(storeOrder, eq(storeOrder.id, qboStoreInvoice.orderId))
-    .where(and(eq(qboStoreInvoice.orderId, orderId), isNotNull(storeOrder.shipCents), isNotNull(qboStoreInvoice.invoiceQboId), isNull(qboStoreInvoice.payUrl),
-      or(inArray(qboStoreInvoice.state, ["being_voided", "stuck"]), inArray(qboStoreInvoice.flag, ["part_paid", "void_refused"]))));
+  const [row] = await db.select({ id: qboStoreInvoice.orderId }).from(qboStoreInvoice)
+    .innerJoin(writeQueue, and(sql`${writeQueue.request}->>'op' = 'store_invoice_void'`, sql`${writeQueue.request}->>'orderId' = ${orderId}`,
+      sql`${writeQueue.request}->>'why' = 'wrong_total'`, sql`${writeQueue.request}->>'invoiceQboId' = ${qboStoreInvoice.invoiceQboId}`))
+    .where(and(eq(qboStoreInvoice.orderId, orderId), isNull(qboStoreInvoice.payUrl))).limit(1);
   return row !== undefined;
 }

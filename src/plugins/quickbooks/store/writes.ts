@@ -13,7 +13,7 @@
 // Amounts leave the portal only in the invoice's lines. QuickBooks' text is kept as text. It imports no staff-only
 // module: the parent's checkout and Check again reach it (tests/integration/page-guards.test.ts scans this file).
 import "server-only";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { familyMoney, parent, qboCustomer, qboItem, qboStoreInvoice, qboStoreItem, storeItem, storeOption, storeOrder, storeOrderLine, writeQueue,
   type StoreInvoiceState, type StoreInvoiceWrite, type QueuedWrite } from "@/lib/db/schema";
@@ -298,14 +298,18 @@ async function created(item: Item, w: Extract<StoreInvoiceWrite, { op: "store_in
 const tryVoidNow = (item: Item, mayWait: boolean, actor?: Actor): Promise<boolean> =>
   sendStoreWrite(item, new Date(), { mayWait, actor }).then((step) => step === "done", () => false);
 
-/** A shipped order's invoice read later with a total that isn't the order's: voided, unless its void is under way or the treasurer has it already. Whether it is voided now. */
+/**
+ * A shipped order's invoice read later with a total that isn't the order's: voided, unless its void is under way or the
+ * treasurer has it already. One flagged while it was right (part paid) still has its Pay online link, so it goes this way
+ * once more: the link goes, and the void's own live read keeps it for the treasurer. Whether it is voided now.
+ */
 async function voidWrongTotal(r: Row, inv: Invoice): Promise<boolean> {
   const item = await db.transaction(async (tx) => {
     const open = await tx.select({ id: writeQueue.id }).from(writeQueue).where(and(inArray(writeQueue.state, ["waiting", "stuck"]), sql`${writeQueue.request}->>'orderId' = ${r.orderId}`));
     const order = open.length ? null : await shippedOrder(r.orderId, tx);
     if (!order) return null;
     const [moving] = await tx.update(qboStoreInvoice).set({ state: "being_voided", payUrl: null, updatedAt: new Date() })
-      .where(and(eq(qboStoreInvoice.orderId, r.orderId), eq(qboStoreInvoice.invoiceQboId, inv.qboId), inArray(qboStoreInvoice.state, ["invoiced", "stuck"]), isNull(qboStoreInvoice.flag))).returning();
+      .where(and(eq(qboStoreInvoice.orderId, r.orderId), eq(qboStoreInvoice.invoiceQboId, inv.qboId), inArray(qboStoreInvoice.state, ["invoiced", "stuck"]), or(isNull(qboStoreInvoice.flag), isNotNull(qboStoreInvoice.payUrl)))).returning();
     return moving ? askVoid(tx, moving, inv, "wrong_total", order.totalCents, r.state, SYSTEM) : null;
   });
   return item !== null && tryVoidNow(item, false);

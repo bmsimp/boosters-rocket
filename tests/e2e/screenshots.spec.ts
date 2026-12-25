@@ -2094,6 +2094,8 @@ test("shipping on QuickBooks invoices, for the owner to look at", async ({ page,
     // Its invoice came out wrong and its void hasn't gone through: no way to pay it, and why.
     await sql`UPDATE qbo_store_invoice SET state = 'being_voided', pay_url = null WHERE order_id = ${waiting}`;
     await sql`UPDATE store_order SET pay_url = null WHERE id = ${waiting}`;
+    await sql`INSERT INTO write_queue (realm_id, request, state, sent, last_code, next_try_at) VALUES
+      (${REALM}, ${sql.json({ op: "store_invoice_void", orderId: waiting, invoiceQboId: "7704", customerQboId: "7700", why: "wrong_total" })}, 'waiting', false, 'busy', ${new Date(Date.now() + 3_600_000).toISOString()})`;
     for (const scheme of SCHEMES) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto(`/store/orders/${waiting}`);
@@ -2102,6 +2104,7 @@ test("shipping on QuickBooks invoices, for the owner to look at", async ({ page,
       await picture(`store-h4-order-wrong-${scheme}`);
     }
   } finally {
+    await sql`DELETE FROM write_queue WHERE request->>'orderId' = ${waiting}`;
     await sql`UPDATE accounting_link SET customer_id = 'E2E-FAMILY' WHERE customer_id = '7700'`;
     await sql`DELETE FROM qbo_customer WHERE qbo_id = '7700'`;
     await sql`DELETE FROM qbo_store_invoice WHERE order_id IN ${sql(orders)}`;

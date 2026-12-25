@@ -355,6 +355,31 @@ describe("what a shipped order's invoice comes to", () => {
     expect((await onPayments())!.payLink).not.toBeNull();
   });
 
+  it("part paid while right, then wrong: its Pay link goes, once, and the treasurer has it", async () => {
+    const id = await ship(a);
+    Object.assign(invoiceOf(id), { Balance: 34 });
+    await readBackOrders(new Date());
+    expect(await rowOf(id)).toMatchObject({ flag: "part_paid", payUrl: expect.any(String) });
+    Object.assign(invoiceOf(id), { TotalAmt: 36, Balance: 26 });
+    for (let i = 0; i < 3; i++) await readBackOrders(new Date());
+    expect(await rowOf(id)).toMatchObject({ state: "invoiced", flag: "part_paid", payUrl: null });
+    expect((await orderOf(id)).payUrl).toBeNull();
+    expect(await audits("quickbooks.store_invoice.wrong_total")).toHaveLength(1);
+    expect(voids()).toHaveLength(0);
+    asParent(a.identity);
+    expect(JSON.stringify(await pageOutcome(StoreOrderPage, { params: { orderId: id } }))).toContain("t pay it. If you already have, ask the club.");
+  });
+
+  it("right, part paid, with no link from QuickBooks: its family isn't told it is wrong", async () => {
+    stub.quirks.invoiceLinkHost = null;
+    const id = await ship(a);
+    Object.assign(invoiceOf(id), { Balance: 34 });
+    await readBackOrders(new Date());
+    expect(await rowOf(id)).toMatchObject({ flag: "part_paid", payUrl: null });
+    asParent(a.identity);
+    expect(JSON.stringify(await pageOutcome(StoreOrderPage, { params: { orderId: id } }))).not.toContain("t pay it");
+  });
+
   it("wrong and paid meanwhile: kept for the treasurer, never voided, never read as paid until its total is right", async () => {
     const id = await ship(a);
     Object.assign(invoiceOf(id), { TotalAmt: 36, Balance: 0 });
