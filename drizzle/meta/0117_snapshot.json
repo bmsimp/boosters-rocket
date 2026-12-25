@@ -1,5 +1,5 @@
 {
-  "id": "798421cb-238b-4ec2-940a-67e9e6453839",
+  "id": "8bdea4c5-6f6a-4a26-b3a9-9a84fe31fd8d",
   "prevId": "d736086e-ec84-47f5-a18d-8f6e3dc6383e",
   "version": "7",
   "dialect": "postgresql",
@@ -76,6 +76,19 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "last_tried_at": {
+          "name": "last_tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "try_uncounted": {
+          "name": "try_uncounted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -1626,6 +1639,19 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "last_tried_at": {
+          "name": "last_tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "try_uncounted": {
+          "name": "try_uncounted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -4340,13 +4366,6 @@
           "notNull": true,
           "default": 0
         },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'student_moved'"
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -6287,6 +6306,19 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "last_tried_at": {
+          "name": "last_tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "try_uncounted": {
+          "name": "try_uncounted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -15903,6 +15935,19 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "last_tried_at": {
+          "name": "last_tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "try_uncounted": {
+          "name": "try_uncounted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",
