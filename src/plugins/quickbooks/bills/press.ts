@@ -85,7 +85,7 @@ export async function billThem(requirementId: string, checkId: string, ids: read
     if (wanted.some((id) => ended.has(id))) return refuse(PRESS_COPY.ended);
     const at = new Date();
     const rows = them.map((a) => ({ bill: { id: randomUUID(), requirementId: r.id, familyId: a!.familyId, studentId: a!.studentId, customerQboId: a!.customerQboId!, itemQboId: c.itemQboId, realmId: c.realmId,
-      amountCents: c.amountCents, dueOn: c.dueOn, state: "being_made" as const, askedBy: o.staffUserId, createdAt: at, updatedAt: at }, queueId: randomUUID(), email: a!.email, onFamily: c.found[a!.id]!.as === "on_family" }));
+      amountCents: c.amountCents, dueOn: c.dueOn, state: "being_made" as const, askedBy: o.staffUserId, createdAt: at, updatedAt: at }, queueId: randomUUID(), onFamily: c.found[a!.id]!.as === "on_family", email: a!.email }));
     // `qbo_bill_family_live_uq` and `qbo_bill_student_live_uq` hold whatever got here: one that conflicts fails the whole press.
     await tx.insert(qboBill).values(rows.map((x) => x.bill));
     await tx.insert(writeQueue).values(rows.map(({ bill: b, queueId, email, onFamily }) => ({ id: queueId, realmId: b.realmId, targetQboId: null, familyId: b.familyId, studentId: null, sent: false, tries: 0, nextTryAt: at,
