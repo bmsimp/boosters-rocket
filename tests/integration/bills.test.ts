@@ -359,6 +359,7 @@ describe("what a check doesn't answer for", () => {
     await addToCache([fam("20001", "Riverquill again")]);
     await check(id);
     stub.invoices = [invoiceFor("9001", "20001")];
+    await db.delete(accountingLink).where(eq(accountingLink.customerId, "20001"));
     await db.update(accountingLink).set({ customerId: "20001" }).where(eq(accountingLink.customerId, R));
     expect(await press(id, [riverquill])).toEqual({ ok: false, errors: [PRESS_COPY.relinked] });
     expect((await rowsBy(id))[riverquill]).toMatchObject({ now: { words: "Not checked yet" }, may: false });

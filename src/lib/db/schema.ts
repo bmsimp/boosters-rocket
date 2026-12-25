@@ -860,7 +860,7 @@ export type StoreInvoiceWrite =
  * file, and the invoice has no Pay link. `billId` is `qbo_bill.id`, which the invoice carries in its private note.
  * `onFamily`: a student ticked though the check showed staff an invoice on their family.
  */
-export type BillWrite = { op: "bill_create"; billId: string; customerQboId: string; itemQboId: string; amountCents: number; dueOn: string; billedOn: string; billEmail?: string; onFamily?: true };
+export type BillWrite = { op: "bill_create"; billId: string; customerQboId: string; itemQboId: string; amountCents: number; dueOn: string; billedOn: string; onFamily?: true; billEmail?: string };
 /**
  * Everything the write queue holds: the staff roster writes, the buy-out invoice writes and the store invoice writes, as
  * they are sent, in QuickBooks ids. Who an item is for in the app is `write_queue.family_id` and `student_id`, never read from here.
