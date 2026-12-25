@@ -2,8 +2,8 @@
 
 Every night the installation backs up the portal's database (families' records, staff, settings, the audit log, kept
 signed forms) and, if the installation has Documenso, Documenso's too (templates, accounts, every form while it is
-being signed). Most of what follows is done in the portal, on **Settings, Backups** (an Admin's page). The commands run in `~/booster-rocket/deploy`; add the
-`-f` files and `--profile` you start the installation with.
+being signed). Most of what follows is done in the portal, on **Settings, Backups** (an Admin's page). The commands
+run in `~/booster-rocket/deploy`; add the `-f` files and `--profile` you start the installation with.
 
 ## On Settings, Backups
 
@@ -14,8 +14,8 @@ page asks. On the page an Admin can:
 2. press **Back up now** (before an update, or when the update's migrate step asks for a recent backup);
 3. change the schedule (the time, or none; how many to keep, 1 to 60). Until someone saves one, `BACKUP_AT` and
    `BACKUP_KEEP` from `deploy/.env` are used;
-4. download a backup: one `.tar` file with the databases in that backup and a note of what else to keep, ready for 15 minutes and
-   taken once;
+4. download a backup: one `.tar` file with the databases in that backup and a note of what else to keep, ready for 15
+   minutes and taken once;
 5. put a backup back (**Restore this backup**, [restore](restore.md#from-the-portal));
 6. turn on off-site copies (below).
 
@@ -131,7 +131,8 @@ docker compose run --rm --entrypoint bash backup /opt/booster-rocket/scripts/res
 docker compose run --rm --entrypoint bash backup /opt/booster-rocket/scripts/restore.sh /backups/<documenso file> documenso_restore_check --owner documenso
 ```
 
-The second line is for a backup that has a `documenso-` file. Each says `Restored ... (<number> tables, owned by ...)`. Then remove the copies:
+The second line is for a backup that has a `documenso-` file. Each says `Restored ... (<number> tables, owned by ...)`.
+Then remove the copies:
 
 ```bash
 docker compose exec db psql -U postgres -c "drop database booster_restore_check" -c "drop database documenso_restore_check"
