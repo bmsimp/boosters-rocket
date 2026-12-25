@@ -20,6 +20,7 @@ export const SHOP_BAG = JSON.stringify([{ itemId: E2E_STORE.shirt, optionId: E2E
  */
 export async function openShop(sql: postgres.Sql): Promise<() => Promise<void>> {
   const shut = async () => { await sql.begin(async (tx) => {
+    await tx`DELETE FROM store_receipt_mail`;
     await tx`DELETE FROM store_buyer`;
     await tx`DELETE FROM store_order_line WHERE order_id IN (SELECT id FROM store_order WHERE family_id IS NULL)`;
     await tx`DELETE FROM store_order WHERE family_id IS NULL`;
@@ -57,12 +58,16 @@ export async function openShop(sql: postgres.Sql): Promise<() => Promise<void>> 
       (${o.expired}, ${E2E_STORE.shirtYouthM}, 'Marching band T-shirt', 'Youth M', ${first}, 1, 1800),
       (${o.refunded}, ${E2E_STORE.hoodieAdultM}, 'Band hoodie', 'Adult M', ${third}, 1, 3200)`;
     // The paid one's receipt could not be sent, so Store orders has something to say and a press to offer.
-    await tx`INSERT INTO store_buyer (order_id, name, email, pickup_name, press_id, receipt_status, receipt_tries, receipt_reason, receipt_queued_at, receipt_sent_at) VALUES
-      (${o.waiting}, ${first}, 'marisol@example.org', null, gen_random_uuid(), null, 0, null, null, null),
-      (${o.paid}, ${second}, 'theodore@example.org', 'Jo Applewhite', gen_random_uuid(), 'failed', 6, 'The mail service refused it.', now() - interval '3 hours', null),
-      (${o.pickedUp}, ${third}, 'ingrid@example.org', null, gen_random_uuid(), 'sent', 1, null, now() - interval '2 days', now() - interval '2 days'),
-      (${o.expired}, ${first}, 'marisol@example.org', null, gen_random_uuid(), null, 0, null, null, null),
-      (${o.refunded}, ${third}, 'ingrid@example.org', null, gen_random_uuid(), 'sent', 1, null, now() - interval '3 days', now() - interval '3 days')`;
+    await tx`INSERT INTO store_buyer (order_id, name, email, pickup_name, press_id) VALUES
+      (${o.waiting}, ${first}, 'marisol@example.org', null, gen_random_uuid()),
+      (${o.paid}, ${second}, 'theodore@example.org', 'Jo Applewhite', gen_random_uuid()),
+      (${o.pickedUp}, ${third}, 'ingrid@example.org', null, gen_random_uuid()),
+      (${o.expired}, ${first}, 'marisol@example.org', null, gen_random_uuid()),
+      (${o.refunded}, ${third}, 'ingrid@example.org', null, gen_random_uuid())`;
+    await tx`INSERT INTO store_receipt_mail (order_id, status, tries, reason, created_at, sent_at) VALUES
+      (${o.paid}, 'failed', 3, 'The mail service refused it.', now() - interval '3 hours', null),
+      (${o.pickedUp}, 'sent', 0, null, now() - interval '2 days', now() - interval '2 days'),
+      (${o.refunded}, 'sent', 0, null, now() - interval '3 days', now() - interval '3 days')`;
   });
   return shut;
 }

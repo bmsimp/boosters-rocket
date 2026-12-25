@@ -5,9 +5,9 @@
 // webhook and the worker (./read-back.ts), so it is parent code (PARENT_CODE_ELSEWHERE in
 // tests/integration/page-guards.test.ts): it reads no family's data to return.
 import "server-only";
-import { and, asc, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { storeBuyer, storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
+import { storeBuyer, storeOption, storeOrder, storeOrderLine, storeReceiptMail } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { removeAddressOf } from "./shipping";
 import type { AppFamilyId } from "@/lib/families/ids";
@@ -61,8 +61,11 @@ export const familyOf = (o: { familyId: AppFamilyId | null }): { family?: string
 
 /** Queues the one receipt of a buyer's order (./receipt-mail.ts sends it), in the transaction that marks it paid or staff's Send again. Nothing for one whose details are removed, or already queued. */
 export async function queueReceipt(tx: Tx, orderId: string, now: Date): Promise<boolean> {
-  const rows = await tx.update(storeBuyer).set({ receiptStatus: "queued", receiptQueuedAt: now, receiptTries: 0, receiptReason: null, receiptNextTryAt: null })
-    .where(and(eq(storeBuyer.orderId, orderId), isNull(storeBuyer.removedAt), or(isNull(storeBuyer.receiptStatus), ne(storeBuyer.receiptStatus, "queued")))).returning({ id: storeBuyer.orderId });
+  const [kept] = await tx.select({ id: storeBuyer.orderId }).from(storeBuyer).where(and(eq(storeBuyer.orderId, orderId), isNull(storeBuyer.removedAt))).for("update");
+  if (!kept) return false;
+  const again = { status: "queued" as const, tries: 0, reason: null, sentAt: null, nextTryAt: null, lastTriedAt: null, tryUncounted: false, createdAt: now };
+  const rows = await tx.insert(storeReceiptMail).values({ orderId, createdAt: now })
+    .onConflictDoUpdate({ target: storeReceiptMail.orderId, set: again, setWhere: ne(storeReceiptMail.status, "queued") }).returning({ id: storeReceiptMail.id });
   return rows.length > 0;
 }
 
@@ -100,8 +103,7 @@ export async function applyOne(orderId: string, said: StoreOrderStanding, now: D
       await writeAudit({ actor: SYSTEM, action: "store.order.refunded", targetType: "store_order", targetId: o.id,
         before: { state: o.state, pickedUp: o.pickedUpAt !== null }, after: { state: "refunded", plugin: o.payPlugin, paidCents: o.takenCents, taxCents: o.taxCents } }, tx);
       // Paid and refunded before its receipt went: none is sent.
-      if (o.familyId === null) await tx.update(storeBuyer).set({ receiptStatus: null, receiptQueuedAt: null, receiptNextTryAt: null, receiptReason: null, receiptTries: 0 })
-        .where(and(eq(storeBuyer.orderId, o.id), eq(storeBuyer.receiptStatus, "queued")));
+      if (o.familyId === null) await tx.delete(storeReceiptMail).where(and(eq(storeReceiptMail.orderId, o.id), eq(storeReceiptMail.status, "queued")));
       return true;
     }
     return false;

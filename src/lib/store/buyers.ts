@@ -4,7 +4,7 @@
 import "server-only";
 import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
-import { storeBuyer, storeOrder } from "@/lib/db/schema";
+import { storeBuyer, storeOrder, storeReceiptMail } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 
 /** A buyer's details are kept this long after their order was paid, or closed unpaid. One that never settled keeps them a year from when it was placed. */
@@ -18,8 +18,9 @@ export async function removeBuyers(tx: Tx, now: Date, actor: Actor): Promise<num
       and(isNull(storeOrder.paidAt), lt(storeOrder.closedAt, new Date(now.getTime() - BUYER_UNPAID_DAYS * 86_400_000))),
       and(isNull(storeOrder.paidAt), isNull(storeOrder.closedAt), lt(storeOrder.createdAt, paidBefore))))).orderBy(asc(storeBuyer.orderId)).for("update", { of: storeBuyer });
   if (past.length === 0) return 0;
-  await tx.update(storeBuyer).set({ name: null, email: null, pickupName: null, removedAt: now, receiptReason: null, receiptNextTryAt: null,
-    receiptStatus: sql`case when ${storeBuyer.receiptStatus} = 'queued' then 'failed' else ${storeBuyer.receiptStatus} end` }).where(inArray(storeBuyer.orderId, past.map((p) => p.id)));
+  const ids = past.map((p) => p.id);
+  await tx.update(storeBuyer).set({ name: null, email: null, pickupName: null, removedAt: now }).where(inArray(storeBuyer.orderId, ids));
+  await tx.delete(storeReceiptMail).where(inArray(storeReceiptMail.orderId, ids)); // why one didn't go may quote the address
   for (const { id } of past) await writeAudit({ actor, action: "store.buyer.removed", targetType: "store_order", targetId: id }, tx);
   return past.length;
 }

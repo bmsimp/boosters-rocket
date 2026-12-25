@@ -2197,8 +2197,9 @@ export const messageRead = pgTable("message_read", {
 /**
  * One email of one emailed version to one address (a parent's sign-in address, trimmed and lower-cased, once however
  * many families it is in), queued in the post's or edit's transaction and sent by the worker (slice 4): staff only,
- * since it holds every family's addresses. `reason` is short, with no secret. `tries` counts only the tries this
- * address was refused; a failure of the mail itself counts none and puts the queue off (`next_try_at`, migration 0058).
+ * since it holds every family's addresses. `reason` is short, with no secret. `tries` counts the tries this
+ * address was refused, and those that failed another way while other mail went (src/lib/mail/queue.ts); an outage counts
+ * none and puts the queue off (`next_try_at`, migration 0058).
  * Rows of a version saved over 90 days ago are removed by the daily clean-up.
  */
 export const messageMail = pgTable("message_mail", {
@@ -2211,6 +2212,10 @@ export const messageMail = pgTable("message_mail", {
   sentAt: timestamp("sent_at", { withTimezone: true }),
   /** While the mail itself is failing (not this address), not tried before this time: 5, 15, then every 60 minutes. Null: due now. */
   nextTryAt: timestamp("next_try_at", { withTimezone: true }),
+  /** When a send last failed for a reason that wasn't its address (src/lib/mail/queue.ts): it goes behind the others. */
+  lastTriedAt: timestamp("last_tried_at", { withTimezone: true }),
+  /** That failure hasn't counted a try: it does once an email of any queue goes after it. */
+  tryUncounted: boolean("try_uncounted").notNull().default(false),
   createdAt: created(),
 }, (t) => [
   uniqueIndex("message_mail_address_uq").on(t.versionId, t.address),
@@ -2462,8 +2467,8 @@ export const calendarFeed = pgTable("calendar_feed", {
  * (`event_ids` every event that one cancel cancelled, in order, the one pressed first) or `changed` (`event_ids` the one
  * event, `revision` the one it was changed to, `was_when` and `was_place` what it was before). The worker reads the events
  * as they are at the send, sends `queued` rows a batch at a wake, and keeps `queued`, `tries`, `reason` and `next_try_at`
- * as `message_mail` does: only a refusal of the address counts a try (three, then `failed`), and a failure of the mail
- * itself puts the queue off, 5, 15, then 60 minutes. Not keyed by a QuickBooks id. Rows over 90 days old are removed by
+ * as `message_mail` does: src/lib/mail/queue.ts says what counts a try (three, then `failed`) and
+ * when a failure puts the queue off, 5, 15, then 60 minutes. Not keyed by a QuickBooks id. Rows over 90 days old are removed by
  * the daily clean-up.
  */
 export const calendarMail = pgTable("calendar_mail", {
@@ -2481,6 +2486,10 @@ export const calendarMail = pgTable("calendar_mail", {
   sentAt: timestamp("sent_at", { withTimezone: true }),
   /** While the mail itself is failing (not this address), not tried before this time: 5, 15, then every 60 minutes. Null: due now. */
   nextTryAt: timestamp("next_try_at", { withTimezone: true }),
+  /** When a send last failed for a reason that wasn't its address (src/lib/mail/queue.ts): it goes behind the others. */
+  lastTriedAt: timestamp("last_tried_at", { withTimezone: true }),
+  /** That failure hasn't counted a try: it does once an email of any queue goes after it. */
+  tryUncounted: boolean("try_uncounted").notNull().default(false),
   createdAt: created(),
 }, (t) => [
   uniqueIndex("calendar_mail_address_uq").on(t.eventId, t.kind, t.revision, t.address),
@@ -2547,6 +2556,10 @@ export const absenceMail = pgTable("absence_mail", {
   reason: text("reason"),
   sentAt: timestamp("sent_at", { withTimezone: true }),
   nextTryAt: timestamp("next_try_at", { withTimezone: true }),
+  /** When a send last failed for a reason that wasn't its address (src/lib/mail/queue.ts): it goes behind the others. */
+  lastTriedAt: timestamp("last_tried_at", { withTimezone: true }),
+  /** That failure hasn't counted a try: it does once an email of any queue goes after it. */
+  tryUncounted: boolean("try_uncounted").notNull().default(false),
   createdAt: created(),
 }, (t) => [
   index("absence_mail_queued_ix").on(t.status).where(sql`status = 'queued'`),
@@ -2848,6 +2861,10 @@ export const storeOrderMail = pgTable("store_order_mail", {
   reason: text("reason"),
   sentAt: timestamp("sent_at", { withTimezone: true }),
   nextTryAt: timestamp("next_try_at", { withTimezone: true }),
+  /** When a send last failed for a reason that wasn't its address (src/lib/mail/queue.ts): it goes behind the others. */
+  lastTriedAt: timestamp("last_tried_at", { withTimezone: true }),
+  /** That failure hasn't counted a try: it does once an email of any queue goes after it. */
+  tryUncounted: boolean("try_uncounted").notNull().default(false),
   createdAt: created(),
 }, (t) => [
   uniqueIndex("store_order_mail_queued_uq").on(t.orderId).where(sql`status = 'queued'`),
@@ -2862,8 +2879,7 @@ export const storeOrderMail = pgTable("store_order_mail", {
  * buyer typed, for that order alone: never looked up among the portal's people, never in the audit log, on a line of the
  * order or told to the payment service. The daily clean-up removes them (`removed_at`) 12 months after the order was
  * paid, or 7 days after it closed unpaid; the row and the order stay. `press_id` is the bag page's own random id of one
- * press, so pressing twice makes one order. The `receipt_` columns are the one email that it is paid: null until it is,
- * queued in the transaction that marks it paid, and sent by the worker (src/lib/store/receipt-mail.ts).
+ * press, so pressing twice makes one order. The email that it is paid is store_receipt_mail's.
  */
 export const storeBuyer = pgTable("store_buyer", {
   orderId: uuid("order_id").primaryKey().references(() => storeOrder.id, { onDelete: "restrict" }),
@@ -2871,19 +2887,36 @@ export const storeBuyer = pgTable("store_buyer", {
   email: text("email"),
   pickupName: text("pickup_name"),
   pressId: uuid("press_id").notNull().unique("store_buyer_press_uq"),
-  receiptStatus: text("receipt_status", { enum: ["queued", "sent", "failed"] }),
-  receiptTries: integer("receipt_tries").notNull().default(0),
-  receiptReason: text("receipt_reason"),
-  receiptQueuedAt: timestamp("receipt_queued_at", { withTimezone: true }),
-  receiptSentAt: timestamp("receipt_sent_at", { withTimezone: true }),
-  receiptNextTryAt: timestamp("receipt_next_try_at", { withTimezone: true }),
   removedAt: timestamp("removed_at", { withTimezone: true }),
   createdAt: created(),
 }, (t) => [
-  index("store_buyer_receipt_ix").on(t.receiptQueuedAt).where(sql`receipt_status = 'queued'`),
-  check("store_buyer_removed", sql`(${t.removedAt} is null) = (${t.name} is not null) and (${t.removedAt} is null) = (${t.email} is not null) and (${t.removedAt} is null or (${t.pickupName} is null and ${t.receiptReason} is null))`),
-  check("store_buyer_lengths", sql`char_length(${t.name}) between 1 and 100 and char_length(${t.email}) between 3 and 254 and char_length(${t.pickupName}) between 1 and 100 and char_length(${t.receiptReason}) <= 200`),
-  check("store_buyer_receipt", sql`${t.receiptStatus} in ('queued', 'sent', 'failed') and (${t.receiptStatus} is null) = (${t.receiptQueuedAt} is null)`),
+  check("store_buyer_removed", sql`(${t.removedAt} is null) = (${t.name} is not null) and (${t.removedAt} is null) = (${t.email} is not null) and (${t.removedAt} is null or ${t.pickupName} is null)`),
+  check("store_buyer_name_length", sql`char_length(${t.name}) between 1 and 100`),
+  check("store_buyer_email_length", sql`char_length(${t.email}) between 3 and 254`),
+  check("store_buyer_pickup_name_length", sql`char_length(${t.pickupName}) between 1 and 100`),
+]);
+
+/**
+ * The one receipt of a buyer's order in the public shop: a row from the transaction that marks it paid, sent by the
+ * worker (src/lib/store/receipt-mail.ts) on every mail queue's rule (src/lib/mail/queue.ts). It holds no address: the
+ * worker reads store_buyer's right before. Send the receipt again queues the same row once more. Deleted when the order
+ * is refunded before it goes, and when the buyer's details are removed, since `reason` may quote the address.
+ */
+export const storeReceiptMail = pgTable("store_receipt_mail", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: uuid("order_id").notNull().unique("store_receipt_mail_order_uq").references(() => storeOrder.id, { onDelete: "restrict" }),
+  status: text("status", { enum: ["queued", "sent", "failed"] }).notNull().default("queued"),
+  tries: integer("tries").notNull().default(0),
+  reason: text("reason"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  nextTryAt: timestamp("next_try_at", { withTimezone: true }),
+  lastTriedAt: timestamp("last_tried_at", { withTimezone: true }),
+  tryUncounted: boolean("try_uncounted").notNull().default(false),
+  /** When it was queued, the last time it was. */
+  createdAt: created(),
+}, (t) => [
+  check("store_receipt_mail_status", sql`${t.status} in ('queued', 'sent', 'failed') and (${t.sentAt} is not null) = (${t.status} = 'sent')`),
+  check("store_receipt_mail_reason_length", sql`${t.reason} is null or char_length(${t.reason}) <= 200`),
 ]);
 
 /**

@@ -1,5 +1,5 @@
 {
-  "id": "04acae5f-4d2d-4ed0-a955-e59135a4ef1f",
+  "id": "8bdea4c5-6f6a-4a26-b3a9-9a84fe31fd8d",
   "prevId": "d736086e-ec84-47f5-a18d-8f6e3dc6383e",
   "version": "7",
   "dialect": "postgresql",
@@ -76,6 +76,19 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "last_tried_at": {
+          "name": "last_tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "try_uncounted": {
+          "name": "try_uncounted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -1626,6 +1639,19 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "last_tried_at": {
+          "name": "last_tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "try_uncounted": {
+          "name": "try_uncounted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -6280,6 +6306,19 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "last_tried_at": {
+          "name": "last_tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "try_uncounted": {
+          "name": "try_uncounted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -14512,151 +14551,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.store_buyer": {
-      "name": "store_buyer",
-      "schema": "",
-      "columns": {
-        "order_id": {
-          "name": "order_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pickup_name": {
-          "name": "pickup_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "press_id": {
-          "name": "press_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "receipt_status": {
-          "name": "receipt_status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "receipt_tries": {
-          "name": "receipt_tries",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "receipt_reason": {
-          "name": "receipt_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "receipt_queued_at": {
-          "name": "receipt_queued_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "receipt_sent_at": {
-          "name": "receipt_sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "receipt_next_try_at": {
-          "name": "receipt_next_try_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "store_buyer_receipt_ix": {
-          "name": "store_buyer_receipt_ix",
-          "columns": [
-            {
-              "expression": "receipt_queued_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "receipt_status = 'queued'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "store_buyer_order_id_store_order_id_fk": {
-          "name": "store_buyer_order_id_store_order_id_fk",
-          "tableFrom": "store_buyer",
-          "tableTo": "store_order",
-          "columnsFrom": [
-            "order_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "store_buyer_press_uq": {
-          "name": "store_buyer_press_uq",
-          "nullsNotDistinct": false,
-          "columns": [
-            "press_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "store_buyer_removed": {
-          "name": "store_buyer_removed",
-          "value": "(\"store_buyer\".\"removed_at\" is null) = (\"store_buyer\".\"name\" is not null) and (\"store_buyer\".\"removed_at\" is null) = (\"store_buyer\".\"email\" is not null) and (\"store_buyer\".\"removed_at\" is null or (\"store_buyer\".\"pickup_name\" is null and \"store_buyer\".\"receipt_reason\" is null))"
-        },
-        "store_buyer_lengths": {
-          "name": "store_buyer_lengths",
-          "value": "char_length(\"store_buyer\".\"name\") between 1 and 100 and char_length(\"store_buyer\".\"email\") between 3 and 254 and char_length(\"store_buyer\".\"pickup_name\") between 1 and 100 and char_length(\"store_buyer\".\"receipt_reason\") <= 200"
-        },
-        "store_buyer_receipt": {
-          "name": "store_buyer_receipt",
-          "value": "\"store_buyer\".\"receipt_status\" in ('queued', 'sent', 'failed') and (\"store_buyer\".\"receipt_status\" is null) = (\"store_buyer\".\"receipt_queued_at\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.store_code": {
       "name": "store_code",
       "schema": "",
@@ -15332,13 +15226,13 @@
           "name": "family_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "placed_by": {
           "name": "placed_by",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "source": {
           "name": "source",
@@ -15684,10 +15578,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "store_order_family_with_parent": {
-          "name": "store_order_family_with_parent",
-          "value": "(\"store_order\".\"family_id\" is null) = (\"store_order\".\"placed_by\" is null)"
-        },
         "store_order_ref_with_plugin": {
           "name": "store_order_ref_with_plugin",
           "value": "\"store_order\".\"provider_ref\" is null or \"store_order\".\"pay_plugin\" is not null"
@@ -16045,6 +15935,19 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "last_tried_at": {
+          "name": "last_tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "try_uncounted": {
+          "name": "try_uncounted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",

@@ -15,7 +15,7 @@ vi.mock("@/plugins/index", async (original) => {
 import { asc, eq, isNull, sql } from "drizzle-orm";
 import { asParent, asStaff, cookiesSet, fromIp, pageOutcome, renderPage, revalidatedPaths, signedOut } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
-import { auditLog, rateLimitEvent, setting, storeBuyer, storeItem, storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
+import { auditLog, rateLimitEvent, setting, storeBuyer, storeItem, storeOption, storeOrder, storeOrderLine, storeReceiptMail } from "@/lib/db/schema";
 import { addToBag, checkoutBag, type Shopper } from "@/lib/store/bag";
 import { myBag } from "@/lib/store/my-store";
 import { closePublicShop } from "@/lib/store/public-shop-staff";
@@ -122,7 +122,8 @@ describe("checking out", () => {
     expect(r).toEqual({ ok: true, go: `https://store.example/pay/${o.id}` });
     expect(o).toMatchObject({ familyId: null, placedBy: null, state: "waiting", totalCents: 7600, shipCents: null, codeId: null, payPlugin: "teststore" });
     expect(await option()).toMatchObject({ stock: 5, held: 2 });
-    expect(await db.select().from(storeBuyer)).toMatchObject([{ orderId: o.id, ...DANA, receiptStatus: null, removedAt: null }]);
+    expect(await db.select().from(storeBuyer)).toMatchObject([{ orderId: o.id, ...DANA, removedAt: null }]);
+    expect(await db.$count(storeReceiptMail)).toBe(0);
     expect(await db.select().from(storeOrderLine)).toMatchObject([{ orderId: o.id, forName: "", forStudentId: null, quantity: 2, priceCents: 3800 }]);
     expect(t.begun).toEqual([{ reference: o.id, totalCents: 7600, shipCents: null, holdMs: 35 * 60_000, returnUrl: expect.stringMatching(new RegExp(`${shopOrderPath(o.id).replaceAll(".", "\\.")}$`)),
       lines: [{ optionSourceId: "Band hoodie-Medium", itemName: "Band hoodie", optionName: "Medium", quantity: 2, priceCents: 3800, forName: null }] }]);

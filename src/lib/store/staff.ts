@@ -5,7 +5,7 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { family, setting, storeBuyer, storeItem, storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
+import { family, setting, storeBuyer, storeItem, storeOption, storeOrder, storeOrderLine, storeReceiptMail } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { recordNameWords } from "@/lib/families/words";
 import type { AppFamilyId } from "@/lib/families/ids";
@@ -251,16 +251,16 @@ export async function orderToShip(id: unknown): Promise<StaffOrder | null> {
 
 async function ordersBy(where: SQL | undefined, newestFirst: boolean): Promise<StaffOrder[]> {
   const source = sourceOf(await storeWhere());
-  const orders = await db.select({ o: storeOrder, familyName: family.name, b: storeBuyer }).from(storeOrder).leftJoin(family, eq(family.id, storeOrder.familyId)).leftJoin(storeBuyer, eq(storeBuyer.orderId, storeOrder.id))
+  const orders = await db.select({ o: storeOrder, familyName: family.name, b: storeBuyer, r: storeReceiptMail }).from(storeOrder).leftJoin(family, eq(family.id, storeOrder.familyId)).leftJoin(storeBuyer, eq(storeBuyer.orderId, storeOrder.id)).leftJoin(storeReceiptMail, eq(storeReceiptMail.orderId, storeOrder.id))
     .where(where).orderBy(newestFirst ? desc(storeOrder.createdAt) : asc(storeOrder.createdAt), asc(storeOrder.id)).limit(ORDERS_SHOWN_MAX);
   const lines = orders.length ? await db.select().from(storeOrderLine).where(inArray(storeOrderLine.orderId, orders.map((r) => r.o.id))).orderBy(asc(storeOrderLine.id)) : [];
-  return orders.map(({ o, familyName, b }) => {
+  return orders.map(({ o, familyName, b, r }) => {
     const mine = lines.filter((l) => l.orderId === o.id);
     return {
       id: o.id, familyId: o.familyId, familyName: o.familyId === null ? buyerWords(b?.name ?? null) : recordNameWords(familyName ?? "", "family"), state: o.state, pickedUp: o.pickedUpAt !== null, ship: shipOf(o),
       totalCents: o.totalCents, tax: taxOf(o), placedAt: o.createdAt, paidAt: o.paidAt, discount: o.codeId === null ? null : { words: o.codeWords!, cents: o.discountCents! },
       forNames: o.familyId === null ? (b?.pickupName ?? "") : [...new Set(mine.map((l) => l.forName))].join(", "),
-      buyer: o.familyId !== null || !b ? null : { number: orderNumber(o.id), receipt: receiptStanding(b), canSend: o.state === "paid" && b.removedAt === null && b.receiptStatus !== "queued" },
+      buyer: o.familyId !== null || !b ? null : { number: orderNumber(o.id), receipt: receiptStanding(r), canSend: o.state === "paid" && b.removedAt === null && r?.status !== "queued" },
       items: mine.map((l) => `${l.itemName} ${l.optionName} ×${l.quantity}`).join(", "),
       shipCents: o.shipCents,
       canUndoPayment: o.state === "paid" && o.paidBy !== null && o.payPlugin === null && o.pickedUpAt === null && o.source === source,

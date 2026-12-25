@@ -28,7 +28,7 @@ import { asc, eq, sql } from "drizzle-orm";
 import { asParent, asStaff, fromIp, renderPage, signedOut } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
 import { AccessDenied } from "@/lib/guards";
-import { auditLog, setting, storeBuyer, storeItem, storeOrder } from "@/lib/db/schema";
+import { auditLog, setting, storeBuyer, storeItem, storeOrder, storeReceiptMail } from "@/lib/db/schema";
 import { cleanUp } from "@/lib/jobs/cleanup";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { SOLD_TO } from "@/lib/store/staff";
@@ -60,6 +60,7 @@ const PICK_UP = "At the booster table, any home game";
 let t: TestStore, admin: Awaited<ReturnType<typeof seedStaff>>, hoodie: { itemId: string; optionIds: string[] };
 const audits = (action: string) => db.select().from(auditLog).where(eq(auditLog.action, action)).orderBy(asc(auditLog.id));
 const shop = async () => (await db.select().from(setting).where(eq(setting.key, PUBLIC_SHOP_KEY)))[0]?.value;
+const receipt = async (id: string) => (await db.select().from(storeReceiptMail).where(eq(storeReceiptMail.orderId, id)))[0];
 const buyer = async (id: string) => (await db.select().from(storeBuyer).where(eq(storeBuyer.orderId, id)))[0]!;
 const orderNow = async (id: string) => (await db.select().from(storeOrder).where(eq(storeOrder.id, id)))[0]!;
 const list = (q: Record<string, string> = {}) => renderPage(StoreOrdersPage, { searchParams: q });
@@ -232,7 +233,7 @@ describe("the receipt", () => {
     t.states.set(`ref-${id}`, { state: "paid", paidCents: 3800 });
     signedOut();
     await Promise.all([readOrdersAgain("teststore", [`ref-${id}`]), checkShopOrderAction(shopOrderPath(id).split("/").pop()), readBackOrders()]);
-    expect(await buyer(id)).toMatchObject({ receiptStatus: "queued" });
+    expect(await receipt(id)).toMatchObject({ status: "queued" });
     await runDueJobs();
     await Promise.all([sendReceipts(), sendReceipts()]);
     expect(mail.outbox).toHaveLength(1);
@@ -240,7 +241,7 @@ describe("the receipt", () => {
     expect(m.to).toBe(DANA.email);
     for (const w of [id.slice(0, 8), "Band hoodie, Medium: 1 at $38.00", "$38.00", PICK_UP, shopOrderPath(id), "Powered by Boosters Rocket"]) expect(m.text).toContain(w);
     for (const w of [DANA.name, DANA.pickupName, "sign in", "family"]) expect(m.text.toLowerCase()).not.toContain(w.toLowerCase());
-    expect(await buyer(id)).toMatchObject({ receiptStatus: "sent", receiptReason: null });
+    expect(await receipt(id)).toMatchObject({ status: "sent", reason: null });
     const row = JSON.stringify(await db.select().from(auditLog));
     for (const v of [...Object.values(DANA), shopOrderPath(id).split(".")[1]!]) expect(row).not.toContain(v);
   });
@@ -254,7 +255,7 @@ describe("the receipt", () => {
     const back = await bought({ email: "refunded@example.net" });
     t.states.set(`ref-${back}`, { state: "refunded", paidCents: 3800 });
     await readOrdersAgain("teststore", [`ref-${back}`]);
-    expect(await buyer(back)).toMatchObject({ receiptStatus: null });
+    expect(await receipt(back)).toBeUndefined();
     await sendReceipts();
     expect(mail.outbox.map((m) => m.to).sort()).toEqual([DANA.email, a.identity.email].sort());
     const bare = (to: string, id: string) => mail.outbox.find((m) => m.to === to)!.text.replaceAll(shopOrderPath(id), "LINK").replaceAll(id.slice(0, 8), "NUMBER");
@@ -268,10 +269,10 @@ describe("the receipt", () => {
     expect(await list()).toContain("Receipt not sent");
     mail.down = false;
     expect(await sendReceipts()).toEqual(NONE); // waits its turn
-    await db.update(storeBuyer).set({ receiptNextTryAt: null });
+    await db.update(storeReceiptMail).set({ nextTryAt: null });
     mail.refuse.add(DANA.email);
-    for (let i = 0; i < 20 && (await buyer(id)).receiptStatus === "queued"; i++) { await sendReceipts(new Date(Date.now() + (i + 1) * 86_400_000)); }
-    expect(await buyer(id)).toMatchObject({ receiptStatus: "failed" });
+    for (let i = 0; i < 20 && (await receipt(id))!.status === "queued"; i++) { await sendReceipts(new Date(Date.now() + (i + 1) * 86_400_000)); }
+    expect(await receipt(id)).toMatchObject({ status: "failed" });
     const page = await list();
     for (const w of ["Receipt not sent", "Send the receipt again"]) expect(page).toContain(w);
     expect((await audits("mail.failed")).length).toBeGreaterThan(0);
@@ -344,7 +345,8 @@ describe("a buyer's details", () => {
     expect(await clean()).toBe(0);
     expect(await holding(values)).toEqual([]);
     expect((await audits("store.buyer.removed")).map((r) => r.targetId).sort()).toEqual([paid, unpaid].sort());
-    expect(await buyer(paid)).toMatchObject({ name: null, email: null, pickupName: null, receiptReason: null, removedAt: expect.any(Date) });
+    expect(await buyer(paid)).toMatchObject({ name: null, email: null, pickupName: null, removedAt: expect.any(Date) });
+    expect(await receipt(paid)).toBeUndefined();
     expect(await buyer(fresh)).toMatchObject({ name: "Fresh Buyer", removedAt: null });
     expect(await orderNow(paid)).toMatchObject({ state: "paid", totalCents: 3800 });
     expect(await list({ show: "all", to: "public" })).toContain(`Public shop<span class="when">Order <span class="num">${paid.slice(0, 8)}`);
