@@ -93,6 +93,15 @@ describe("an installation whose databases are SQL_ASCII", { timeout: 300_000 }, 
     expect(r.stderr).toContain("The backup didn't load. The database booster was left as it was.");
     expect(club.databases()).toEqual([OLD.booster, OLD.documenso, SERVER]);
     expect(await everything("booster")).toEqual(before);
+
+    // The same backup, asked for from Settings, Backups.
+    const stamp = /(\d{8}T\d{6}Z)/.exec(club.portalDumps().at(-1)!)![1]!;
+    const id = club.sql(`insert into backup_request (kind, backup_at) values ('restore', '${stamp}') returning id`);
+    const look = club.compose("run", "--rm", "-T", "--no-deps", "backup", "--once");
+    expect(look.status, look.stderr).toBe(0);
+    expect(club.sql(`select outcome || ': ' || words from backup_request where id = '${id}'`)).toBe("failed: The backup didn't load, so nothing was put back. The backup made just before is in the list.");
+    expect(club.databases()).toEqual([OLD.booster, OLD.documenso, SERVER]);
+    expect(await names()).toEqual([...NAMES].sort());
   });
 
   it("becomes UTF-8 by the runbook's backup and restore, every row and owner the same, and the update then runs", async () => {

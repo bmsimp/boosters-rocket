@@ -213,7 +213,7 @@ commands run in `~/booster-rocket/deploy`; add the `-f` files you start the inst
    ```bash
    docker compose run --rm backup --now
    ```
-   This backup is the way back. The nightly backups remove old files, so copy it to a folder of its own and keep it
+   This backup is the way back. The nightly backups remove old files, so copy it (without forms, only its one file) to a folder of its own and keep it
    until the club has used the converted portal for a few weeks. With the folder `BACKUP_DIR` names in `deploy/.env`:
    ```bash
    mkdir -p -m 700 ~/booster-rocket-before-utf8
@@ -238,8 +238,14 @@ commands run in `~/booster-rocket/deploy`; add the `-f` files you start the inst
    one: it reads as it did.
 
 If a restore says `The backup didn't load`, that database was left as it was and nothing is lost. The lines above it say
-why: `invalid byte sequence for encoding "UTF8"` means some text in it isn't valid UTF-8, which someone has to
-put right first. Run the version you had ([Going back](#going-back)) and report those lines.
+why:
+
+- `invalid byte sequence for encoding "UTF8"`: some text in it isn't valid UTF-8, which someone has to put right first.
+- `could not create unique index`: two names that differ only in the case of an accented letter (Étui and étui) now
+  count as the same. Rename one of them in the version you had, then start again from step 2.
+
+If it was the portal's database, run the version you had ([Going back](#going-back)) and report those lines. If it was
+only Documenso's, go on from step 6, since the update needs only the portal's in UTF-8, and report them.
 
 The server itself still makes new databases in SQL_ASCII unless told otherwise. The portal's own steps always ask for
 UTF-8; if you make a database by hand, do as [Documenso's runbook](documenso.md#forms-on-an-installation-that-started-without-them)
@@ -284,6 +290,10 @@ of the backup from part 1:
 1. Put back the previous version's files and image: `git checkout <previous version>` and, for the published image, the
    previous version in `BOOSTER_ROCKET_IMAGE` (not `stable`), then `docker compose pull`.
 2. Follow [restore, onto the same machine](restore.md#onto-the-same-machine-by-hand), steps 3 to 7, with the backup from part 1.
+
+**Going back to a version from before the UTF-8 fix (issue #502).** On an installation that was
+[converted to UTF-8](#converting-an-old-database-to-utf-8), that version's restore makes the database in SQL_ASCII again.
+Nothing is lost, but coming forward needs the conversion once more.
 
 **Going back to a version from before password sign-in.** The restore puts back the databases as they were before
 the update, so every password, passkey, authenticator app, backup code and remembered phone or computer made since is

@@ -635,11 +635,16 @@ club's is ([updates](updates.md#converting-an-old-database-to-utf-8)), with thes
    ```
    If it says `The backup didn't load`, the database was left as it was: start the site again with
    `docker compose -f docker-compose.poc.yml --env-file .env.poc up -d --no-deps app worker backup`, and report the lines above it.
-5. Deploy (step 1 of this section). It makes the new backup itself, migrates and starts everything:
+5. Start the version you had on the converted database, and wait until `docker ps` shows `booster-rocket-app` as
+   `(healthy)`. `deploy.sh` keeps the version it replaces, for `--rollback`, only when it is running and healthy.
+   ```bash
+   docker compose -f docker-compose.poc.yml --env-file .env.poc up -d --no-deps app worker
+   ```
+6. Deploy (step 1 of this section). It makes the new backup itself, migrates and starts everything:
    ```bash
    scripts/poc/deploy.sh
    ```
-6. Check: the command of step 1 says `UTF8`, and **Health** reads as before. Record the date and the commit in section 11.
+7. Check: the command of step 1 says `UTF8`, and **Health** reads as before. Record the date and the commit in section 11.
 
 ## 9. The test checklist
 

@@ -8,7 +8,7 @@
 # Without --owner, a database that is replaced keeps the owner it had, and a new one belongs to the user restoring it.
 # The restored database is always UTF-8, in the locale a new installation has, whatever the server makes by default: a
 # backup of an old SQL_ASCII database is converted by restoring it (docs/runbooks/updates.md). One that holds text that
-# isn't valid UTF-8 doesn't load.
+# isn't valid UTF-8 doesn't load. The server needs the locale en_US.utf8, which the official Postgres image has.
 # Either way only its owner (and superusers) may connect to it, as on a new installation.
 # The backup is first loaded into a database of its own beside the one you name. Only when all of it has loaded does
 # it take that name, so a restore that fails leaves the database you named exactly as it was.
