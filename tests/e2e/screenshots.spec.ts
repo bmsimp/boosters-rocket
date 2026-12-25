@@ -1969,7 +1969,7 @@ test("buying in the public shop, and staff's side of it, for the owner to look a
     await shop.goto("/shop/bag");
     const short = shop.getByText("There aren't enough left of one item.");
     await expect(short).toBeVisible();
-    await pay.click();
+    await pay.click({ force: true }); // aria-disabled, which a click waits out, but a person can press it
     await expect(shop.locator(".notice:focus")).toContainText("There aren't enough left of one item.");
     await settle(shop);
     await shop.screenshot(shot("shop-bag-short", name));
