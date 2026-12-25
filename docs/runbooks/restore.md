@@ -48,7 +48,14 @@ so on its row: bring it back with the steps below.
    ```bash
    docker compose run --rm --entrypoint bash backup /opt/booster-rocket/scripts/restore.sh /backups/<documenso file> documenso --replace --owner documenso
    ```
-6. Start everything: `docker compose up -d`. The migration step brings an older backup up to the running version.
+6. Bring the portal up to date and start everything. For a backup made by an older version of the portal than the one you
+   are starting, make a new backup first:
+   ```bash
+   docker compose run --rm backup --now
+   ```
+   The restored database only knows of a backup from before it was made, usually too old for the migration step's
+   [backup check](updates.md#when-the-start-stops-for-a-backup), which would stop the start. Then `docker compose up -d`:
+   the migration step brings the older backup up to the version you start.
 7. Check, as in [After a restore](#after-a-restore).
 
 A restore that fails leaves the database as it was: the backup is loaded beside it first, and only takes its name when
@@ -69,7 +76,14 @@ all of it has loaded.
 4. Start only the database: `docker compose up -d db`, and wait until `docker compose ps` says `healthy`. It makes the
    two empty databases and their roles, with the passwords in `.env`.
 5. Restore both, as in steps 4 and 5 above (with `--replace`: the empty databases are replaced).
-6. Start everything: `docker compose up -d` (with `--profile proxy` if you use this installation's proxy).
+6. Bring the portal up to date and start everything. For a backup made by an older version of the portal than the one you
+   are starting, make a new backup first:
+   ```bash
+   docker compose run --rm backup --now
+   ```
+   The restored database only knows of a backup from before it was made, usually too old for the migration step's
+   [backup check](updates.md#when-the-start-stops-for-a-backup), which would stop the start. Then `docker compose up -d`
+   (with `--profile proxy` if you use this installation's proxy).
 7. Point the two addresses at the new machine, if it has a new network address.
 8. Check, as below.
 
@@ -80,9 +94,10 @@ all of it has loaded.
    token or password that "can't be opened" or "can't be read".
 3. Open `<DOCUMENSO_URL>/api/health`: `"database"` and `"certificate"` both say `ok`. A certificate problem means the
    file or its passphrase isn't the one in `.env`.
-4. Take a backup now: **Back up now** on Settings, Backups, or `docker compose run --rm backup --now`. The restored database holds the backup time recorded
-   before it was dumped, so until this backup is made, starting a newer version is stopped by the migrate step's
-   backup check ([updates](updates.md#when-the-start-stops-for-a-backup)).
+4. Unless you made one in step 6, take a backup now: **Back up now** on Settings, Backups, or
+   `docker compose run --rm backup --now`. The restored database holds the backup time recorded before it was dumped, so
+   until this backup is made, starting a newer version is stopped by the migrate step's backup check
+   ([updates](updates.md#when-the-start-stops-for-a-backup)).
 5. Staff sign-ins are as they were at the backup. Look down **Settings**, **Staff**: someone whose sign-in was turned off
    since then can sign in again, so turn it off again, and someone whose sign-in was reset has their old one back, so
    reset it again if it was lost or stolen.
