@@ -157,7 +157,7 @@ describe("the question on Integrations", () => {
     expect(await db.select().from(storeItem)).toEqual([]);
     const html = await renderPage(IntegrationsPage);
     expect(html).toContain("Connected. Families pay on Stripe&#x27;s own page.");
-    expect(html).toContain("Families can&#x27;t pay their dues online until Stripe is connected again.");
+    expect(html).toContain("If you disconnect Stripe, families can&#x27;t pay their dues online until it&#x27;s connected again.");
     for (const not of ["stock", "Store items", "new orders", KEY, "acct_1ClubOwn", "whsec_"]) expect(html).not.toContain(not);
   });
 
@@ -166,12 +166,12 @@ describe("the question on Integrations", () => {
     await seedStoreWhere("stripe");
     await connect();
     asStaff(admin);
-    expect(await renderPage(StoreSettingsPage)).toContain("Families can&#x27;t pay for new orders until Stripe is connected again.");
+    expect(await renderPage(StoreSettingsPage)).toContain("If you disconnect Stripe, families can&#x27;t pay for new orders until it&#x27;s connected again.");
     expect(await renderPage(IntegrationsPage)).toContain("Connected for the club&#x27;s store. Dues use the same account.");
     expect(await save()).toEqual({ ok: true, message: "Saved. Families can pay their dues on Stripe." });
     for (const p of [StoreSettingsPage, IntegrationsPage]) {
       const html = await renderPage(p);
-      expect(html).toContain("Families can&#x27;t pay for new orders or pay their dues online until Stripe is connected again.");
+      expect(html).toContain("If you disconnect Stripe, families can&#x27;t pay for new orders or pay their dues online until it&#x27;s connected again.");
       expect(html).toContain("Set stock for Stripe products");
     }
   });
@@ -500,7 +500,7 @@ describe("what Stripe says", () => {
 
   it("in test mode it works the same, and the step says no real money moves", async () => {
     await save();
-    await connect(TEST_KEY);
+    expect(await connect(TEST_KEY)).toEqual({ ok: true, message: "Stripe is connected to Marching Band Boosters." });
     expect(await renderPage(IntegrationsPage)).toContain("Test mode takes no real money.");
     const p = await started(a, await camp());
     stub.pay(p.ref);

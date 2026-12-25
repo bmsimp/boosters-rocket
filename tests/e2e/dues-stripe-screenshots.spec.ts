@@ -79,7 +79,7 @@ test("dues on Stripe, for the owner to look at", async ({ page, context }, info)
     await picture("dues-stripe-disconnect");
     await put("store.where", { where: "stripe" });
     await page.goto("/staff/settings/store");
-    await expect(page.getByText("Families can't pay for new orders or pay their dues online until Stripe is connected again.").first()).toBeVisible();
+    await expect(page.getByText("If you disconnect Stripe, families can't pay for new orders or pay their dues online until it's connected again.")).toBeVisible();
     await picture("dues-stripe-store-settings");
     await put("store.where", where!.value);
     await page.goto("/staff/settings/emails/dues_payment_paid");

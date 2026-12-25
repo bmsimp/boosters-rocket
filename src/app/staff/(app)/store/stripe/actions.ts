@@ -38,7 +38,8 @@ export const connectOwnKeyAction = pluginAction("stripe", SETTINGS, async (ctx, 
   stepChanged();
   const use = await stripeUse(), said = [r.message];
   if (use.store) said.push((await readNow(ctx)) ? "Its products are in Store items, hidden until you show them." : "Its products show in Store items within 15 minutes.");
-  if (use.dues) said.push("Families can pay their dues now.");
+  // Not of a test key: the step says to connect the live account first.
+  if (use.dues && /^[sr]k_live_/.test(key.trim())) said.push("Families can pay their dues now.");
   return { ok: true, message: said.join(" ") };
 });
 

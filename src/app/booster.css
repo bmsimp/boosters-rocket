@@ -1583,6 +1583,7 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 .integration-kind h2 { font-size: var(--text-lg); line-height: 1.35; }
 .kind-lede { color: var(--on-surface-variant); font-size: var(--text-control); margin-top: 2px; max-width: 70ch; }
 .integration-kind > .list { margin-top: var(--s3); }
+.integration-kind > .box { margin-top: var(--s4); } /* a service's Connect step, under the form that chose it */
 /* An integration's mark in its tile (IntegrationLogo): the vendor's own file, small and never recolored, or a text tile. */
 .logo-tile { flex: none; display: grid; place-items: center; width: 64px; height: 40px; border: 1px solid var(--outline-variant); border-radius: var(--shape-m);
   background: var(--card); color: var(--on-surface-variant); }

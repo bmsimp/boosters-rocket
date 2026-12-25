@@ -62,8 +62,8 @@ export function PaymentsChoice({ chosen, services, save }: {
       {asksTick && (
         <fieldset className="checks">
           <legend>Before you charge a fee</legend>
-          <Checkbox id="dues-tick" checked={ticked} onChange={(e) => setTicked(e.target.checked)} label={FEE_TICK_WORDS} aria-invalid={wrong("tick") ? true : undefined} />
-          {wrong("tick") && <FieldError>{wrong("tick")}</FieldError>}
+          <Checkbox id="dues-tick" checked={ticked} onChange={(e) => setTicked(e.target.checked)} label={FEE_TICK_WORDS} aria-invalid={wrong("tick") ? true : undefined} aria-describedby={wrong("tick") ? "dues-tick-error" : undefined} />
+          {wrong("tick") && <FieldError id="dues-tick-error">{wrong("tick")}</FieldError>}
         </fieldset>
       )}
       {state && (state.ok || !state.field) && <ActionOutcome state={state} ref={answer} />}

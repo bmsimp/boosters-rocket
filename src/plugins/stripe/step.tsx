@@ -11,9 +11,8 @@ import { stripeView } from "./connection";
 import { JustConnected, OwnKeyForm } from "./connect-forms";
 import { stripeUse } from "./use";
 
-/** What families can no longer do once Stripe is disconnected, by its button and in its dialog. */
-const consequence = (use: { store: boolean; dues: boolean }) =>
-  `Families can't ${!use.dues ? "pay for new orders" : use.store ? "pay for new orders or pay their dues online" : "pay their dues online"} until Stripe is connected again.`;
+/** What families can no longer do once Stripe is disconnected: by its button, where nothing is disconnected yet, and in its dialog. */
+const lost = (use: { store: boolean; dues: boolean }) => (!use.dues ? "pay for new orders" : use.store ? "pay for new orders or pay their dues online" : "pay their dues online");
 
 export async function stripeStep({ canChange }: { canChange: boolean }) {
   const [v, use] = await Promise.all([stripeView(), stripeUse()]);
@@ -22,7 +21,7 @@ export async function stripeStep({ canChange }: { canChange: boolean }) {
     return (
       <div className="stack">
         {v.justConnected && (
-          <JustConnected message={`Stripe is connected${v.accountName ? ` to ${v.accountName}` : ""}.${use.store ? " Its products are in Store items, hidden until you show them." : ""}${use.dues ? " Families can pay their dues now." : ""}`} />
+          <JustConnected message={`Stripe is connected${v.accountName ? ` to ${v.accountName}` : ""}.${use.store ? " Its products are in Store items, hidden until you show them." : ""}${use.dues && v.livemode ? " Families can pay their dues now." : ""}`} />
         )}
         <KeyValue items={[
           { key: "account", label: "Account", value: v.accountName ?? v.accountId },
@@ -37,8 +36,8 @@ export async function stripeStep({ canChange }: { canChange: boolean }) {
         )}
         {canChange && (dues ? <p className="hint">{dues}</p> : (
           <>
-            <p>{consequence(use)}</p>
-            <ConfirmDialog label="Disconnect Stripe" busyLabel="Disconnecting…" consequence={consequence(use)} act={disconnectStripeAction} />
+            <p>If you disconnect Stripe, families can&apos;t {lost(use)} until it&apos;s connected again.</p>
+            <ConfirmDialog label="Disconnect Stripe" busyLabel="Disconnecting…" consequence={`Families can't ${lost(use)} until Stripe is connected again.`} act={disconnectStripeAction} />
           </>
         ))}
       </div>

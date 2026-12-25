@@ -712,7 +712,7 @@ export const requirementDue: EmailDef<RequirementDueData> = {
       return lines([`A friendly reminder: ${one ? "something" : "a few things"} the club asks of your family ${one ? "is" : "are"} due ${o.dueWords}, ${o.daysLeft} days from now.`]);
     } },
     { id: "items", label: "the list of what's due", render: (o) => lines(o.items.map((i) => i.lent ? `${i.title}, for ${i.forName}: bring it back.` : `${i.title}${i.forName ? ` for ${i.forName}` : ""}: ${i.standing}.`)) },
-    { id: "links", label: "the links to Payments, Family and the season", render: (o) => lines([
+    { id: "links", label: "the links to pay, Family and the season", render: (o) => lines([
       ...(o.payments ? [`You can see what's owed and pay on the Payments page: ${o.payments}`] : []),
       ...(o.pay ? [`You can pay online here: ${o.pay}`] : []),
       ...(o.family ? [`You can see what your students have here: ${o.family}`] : []),
