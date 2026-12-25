@@ -353,6 +353,8 @@ describe("a guardian of two families, with B showing", () => {
     const html = await htmlOf(id);
     expect(html).toContain(`Expected. The day changed. If ${AURELIO} can&#x27;t make the new one, please tell us again.`);
     expect(html).toContain(`Switch to ${FAMILY_A.family.name}</button>`);
+    // The email is about A's student, so A's card comes before B's own students.
+    if (audience === "everyone") expect(html.indexOf("Switch to ")).toBeLessThan(html.indexOf(`${BARNABY} can&#x27;t make it</button>`));
     // A's students are there to read alone: no press for one while B shows, and one sent anyway is refused.
     expect(html).not.toContain(`${AURELIO} can&#x27;t make it</button>`);
     expect(html.includes(`${BARNABY} can&#x27;t make it</button>`)).toBe(audience === "everyone");
@@ -376,6 +378,8 @@ describe("a guardian of two families, with B showing", () => {
     const html = await htmlOf(id);
     expect(html).toContain(`The club knows ${AURELIO} can&#x27;t make it.`);
     expect(html).not.toContain(REASON);
+    // Nothing is asked of A again, so the family showing comes first.
+    expect(html.indexOf("Switch to ")).toBeGreaterThan(html.indexOf(`${BARNABY} can&#x27;t make it</button>`));
     for (const words of [AURELIO, FAMILY_A.family.name, "Switch to"]) expect(await parentPage(id, b)).not.toContain(words);
     expect(await htmlOf(await onNow())).not.toContain("Switch to");
   });

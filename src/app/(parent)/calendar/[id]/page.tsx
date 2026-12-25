@@ -39,7 +39,7 @@ function Answers({ eventId, a }: { eventId: string; a: MyAnswers }) {
  */
 function InOtherFamily({ eventId, f, titleId }: { eventId: string; f: OtherFamily; titleId: string }) {
   return (
-    <Card title={f.name} titleId={titleId} description="To tell the club who can't make it, switch to this family."
+    <Card title={f.name} titleId={titleId} description="To answer for this family, switch to it."
       // Both arguments are bound, as the chooser binds them: the form's FormData comes after.
       actions={<form action={chooseFamilyAction.bind(null, f.guardianId, `/calendar/${eventId}`)}><Button type="submit">Switch to {f.name}</Button></form>}>
       <List label={`Students in ${f.name}`}>{f.students.map((s) => (
@@ -60,6 +60,10 @@ export default async function CalendarEventPage({ params }: { params: Promise<{ 
   const e = await myClubEvent(ctx, id);
   if (!e) notFound();
   const [answers, others] = await Promise.all([myEventAnswers(ctx, id), myOtherFamilies(ctx, id)]);
+  const cards = others.map((f, n) => ({ f, card: <InOtherFamily key={n} titleId={`other-${n}-h`} eventId={e.id} f={f} /> }));
+  // A moved day asks a family again, by email: when it asks only the other family, its card is what the link is for.
+  const showingAsked = answers !== null && answers.card !== "came" && answers.students.some((s) => s.dayMoved);
+  const first = ({ f }: { f: OtherFamily }) => !showingAsked && f.students.some((s) => s.dayMoved);
   return (
     <main className="wrap single">
       <PageHeader title={e.title} back={{ href: "/calendar", label: "Back to Calendar" }}
@@ -77,8 +81,9 @@ export default async function CalendarEventPage({ params }: { params: Promise<{ 
         ]} />
         {e.details && <p className="calendar-details">{e.details}</p>}
       </Card>
+      {cards.filter(first).map((c) => c.card)}
       {answers && <Answers eventId={e.id} a={answers} />}
-      {others.map((f, n) => <InOtherFamily key={n} titleId={`other-${n}-h`} eventId={e.id} f={f} />)}
+      {cards.filter((c) => !first(c)).map((c) => c.card)}
     </main>
   );
 }
