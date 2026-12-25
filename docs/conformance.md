@@ -65,7 +65,7 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Scheduled messages | 10 | 0 | 0 | 0 | 0 |
 | Finding, pinning and stopping messages | 10 | 0 | 0 | 0 | 0 |
 | Fundraising credit | 19 | 0 | 0 | 0 | 0 |
-| **All** | **499** | **6** | **4** | **23** | **11** |
+| **All** | **500** | **6** | **4** | **23** | **11** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), two of the public shop's, still to be built (S.79 and S.80), and one of lending's, which waits for Bill this family (LI.36). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; staff portal sign-in's two, only on
