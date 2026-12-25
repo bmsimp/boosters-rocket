@@ -858,8 +858,9 @@ export type StoreInvoiceWrite =
  * product at the amount staff confirmed, the day it is due, the club's day it was asked for (the invoice's own date), and
  * the bill-to address, all kept with the queued create so every try sends the same invoice. No address: none was on
  * file, and the invoice has no Pay link. `billId` is `qbo_bill.id`, which the invoice carries in its private note.
+ * `onFamily`: a student ticked though the check showed staff an invoice on their family.
  */
-export type BillWrite = { op: "bill_create"; billId: string; customerQboId: string; itemQboId: string; amountCents: number; dueOn: string; billedOn: string; billEmail?: string };
+export type BillWrite = { op: "bill_create"; billId: string; customerQboId: string; itemQboId: string; amountCents: number; dueOn: string; billedOn: string; billEmail?: string; onFamily?: true };
 /**
  * Everything the write queue holds: the staff roster writes, the buy-out invoice writes and the store invoice writes, as
  * they are sent, in QuickBooks ids. Who an item is for in the app is `write_queue.family_id` and `student_id`, never read from here.

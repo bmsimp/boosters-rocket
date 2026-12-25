@@ -53,7 +53,7 @@ const CANT: Record<NonNullable<Asked["cant"]>, { words: string; note: string | n
   moved: { words: "In another family in QuickBooks", note: "QuickBooks has the student under a different family. Reconciliation says what is waiting.", fix: null },
 };
 
-function rowOf(a: Asked, bill: Bill | undefined, check: typeof qboBillCheck.$inferSelect | null, elsewhere: ReadonlyMap<string, string>): BillRow {
+function rowOf(a: Asked, bill: Bill | undefined, check: typeof qboBillCheck.$inferSelect | null, elsewhere: Awaited<ReturnType<typeof billedElsewhere>>): BillRow {
   const base = { id: a.id, name: a.name, family: a.studentId === null ? null : a.familyName, familyId: a.familyId, note: null, fix: null, may: false, ticked: false } satisfies Partial<BillRow>;
   const made = bill?.state === "made" ? bill : null, found = check?.found[a.id];
   if (a.waived) return { ...base, now: { tone: "neutral", words: "Waived" }, note: made ? `${made.invoiceNumber === null ? "Their invoice" : `Invoice ${made.invoiceNumber}`} stays in QuickBooks until you void it.` : null };
@@ -65,9 +65,9 @@ function rowOf(a: Asked, bill: Bill | undefined, check: typeof qboBillCheck.$inf
     note: made.lastCode === BILL_CODES.otherTotal ? "QuickBooks made it for a different amount, perhaps with sales tax. Look at it there." : null };
   if (a.cant !== null) return { ...base, now: { tone: "neutral", words: CANT[a.cant].words }, note: CANT[a.cant].note, fix: CANT[a.cant].fix };
   const refused = bill?.state === "refused" ? { tone: "late" as const, words: `Couldn't be made: ${whyNotMade(bill.lastCode)}` } : null;
-  const other = customersOf(a).map((id) => elsewhere.get(id)).find((t) => t !== undefined);
-  if (other !== undefined) return { ...base, now: { tone: "info", words: "Being billed" }, note: `For ${other}, billed as the same product, so that invoice counts for this too.` };
-  if (!mayBill(found) || found!.read.join() !== customersOf(a).join() || (bill && check && endedSince(bill, check.readAt))) {
+  const other = customersOf(a).map((id) => elsewhere.get(id)).filter((x) => x !== undefined), onItsWay = other.find((x) => !x.ended);
+  if (onItsWay) return { ...base, now: { tone: "info", words: "Being billed" }, note: `For ${onItsWay.title}, billed as the same product, so that invoice counts for this too.` };
+  if (!mayBill(found) || other.length > 0 || found!.read.join() !== customersOf(a).join() || (bill && check && endedSince(bill, check.readAt))) {
     return { ...base, now: refused ?? { tone: "neutral", words: "Not checked yet" }, note: check ? "Check who to bill again to bill them." : null };
   }
   const noLink = a.email === null ? "No email address is on file, so their invoice won't have a Pay button." : null;
@@ -109,7 +109,7 @@ export async function billsView(requirementId: string, staffUserId: string): Pro
     everyoneAsked(r),
   ]);
   const check = kept && kept.realmId === realmId && kept.itemQboId === r.itemQboId && kept.countFrom === r.countInvoicesFrom && kept.paymentDueOn === r.dueOn ? kept : null;
-  const elsewhere = realmId === null || r.itemQboId === null ? new Map<string, string>() : await billedElsewhere({ requirementId: r.id, itemQboId: r.itemQboId, realmId, since: check?.readAt ?? new Date() });
+  const elsewhere = realmId === null || r.itemQboId === null ? new Map() : await billedElsewhere({ requirementId: r.id, itemQboId: r.itemQboId, realmId, since: check?.readAt ?? new Date() });
   // The newest bill of each: a live one is always it, since nobody with one can be billed again.
   const newest = new Map<string, Bill>();
   for (const b of bills) if (!newest.has(String(b.studentId ?? b.familyId))) newest.set(String(b.studentId ?? b.familyId), b);

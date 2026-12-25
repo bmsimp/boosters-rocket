@@ -75,7 +75,8 @@ export async function billThem(requirementId: string, checkId: string, ids: read
     // What was read was of the customers they were on then.
     if (!them.every((a) => c.found[a!.id]?.read.join() === customersOf(a!).join())) return refuse(PRESS_COPY.relinked);
     const elsewhere = await billedElsewhere({ requirementId: r.id, itemQboId: c.itemQboId, realmId: c.realmId, since: c.readAt }, tx);
-    if (them.some((a) => customersOf(a!).some((id) => elsewhere.has(id)))) return refuse(PRESS_COPY.elsewhere);
+    const others = them.flatMap((a) => customersOf(a!).flatMap((id) => elsewhere.get(id) ?? []));
+    if (others.length) return refuse(others.some((x) => !x.ended) ? PRESS_COPY.elsewhere : PRESS_COPY.ended);
     const bills = await tx.select().from(qboBill).where(and(eq(qboBill.requirementId, r.id), inArray(qboBill.state, [...LIVE_BILLS, "refused"])));
     const those = (which: (b: (typeof bills)[number]) => boolean) => new Set(bills.filter(which).map((b) => String(b.studentId ?? b.familyId)));
     const billed = those((b) => b.state !== "refused"), ended = those((b) => endedSince(b, c.readAt));
@@ -84,12 +85,12 @@ export async function billThem(requirementId: string, checkId: string, ids: read
     if (wanted.some((id) => ended.has(id))) return refuse(PRESS_COPY.ended);
     const at = new Date();
     const rows = them.map((a) => ({ bill: { id: randomUUID(), requirementId: r.id, familyId: a!.familyId, studentId: a!.studentId, customerQboId: a!.customerQboId!, itemQboId: c.itemQboId, realmId: c.realmId,
-      amountCents: c.amountCents, dueOn: c.dueOn, state: "being_made" as const, askedBy: o.staffUserId, createdAt: at, updatedAt: at }, queueId: randomUUID(), email: a!.email }));
+      amountCents: c.amountCents, dueOn: c.dueOn, state: "being_made" as const, askedBy: o.staffUserId, createdAt: at, updatedAt: at }, queueId: randomUUID(), email: a!.email, onFamily: c.found[a!.id]!.as === "on_family" }));
     // `qbo_bill_family_live_uq` and `qbo_bill_student_live_uq` hold whatever got here: one that conflicts fails the whole press.
     await tx.insert(qboBill).values(rows.map((x) => x.bill));
-    await tx.insert(writeQueue).values(rows.map(({ bill: b, queueId, email }) => ({ id: queueId, realmId: b.realmId, targetQboId: null, familyId: b.familyId, studentId: null, sent: false, tries: 0, nextTryAt: at,
+    await tx.insert(writeQueue).values(rows.map(({ bill: b, queueId, email, onFamily }) => ({ id: queueId, realmId: b.realmId, targetQboId: null, familyId: b.familyId, studentId: null, sent: false, tries: 0, nextTryAt: at,
       askedBy: o.staffUserId, askedByLabel: o.actor.label,
-      request: { op: "bill_create" as const, billId: b.id, customerQboId: b.customerQboId, itemQboId: b.itemQboId, amountCents: b.amountCents, dueOn: b.dueOn, billedOn: today, ...(email === null ? {} : { billEmail: email }) } })));
+      request: { op: "bill_create" as const, billId: b.id, customerQboId: b.customerQboId, itemQboId: b.itemQboId, amountCents: b.amountCents, dueOn: b.dueOn, billedOn: today, ...(email === null ? {} : { billEmail: email }), ...(onFamily ? { onFamily: true as const } : {}) } })));
     for (const { bill: b, queueId, email } of rows) {
       await writeAudit({ actor: o.actor, action: "bill.asked", permission: o.permission, ip: o.ip, targetType: "qbo_bill", targetId: b.id,
         after: { state: "being_made", requirementId: r.id, title: r.title, familyId: b.familyId, ...(b.studentId ? { studentId: b.studentId } : {}), customerQboId: b.customerQboId, itemQboId: b.itemQboId,

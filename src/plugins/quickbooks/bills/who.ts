@@ -11,6 +11,7 @@ import { recordNameWords } from "@/lib/families/words";
 import { everyCover, everyRecorded } from "@/lib/seasons/everyone";
 import { isCovered } from "@/lib/seasons/progress";
 import { toRequirement } from "@/lib/seasons/recorded";
+import { BILL_CODES, endedSince } from "./rules";
 import { isBillEmail } from "@/plugins/quickbooks/connection/client";
 import { connectedToAnotherCompany, linksOf } from "@/plugins/quickbooks/links/links";
 import { familiesCustomers } from "@/plugins/quickbooks/money/stored";
@@ -72,11 +73,19 @@ export const customersOf = (a: Asked): string[] => (a.studentId === null ? [...a
 
 /**
  * The customers another payment's bill for the same product is on its way to, with that payment's title: an invoice for
- * one counts for both, and QuickBooks doesn't have this one yet, or didn't when `since` was read.
+ * one counts for both, and QuickBooks doesn't have this one yet, or didn't when `since` was read. `ended`: it was given
+ * up since, or too shortly before for a send under way to have shown (endedSince()), so its invoice may be there after all.
  */
-export async function billedElsewhere(p: { requirementId: string; itemQboId: string; realmId: string; since: Date }, tx?: Tx): Promise<Map<string, string>> {
-  const rows = await (tx ?? db).select({ customer: qboBill.customerQboId, title: requirement.title }).from(qboBill).leftJoin(requirement, eq(requirement.id, qboBill.requirementId))
+export async function billedElsewhere(p: { requirementId: string; itemQboId: string; realmId: string; since: Date }, tx?: Tx): Promise<Map<string, { title: string; ended: boolean }>> {
+  const rows = await (tx ?? db).select({ customer: qboBill.customerQboId, title: requirement.title, state: qboBill.state, lastCode: qboBill.lastCode, updatedAt: qboBill.updatedAt }).from(qboBill).leftJoin(requirement, eq(requirement.id, qboBill.requirementId))
     .where(and(eq(qboBill.realmId, p.realmId), eq(qboBill.itemQboId, p.itemQboId), or(ne(qboBill.requirementId, p.requirementId), isNull(qboBill.requirementId)),
-      or(inArray(qboBill.state, ["being_made", "being_voided", "stuck"]), and(eq(qboBill.state, "made"), gt(qboBill.updatedAt, p.since)))));
-  return new Map(rows.map((r) => [r.customer, r.title ?? "another payment"]));
+      or(inArray(qboBill.state, ["being_made", "being_voided", "stuck"]), and(eq(qboBill.state, "made"), gt(qboBill.updatedAt, p.since)),
+        and(eq(qboBill.state, "refused"), eq(qboBill.lastCode, BILL_CODES.givenUp)))));
+  const out = new Map<string, { title: string; ended: boolean }>();
+  for (const r of rows) {
+    const ended = r.state === "refused";
+    if (ended && (!endedSince(r, p.since) || out.has(r.customer))) continue;
+    out.set(r.customer, { title: r.title ?? "another payment", ended }); // one still on its way says more than one given up
+  }
+  return out;
 }

@@ -901,9 +901,16 @@ export const isFamilyCreateItem = (w: QueuedWrite) => w.op === "create" && (w.ro
  * stage 3's slice 9d) may ask for it, checked here under the item's row lock, as the page offers it.
  */
 export async function tryAgainNow(id: string, o: QueueOp & { mayLink?: boolean }): Promise<Done> {
+  // What an item asks for never becomes another kind of change, so this is read before any lock.
+  const [asked] = await db.select({ request: writeQueue.request }).from(writeQueue).where(eq(writeQueue.id, id));
   return db.transaction(async (tx) => {
-    // Before the item, as every finish of a bill takes them: a change of company holds it while it ends the bills.
-    if (o.mayBill) await tx.execute(sql`select pg_advisory_xact_lock_shared(${ROSTER_LOCK})`);
+    // A bill's: before the item, as every finish of a bill takes them (a change of company holds it while it ends the
+    // bills), waiting at most 10 seconds for it, as Give up does. Nothing else waits for a roster read here.
+    if (asked && isBillWrite(asked.request) && o.mayBill) {
+      await tx.execute(sql`set local lock_timeout = '10s'`);
+      await tx.execute(sql`select pg_advisory_xact_lock_shared(${ROSTER_LOCK})`);
+      await tx.execute(sql`set local lock_timeout to default`);
+    }
     const [item] = await tx.select().from(writeQueue).where(and(eq(writeQueue.id, id), inArray(writeQueue.state, ["waiting", "stuck", "refused"]))).for("update");
     if (!item) return GONE;
     const no = pressRefused(item.request, o);
@@ -929,8 +936,13 @@ export async function tryAgainNow(id: string, o: QueueOp & { mayLink?: boolean }
     await writeAudit({ actor: o.actor, action: "roster.write.again", permission: o.permission, ip: o.ip, targetType: "write_queue", targetId: id,
       before: { state: item.state, tries: item.tries, code: item.lastCode }, after: { state: "waiting" } }, tx);
     return { ok: true as const, message: "It will be tried again within a minute." };
+  }).catch((e: unknown): Done => {
+    if (lockTimedOut(e)) return { ok: false, errors: [TRY_AGAIN_BUSY] };
+    throw e;
   });
 }
+/** What staff are told when a bill's "Try again now" waited for the roster lock past its wait: nothing was changed. */
+export const TRY_AGAIN_BUSY = "The roster is being brought up to date from QuickBooks just now, so it isn't being tried again yet. Try again in a moment.";
 
 /** What staff are told when a store order's invoice write is given up (slice P3). */
 export const STORE_GIVEN_UP = "Given up: nothing more will be sent. If the invoice is on the family's customer in QuickBooks, settle it there. If it isn't, staff can cancel the order on Store orders.";
@@ -976,7 +988,7 @@ export async function giveUp(id: string, rawNote: string, o: QueueOp): Promise<D
  * press's words. At most PRESS_MAX rows; the rest are handed back.
  */
 export async function tryAgainEach(ids: readonly string[], o: QueueOp & { mayLink?: boolean }): Promise<{ rows: RowDone[]; left: string[] }> {
-  return eachRow(ids, (id) => id, (id) => tryAgainNow(id, o));
+  return eachRow(ids, (id) => id, (id) => tryAgainNow(id, o), { stop: (errors) => errors.includes(TRY_AGAIN_BUSY) });
 }
 
 /**

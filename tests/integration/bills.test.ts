@@ -385,6 +385,19 @@ describe("what a check doesn't answer for", () => {
     expect(await billsOf(first)).toHaveLength(1);
   });
 
+  it("bills nobody for a payment on a check from before a bill for another with its product was given up", async () => {
+    const dues = await seedPayment(), trip = await seedPayment({ title: "Trip", position: 11 });
+    await check(trip);
+    // The send of the one given up may have gone through: only a later check can say.
+    await seedBill({ requirementId: dues, familyQboId: R, state: "refused", code: "given_up", updatedAt: new Date() });
+    expect((await rowsBy(trip))[riverquill]).toMatchObject({ now: { words: "Not checked yet" }, note: "Check who to bill again to bill them.", may: false });
+    expect(await press(trip, [riverquill])).toEqual({ ok: false, errors: [PRESS_COPY.ended] });
+    expect(await billsOf(trip)).toEqual([]);
+    await db.update(qboBill).set({ updatedAt: new Date(Date.now() - 120_000) }).where(eq(qboBill.requirementId, dues));
+    await check(trip);
+    expect(await press(trip, [riverquill])).toMatchObject({ ok: true });
+  });
+
   it("ends a bill whose invoice was voided for someone the payment no longer asks, so its product can change", async () => {
     const id = await seedPayment({ chosen: [R] });
     await seedBill({ requirementId: id, familyQboId: C, invoiceQboId: "6001", updatedAt: new Date(Date.now() - 60_000) });

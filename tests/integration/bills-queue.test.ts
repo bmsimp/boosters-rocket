@@ -9,7 +9,7 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
 
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, qboBill, qboBillCheck, requirement, requirementProgress, seasonStep, writeQueue } from "@/lib/db/schema";
 import { rosterTagOf } from "@/lib/seasons/roster-lock";
@@ -20,10 +20,11 @@ import { checkWho } from "@/plugins/quickbooks/bills/check";
 import { billThem } from "@/plugins/quickbooks/bills/press";
 import { billsView } from "@/plugins/quickbooks/bills/view";
 import { beginSwitchConnect, completeConnect, disconnect } from "@/plugins/quickbooks/connection/connection";
+import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { chooseItem, PRODUCT_BILLED } from "@/plugins/quickbooks/money/items";
 import { loadFamilyMoney } from "@/plugins/quickbooks/money/family-money";
 import { canTurnOff } from "@/plugins/quickbooks/turn-off";
-import { BILL_GIVEN_UP, BILL_NEEDS_BILLING, giveUp, runWriteQueue, tryAgainNow } from "@/plugins/quickbooks/writes/queue";
+import { BILL_GIVEN_UP, BILL_NEEDS_BILLING, giveUp, runWriteQueue, TRY_AGAIN_BUSY, tryAgainNow } from "@/plugins/quickbooks/writes/queue";
 import ReconciliationPage from "@/app/staff/(app)/reconciliation/page";
 import ProgressPage from "@/app/staff/(app)/seasons/progress/[requirementId]/page";
 import SeasonPage from "@/app/(parent)/season/page";
@@ -147,7 +148,7 @@ describe("making a bill's invoice", () => {
     await ask();
     const item = await theItem();
     let gaveUp: unknown = null;
-    stub.onApiRequest = async (c) => { if (c.method === "POST" && c.path.endsWith("/invoice")) gaveUp = await giveUp(item.id, "", { ...op(), mayBill: true }); };
+    stub.onApiRequest = async (c) => { if (c.method === "POST" && c.path.endsWith("/invoice")) gaveUp = await giveUp(item.id, "Billed by hand", { ...op(), mayBill: true }); };
     await wake();
     expect(gaveUp).toMatchObject({ ok: true });
     expect(await theBill()).toMatchObject({ state: "made", invoiceQboId: "5001", lastCode: null });
@@ -167,6 +168,33 @@ describe("making a bill's invoice", () => {
     expect(sent()).toEqual([]);
     expect(await theBill()).toMatchObject({ state: "refused", lastCode: "invoiced_since" });
   });
+
+  it("looks at the family's invoices too for a student who waited over an hour, unless staff ticked them knowing of one", async () => {
+    const id = await seedPayment({ appliesTo: "student" }), theirs = String(await recordOfCustomer(RIVERA.students[0]!.qboId, "student"));
+    const late = () => db.update(qboBill).set({ createdAt: new Date(Date.now() - 2 * 3_600_000) });
+    await ask([theirs], id); await late();
+    stub.invoices = [invoiceFor("9001", R)];
+    await wake();
+    expect(sent()).toEqual([]);
+    expect((await billsOf(id))[0]).toMatchObject({ state: "refused", lastCode: "invoiced_since" });
+    // Checked again, the family's invoice is seen, and staff tick them all the same.
+    await ask([theirs], id); await late();
+    await wake();
+    expect(sent()).toHaveLength(1);
+  });
+
+  it("answers Try again now in words while the roster is being read, and holds up no other kind of change", async () => {
+    await ask();
+    const item = await theItem(), rename = await seedQueued({ op: "rename", role: "parent", qboId: RIVERA.parent.qboId, syncToken: "0", name: "New", was: "Old" }, { state: "stuck", nextTryAt: null });
+    let release!: () => void, held!: () => void;
+    const holding = new Promise<void>((r) => { held = r; }), until = new Promise<void>((r) => { release = r; });
+    const read = db.transaction(async (tx) => { await tx.execute(sql`select pg_advisory_xact_lock(${ROSTER_LOCK})`); held(); await until; });
+    await holding;
+    expect(await tryAgainNow(rename.id, { ...op(), mayBill: true })).toMatchObject({ ok: true });
+    expect(await tryAgainNow(item.id, { ...op(), mayBill: true })).toEqual({ ok: false, errors: [TRY_AGAIN_BUSY] });
+    release(); await read;
+    expect(await tryAgainNow(item.id, { ...op(), mayBill: true })).toMatchObject({ ok: true });
+  }, 30_000);
 
   it("sends none whose due date has passed, and waits when QuickBooks asks it to slow down, whatever comes with the answer", async () => {
     await ask();

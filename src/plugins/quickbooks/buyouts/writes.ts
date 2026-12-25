@@ -136,13 +136,17 @@ async function markMoneyStale(tx: Tx, familyId: AppFamilyId): Promise<void> {
  * student who moved takes their invoices with them: whose invoices a family sees follows QuickBooks' tree, a move made
  * there included, though the app's records no longer follow one).
  */
-export async function markBuyoutMoneyStale(tx: Tx, b: Pick<Row, "familyId" | "studentId" | "customerQboId">): Promise<void> {
-  await markMoneyStale(tx, b.familyId);
-  if (b.studentId === null) return;
-  const [now] = await tx.select({ parentQboId: qboCustomer.parentQboId }).from(qboCustomer).where(eq(qboCustomer.qboId, b.customerQboId));
-  if (!now?.parentQboId) return;
-  const underNow = await familyLinkedTo(now.parentQboId, tx);
-  if (underNow !== null && underNow !== b.familyId) await markMoneyStale(tx, underNow);
+export async function markBuyoutMoneyStale(tx: Tx, ...invoices: Pick<Row, "familyId" | "studentId" | "customerQboId">[]): Promise<void> {
+  const families = new Set<AppFamilyId>();
+  for (const b of invoices) {
+    families.add(b.familyId);
+    if (b.studentId === null) continue;
+    const [now] = await tx.select({ parentQboId: qboCustomer.parentQboId }).from(qboCustomer).where(eq(qboCustomer.qboId, b.customerQboId));
+    const underNow = now?.parentQboId ? await familyLinkedTo(now.parentQboId, tx) : null;
+    if (underNow !== null) families.add(underNow);
+  }
+  // In one order, so two that mark the same families can't each hold the figures the other waits for.
+  for (const id of [...families].sort()) await markMoneyStale(tx, id);
 }
 
 /**

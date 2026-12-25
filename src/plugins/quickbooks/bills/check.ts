@@ -115,8 +115,7 @@ async function settle(tx: Tx, requirementId: string, realmId: string, read: { cu
       changed.push(b);
     }
   }
-  // In one order whatever the payment, so two checks at once can't each hold a family's figures the other waits for.
-  for (const b of changed.sort((x, y) => (String(x.familyId) < String(y.familyId) ? -1 : 1))) await markBuyoutMoneyStale(tx, b);
+  await markBuyoutMoneyStale(tx, ...changed);
 }
 
 /** The read and what is kept of it, for a payment and terms already checked. */

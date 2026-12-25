@@ -18,7 +18,7 @@ import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { requestIdOf } from "@/plugins/quickbooks/connection/request-id";
 import { afterFailedTry, classify } from "@/plugins/quickbooks/writes/write-rules";
 import { BILL_CODES, billNote, LATE_MS, LIVE_BILLS, rawInvoiceOf, stopping, type RawInvoice } from "./rules";
-import { everyoneAsked, type Asked } from "./who";
+import { customersOf, everyoneAsked, type Asked } from "./who";
 
 const SEND_TIMEOUT_MS = 10_000;
 const READ_TIMEOUT_MS = 8_000;
@@ -136,13 +136,14 @@ async function whyNotNow(tx: Tx, b: Bill, now: Date): Promise<{ code: string } |
 
 /**
  * For a bill that waited over an hour (QuickBooks was disconnected, or down): whether they have an invoice that counts by
- * now, by the check's own rule. A student's own customer alone is read: staff ticked them whatever the family has.
+ * now, by the check's own rule. For a student ticked though their family had an invoice (`onFamily`), their own customer
+ * alone is read: staff looked at the family's.
  */
-async function invoicedSince(b: Bill, realmId: string): Promise<boolean> {
+async function invoicedSince(b: Bill, realmId: string, onFamily: boolean): Promise<boolean> {
   const [r] = b.requirementId === null ? [] : await db.select().from(requirement).where(eq(requirement.id, b.requirementId));
   const [who] = r ? await everyoneAsked(r, undefined, { familyId: b.familyId, studentId: b.studentId }) : [];
   if (!r || !who || who.customerQboId === null) return false; // whyNotNow() says why it isn't sent
-  const raw = await qboInvoices(b.studentId === null ? who.familyCustomers : [b.customerQboId], { reason: "write_queue", realmId, retry: true, timeoutMs: READ_TIMEOUT_MS, signal: AbortSignal.timeout(READ_TIMEOUT_MS * 2) });
+  const raw = await qboInvoices(onFamily ? [b.customerQboId] : customersOf(who), { reason: "write_queue", realmId, retry: true, timeoutMs: READ_TIMEOUT_MS, signal: AbortSignal.timeout(READ_TIMEOUT_MS * 2) });
   const read = raw.map(rawInvoiceOf);
   if (read.includes(null)) throw new QboError("An invoice couldn't be read.", "bad_answer");
   return stopping(read as RawInvoice[], { itemQboId: b.itemQboId, countFrom: r.countInvoicesFrom ?? "", ours: { ids: new Set(), billIds: [b.id] } }).length > 0;
@@ -175,7 +176,7 @@ export async function sendBill(item: Item, now: Date): Promise<BillStep> {
   }
   if (now.getTime() - b.createdAt.getTime() > LATE_MS) {
     try {
-      if (await invoicedSince(b, item.realmId)) return refused(item, b, BILL_CODES.invoicedSince);
+      if (await invoicedSince(b, item.realmId, w.onFamily === true)) return refused(item, b, BILL_CODES.invoicedSince);
     } catch (e) {
       if (!(e instanceof QboError)) throw e;
       return tryFailed(item, b, `check_${e.code}`, item.sent, now, e.tid);
