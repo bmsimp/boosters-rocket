@@ -226,8 +226,8 @@ not been run on the setup page of a new site, only from **Mail** on a site that 
 Setup on linuxdev finished on 2026-11-09, so `/setup` answers "not found" there and steps 3 and 6 above can't
 happen on the setup page. Do this instead:
 
-1. **Before you deploy, back up the database.** The deploy changes the parent tables, and the backup is your only way
-   back (step 5). On linuxdev:
+1. **Before you deploy, back up the database.** The deploy changes the parent tables. It makes a backup of its own first,
+   the one going back uses (step 5); this copy by hand is a second one. On linuxdev:
    ```bash
    cd ~/booster-rocket
    docker compose -f docker-compose.poc.yml --env-file .env.poc exec -T db pg_dump -U booster -d booster > ~/booster-rocket-before-parent-codes.sql
@@ -248,19 +248,7 @@ happen on the setup page. Do this instead:
    setup only; skip it).
 4. Until a test email has gone out, `/sign-in` says "Parent sign-in isn't available yet." and the staff home shows
    a warning.
-5. **Rolling back.** `scripts/poc/deploy.sh --rollback` (section 8) doesn't undo the migration, and the previous image's
-   code doesn't match the new parent tables, so expect errors on it wherever parents are involved. To go back, put the backup from
-   step 1 in place first, then roll back:
-   ```bash
-   cd ~/booster-rocket
-   docker stop booster-rocket-app
-   docker compose -f docker-compose.poc.yml --env-file .env.poc exec db dropdb -U booster booster
-   docker compose -f docker-compose.poc.yml --env-file .env.poc exec db createdb -U booster booster
-   docker compose -f docker-compose.poc.yml --env-file .env.poc exec -T db psql -U booster -d booster < ~/booster-rocket-before-parent-codes.sql
-   scripts/poc/deploy.sh --rollback
-   ```
-   This throws away everything done since the backup, including the audit log rows. These restore steps haven't been
-   tried on linuxdev yet.
+5. **Going back** is a restore of the backup the deploy made, then the previous image: section 8, step 4.
 
 The old parents tenant (`fznbandparents`) and its app aren't used any more. Delete them whenever you like; the
 portal never deletes anything in a tenant, and nothing here does it for you.
@@ -461,6 +449,11 @@ PIN (https://developers.cloudflare.com/cloudflare-one/integrations/identity-prov
    `deploy.sh` updates itself during its own `git pull`, so that run is still the old copy, which recreates only the
    app. Run `scripts/poc/deploy.sh` once more (or
    `docker compose -f docker-compose.poc.yml --env-file .env.poc up -d worker`); every deploy after that starts it.
+
+   For the same reason, before the first deploy that brings the `--rollback` refusal of step 4, run
+   `git pull --ff-only` by hand: the old copy doesn't note which backup goes with the previous image. If that deploy is
+   also the first past the release of 2026-11-21, read
+   [what that update does](updates.md#the-first-update-past-the-release-of-2026-11-21) first.
 2. **Success** is the last line `Deployed <short commit>.` and exit code 0 (`echo $?`). Also:
    `docker ps --filter name=booster-rocket-app` shows `(healthy)`. While setup is still open, a line
    `Setup code: XXXX-XXXX-XXXX` is printed just before it. Enter that code at `/setup`. Once setup is
@@ -469,17 +462,42 @@ PIN (https://developers.cloudflare.com/cloudflare-one/integrations/identity-prov
 
    | Code | Meaning | What to do |
    |---|---|---|
-   | 2 | Refused: local changes, `.env.poc` missing, not mode 600 or without an `APP_URL` line, or another deploy is running; or the database must first be moved to a new Postgres (the message says so, and the running site was left alone) | Read the message; fix; run again. For the database: [Moving the database to Postgres 18](#moving-the-database-to-postgres-18) |
+   | 2 | Refused: local changes, `.env.poc` missing, not mode 600 or without an `APP_URL` line, or another deploy is running; or the database must first be moved to a new Postgres (the message says so, and the running site was left alone); or `--rollback` found the database newer than the previous image, or couldn't tell | Read the message; fix; run again. For the move: [Moving the database to Postgres 18](#moving-the-database-to-postgres-18). For `--rollback`: step 4 |
    | 3 | Migrations failed; running app untouched | Read the migrate output above the message; check `DB_PASSWORD` (end of section 2). If it says `dependency failed to start: container booster-rocket-db-1 is unhealthy` on the first deploy of the commit that moves to Postgres 18, the old copy of `deploy.sh` replaced the database before it found out: the site is down and the database refuses to start, and nothing is lost. Follow [Moving the database to Postgres 18](#moving-the-database-to-postgres-18) from step 4 |
-   | 4 | App did not become healthy in time | `docker logs booster-rocket-app`; then `scripts/poc/deploy.sh --rollback` if needed |
+   | 4 | App did not become healthy in time | `docker logs booster-rocket-app`. To go back, do what the message says: `scripts/poc/deploy.sh --rollback` when the deploy changed nothing in the database, or else a restore of the backup it names, then `--rollback` (step 4) |
    | 5 | Nothing to roll back to | None (nothing was changed) |
    | 6 | `git pull` failed | Check network and SSH key; nothing was changed |
    | 7 | Build failed; running app untouched | Read the build output |
    | 8 | The backup before the migrations failed; nothing migrated, running app untouched | Check the backup folder can be written by the deploying user (`BR_BACKUP_DIR`), and that the database container runs |
-4. **Roll back** to the previous image (database changes are *not* undone):
+4. **Go back** to the previous image:
    ```bash
    scripts/poc/deploy.sh --rollback
    ```
+   Database changes are *not* undone, so it compares the database's last migration with the list in the previous image.
+   While the database is newer it refuses (exit code 2), changes nothing, and names the backup a deploy made just
+   before the database moved past that image. An older version on a newer database fails on some pages, and can show or email families what isn't meant
+   for them ([which](updates.md#the-first-update-past-the-release-of-2026-11-21)). Going back is then a restore of that
+   backup, then the previous image:
+   ```bash
+   cd ~/booster-rocket
+   docker compose -f docker-compose.poc.yml --env-file .env.poc stop app worker backup
+   scripts/restore.sh ~/booster-rocket-backups/<the file it names> booster --replace
+   scripts/poc/deploy.sh --rollback
+   docker compose -f docker-compose.poc.yml --env-file .env.poc up -d --no-deps backup
+   ```
+   Everything done in the portal since that backup is lost, the audit log's rows too. To keep a copy of it, run
+   `scripts/backup.sh ~/booster-rocket-before-going-back` first. When the refusal can't name the file (it is only noted
+   from the first deploy with this check on, and only the newest 14 backups are kept), choose the newest one from before
+   the database moved past the previous image; with one that is too new, `--rollback` refuses again. These steps haven't been tried on
+   linuxdev yet.
+
+   Back on a version from before in-app backups (migration 0060, 2026-11-27), the backup service makes no nightly
+   backup, because it looks for tables that version doesn't have: run `scripts/backup.sh ~/booster-rocket-backups` by
+   hand each day until the next deploy.
+
+   To start the previous image on the newer database all the same:
+   `scripts/poc/deploy.sh --rollback --even-though-the-database-is-newer`.
+
    Rolling back to a version from before the worker existed leaves a worker container that restarts in a loop (that
    image has no worker script). The site is unaffected; stop the worker with
    `docker compose -f docker-compose.poc.yml --env-file .env.poc stop worker`.
