@@ -32,9 +32,9 @@ export const PARAMS: Record<string, DynamicRouteParams> = {
   // A club message is the same for every family: `own` is the seeded one, `other` an id that is no message (404).
   "/messages/[id]": { own: { id: E2E_MESSAGE.id }, other: { id: "7c1d2f0e-5e2e-4000-8000-00000000e2ff" } },
   // Its poster's profile, and a staff id that posted nothing (404), so the club's staff can't be listed.
-  // A club event: `own` the practice for the group Xochitl is in, `other` the event for a group only the second family's
-  // Wolfgang is in, which the Quetzalcoatl family can't open (404).
-  "/calendar/[id]": { own: { id: E2E_CALENDAR.practice }, other: { id: E2E_CALENDAR.other } },
+  // A club event: `own` the practice for the group Xochitl is in, `other` the event for a group only the Rivera
+  // family's Leo is in, which Zelda can't open (404): she would open one of her second family's (issue #471).
+  "/calendar/[id]": { own: { id: E2E_CALENDAR.practice }, other: { id: E2E_CALENDAR.neighbor } },
   // An outside calendar's event, the same for every family: `own` one of a calendar staff show, `other` one of a calendar
   // they don't (404). Off in the seed: a spec that opens it calls openOutsideCalendars() first.
   "/calendar/outside/[key]": { own: { key: E2E_OUTSIDE.play }, other: { key: E2E_OUTSIDE.hidden } },

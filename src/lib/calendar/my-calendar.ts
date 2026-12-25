@@ -1,6 +1,8 @@
 // Privacy: the one reader of a family's calendar (docs/superpowers/specs/2026-11-29-calendar-design.md, section 3).
 // The family is given by the caller from the session (ctx.familyId, on a page) or, in slice C3, from a calendar link's
-// own row; nothing in an address or a form names one. It reads only while the family's record is active, and only:
+// own row; nothing in an address or a form names one. One event's page alone also goes by the person (ctx.parentId), as
+// a message's does (seenByParent(), ../messages/audience.ts): someone emailed for one of their families opens the link
+// while the other is showing (myClubEvent(), myOtherFamilies()). It reads only while the family's record is active, and only:
 // the club events this family may see (./audience.ts), its own volunteer sign-ups (never who else filled a place), and
 // its season's due dates for the students it covers (loadMySeason(), which drops a requirement covering nobody in the
 // family, title and all); and the dates the plugins that are on add for it (`calendar.items`: QuickBooks' invoice due
@@ -9,7 +11,7 @@
 // an amount, or who else is in a group or a shift: each item carries a title and words, and the event's own id. It
 // never imports a staff-only module (./staff.ts among them): tests/integration/page-guards.test.ts scans this file.
 import "server-only";
-import { and, asc, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { absenceMail, clubEvent, eventAbsence, eventAttendance, requirement, volunteerEvent, volunteerShift, volunteerSignup } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
@@ -17,6 +19,8 @@ import { activeFamilyOf, studentsStillIn } from "@/lib/families/session-family";
 import { bringBackWords } from "@/lib/lent/family-words";
 import { myLent, type MyLentRow } from "@/lib/lent/my-lent";
 import { ownLines, SORTS_LENT, type ReturnAsked } from "@/lib/lent/return-rules";
+import { myFamilyNames } from "@/lib/parents/my-family-names";
+import { enterableGuardianRows } from "@/lib/parents/sessions";
 import { loadMySeason } from "@/lib/seasons/my-season";
 import type { LineState } from "@/lib/seasons/progress";
 import { isUuid } from "@/lib/seasons/ids";
@@ -25,7 +29,7 @@ import { clockOf, nextDay } from "@/lib/volunteer/clock";
 import { pluginCalendarItems } from "@/plugins/index";
 import { hasEnded, listOpen, maySay } from "./absence-rules";
 import { toldName } from "./absence-told";
-import { forWords, myStudentsFor, seenBy } from "./audience";
+import { myForWords, myStudentsFor, seenBy } from "./audience";
 import { KIND_WORDS, type ClubEventKind } from "./rules";
 
 /** Whose calendar: the session's family, and the guardian looking (their own sign-ups read "You"). */
@@ -42,7 +46,7 @@ type Versioned = { modified?: Date };
 /** A club event this family may see. A cancelled one stays until its last day has passed, marked so, with the club's words. */
 export type ClubItem = Timed & Versioned & {
   type: "club"; id: string; title: string; kind: ClubEventKind; kindWords: string; place: string; details: string;
-  /** "Everyone", or the event's groups by name. */
+  /** "Everyone", or by name the event's groups that the family's own students are in, never another. */
   forWords: string;
   cancelled: boolean; cancelWords: string | null; revision: number;
 };
@@ -84,7 +88,7 @@ async function clubEventsFor(familyId: AppFamilyId, from: string, to: string, to
     .where(and(seenBy(familyId), lte(clubEvent.startsOn, to), gte(clubEvent.endsOn, from)))
     .orderBy(asc(clubEvent.startsOn), asc(clubEvent.startsAt), asc(clubEvent.createdAt), asc(clubEvent.id));
   const shown = rows.filter((e) => e.cancelledAt === null || e.endsOn >= today);
-  const words = await forWords(shown);
+  const words = await myForWords(shown, [familyId]);
   return shown.map((e) => clubItem(e, words));
 }
 
@@ -197,17 +201,26 @@ export async function myCalendar(who: CalendarReader, from: string, to: string):
   return [...club, ...signups, ...due, ...plugins, ...back].sort(order);
 }
 
+/** The person's guardian rows in families other than the one showing, by the rows that count at the gate, in the chooser's order. */
+const otherRows = async (who: CalendarReader) => (await enterableGuardianRows(who.parentId)).filter((r) => r.familyId !== who.familyId);
+
 /**
- * One club event, found among the events this family may see; null for any other id, an event that doesn't exist, one
- * cancelled whose day has passed, or a family whose record is not active: the page answers each the same, Not found.
+ * One club event, found among the events the family showing may see, else among those of the person's other families,
+ * so an emailed link opens whichever is showing; its groups are named for the family it was found for. Null for any
+ * other id, an event that doesn't exist, one cancelled whose day has passed, or a family showing whose record is not
+ * active: the page answers each the same, Not found.
  */
-export async function myClubEvent(who: Pick<CalendarReader, "familyId">, id: unknown): Promise<ClubItem | null> {
+export async function myClubEvent(who: CalendarReader, id: unknown): Promise<ClubItem | null> {
   if (!isUuid(id)) return null;
   const familyId = await activeFamilyOf(who.familyId);
   if (familyId === null) return null;
-  const [e] = await db.select().from(clubEvent).where(and(eq(clubEvent.id, id), seenBy(familyId)));
-  if (!e || (e.cancelledAt !== null && e.endsOn < (await clubToday()))) return null;
-  return clubItem(e, await forWords([e]));
+  const seenByAny = async (families: AppFamilyId[]): Promise<ClubItem | null> => {
+    if (families.length === 0) return null;
+    const [e] = await db.select().from(clubEvent).where(and(eq(clubEvent.id, id), or(...families.map((f) => seenBy(f)))));
+    if (!e || (e.cancelledAt !== null && e.endsOn < (await clubToday()))) return null;
+    return clubItem(e, await myForWords([e], families));
+  };
+  return (await seenByAny([familyId])) ?? seenByAny((await otherRows(who)).map((r) => r.familyId));
 }
 
 /** One of the family's own students on Who can't make it. */
@@ -267,4 +280,26 @@ export async function myEventAnswers(who: Pick<CalendarReader, "familyId">, id: 
     return { studentId: String(s.id), name: s.name, out, reason: out && kept ? row!.reason : null, emailing: out && told !== null && row!.mailId !== null, dayMoved: open && !!row && !out };
   }).filter((s) => open || s.out);
   return students.length === 0 ? null : { card: "ask", open, told, students };
+}
+
+/** One of the person's other families on an event still open to answers: where each of its students stands, to read alone. */
+export type OtherFamily = { guardianId: string; name: string; students: Pick<MyAnswer, "studentId" | "name" | "out" | "dayMoved">[] };
+
+/**
+ * The person's families other than the one showing whose students this event asks about and can still be answered for,
+ * by name as the chooser says it. The presses take the family from the session, so the page offers to switch to one
+ * (its own guardian row, which chooseFamily() checks again) and never an answer from here; a reason isn't among them.
+ */
+export async function myOtherFamilies(who: CalendarReader, id: unknown, now: Date = new Date()): Promise<OtherFamily[]> {
+  const found: OtherFamily[] = [];
+  const rows = await enterableGuardianRows(who.parentId);
+  for (const row of rows.filter((r) => r.familyId !== who.familyId)) {
+    const a = await myEventAnswers({ familyId: row.familyId }, id, now);
+    if (a?.card !== "ask" || !a.open) continue;
+    found.push({ guardianId: row.id, name: "", students: a.students.map(({ studentId, name, out, dayMoved }) => ({ studentId, name, out, dayMoved })) });
+  }
+  if (found.length === 0) return found;
+  // Named among all of them, as the chooser and "Viewing" are, so two of one name keep their numbers.
+  const names = await myFamilyNames(who.parentId, rows.map((r) => r.id));
+  return found.map((f) => ({ ...f, name: names.get(f.guardianId)! }));
 }

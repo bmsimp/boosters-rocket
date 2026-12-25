@@ -101,9 +101,10 @@ const OTHER_FAMILIES = [
   "8d2e3f1a-6f3f-4000-8000-00000000b0b5",
   // The club file for the second family's group (tests/e2e/club-files-seed.ts): its id and its name.
   "f11e0000-0000-4000-8000-000000000005", "Zephyr valve oil guide",
-  // The club calendar (tests/e2e/calendar-seed.ts): the event for a group only the second family is in, and its group;
+  // The club calendar (tests/e2e/calendar-seed.ts): the event for a group only the second family is in, and its group,
+  // and the same for the Rivera family;
   // and the note for staff on the Everyone game, which no parent page shows.
-  "Tuba sectional", "Zephyr", "Bus 14 is confirmed"];
+  "Tuba sectional", "Zephyr", "Bassoon", "Bus 14 is confirmed"];
 
 test("every parent page with a dynamic segment has params to ask for it with", () => {
   const problems = paramsProblems(routes, PARAMS);

@@ -58,3 +58,7 @@ export const outWords = (out: number, of: number): string => `${out} of ${of} ca
 
 /** A calendar date without its weekday or year: "January 12". */
 export const monthDayWords = (onDate: string): string => dayWords(onDate).replace(/^[^,]+, /, "");
+
+/** Where a family's student stands, on the parent's page. */
+export const standingWords = (name: string, s: { out: boolean; dayMoved: boolean }): string =>
+  s.out ? `The club knows ${name} can't make it.` : s.dayMoved ? `Expected. The day changed. If ${name} can't make the new one, please tell us again.` : "Expected";

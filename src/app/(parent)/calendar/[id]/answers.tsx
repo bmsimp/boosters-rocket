@@ -3,6 +3,7 @@ import { startTransition, useActionState, useEffect, useRef, useState } from "re
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome } from "@/app/components/notice";
 import { Button, Drawer, ListRow, TextInput } from "@/app/components/ui";
+import { standingWords } from "@/lib/calendar/absence-rules";
 import { sayAbsenceAction, saveAbsenceReasonAction, undoAbsenceAction } from "../actions";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
@@ -29,8 +30,8 @@ export function StudentRow({ eventId, studentId, name, out, reason, emailing, da
   useEffect(() => { if (pressed) words.current?.focus(); }, [pressed, out]);
   const press = () => { if (!pending) startTransition(() => run()); };
   const meta = out
-    ? [`The club knows ${name} can't make it.`, emailing && `We're emailing ${emailing}.`, reason && `Reason: ${reason}`].filter(Boolean).join(" ")
-    : dayMoved ? `Expected. The day changed. If ${name} can't make the new one, please tell us again.` : "Expected";
+    ? [standingWords(name, { out, dayMoved }), emailing && `We're emailing ${emailing}.`, reason && `Reason: ${reason}`].filter(Boolean).join(" ")
+    : standingWords(name, { out, dayMoved });
   const problem = state && !state.ok ? <ActionOutcome state={state} /> : null;
   const say = open && !out ? <Button variant="tonal" size="sm" busy={pending} onClick={press}>{pending ? "Telling the club…" : `${name} can't make it`}</Button> : undefined;
   return (
