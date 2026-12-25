@@ -15,6 +15,7 @@ import { db } from "@/lib/db/client";
 import { auditLog, buyout, family, familyMoney, writeQueue, type BuyoutWrite } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { AccessDenied } from "@/lib/guards";
+import { runCleanup } from "@/lib/jobs/cleanup";
 import { CLOSE_WORDS, EARLIER_WORDS } from "@/plugins/quickbooks/buyouts/closing";
 import { CLOSE_COPY } from "@/plugins/quickbooks/buyouts/close";
 import { closeTag, loadBuyoutsToLook } from "@/plugins/quickbooks/buyouts/staff";
@@ -391,5 +392,23 @@ describe("an earlier QuickBooks company's buy-outs, for the treasurer", () => {
     expect(html).not.toContain("Close this buy-out");
     expect(html).not.toContain("Not in the family&#x27;s figures as last read");
     expect(b.id).toBeTruthy();
+  });
+});
+
+describe("a buy-out whose create was given up over a month ago", () => {
+  it("closes still when the create was never sent, and not when it may have gone: the clean-up keeps what tells them apart", async () => {
+    const old = { finishedAt: new Date(Date.now() - 31 * 86_400_000) };
+    const { b } = await withBuyout({ state: "stuck", invoiceQboId: null, flag: "given_up" });
+    const item = await seedItem(b, { state: "given_up", sent: false });
+    await db.update(writeQueue).set(old).where(eq(writeQueue.id, item.id));
+    expect((await runCleanup()).ok).toBe(true);
+    asStaff(await writer());
+    await db.update(writeQueue).set({ sent: true }).where(eq(writeQueue.id, item.id));
+    expect((await closeAsShown(b.id)).ok).toBe(false);
+    await db.update(writeQueue).set({ sent: false }).where(eq(writeQueue.id, item.id));
+    expect(await closeAsShown(b.id)).toEqual({ ok: true, message: CLOSE_COPY.done });
+    expect((await audits("volunteer.buyout.closed"))[0]!.after).toMatchObject({ close: "never_sent" });
+    // Closed: nothing is left to decide by it.
+    expect((await runCleanup()).counts!.writeQueue).toBe(1);
   });
 });

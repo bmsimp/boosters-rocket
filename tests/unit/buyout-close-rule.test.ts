@@ -191,6 +191,9 @@ describe("an earlier company's buy-out, for the treasurer (stage 4's slice M7b)"
     expect(BUYOUT_NOTE_PREFIX).toBe("Booster Rocket buy-out ");
     expect(kind({ invoiceQboId: null, items: [item("invoice_create", "stuck", true)] })).toBe("may_be_made");
     expect(kind({ invoiceQboId: null, items: [item("invoice_create", "given_up", false), item("invoice_create", "given_up", true)] })).toBe("may_be_made");
+    // No create left to say whether one went (issue #477): never taken as unsent, unless QuickBooks' refusal is known.
+    expect(kind({ invoiceQboId: null, items: [] })).toBe("may_be_made");
+    expect(kind({ invoiceQboId: null, items: [], lastCode: AFTER_ENDING.refused })).toBe("nothing_to_settle");
   });
 
   it("a paid one that was to be cancelled may be owed a refund; any other paid one has nothing to settle", () => {
@@ -203,8 +206,7 @@ describe("an earlier company's buy-out, for the treasurer (stage 4's slice M7b)"
     for (const flag of [null, "missing", "other_customer", "given_up"] as const) expect(kind({ state: "paid", endReason: null, flag }), String(flag)).toBe("nothing_to_settle");
   });
 
-  it("nothing to settle: an ended one with no invoice and no create left unanswered, a refused one, one whose void was done, and one that ended any other way", () => {
-    expect(kind({ invoiceQboId: null, items: [] })).toBe("nothing_to_settle");
+  it("nothing to settle: an ended one with no invoice whose create was never sent or was refused, a refused one, one whose void was done, and one that ended any other way", () => {
     expect(kind({ invoiceQboId: null, items: [item("invoice_create", "given_up", false)] })).toBe("nothing_to_settle");
     // A create QuickBooks refused, closed on that answer.
     expect(kind({ invoiceQboId: null, items: [item("invoice_create", "given_up", true, { answered: true })] })).toBe("nothing_to_settle");
@@ -277,7 +279,7 @@ describe("an earlier company's buy-out, for the treasurer (stage 4's slice M7b)"
       const expected: EarlierKind = state === "refused" ? "nothing_to_settle"
         : state === "paid" ? (flag === "paid_before_void" || flag === "student_moved" || flag === "void_refused" ? "refund_owed" : "nothing_to_settle")
           : state === "voided" && endReason !== "earlier_company" ? "nothing_to_settle"
-            : known === null ? (after !== AFTER_ENDING.refused && items.some((i) => i.op === "invoice_create" && i.sent && !i.answered) ? "may_be_made" : "nothing_to_settle")
+            : known === null ? (after !== AFTER_ENDING.refused && (!items.some((i) => i.op === "invoice_create") || items.some((i) => i.op === "invoice_create" && i.sent && !i.answered)) ? "may_be_made" : "nothing_to_settle")
               : after === AFTER_ENDING.voided ? "nothing_to_settle"
               : after === AFTER_ENDING.gone ? "last_seen_gone"
               : after === AFTER_ENDING.paid ? "part_paid"

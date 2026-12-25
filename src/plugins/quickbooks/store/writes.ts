@@ -538,7 +538,7 @@ export async function storeInvoiceStates(refs: readonly string[]): Promise<Map<s
  * The slot `store.orders`' `cancel`, asked by the worker once an order has waited STORE_INVOICE_WAITING_MS: true only
  * when nothing can be paid on it any more. An invoice never made (its create not sent, nothing may exist in QuickBooks)
  * is given up; a made one is voided through the queue, read live first and voided only with nothing paid on it, tried
- * at once; anything paid on it, or a create that may have gone, keeps the order waiting. While QuickBooks is off, nothing
+ * at once; anything paid on it, or a create that may have gone (or that nothing on the queue tells of), keeps the order waiting. While QuickBooks is off, nothing
  * is asked of it, and the order waits.
  */
 export async function cancelStoreInvoice(ref: string): Promise<boolean> {
@@ -554,7 +554,9 @@ export async function cancelStoreInvoice(ref: string): Promise<boolean> {
       await tx.execute(sql`set local lock_timeout = '10s'`);
       await tx.execute(sql`select pg_advisory_xact_lock_shared(${ROSTER_LOCK})`);
       const items = await tx.select().from(writeQueue).where(and(sql`${writeQueue.request}->>'op' = 'store_invoice_create'`, sql`${writeQueue.request}->>'orderId' = ${r.orderId}`)).for("update");
-      if (items.some((i) => i.sent || i.resultQboId !== null)) return false;
+      // No create on the queue says nothing of whether one went: never taken as unsent (issue #477). The order waits, and
+      // QuickBooks isn't asked here, every 15 minutes: staff's Cancel this order asks it once (./close.ts).
+      if (items.length === 0 || items.some((i) => i.sent || i.resultQboId !== null)) return false;
       const [now] = await tx.select().from(qboStoreInvoice).where(eq(qboStoreInvoice.orderId, r.orderId)).for("update");
       if (!now || now.invoiceQboId !== null || !["being_invoiced", "stuck"].includes(now.state)) return false;
       for (const i of items.filter((x) => x.state === "waiting" || x.state === "stuck")) {
@@ -615,19 +617,23 @@ export async function lookForStoreInvoice(orderId: string, actor: Actor): Promis
   const item = items[0];
   if (r.invoiceQboId === null && r.state === "stuck" && item && isStoreWrite(item.request) && item.request.op === "store_invoice_create") {
     try { await created(item, item.request, r, standing, "found", actor, false); } catch (e) { if (codeOf(e) !== "55P03") throw e; }
-  } else if (r.invoiceQboId !== null && r.invoiceQboId !== standing.qboId) {
-    try { await keepReplacement(r, standing, actor); } catch (e) { if (codeOf(e) !== "55P03") throw e; }
+  } else if (r.invoiceQboId !== standing.qboId) {
+    try { await keepFound(r, standing, actor); } catch (e) { if (codeOf(e) !== "55P03") throw e; }
   }
   return "stands";
 }
 
-/** The invoice that took a missing one's place is the order's from now on, its Pay online link too: read, paid and voided as any other. */
-async function keepReplacement(r: Row, inv: Invoice, actor: Actor): Promise<void> {
+/**
+ * An invoice found for the order is the order's from now on, its Pay online link too: read, paid and voided as any other.
+ * It took a missing one's place, or was made by a create the queue no longer holds.
+ */
+async function keepFound(r: Row, inv: Invoice, actor: Actor): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.execute(sql`set local lock_timeout = '10s'`);
     await tx.execute(sql`select pg_advisory_xact_lock_shared(${ROSTER_LOCK})`);
     const [kept] = await tx.update(qboStoreInvoice).set({ state: "invoiced", invoiceQboId: inv.qboId, invoiceSyncToken: inv.syncToken, payUrl: inv.link, flag: null, lastCode: null, updatedAt: new Date() })
-      .where(and(eq(qboStoreInvoice.orderId, r.orderId), eq(qboStoreInvoice.flag, "missing"), eq(qboStoreInvoice.invoiceQboId, r.invoiceQboId!), inArray(qboStoreInvoice.state, ["invoiced", "stuck"]))).returning({ id: qboStoreInvoice.orderId });
+      .where(and(eq(qboStoreInvoice.orderId, r.orderId), ...(r.invoiceQboId === null ? [isNull(qboStoreInvoice.invoiceQboId), eq(qboStoreInvoice.state, "stuck")]
+        : [eq(qboStoreInvoice.flag, "missing"), eq(qboStoreInvoice.invoiceQboId, r.invoiceQboId), inArray(qboStoreInvoice.state, ["invoiced", "stuck"])]))).returning({ id: qboStoreInvoice.orderId });
     if (!kept) return;
     // The order's old link pays nothing any more: the new one takes its place, or none does until a read brings it.
     await tx.update(storeOrder).set({ payUrl: inv.link, updatedAt: new Date() }).where(and(eq(storeOrder.id, r.orderId), eq(storeOrder.state, "waiting")));
