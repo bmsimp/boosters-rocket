@@ -20,7 +20,7 @@ import { formatMoney } from "@/lib/cents";
 import type { StoreAnswer, StoreCheckoutAnswer, StoreCheckoutDiscount, StoreCountsBefore } from "@/plugins/types";
 import { discountOver, moveStock } from "./apply";
 import { cantBeFree, codeInBag, codesOffered, codeTyped, discountFor, type Discount } from "./codes";
-import { cantBeFreeWords, NO_CODE } from "./code-words";
+import { cantBeFreeWords, CODE_CANT_BE_USED, NO_CODE } from "./code-words";
 import { forChoices, myBag } from "./my-store";
 import { bagStamp, leftOf, MAX_BAG_LINES, MAX_QUANTITY, splitDiscount, STORE_WHERE_KEY } from "./rules";
 import { bagShipping, removeAddressOf } from "./shipping";
@@ -346,6 +346,7 @@ async function payingOn(placed: Placed, who: Shopper, actor: ReturnType<typeof p
   if (answer.ok && refOk) await plugin.slots["store.orders"]?.cancel(answer.providerRef).catch(() => false);
   await giveBack(placed.orderId, who, actor, answer.ok ? undefined : answer.because);
   if (placed.discount) await discountOver(plugin.key, placed.orderId);
+  if (!answer.ok && answer.because === "key_cannot_make_discounts") return { ok: false, errors: [CODE_CANT_BE_USED] };
   return { ok: false, errors: [answer.ok ? `${plugin.name} didn't give us a payment page. Nothing was charged; your bag is as it was.` : `${answer.words} Nothing was charged; your bag is as it was.`] };
 }
 

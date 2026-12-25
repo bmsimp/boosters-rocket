@@ -351,8 +351,9 @@ export type StoreCheckoutDiscount = { words: string; cents: number; on: readonly
 /**
  * What the store's plugin answers a checkout with: its payment page and its own id for the order, or why not, in words.
  * `url` null: the page is still being made (QuickBooks' invoice, made through its write queue), so the family goes to
- * the order's own page, which shows the page once the plugin has it. `because`: a fixed word for the audit log alone,
- * when the club must change something at the source; the family is told only `words`.
+ * the order's own page, which shows the page once the plugin has it. `because`: a fixed word for the audit log, when
+ * the club must change something at the source; the family is then told the core's own words for it, not `words`
+ * (CODE_CANT_BE_USED, src/lib/store/code-words.ts).
  */
 export type StoreCheckoutAnswer = { ok: true; url: string | null; providerRef: string } | { ok: false; words: string; because?: "key_cannot_make_discounts" };
 

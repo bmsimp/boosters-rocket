@@ -951,9 +951,9 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
    minutes. The portal's order reads **Paid** with the code. **If not:** note the words, and what the payment shows in
    Stripe's Dashboard.
    Then connect a restricted key that can't write Coupons, and check out with a code as the other test guardian.
-   **Pass:** the bag says Stripe couldn't open a payment page, and keeps its code; the audit log's entry for the order
-   closed says `key_cannot_make_discounts`; and with the code removed the same bag can be paid. **If not:** note what
-   happened, and end the codes. Connect the first key again before going on.
+   **Pass:** the bag says "This code can't be used right now. Remove it to pay, or ask the club." and keeps its code; the
+   audit log's entry for the order closed says `key_cannot_make_discounts`; and with the code removed the same bag can be
+   paid. **If not:** note what happened, and end the codes. Connect the first key again before going on.
 8. **Refund one, and leave one unpaid**, as in check 4, in Stripe. **Pass** and **If not** are the same. Then, with
    nothing waiting, **Disconnect Stripe** and connect the club's live key before families pay: test mode takes no money.
    A Stripe order carries no sales tax, even with Stripe Tax on; ask the treasurer whether that will do.

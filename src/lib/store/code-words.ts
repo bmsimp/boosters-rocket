@@ -6,6 +6,9 @@ import type { StoreCodeKind } from "./rules";
 /** The one answer for a code that doesn't work for a family's bag, whatever the reason. */
 export const NO_CODE = "That code doesn't work for what's in your bag. Check it, or ask the club.";
 
+/** Said when the store service won't let the club's key make discounts (`key_cannot_make_discounts`): trying again won't help. */
+export const CODE_CANT_BE_USED = "This code can't be used right now. Remove it to pay, or ask the club.";
+
 /** Said for sizes a code can't make free, each as "Band hoodie, Medium": in the bag before it is pressed, and by the checkout. */
 export function cantBeFreeWords(sizes: readonly string[]): string {
   const each = [...new Set(sizes)];

@@ -332,7 +332,8 @@ describe("on Stripe alone", () => {
     await put(a, s.small);
     await type(a, "BAND5");
     stripe.refuseCoupons = true;
-    expect(await press(a)).toEqual({ ok: false, errors: [s.sorry] });
+    // Exactly this: trying again won't help until the club changes its key.
+    expect(await press(a)).toEqual({ ok: false, errors: ["This code can't be used right now. Remove it to pay, or ask the club."] });
     expect(stripe.sessions.size).toBe(0);
     expect((await audits("store.order.cancelled")).map((x) => x.after)).toEqual([{ why: "no_payment_page", because: "key_cannot_make_discounts" }]);
     expect(await bagOf(a)).toMatchObject({ totalCents: 1300, discount: { words: "BAND5" } });
@@ -347,7 +348,7 @@ describe("on Stripe alone", () => {
     await put(a, s.small);
     await type(a, "BAND5");
     stripe.refuseDiscounts = status;
-    expect(await press(a)).toEqual({ ok: false, errors: [s.sorry] });
+    expect(await press(a)).toEqual({ ok: false, errors: [because ? "This code can't be used right now. Remove it to pay, or ask the club." : s.sorry] });
     expect((await audits("store.order.cancelled")).map((x) => x.after)).toEqual([{ why: "no_payment_page", ...(because ? { because } : {}) }]);
     expect(stripe.coupons.size).toBe(0);
     expect(await bagOf(a)).toMatchObject({ discount: { words: "BAND5" } });
