@@ -83,7 +83,7 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "form.document.create": "A form was made in Documenso for a guardian to sign",
   "form.document.recover": "A signed form Documenso still held was taken up again",
   "form.document.restart": "A declined form was started again",
-  "form.document.withdraw": "An unsigned form was withdrawn, to be made again",
+  "form.document.withdraw": "A form's document was withdrawn before the form was finished",
   "form.document.withdraw.failed": "A form couldn't be withdrawn in Documenso, so its document is still there",
   "form.document.withdraw.kept": "A form to be withdrawn had been signed and sealed in Documenso, so it was left there",
   "form.open.refused": "Opening a form refused: opened too often",

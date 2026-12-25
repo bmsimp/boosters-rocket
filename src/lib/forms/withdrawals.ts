@@ -10,10 +10,10 @@ import { formWithdrawal, type SignedIn, type WithdrawalReason } from "@/lib/db/s
  */
 export const WITHDRAWAL_WORDS: Record<WithdrawalReason, string> = {
   student_moved: "Started again for another family",
-  signer_gone: "Started again for the family's guardians as they are now",
+  signer_gone: "Started again by the club",
   signed_in_portal: "The club now has this form signed in the portal",
   not_asked_for: "The club no longer asks for this form",
-  never_finished: "Never finished being made",
+  never_finished: "The club didn't finish making this form",
 };
 
 /** The one way into the queue, in the caller's transaction. A document already waiting keeps its first reason. */

@@ -601,6 +601,18 @@ describe("a form's document is never lost track of", () => {
     expect(await requestNow(open.id)).toMatchObject({ state: "not_opened", documentId: null, signers: [] });
     expect(await db.select({ documentId: formWithdrawal.documentId, anySigned: formWithdrawal.anySigned, reason: formWithdrawal.reason }).from(formWithdrawal)).toEqual([{ documentId: open.document.id, anySigned: true, reason: "student_moved" }]);
 
+    // Its other guardian there, who had not signed, isn't this family's either: the student moved, and nobody was removed.
+    await resetDb(); stub.reset();
+    const { ctx } = await scene({ signers: "every", roles: 2 }), other = await secondGuardian();
+    const id = await requestIdFor(ctx, FAMILY_A.students[0]!.qboId);
+    tokenIn(await agreeAndOpen(ctx, id));
+    stub.sign(stub.documentFor(id)!.id, FAMILY_A.parent.email);
+    const third = ctxOf((await seedParentIn({ familyQboId: FAMILY_A.family.qboId, name: "Alva Alderquist", email: "alva.alderquist@family-a.example" })).identity);
+    await db.update(signatureRequest).set({ state: "not_opened", documentId: null, documentStatus: null, signers: [] }).where(eq(signatureRequest.id, id));
+    for (const old of [ctx, other]) await db.delete(guardian).where(and(eq(guardian.parentId, old.parentId), eq(guardian.familyId, old.familyId)));
+    expect((await agreeAndOpen(third, id)).step).toEqual({ kind: "unavailable" });
+    expect(await db.select({ reason: formWithdrawal.reason }).from(formWithdrawal)).toEqual([{ reason: "student_moved" }]);
+
     await resetDb(); stub.reset();
     const done = await signedElsewhere(true);
     expect(done.view).toMatchObject({ step: { kind: "complete", signedByYou: false }, signers: [] });

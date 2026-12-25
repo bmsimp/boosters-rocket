@@ -143,7 +143,7 @@ async function takeUp(ctx: ParentCtx, signing: Signing, form: MyForm, found: Ext
     if (theirs || gone.length > 0) {
       // Never taken up: it is withdrawn by the worker (cancelled, as it holds a signature), as formsForGoneSigner() does
       // for a document the request still points at, and the request stays not opened, to be made again.
-      await leaveToWithdraw(tx, { signedIn: signing.key, documentId, anySigned: true, reason: gone.length > 0 ? "signer_gone" : "student_moved" });
+      await leaveToWithdraw(tx, { signedIn: signing.key, documentId, anySigned: true, reason: theirs ? "student_moved" : "signer_gone" });
       await writeAudit({ actor: parentActor({ id: ctx.parentId, email: ctx.email }), action: "forms.request.signer_gone", targetType: "signature_request", targetId: row.id, ip: ctx.ip,
         before: { state: row.state, signedIn: signing.key, documentId }, after: { state: "not_opened", parentIds: gone, ...requestRecords(row), reason: gone.length > 0 ? "gone_before_taken_up" : "another_familys", withdraw: "cancel" } }, tx);
       return { ok: false, reason: "service" } as const;
