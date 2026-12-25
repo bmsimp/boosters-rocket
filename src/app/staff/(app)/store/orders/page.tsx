@@ -130,7 +130,7 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
         { key: "state", header: "State", cell: (o) => { const w = orderWords(o.state, o.pickedUp, o.ship); return <span className="row-actions"><StatusBadge tone={w.tone as Tone}>{w.words}</StatusBadge>{sent.get(o.id)?.notEmailed && <StatusBadge tone="due">Email not sent</StatusBadge>}{o.state === "paid" && (o.buyer?.receipt === "trying" || o.buyer?.receipt === "failed") && <StatusBadge tone="due">Receipt not sent</StatusBadge>}</span>; } },
         ...(atTable || stuck.size ? [{ key: "pay", header: "Actions", quiet: true, cell: (o: (typeof orders)[number]) => (o.state === "table" ? <TablePresses order={o} today={today} /> : stuck.get(o.id) ?? null) }] : []),
         ...(receipts ? [{ key: "receipt", header: "Receipt", quiet: true, cell: (o: (typeof orders)[number]) => (o.buyer?.canSend
-          ? <RowPress label="Send the receipt again" busyLabel="Sending…" who={`${o.familyName}, order ${o.buyer.number}`} variant="outlined" onPage act={sendReceiptAgainAction.bind(null, o.id)} /> : null) }] : []),
+          ? <span className="store-receipt"><RowPress label="Send the receipt again" busyLabel="Sending…" who={`${o.familyName}, order ${o.buyer.number}`} variant="outlined" onPage act={sendReceiptAgainAction.bind(null, o.id)} /></span> : null) }] : []),
         ...(mayChange && (show.key === "picked" || show.key === "all" || orders.some((o) => o.canUndoPayment)) ? [{ key: "undo", header: "Undo", quiet: true, cell: (o: (typeof orders)[number]) => o.pickedUp
           ? <ConfirmDialog label="Undo picked up" context={o.familyName} variant="outlined" size="sm" cancelLabel="Keep it picked up" busyLabel="Undoing…"
               consequence={o.buyer ? "The buyer sees the order as ready to pick up again." : "The family sees the order as ready to pick up again."} act={undoPickedUpAction.bind(null, o.id)} />
@@ -144,8 +144,10 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
         actions={orders.length > 0 ? <LinkButton variant="outlined" plain href={viewOf(show.key, to, "/staff/store/orders/download")}>Download orders</LinkButton> : undefined} />}>
       {!mayChange && <Notice tone="info" live="none">Only staff who may change store orders can mark them {ships ? "paid, picked up or sent" : "paid or picked up"}.</Notice>}
       {orders.length >= ORDERS_SHOWN_MAX && <Notice tone="info" live="none">Showing the first {ORDERS_SHOWN_MAX} orders here.</Notice>}
-      <ShowChoice show={show.key} shows={shows} to={to} />
-      {sells && <SoldToChoice show={show.key} to={to} />}
+      <div className="store-choices">
+        <ShowChoice show={show.key} shows={shows} to={to} />
+        {sells && <SoldToChoice show={show.key} to={to} />}
+      </div>
       <Card title={show.label} titleId="orders-h"
         headActions={show.key === "ship" && orders.length > 0 ? <LinkButton variant="outlined" plain href="/staff/store/orders/addresses">Download addresses</LinkButton> : undefined}>
         {orders.length === 0 ? <EmptyState title="No orders here." /> : mayChange && pickable.length ? (

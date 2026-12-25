@@ -1223,6 +1223,9 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 .store-description { white-space: pre-line; max-width: 70ch; margin-top: var(--s4); overflow-wrap: anywhere; }
 .store-bag-qty { width: 7rem; }
 .store-row-buttons .btn { white-space: nowrap; }
+.table .t-quiet .store-receipt .btn { min-width: 9rem; padding-block: var(--s1); } /* two lines, not three */
+.store-choices { display: grid; gap: var(--s4); margin-top: var(--s4); }
+.connected > .field-label { margin-bottom: var(--s2); }
 @media (max-width: 839.98px) { .table .t-quiet .code-row-buttons .btn:not(dialog *) { white-space: nowrap; max-width: none; } }
 /* The field for a discount code parts the bag's list from its total, so the total under it is a tile of its own. */
 .bag-code { margin-block: var(--s4); }

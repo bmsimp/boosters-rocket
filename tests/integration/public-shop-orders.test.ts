@@ -34,6 +34,7 @@ import { runDueJobs } from "@/lib/jobs/runner";
 import { SOLD_TO } from "@/lib/store/staff";
 import { PUBLIC_SHOP_KEY } from "@/lib/store/rules";
 import { readBackOrders, readOrdersAgain } from "@/lib/store/read-back";
+import { removeBuyers } from "@/lib/store/buyers";
 import { sendReceipts } from "@/lib/store/receipt-mail";
 import { shopOrderPath } from "@/lib/store/shop-link";
 import { checkoutShopAction, checkShopOrderAction, priceShopBagAction } from "@/app/shop/actions";
@@ -301,19 +302,28 @@ describe("the receipt", () => {
 });
 
 describe("a buyer's details", () => {
+  const SYSTEM = { door: "system" as const, id: null, label: "clean-up" };
   /** Every table whose rows hold one of the three values, whatever the column. */
   async function holding(values: string[]): Promise<string[]> {
     const tables = (await db.execute(sql`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by 1`)) as unknown as { name: string }[];
     expect(tables.length).toBeGreaterThan(50);
-    const found: string[] = [];
-    for (const { name } of tables) {
-      for (const v of values) {
-        const [r] = (await db.execute(sql`select count(*)::int as n from ${sql.identifier(name)} as r where strpos(lower(row_to_json(r)::text), lower(${v})) > 0`)) as unknown as { n: number }[];
-        if (r!.n > 0) found.push(`${name}: ${v}`);
-      }
-    }
-    return found;
+    // One question for all of them: a table each would be a hundred trips to the database.
+    const typed = sql.join(values.map((v) => sql`(${v}::text)`), sql`, `);
+    const each = tables.map(({ name }) => sql`select ${name}::text as name, v from typed where exists (select 1 from ${sql.identifier(name)} as r where strpos(lower(row_to_json(r)::text), lower(v)) > 0)`);
+    const held = (await db.execute(sql`with typed(v) as (values ${typed}) ${sql.join(each, sql` union all `)}`)) as unknown as { name: string; v: string }[];
+    return held.map(({ name, v }) => `${name}: ${v}`);
   }
+
+  it("go after a year too when the order never settled either way: paid short, or its service gone", async () => {
+    const stuck = await bought({ name: "Bo Later", email: "bo@example.net", pickupName: "" }, false);
+    const now = new Date(), placed = (months: number, days: number) => { const d = new Date(now); d.setUTCMonth(d.getUTCMonth() - months); d.setUTCDate(d.getUTCDate() - days); return db.update(storeOrder).set({ createdAt: d }).where(eq(storeOrder.id, stuck)); };
+    await placed(11, 20);
+    expect(await db.transaction((tx) => removeBuyers(tx, now, SYSTEM))).toBe(0);
+    await placed(12, 1);
+    expect(await db.transaction((tx) => removeBuyers(tx, now, SYSTEM))).toBe(1);
+    expect(await buyer(stuck)).toMatchObject({ name: null, email: null, removedAt: expect.any(Date) });
+    expect(await orderNow(stuck)).toMatchObject({ state: "waiting" });
+  });
 
   it("go a year after payment, or a week after closing unpaid, from every table, and the order stays", async () => {
     await seedWorkingMail();
@@ -332,14 +342,8 @@ describe("a buyer's details", () => {
     await db.update(storeOrder).set({ closedAt: new Date(now.getTime() - 8 * 86_400_000) }).where(eq(storeOrder.id, unpaid));
     expect(await clean()).toBe(2);
     expect(await clean()).toBe(0);
-    // One that never settled either way (paid short, or its service gone) doesn't keep them for good.
-    const stuck = await bought({ name: "Bo Later", email: "bo@example.net", pickupName: "" }, false);
-    await db.update(storeOrder).set({ createdAt: months(11, 20) }).where(eq(storeOrder.id, stuck));
-    expect(await clean()).toBe(0);
-    await db.update(storeOrder).set({ createdAt: months(12, 1) }).where(eq(storeOrder.id, stuck));
-    expect(await clean()).toBe(1);
     expect(await holding(values)).toEqual([]);
-    expect((await audits("store.buyer.removed")).map((r) => r.targetId).sort()).toEqual([paid, unpaid, stuck].sort());
+    expect((await audits("store.buyer.removed")).map((r) => r.targetId).sort()).toEqual([paid, unpaid].sort());
     expect(await buyer(paid)).toMatchObject({ name: null, email: null, pickupName: null, receiptReason: null, removedAt: expect.any(Date) });
     expect(await buyer(fresh)).toMatchObject({ name: "Fresh Buyer", removedAt: null });
     expect(await orderNow(paid)).toMatchObject({ state: "paid", totalCents: 3800 });
