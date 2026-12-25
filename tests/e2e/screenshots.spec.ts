@@ -1007,6 +1007,13 @@ test("a student can't make it, and who came, for the owner to look at", async ({
     await page.goto(`/staff/calendar/${id}/who-came`);
     await expect(page.getByRole("button", { name: "Save who came" })).toBeVisible();
     await inBothSchemes("absence-who-came");
+    // Issue #479: once anyone is marked, those with no mark are apart.
+    await sql`INSERT INTO event_attendance (event_id, student_id, came, marked_by) SELECT ${id}, id, name <> 'Xochitl Quetzalcoatl', ${made!.staff} FROM student WHERE name IN ('Xochitl Quetzalcoatl', 'Yaretzi Quetzalcoatl')`;
+    await page.goto(`/staff/calendar/${id}/who-came`);
+    await expect(page.getByRole("region", { name: "Not marked" })).toBeVisible();
+    await page.getByRole("region", { name: "Not marked" }).getByRole("radio", { name: "There", exact: true }).first().check();
+    await inBothSchemes("absence-who-came-not-marked");
+    await sql`DELETE FROM event_attendance WHERE event_id = ${id}`;
     await page.goto(`/staff/calendar/${id}`);
     await page.screenshot(shot("absence-staff-event-on-now", info.project.name));
     await page.goto("/staff");
@@ -1025,6 +1032,7 @@ test("a student can't make it, and who came, for the owner to look at", async ({
   } finally {
     await sql`DELETE FROM absence_mail WHERE event_id = ${id}`;
     await sql`DELETE FROM event_absence WHERE event_id = ${id}`;
+    await sql`DELETE FROM event_attendance WHERE event_id = ${id}`;
     await sql`DELETE FROM club_event WHERE id = ${id}`;
   }
 });

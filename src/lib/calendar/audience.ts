@@ -43,6 +43,19 @@ export function isForStudent(): SQL {
   return and(eq(student.active, true), eq(family.active, true), or(eq(clubEvent.audience, "everyone"), exists(inAGroup)))!;
 }
 
+/**
+ * When a student became one of those an event is for, with `club_event` and `student` joined: when they were added to the
+ * portal, and for a group event when they were first added to one of its groups that counts, if that was later. One taken
+ * out of a group and put back counts from when they were put back.
+ */
+export function joinedAt(): SQL<Date> {
+  const firstGroup = db.select({ at: sql`min(${clubGroupMember.createdAt})` }).from(clubEventGroup)
+    .innerJoin(clubGroup, and(eq(clubGroup.id, clubEventGroup.groupId), groupCounts()))
+    .innerJoin(clubGroupMember, and(eq(clubGroupMember.groupId, clubGroup.id), eq(clubGroupMember.studentId, student.id)))
+    .where(eq(clubEventGroup.eventId, clubEvent.id));
+  return sql`case when ${clubEvent.audience} = 'everyone' then ${student.createdAt} else greatest(${student.createdAt}, (${firstGroup})) end`.mapWith(student.createdAt) as SQL<Date>;
+}
+
 /** This family's own students the event is for, by name, and no other family's. */
 export async function myStudentsFor(familyId: AppFamilyId, eventId: string, tx?: Tx): Promise<{ id: AppStudentId; name: string }[]> {
   const rows = await (tx ?? db).select({ id: student.id, name: student.name }).from(student)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanReason, dayWords, endsAtInstant, hasEnded, listOpen, mayMark, maySay, monthDayWords, outWords, startWords, startsAtInstant, type AbsenceWhen } from "@/lib/calendar/absence-rules";
+import { cleanReason, dayWords, endsAtInstant, hasEnded, listOpen, mayMark, maySay, monthDayWords, outWords, startWords, startingMark, startsAtInstant, type AbsenceWhen } from "@/lib/calendar/absence-rules";
 
 /** When a family may say it and staff may mark (docs/superpowers/specs/2026-12-22-cant-make-it-design.md), by the club's clock in Chicago (UTC-6 in January). */
 const ZONE = "America/Chicago";
@@ -28,6 +28,14 @@ describe("when", () => {
     expect(listOpen(evening, at("2027-01-27T06:00:00Z"), ZONE)).toBe(false);
     expect(mayMark(camp, at("2027-01-29T06:00:00Z"), ZONE)).toBe(false);
   });
+});
+
+it("a student starts as marked, else as the family has it, and not marked once anyone is or when they joined after the end", () => {
+  const end = endsAtInstant(evening, ZONE), before = new Date(end.getTime() - 1);
+  const start = (came: boolean | null, out: boolean, joinedAt: Date, anyMarked: boolean) => startingMark({ came, out, joinedAt }, anyMarked, end);
+  expect([start(null, false, before, false), start(null, true, before, false)]).toEqual([true, false]);
+  expect([start(null, false, before, true), start(null, true, before, true), start(null, false, end, false)]).toEqual([null, null, null]);
+  expect([start(true, true, end, true), start(false, false, end, true)]).toEqual([true, false]);
 });
 
 it("the words", () => {

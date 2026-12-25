@@ -34,6 +34,13 @@ export const listOpen = (e: Pick<AbsenceWhen, "endsOn">, now: Date, zone: string
 /** Whether staff may mark who came: from the moment the event starts (its first day, when all day) until the list closes. */
 export const mayMark = (e: AbsenceWhen, now: Date, zone: string): boolean => now.getTime() >= startsAtInstant(e, zone).getTime() && listOpen(e, now, zone);
 
+/**
+ * How a student starts on Mark who came: as they were marked; ticked, or not for one said to be out, while nobody has
+ * been marked; and null, not marked, once anyone has been, or when they joined after the event had ended.
+ */
+export const startingMark = (s: { came: boolean | null; out: boolean; joinedAt: Date }, anyMarked: boolean, endedAt: Date): boolean | null =>
+  s.came ?? (anyMarked || s.joinedAt.getTime() >= endedAt.getTime() ? null : !s.out);
+
 /** A calendar date as these pages and emails say it, without its year: "Thursday, January 14". */
 export function dayWords(onDate: string): string {
   const [y, m, d] = onDate.split("-").map(Number) as [number, number, number];
