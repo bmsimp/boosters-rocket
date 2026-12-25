@@ -36,6 +36,7 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ ord
   const byInvoice = payPlugin?.kind === "accounting";
   const free = order.discount !== null && order.totalCents === 0;
   const books = payPlugin?.nouns?.books ?? checker;
+  const wrong = order.state === "waiting" && !order.payUrl && ((await payPlugin?.slots["store.orders"]?.wrong?.(order.id)) ?? false);
   const settled = order.state === "paid" || order.state === "refunded";
   const tax = settled ? order.tax : null;
   const beforeTax = order.state === "waiting" && (await mayAddTax(payPlugin));
@@ -58,7 +59,13 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ ord
           </div>
         </Notice>
       )}
-      {order.state === "waiting" && byInvoice && !order.payUrl && (
+      {wrong && (
+        <Notice tone="warning" live="none" title="Your invoice isn't right" titleId="pay-h">
+          Please don&apos;t pay it. If you already have, ask the club.
+          <div className="box-foot"><CheckAgain check={checkOrderAction.bind(null, order.id)} /></div>
+        </Notice>
+      )}
+      {order.state === "waiting" && byInvoice && !order.payUrl && !wrong && (
         <Notice tone="info" live="none" title="Making your invoice" titleId="pay-h">
           We&apos;re making your invoice in {books}. It takes a moment; check again to get its Pay online button.
           <div className="box-foot"><CheckAgain check={checkOrderAction.bind(null, order.id)} /></div>

@@ -54,7 +54,8 @@ import { accountingOff, resetDb, seedStaff } from "../helpers/db";
 import { CHENOWETH, RIVERA, connectCompany } from "../helpers/money";
 import { MONEY_REALM, seedSignedInParent, type SeededParent } from "../helpers/parent";
 import { startQboStub, type QboStub } from "../helpers/qbo-stub";
-import { seedStoreItem, seedStoreWhere } from "../helpers/store";
+import { seedShipping, seedStoreItem, seedStoreWhere } from "../helpers/store";
+import { shippingSetting } from "@/lib/store/shipping";
 import { staffWith } from "../helpers/roster-writes";
 
 /**
@@ -176,8 +177,10 @@ describe("until the store moves", () => {
     expect(await runStoreJob(new Date(START))).toEqual({ ok: true });
     expect(await everything()).toBe(was);
     expect((await movePlan(quickbooks))!.blocked).toBeNull(); // it could be moved
+    await seedShipping({ on: true, flatCents: 800, heavyCents: 300, product: { id: "1", scope: MONEY_REALM } });
     expect(await move()).toMatchObject({ ok: true, moved: true });
     expect(await where()).toEqual({ where: "quickbooks" });
+    expect((await shippingSetting()).on).toBe(false); // chosen for the store the club had, as at any move
     expect((await moves())[0]).toMatchObject({ actorId: keeper.id, permission: "Store.Items.ReadWrite" });
     expect(await booksToMoveInto()).toBeNull();
     // And it never moves again, or back.
@@ -979,8 +982,9 @@ describe("the move is offered whatever the club did before (the owner's decision
     stub.items.push(ITEM("73", "Pin sales"));
     await readItems({ reason: "staff", actor: actor(), ip: null });
     await link(pin.itemId, "73");
+    await seedShipping({ on: true, flatCents: 800, heavyCents: 0, product: { id: "1", scope: MONEY_REALM } }); // turned off by the move, and said so
     asStaff(keeper);
-    expect(await pressMove(await look())).toEqual({ ok: true, message: "The store is in QuickBooks now. Check which items families see." });
+    expect(await pressMove(await look())).toEqual({ ok: true, message: "The store is in QuickBooks now. Check which items families see. Shipping is off." });
     expect(await itemRow(pin.itemId)).toMatchObject({ source: "quickbooks", sourceId: "73", name: "Pin sales", shown: true });
     expect(await where()).toEqual({ where: "quickbooks" });
   });

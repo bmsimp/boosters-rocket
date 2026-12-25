@@ -105,6 +105,14 @@ export type QboStub = {
    */
   invoiceFault: string | null;    // answer every invoice write with HTTP 400 and this Fault code, making nothing
   loseInvoiceAnswer: boolean;     // make or void the invoice, then close the connection without answering
+  /**
+   * QuickBooks' automated sales tax, as Intuit's guide describes it: each invoice made is taxed by the state of its
+   * ship-to, or with none by the company's own (`company`), at that state's rate (`rates`, none for one not named), on
+   * every line whose product isn't tax exempt in `items`. Null (as a reset leaves it): no tax, which it answers as a tax of 0.
+   */
+  salesTax: { company: string; rates: Record<string, number> } | null;
+  /** Run on an invoice just made, before it is answered: QuickBooks making something other than what was asked. */
+  afterInvoiceMade: ((invoice: Record<string, unknown>) => void) | null;
   beforeVoid: ((invoice: Record<string, unknown>) => void) | null; // run on the stored invoice as a void arrives: a payment made in QuickBooks at that moment
   /**
    * How the stub answers what the check of the portal's requests tries (src/plugins/quickbooks/sandbox-check/), each switch
@@ -206,7 +214,7 @@ export async function startQboStub(): Promise<QboStub> {
   const stub = { calls: [], customers: [], types: [], companyName: "Stub Boosters", codes: new Set(), accessTokens: new Set(), refreshTokens: new Set(),
     invoices: [], items: [], accounts: [], preferences: null, itemFault: null, loseItemAnswer: false, beforeItemUpdate: null, itemUpdateKeeps: null, failItems: false, failAccounts: false, beforeItemsAnswer: null, oddItemAnswer: null, refuseInQuery: false, oddInvoiceAnswer: null, oddRosterAnswer: null, rateLimitNext: 0, failNext: 0, apiDelayMs: 0, peakApi: 0,
     otherNames: [], inactiveTakesChildren: false, updateFault: null, beforeUpdate: null, loseUpdateAnswer: false, updateServerFault: null, dropApi: false, dropToken: false, onApiRequest: null,
-    invoiceFault: null, loseInvoiceAnswer: false, beforeVoid: null, quirks: defaultQuirks(),
+    invoiceFault: null, loseInvoiceAnswer: false, salesTax: null, afterInvoiceMade: null, beforeVoid: null, quirks: defaultQuirks(),
     failToken: null, failQueryFrom: null, tid: null, nullQueryBody: false, failRevoke: false, revokeDelayMs: 0, tokenDelayMs: 0, queryDelayMs: 0, companyInfoDelayMs: 0, refreshExpiresIn: 8_640_000 } as unknown as QboStub;
   const server: Server = createServer((req, res) => {
     const born = generation;
@@ -314,24 +322,31 @@ export async function startQboStub(): Promise<QboStub> {
           stub.beforeVoid?.(stored);
           if (sent.SyncToken !== String(stored.SyncToken ?? "0")) return json(400, fault(stub.quirks.staleCode));
           if (Number(stored.Balance) < Number(stored.TotalAmt)) return json(400, fault(STUB_PAID_VOID_FAULT));
-          Object.assign(stored, { TotalAmt: 0, Balance: 0, SyncToken: String(Number(stored.SyncToken ?? 0) + 1), MetaData: { LastUpdatedTime: new Date().toISOString() } });
+          Object.assign(stored, { TotalAmt: 0, Balance: 0, TxnTaxDetail: { TotalTax: 0 }, SyncToken: String(Number(stored.SyncToken ?? 0) + 1), MetaData: { LastUpdatedTime: new Date().toISOString() } });
           if (stub.loseInvoiceAnswer) { req.socket.destroy(); return; }
           return json(200, { Invoice: stored, time: new Date().toISOString() });
         }
         if (url.searchParams.has("operation") || sent.Id !== undefined) return json(400, fault("2010"));
         // A buy-out's invoice has one line; a store order's one per order line (INVOICE_WRITES.storeCreate). The total is their sum.
-        const lines = (Array.isArray(sent.Line) ? sent.Line : []) as { Amount?: unknown }[];
+        const lines = (Array.isArray(sent.Line) ? sent.Line : []) as { Amount?: unknown; SalesItemLineDetail?: { ItemRef?: { value?: unknown } } }[];
         if (typeof (sent.CustomerRef as { value?: unknown } | undefined)?.value !== "string" || lines.length === 0 || lines.some((l) => typeof l?.Amount !== "number")) return json(400, fault("2020"));
-        const line = { Amount: Math.round(lines.reduce((n, l) => n + (l.Amount as number) * 100, 0)) / 100 };
+        const productOf = (l: (typeof lines)[number]) => stub.items.find((i) => i.Id === l.SalesItemLineDetail?.ItemRef?.value);
+        // A product that isn't there, or is inactive, is refused, once a test has said what the company sells.
+        if (stub.items.length > 0 && lines.some((l) => productOf(l)?.Active !== true)) return json(400, fault("2500"));
+        const cents = (of: typeof lines) => Math.round(of.reduce((n, l) => n + (l.Amount as number) * 100, 0));
+        const state = (sent.ShipAddr as { CountrySubDivisionCode?: string } | undefined)?.CountrySubDivisionCode ?? stub.salesTax?.company ?? "";
+        const taxCents = Math.round(cents(lines.filter((l) => productOf(l)?.Taxable !== false)) * (stub.salesTax?.rates[state] ?? 0));
+        const line = { Amount: (cents(lines) + taxCents) / 100 };
         const next = String(Math.max(5000, ...stub.invoices.map((i) => Number(i.Id)).filter((n) => !Number.isNaN(n))) + 1);
         const today = new Date().toISOString().slice(0, 10);
         const billed = typeof (sent.BillEmail as { Address?: unknown } | undefined)?.Address === "string" && (sent.BillEmail as { Address: string }).Address !== "";
         const payable = sent.AllowOnlineACHPayment === true || sent.AllowOnlineCreditCardPayment === true;
         const linked = stub.quirks.invoiceLinkHost !== null && (!stub.quirks.linkNeedsEmail || (billed && payable));
-        const made: Record<string, unknown> = { ...sent, Id: next, SyncToken: "0", DocNumber: next, TxnDate: today, DueDate: today, TotalAmt: line.Amount, Balance: line.Amount,
+        const made: Record<string, unknown> = { ...sent, Id: next, SyncToken: "0", DocNumber: next, TxnDate: today, DueDate: today, TotalAmt: line.Amount, Balance: line.Amount, TxnTaxDetail: { TotalTax: taxCents / 100 },
           ...(linked ? { InvoiceLink: `https://${stub.quirks.invoiceLinkHost}/t/scs-v1-stub-${next}` } : {}), MetaData: { CreateTime: new Date().toISOString() } };
         if (!stub.quirks.keepPrivateNote) delete made.PrivateNote;
         if (stub.quirks.invoiceEmailStatus !== null) made.EmailStatus = stub.quirks.invoiceEmailStatus;
+        stub.afterInvoiceMade?.(made);
         stub.invoices.push(made);
         if (stub.loseInvoiceAnswer) { req.socket.destroy(); return; }
         return json(200, { Invoice: made, time: new Date().toISOString() });
@@ -495,7 +510,7 @@ export async function startQboStub(): Promise<QboStub> {
   stub.reset = () => {
     generation++; answering = 0;
     stub.otherNames = []; stub.inactiveTakesChildren = false; stub.updateFault = null; stub.beforeUpdate = null; stub.loseUpdateAnswer = false; stub.updateServerFault = null; stub.dropApi = false; stub.dropToken = false; stub.onApiRequest = null;
-    stub.invoiceFault = null; stub.loseInvoiceAnswer = false; stub.beforeVoid = null; stub.quirks = defaultQuirks(); answered.clear();
+    stub.invoiceFault = null; stub.loseInvoiceAnswer = false; stub.salesTax = null; stub.afterInvoiceMade = null; stub.beforeVoid = null; stub.quirks = defaultQuirks(); answered.clear();
     issued = 0; queries = 0; stub.calls.length = 0; stub.customers = []; stub.types = []; stub.companyName = "Stub Boosters";
     stub.invoices = []; stub.items = []; stub.accounts = []; stub.preferences = null; stub.itemFault = null; stub.loseItemAnswer = false; stub.beforeItemUpdate = null; stub.itemUpdateKeeps = null; stub.failItems = false; stub.failAccounts = false; stub.beforeItemsAnswer = null; stub.oddItemAnswer = null; stub.refuseInQuery = false; stub.oddInvoiceAnswer = null; stub.oddRosterAnswer = null; stub.rateLimitNext = 0; stub.failNext = 0; stub.apiDelayMs = 0; stub.peakApi = 0;
     stub.codes.clear(); stub.accessTokens.clear(); stub.refreshTokens.clear(); stub.failToken = null; stub.failQueryFrom = null; stub.tid = null; stub.nullQueryBody = false; stub.failRevoke = false; stub.revokeDelayMs = 0; stub.tokenDelayMs = 0; stub.queryDelayMs = 0; stub.companyInfoDelayMs = 0; stub.refreshExpiresIn = 8_640_000;

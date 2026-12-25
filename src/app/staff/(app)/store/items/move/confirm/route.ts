@@ -6,6 +6,7 @@ import { AccessDenied, staffAction } from "@/lib/guards";
 import { getSetupState } from "@/lib/setup/state";
 import { booksToMoveInto } from "@/lib/store/books-move";
 import { moveStoreNow } from "@/lib/store/pace";
+import { shippingSetting } from "@/lib/store/shipping";
 import { booksCatalog, storedWhere } from "@/lib/store/where";
 import { blockWords, failedWords, MOVE_UNKNOWN, readingAlready, type MoveAnswer } from "../../move-words";
 
@@ -44,7 +45,8 @@ async function seenIn(req: Request): Promise<string | null> {
 }
 
 const refreshItems = () => { revalidatePath("/staff/store/items"); revalidatePath("/staff/store/items/move"); revalidatePath("/store", "layout"); };
-const storeIsIn = (books: string): MoveAnswer => ({ ok: true, message: `The store is in ${books} now. Check which items families see.` });
+/** `shippingOff`: this press turned shipping off, as any move of the store does. */
+const storeIsIn = (books: string, shippingOff = false): MoveAnswer => ({ ok: true, message: `The store is in ${books} now. Check which items families see.${shippingOff ? " Shipping is off." : ""}` });
 const MOVE_NOT_OFFERED: MoveAnswer = { ok: false, errors: ["This store can't be moved from here any more, so nothing moved. Reload the page to see where it is now."] };
 
 /**
@@ -62,12 +64,13 @@ const press = staffAction(ITEMS, async (ctx, req: Request): Promise<Response> =>
     return answer(200, books && (await storedWhere()) === books.key ? storeIsIn(books.nouns?.books ?? books.name) : MOVE_NOT_OFFERED);
   }
   const name = into.nouns?.books ?? into.name;
+  const shipped = (await shippingSetting()).on;
   const r = await moveStoreNow(into, { door: "staff", id: ctx.staffUserId, label: ctx.email }, { seen, permission: ITEMS, ip: ctx.ip });
   refreshItems(); // every answer, a limit's too, brings the list as it is now
   // The save's answer can be lost after it was kept, or a colleague's press come first: only the store itself says it didn't move.
   if ((r.ok && r.moved) || (await storedWhere()) === into.key) {
     revalidatePath("/staff/settings/store");
-    return answer(200, storeIsIn(name));
+    return answer(200, storeIsIn(name, shipped && !(await shippingSetting()).on));
   }
   if (!r.ok && r.why === "reading") return answer(200, { ok: true, status: "waiting", message: readingAlready(name) });
   if (!r.ok && r.why === "too_soon" && "seconds" in r) {

@@ -350,8 +350,8 @@ describe("staff", () => {
     expect(page.html).toContain("Flat amount an order");
   });
 
-  it("can't turn it on, nor see its settings, with any store the portal has today", async () => {
-    expect(INSTALLED.filter((p) => p.key !== "teststore" && p.slots["store.checkout"]?.ships)).toEqual([]);
+  it("can't turn it on, nor see its settings, with a store that can't charge for it; of the installed ones only QuickBooks can", async () => {
+    expect(INSTALLED.filter((p) => p.key !== "teststore" && p.slots["store.checkout"]?.ships).map((p) => p.key)).toEqual(["quickbooks"]);
     await seedShipping({ on: false, flatCents: 0, heavyCents: 0 });
     held.store!.ships = false;
     const admin = await seedStaff({ email: "admin@club.org", admin: true });
@@ -390,7 +390,8 @@ describe("shipping beside sales tax", () => {
     held.store!.ships = false;
     expect((await propsNow()).shipping).toBeNull();
     held.on = false;
-    // The real plugins, as installed: a club that had shipping on keeps the setting, and still nothing ships.
+    // The real plugins, as installed: a club that had shipping on keeps the setting, and still nothing ships. QuickBooks
+    // can (slice H4), but not with no product chosen to bill it as (tests/integration/store-quickbooks-shipping.test.ts).
     for (const p of INSTALLED.filter((x) => x.key !== "teststore" && x.slots["store.checkout"])) {
       expect(await bagShipping([{ itemName: "Window sticker", ships: "yes", quantity: 1 }], { kind: p.kind === "accounting" ? "accounting" : "provider", plugin: p })).toEqual({ kind: "none" });
     }

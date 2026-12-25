@@ -247,6 +247,8 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/store/staff", names: "all", why: "every family's store orders with their families' names, and the store's settings (the store spec, section 3)" },
   { module: "@/lib/store/sending", names: "all", why: "every family's shipping addresses, and Mark as sent, its undo and Change the address for any order (the shipping spec, slice H2)" },
   { module: "@/lib/store/sent-mail", names: "all", why: "the email that an order was sent: any family's order, its address and the sign-in address it goes to (the shipping spec, slice H2)" },
+  { module: "@/lib/store/shipping-off", names: "all", why: "shipping turned off as the store or its books change (the shipping spec, slice H4)" },
+  { module: "@/plugins/quickbooks/store/shipping-product", names: "all", why: "staff choose the QuickBooks product shipping is billed as (the shipping spec, slice H4)" },
   { module: "@/lib/store/shipping-staff", names: "all", why: "whether the club ships store orders, what it charges, and which items can go (the shipping spec, slice H1)" },
   { module: "@/lib/store/sync", names: "all", why: "the copy of a store plugin's whole catalog into the core's tables, for the worker and staff" },
   { module: "@/lib/store/photo-copy", names: "all", why: "the copy of a store plugin's item photos, hidden items' too, for the worker (issue #334)" },
@@ -726,6 +728,8 @@ const PARENT_CODE_ELSEWHERE = [
   "src/plugins/quickbooks/buyouts/writes.ts",
   // The portal store's QuickBooks checkout (the store spec, slice P3): reached by the parent's checkout and Check again.
   "src/plugins/quickbooks/store/writes.ts",
+  // The product shipping is billed as and an order's ship-to, for its invoice (the shipping spec, slice H4).
+  "src/plugins/quickbooks/store/shipping.ts",
   "src/plugins/quickbooks/store/counts.ts",
   "src/app/components/parent-frame.tsx",
   "src/app/not-found.tsx",
