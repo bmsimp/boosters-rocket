@@ -1,5 +1,5 @@
 {
-  "id": "df0c6695-4117-4c71-90fa-fa53d9f521aa",
+  "id": "8bdea4c5-6f6a-4a26-b3a9-9a84fe31fd8d",
   "prevId": "d736086e-ec84-47f5-a18d-8f6e3dc6383e",
   "version": "7",
   "dialect": "postgresql",
@@ -76,6 +76,19 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "last_tried_at": {
+          "name": "last_tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "try_uncounted": {
+          "name": "try_uncounted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -1626,6 +1639,19 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "last_tried_at": {
+          "name": "last_tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "try_uncounted": {
+          "name": "try_uncounted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -6281,6 +6307,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "last_tried_at": {
+          "name": "last_tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "try_uncounted": {
+          "name": "try_uncounted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -9090,435 +9129,6 @@
           "value": "char_length(\"push_subscription\".\"endpoint\") <= 1024"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.qbo_bill": {
-      "name": "qbo_bill",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "requirement_id": {
-          "name": "requirement_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "family_id": {
-          "name": "family_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "student_id": {
-          "name": "student_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "customer_qbo_id": {
-          "name": "customer_qbo_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "item_qbo_id": {
-          "name": "item_qbo_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "realm_id": {
-          "name": "realm_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount_cents": {
-          "name": "amount_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "due_on": {
-          "name": "due_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "words": {
-          "name": "words",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "invoice_qbo_id": {
-          "name": "invoice_qbo_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "invoice_number": {
-          "name": "invoice_number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "invoice_sync_token": {
-          "name": "invoice_sync_token",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "asked_by": {
-          "name": "asked_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "last_code": {
-          "name": "last_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "qbo_bill_family_live_uq": {
-          "name": "qbo_bill_family_live_uq",
-          "columns": [
-            {
-              "expression": "requirement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "family_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "state not in ('voided', 'refused') and student_id is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "qbo_bill_student_live_uq": {
-          "name": "qbo_bill_student_live_uq",
-          "columns": [
-            {
-              "expression": "requirement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "student_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "state not in ('voided', 'refused') and student_id is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "qbo_bill_requirement_ix": {
-          "name": "qbo_bill_requirement_ix",
-          "columns": [
-            {
-              "expression": "requirement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "qbo_bill_family_id_ix": {
-          "name": "qbo_bill_family_id_ix",
-          "columns": [
-            {
-              "expression": "family_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "qbo_bill_student_id_ix": {
-          "name": "qbo_bill_student_id_ix",
-          "columns": [
-            {
-              "expression": "student_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "qbo_bill_state_ix": {
-          "name": "qbo_bill_state_ix",
-          "columns": [
-            {
-              "expression": "state",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "qbo_bill_requirement_id_requirement_id_fk": {
-          "name": "qbo_bill_requirement_id_requirement_id_fk",
-          "tableFrom": "qbo_bill",
-          "tableTo": "requirement",
-          "columnsFrom": [
-            "requirement_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "qbo_bill_family_id_family_id_fk": {
-          "name": "qbo_bill_family_id_family_id_fk",
-          "tableFrom": "qbo_bill",
-          "tableTo": "family",
-          "columnsFrom": [
-            "family_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "qbo_bill_student_id_student_id_fk": {
-          "name": "qbo_bill_student_id_student_id_fk",
-          "tableFrom": "qbo_bill",
-          "tableTo": "student",
-          "columnsFrom": [
-            "student_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "qbo_bill_amount": {
-          "name": "qbo_bill_amount",
-          "value": "\"qbo_bill\".\"amount_cents\" > 0 and \"qbo_bill\".\"amount_cents\" <= 1000000"
-        },
-        "qbo_bill_made": {
-          "name": "qbo_bill_made",
-          "value": "\"qbo_bill\".\"state\" not in ('made', 'being_voided') or \"qbo_bill\".\"invoice_qbo_id\" is not null"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.qbo_bill_check": {
-      "name": "qbo_bill_check",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "staff_user_id": {
-          "name": "staff_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "requirement_id": {
-          "name": "requirement_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "realm_id": {
-          "name": "realm_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "item_qbo_id": {
-          "name": "item_qbo_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount_cents": {
-          "name": "amount_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "due_on": {
-          "name": "due_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "count_from": {
-          "name": "count_from",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "payment_due_on": {
-          "name": "payment_due_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "read_at": {
-          "name": "read_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "found": {
-          "name": "found",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "qbo_bill_check_uq": {
-          "name": "qbo_bill_check_uq",
-          "columns": [
-            {
-              "expression": "staff_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "requirement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "qbo_bill_check_requirement_ix": {
-          "name": "qbo_bill_check_requirement_ix",
-          "columns": [
-            {
-              "expression": "requirement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "qbo_bill_check_staff_user_id_staff_user_id_fk": {
-          "name": "qbo_bill_check_staff_user_id_staff_user_id_fk",
-          "tableFrom": "qbo_bill_check",
-          "tableTo": "staff_user",
-          "columnsFrom": [
-            "staff_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "qbo_bill_check_requirement_id_requirement_id_fk": {
-          "name": "qbo_bill_check_requirement_id_requirement_id_fk",
-          "tableFrom": "qbo_bill_check",
-          "tableTo": "requirement",
-          "columnsFrom": [
-            "requirement_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.qbo_call_count": {
@@ -16325,6 +15935,19 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "last_tried_at": {
+          "name": "last_tried_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "try_uncounted": {
+          "name": "try_uncounted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",

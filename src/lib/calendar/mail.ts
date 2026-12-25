@@ -3,28 +3,27 @@
 // every guardian in the families an event is for. The queue is written in the cancel's or the change's own transaction
 // (./staff.ts), while the club allows email (`messages.email_allowed`, read again there) and the staff member left
 // "Email the families" ticked; the worker sends it a batch at each wake, as club messages' mail is sent
-// (src/lib/messages/mail.ts, whose tries and waits it shares). The mail says only what the event is: the same words to
+// (src/lib/messages/mail.ts; the tries and waits of both are src/lib/mail/queue.ts's). The mail says only what the event is: the same words to
 // every address, nothing of any family.
 import "server-only";
-import { and, asc, eq, exists, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { calendarMail, clubEvent, clubEventGroup, clubGroup, clubGroupMember, guardian, parent, student } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { env } from "@/env";
 import { clubEventCancelledMail, clubEventChangedMail, type ClubEventWords } from "@/lib/mail/messages";
 import { currentBrand, sendMail } from "@/lib/mail/send";
+import { startMailRun } from "@/lib/mail/queue";
 import { mailWorking } from "@/lib/mail/settings";
 import { messagesEmailAllowed } from "@/lib/settings/messages";
 import { clubToday, getClubSettings } from "@/lib/settings/club";
 import { guardianRowCounts, studentsRuleInForce } from "@/lib/parents/sessions";
-import { MESSAGE_MAIL_BATCH, MESSAGE_MAIL_TRIES, outageWaitMinutes } from "@/lib/messages/mail";
 import { clockOf } from "@/lib/volunteer/clock";
 import { clubEventMailFile, type MailFileEvent } from "./mail-file";
 import { groupCounts } from "./audience";
 import { isPast, whenWords } from "./rules";
 
 export const CALENDAR_MAIL_JOB = "calendar.mail";
-const REASON_MAX = 200;
 /** Only one wake sends at a time (club messages' own lock is 7461057). */
 const SEND_LOCK = 7461058;
 const ACTOR: Actor = { door: "system", id: null, label: "club calendar mail" };
@@ -160,7 +159,8 @@ const fileEvent = (e: EventRow): MailFileEvent => ({ id: e.id, revision: e.revis
  * and the row is dropped unsent. Only the events this address's families are for now (`reach`, the queue's own rule
  * read again: an event made for other groups since, a student moved, a guardian row closed or a person blocked takes
  * an event out). A cancel's email names those it cancelled whose last day hasn't passed; a change's, the event as it is
- * now, unless it has since been cancelled or its last day has passed.
+ * now, unless it has since been cancelled, its last day has passed, or its day, time and place are again what this
+ * address was last told (staff put the change back before the email went).
  */
 async function mailFor(row: Row, c: Ctx, reach: (eventId: string) => Promise<Set<string>>) {
   const ids: string[] = [];
@@ -174,14 +174,15 @@ async function mailFor(row: Row, c: Ctx, reach: (eventId: string) => Promise<Set
     const first = cancelled[0];
     if (!first) return null;
     const calendar = clubEventMailFile(cancelled.map(fileEvent), { cancelled: true, timeZone: c.timeZone, appUrl: c.appUrl, stamp: c.now });
-    return { purpose: "calendar_event_cancelled" as const, build: (to: string) => clubEventCancelledMail(c.brand, to, {
+    return { purpose: "calendar_event_cancelled" as const, told: null, build: (to: string) => clubEventCancelledMail(c.brand, to, {
       event: first.title, events: cancelled.map((e): ClubEventWords => ({ when: whenOf(e), place: e.place })), words: first.cancelWords, link, calendar }) };
   }
   const e = events[0];
   if (!e || e.cancelledAt) return null;
+  if (row.wasWhen === whenOf(e) && (row.wasPlace ?? "") === e.place) return null;
   const calendar = clubEventMailFile([fileEvent(e)], { cancelled: false, timeZone: c.timeZone, appUrl: c.appUrl, stamp: c.now });
   const was = row.wasWhen === null ? null : { when: row.wasWhen, place: row.wasPlace ?? "" };
-  return { purpose: "calendar_event_changed" as const, build: (to: string) => clubEventChangedMail(c.brand, to, {
+  return { purpose: "calendar_event_changed" as const, told: { wasWhen: whenOf(e), wasPlace: e.place }, build: (to: string) => clubEventChangedMail(c.brand, to, {
     event: e.title, now: { when: whenOf(e), place: e.place }, was, link, calendar }) };
 }
 
@@ -193,14 +194,15 @@ async function claim(id: string): Promise<Row | null> {
   return row ?? null;
 }
 
+/** When any email still queued about the same event last failed: what it says is the same for every address, so they take their turn together. */
+const eventLastTried = sql`(select max(t.last_tried_at) from calendar_mail t where t.event_id = ${calendarMail.eventId} and t.kind = ${calendarMail.kind} and t.status = 'queued')`;
+
 /**
  * One wake's share of the calendar's mail, while outgoing mail works and the club allows email (read again at each
- * wake: while it is off every queued email waits, unsent, undropped, its tries as they were). At most MESSAGE_MAIL_BATCH
- * emails that are due, oldest first, each read again before it is sent, with the events as they are then and only those
- * the address's families are for then (a cancel's
- * email of events all passed, or a change's of an event since cancelled or passed, is dropped unsent). Only a refusal of
- * the address counts a try, MESSAGE_MAIL_TRIES in all, then failed with its reason; a failure of the mail itself counts
- * none, ends the batch and puts every queued email off (5, 15, then 60 minutes, outageWaitMinutes()). Audited once per
+ * wake: while it is off every queued email waits, unsent, undropped, its tries as they were): the emails that are due, in
+ * turn, each read again before it is sent, with the events as they are then and only those the address's families are for
+ * then (one with nothing left to say is dropped unsent: mailFor()). The order, the batch, the tries and the waits are
+ * every queue's (startMailRun(), src/lib/mail/queue.ts). Audited once per
  * wake that sent or tried something, with counts, never an address. `now` is for tests.
  */
 export async function sendCalendarMail(now: Date = new Date()): Promise<{ sent: number; failed: number; retrying: number }> {
@@ -209,10 +211,8 @@ export async function sendCalendarMail(now: Date = new Date()): Promise<{ sent: 
   return db.transaction(async (lockTx) => {
     const [lock] = (await lockTx.execute(sql`select pg_try_advisory_xact_lock(${SEND_LOCK}) as locked`)) as unknown as { locked: boolean }[];
     if (!lock?.locked) return none;
-    const due = await db.select({ id: calendarMail.id }).from(calendarMail)
-      .where(and(eq(calendarMail.status, "queued"), or(isNull(calendarMail.nextTryAt), lte(calendarMail.nextTryAt, now))))
-      .orderBy(asc(calendarMail.createdAt), asc(calendarMail.id)).limit(MESSAGE_MAIL_BATCH);
-    if (!due.length) return none;
+    const run = await startMailRun(calendarMail, now, [eventLastTried, sql`${calendarMail.lastTriedAt}`]);
+    if (run.idle) return none;
     const [brand, club, today] = await Promise.all([currentBrand(), getClubSettings(), clubToday(now)]);
     const c: Ctx = { brand, timeZone: club.timeZone, appUrl: env.APP_URL.replace(/\/+$/, ""), today, now };
     // Who each event is for, read once a wake: the email names an event only to an address its families still are.
@@ -221,33 +221,19 @@ export async function sendCalendarMail(now: Date = new Date()): Promise<{ sent: 
       if (!audiences.has(eventId)) audiences.set(eventId, new Set(await recipients([eventId])));
       return audiences.get(eventId)!;
     };
-    let sent = 0, failed = 0, retrying = 0, refused = 0;
-    for (const { id } of due) {
+    for (const id of run.due) {
       const row = await claim(id);
       if (!row) continue;
       const m = await mailFor(row, c, reach);
-      if (!m) { await db.delete(calendarMail).where(and(eq(calendarMail.id, id), eq(calendarMail.status, "queued"))); continue; }
+      if (!m) { await run.drop(id); continue; }
       const out = await sendMail(m.build(row.address), { purpose: m.purpose, actor: ACTOR });
       if (out.ok) {
-        await db.update(calendarMail).set({ status: "sent", sentAt: new Date(), reason: null, nextTryAt: null }).where(eq(calendarMail.id, id));
-        sent++;
-        continue;
-      }
-      const reason = out.error.slice(0, REASON_MAX);
-      if (!out.recipientRefused) {
-        const until = new Date(now.getTime() + outageWaitMinutes(row, now) * 60_000);
-        await db.update(calendarMail).set({ reason }).where(eq(calendarMail.id, id));
-        await db.update(calendarMail).set({ nextTryAt: sql`greatest(${calendarMail.nextTryAt}, ${until.toISOString()}::timestamptz)` }).where(eq(calendarMail.status, "queued"));
-        retrying++;
-        break;
-      }
-      const [tried] = await db.update(calendarMail).set({ tries: sql`${calendarMail.tries} + 1`, reason })
-        .where(eq(calendarMail.id, id)).returning({ tries: calendarMail.tries });
-      const last = (tried?.tries ?? MESSAGE_MAIL_TRIES) >= MESSAGE_MAIL_TRIES;
-      if (last) await db.update(calendarMail).set({ status: "failed" }).where(eq(calendarMail.id, id));
-      if (last) failed++; else retrying++;
-      if (++refused >= 2 && sent === 0) break;
+        // Changed again while this one was going: the email that took its place says what this address has just been told.
+        if (!(await run.went(id)) && m.told) await db.update(calendarMail).set(m.told)
+          .where(and(eq(calendarMail.eventId, row.eventId), eq(calendarMail.kind, "changed"), eq(calendarMail.address, row.address), eq(calendarMail.status, "queued")));
+      } else if (await run.didntGo(row, out)) break;
     }
+    const { sent, failed, retrying } = await run.end();
     if (sent + failed + retrying > 0) {
       await writeAudit({ actor: ACTOR, action: "calendar.mail.sent", targetType: "calendar_mail", after: { sent, failed, retrying } });
     }
