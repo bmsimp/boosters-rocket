@@ -163,6 +163,8 @@ volumes:
     await s.ready();
     expect(Number(s.sql("show server_version_num").stdout.trim())).toBeGreaterThanOrEqual(180000);
     expect(s.sql("select count(*), max(body) from family_note").stdout.trim()).toBe("250|note 99");
+    // Every database of the new server, the ones a developer's tests are made from too, in UTF-8 and the image's locale.
+    expect(s.sql("select distinct concat_ws(':', pg_encoding_to_char(encoding), datcollate, datctype) from pg_database").stdout.trim()).toBe("UTF8:en_US.utf8:en_US.utf8");
     expect(s.docker(["run", "--rm", "--network", "none", "-v", `${s.oldVolume}:/d:ro`, "--entrypoint", "cat", NEW_IMAGE, "/d/PG_VERSION"]).stdout.trim()).toBe("16");
     expect(s.guardState()).toMatch(/ same=yes .* newdata=yes moved=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
   });
@@ -371,6 +373,7 @@ volumes:
     expect(Number(s.sql("show server_version_num", "postgres").stdout.trim())).toBeGreaterThanOrEqual(180000);
     expect(s.sql("select string_agg(datname || ':' || pg_get_userbyid(datdba), ',' order by datname) from pg_database where not datistemplate", "postgres").stdout.trim())
       .toBe("booster:booster,documenso:documenso,postgres:postgres");
+    expect(s.sql("select distinct concat_ws(':', pg_encoding_to_char(encoding), datcollate, datctype) from pg_database", "postgres").stdout.trim()).toBe("UTF8:en_US.utf8:en_US.utf8");
     expect(login("booster", PASSWORDS.PORTAL_DB_PASSWORD, "booster", "select count(*) || '|' || pg_get_userbyid(c.relowner) from family_note, pg_class c where c.relname = 'family_note' group by c.relowner").stdout.trim()).toBe("120|booster");
     expect(login("documenso", PASSWORDS.DOCUMENSO_DB_PASSWORD, "documenso", `select count(*) from "Envelope"`).stdout.trim()).toBe("30");
     expect(login("documenso", PASSWORDS.DOCUMENSO_DB_PASSWORD, "booster", "select 1").status).not.toBe(0);

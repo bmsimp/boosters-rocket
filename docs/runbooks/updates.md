@@ -56,7 +56,8 @@ them.
 
 1. `docker compose ps`: `app` (and `documenso`, with forms) say `healthy`, `migrate` says `Exited (0)`. If `migrate` failed,
    `docker compose logs migrate` says why, and the app was not started on a database it couldn't bring up to date.
-   One reason is the backup check, below. Another is a change the database refuses: the log shows a line starting
+   One reason is the backup check, below. One is a database in an old text format ("made in an old text format
+   (SQL_ASCII)"): follow [Converting an old database to UTF-8](#converting-an-old-database-to-utf-8). Another is a change the database refuses: the log shows a line starting
    "migration failed: Failed query", followed by the change itself, in which you'll find the words "Migration ...
    stopped, and changed nothing", and then a line starting "the database said:" with the reason and how many rows it
    is about. `docker compose logs db` shows the same reason as an `ERROR:` line. Every change of one update is made
@@ -185,6 +186,64 @@ MIGRATE_WITHOUT_RECENT_BACKUP=yes docker compose up -d
 
 Use it only for that one start, on the command line. Never put `MIGRATE_WITHOUT_RECENT_BACKUP` in `.env`: it would
 switch the check off for every update after this one.
+
+## Converting an old database to UTF-8
+
+Some installations' databases were made in an old text format, SQL_ASCII: those first started, or moved to Postgres 18,
+between 2026-11-17 and the release that fixed it. New versions need UTF-8. On such a database the `migrate` step
+changes nothing, the portal doesn't start, and `docker compose logs migrate` says it `was made in an old text format
+(SQL_ASCII)`. A backup and a restore convert it, once, and keep everything. The portal and Documenso are away
+meanwhile: allow half an hour, and pick a quiet time.
+
+Do this with the new version's files checked out (part 2a or 2b, step 1): an older version's restore doesn't convert. The
+commands run in `~/booster-rocket/deploy`; add the `-f` files you start the installation with.
+
+1. See the format of each database:
+   ```bash
+   docker compose exec db psql -U postgres -Atc "select datname, pg_encoding_to_char(encoding) from pg_database where datname in ('booster', 'documenso')"
+   ```
+   `UTF8` needs nothing. Go on for each that says `SQL_ASCII`: `booster` is the portal's, and `documenso` is there only
+   with forms.
+2. Stop everything that uses the databases, leaving the database running, so that nothing is done after the backup and
+   lost (leave out `documenso` if you don't have it):
+   ```bash
+   docker compose stop app worker documenso backup
+   ```
+3. Back up the databases, and note the file names it prints:
+   ```bash
+   docker compose run --rm backup --now
+   ```
+   This backup is the way back. The nightly backups remove old files, so copy it to a folder of its own and keep it
+   until the club has used the converted portal for a few weeks. With the folder `BACKUP_DIR` names in `deploy/.env`:
+   ```bash
+   mkdir -p -m 700 ~/booster-rocket-before-utf8
+   cp -p <BACKUP_DIR>/<booster-rocket file> <BACKUP_DIR>/<documenso file> ~/booster-rocket-before-utf8/
+   ```
+4. Restore the portal's database from that backup. The restored one is always UTF-8:
+   ```bash
+   docker compose run --rm --entrypoint bash backup /opt/booster-rocket/scripts/restore.sh /backups/<booster-rocket file> booster --replace --owner booster
+   ```
+   It says `Restored ... into the database booster (<number> tables, owned by booster), replacing what was there.`
+5. If `documenso` said `SQL_ASCII`, restore it the same way:
+   ```bash
+   docker compose run --rm --entrypoint bash backup /opt/booster-rocket/scripts/restore.sh /backups/<documenso file> documenso --replace --owner documenso
+   ```
+6. Make a new backup. The restored database only knows of one from before it was made, which the
+   [backup check](#when-the-start-stops-for-a-backup) would usually refuse:
+   ```bash
+   docker compose run --rm backup --now
+   ```
+7. Start the portal the way you always do, for example `docker compose up -d`. The update goes on from where it stopped.
+8. Check it: the command of step 1 says `UTF8` for each, and then part 3. Look at a name with an accent, if the club has
+   one: it reads as it did.
+
+If a restore says `The backup didn't load`, that database was left as it was and nothing is lost. The lines above it say
+why: `invalid byte sequence for encoding "UTF8"` means some text in it isn't valid UTF-8, which someone has to
+put right first. Run the version you had ([Going back](#going-back)) and report those lines.
+
+The server itself still makes new databases in SQL_ASCII unless told otherwise. The portal's own steps always ask for
+UTF-8; if you make a database by hand, do as [Documenso's runbook](documenso.md#forms-on-an-installation-that-started-without-them)
+does.
 
 ## A parent's new sign-in email while the update starts
 
@@ -325,6 +384,8 @@ If the move stops with a message, or is cut off (a closed window, a power cut), 
 done where the portal could see it: until a move has finished, a start is refused with a message that says so. Read
 the message, put right what it names, and run step 2 again: it starts again from the Postgres 16 data. Run it once
 more after it has finished and it says the data was already moved, and changes nothing.
+
+The databases on Postgres 18 are made in UTF-8, so a move made with this version needs no conversion afterwards.
 
 The database roles' passwords on Postgres 18 are the ones in `deploy/.env` when the move runs. If you ever changed one
 in Postgres ([first install](first-install.md)), the same password must be in `deploy/.env`, as that section says.

@@ -19,6 +19,11 @@ describe("the migrate step's backup check", () => {
   it("is in the image beside the migrator", () => {
     expect(dockerfile).toMatch(/COPY scripts\/migrate\.mjs scripts\/backup-check\.mjs [^\n]* \.\/scripts\//);
   });
+  it("names a section of the updates runbook that exists, for a database that isn't UTF-8", () => {
+    const said = /follow \\"([^"\\]+)\\" in (docs\/runbooks\/[\w-]+\.md)\./.exec(readFileSync("scripts/migrate.mjs", "utf8"))!;
+    expect(said.slice(1)).toEqual(["Converting an old database to UTF-8", "docs/runbooks/updates.md"]);
+    expect(readFileSync(said[2]!, "utf8")).toContain(`\n## ${said[1]}\n`);
+  });
   it("runs in deploy/'s migrate service, with the one-start override passed through and empty unless given", () => {
     const migrate = service(deploy, "migrate");
     expect(migrate).toContain('command: ["node", "tools/scripts/migrate.mjs", "--backup-check"]');

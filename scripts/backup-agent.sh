@@ -292,11 +292,12 @@ do_upload() {
   fi
 }
 
-# Loads one dump into <target>_restoring, owned by <owner>, closed to other roles. 0 when all of it loaded.
+# Loads one dump into <target>_restoring, owned by <owner>, closed to other roles, and always UTF-8 in the locale a new
+# installation has, as scripts/restore.sh does. 0 when all of it loaded.
 load_beside() {
   local file="$1" target="$2" owner="$3" staging="${2}_restoring"
   server "drop database if exists \"$staging\"" >/dev/null || return 1
-  server "create database \"$staging\" owner \"$owner\"" >/dev/null || return 1
+  server "create database \"$staging\" owner \"$owner\" template template0 encoding 'UTF8' locale_provider libc locale 'en_US.utf8'" >/dev/null || return 1
   server "revoke all on database \"$staging\" from public" >/dev/null || return 1
   pg_in pg_restore "${CONN[@]}" -d "$staging" --no-owner --no-acl --role="$owner" --exit-on-error --single-transaction < "$file" >/dev/null 2>&1
 }

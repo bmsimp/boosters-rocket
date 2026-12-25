@@ -463,7 +463,7 @@ PIN (https://developers.cloudflare.com/cloudflare-one/integrations/identity-prov
    | Code | Meaning | What to do |
    |---|---|---|
    | 2 | Refused: local changes, `.env.poc` missing, not mode 600 or without an `APP_URL` line, or another deploy is running; or the database must first be moved to a new Postgres (the message says so, and the running site was left alone); or `--rollback` found the database newer than the previous image, or couldn't tell | Read the message; fix; run again. For the move: [Moving the database to Postgres 18](#moving-the-database-to-postgres-18). For `--rollback`: step 4 |
-   | 3 | Migrations failed; running app untouched | Read the migrate output above the message; check `DB_PASSWORD` (end of section 2). If it says `dependency failed to start: container booster-rocket-db-1 is unhealthy` on the first deploy of the commit that moves to Postgres 18, the old copy of `deploy.sh` replaced the database before it found out: the site is down and the database refuses to start, and nothing is lost. Follow [Moving the database to Postgres 18](#moving-the-database-to-postgres-18) from step 4 |
+   | 3 | Migrations failed; running app untouched | Read the migrate output above the message; if it says the database `was made in an old text format (SQL_ASCII)`, follow [Converting the database to UTF-8](#converting-the-database-to-utf-8); check `DB_PASSWORD` (end of section 2). If it says `dependency failed to start: container booster-rocket-db-1 is unhealthy` on the first deploy of the commit that moves to Postgres 18, the old copy of `deploy.sh` replaced the database before it found out: the site is down and the database refuses to start, and nothing is lost. Follow [Moving the database to Postgres 18](#moving-the-database-to-postgres-18) from step 4 |
    | 4 | App did not become healthy in time | `docker logs booster-rocket-app`. To go back, do what the message says: `scripts/poc/deploy.sh --rollback` when the deploy changed nothing in the database, or else a restore of the backup it names, then `--rollback` (step 4) |
    | 5 | Nothing to roll back to | None (nothing was changed) |
    | 6 | `git pull` failed | Check network and SSH key; nothing was changed |
@@ -608,6 +608,38 @@ move was made and the newest record in each copy:
   docker compose -f docker-compose.poc.yml --env-file .env.poc up -d db
   BR_DB_CONTAINER=booster-rocket-db-1 scripts/restore.sh ~/booster-rocket-moving-to-postgres-18/postgres-18-before-again/<booster-rocket file> booster --replace
   ```
+
+### Converting the database to UTF-8
+
+A database made by the proof of concept's Postgres 18 between 2026-11-17 and the fix of issue #502 is likely in
+SQL_ASCII, which new versions refuse: `scripts/poc/deploy.sh` stops with code 3, the lines above `Migrations failed`
+say the database `was made in an old text format (SQL_ASCII)`, and the running app is left alone. It is converted as a
+club's is ([updates](updates.md#converting-an-old-database-to-utf-8)), with these commands, on the owner's word, from
+`~/booster-rocket` with the new version's files (that deploy pulled them). There is no Documenso here.
+
+1. See the format; `UTF8` needs nothing:
+   ```bash
+   docker compose -f docker-compose.poc.yml --env-file .env.poc exec -T db psql -U booster -d booster -Atc "show server_encoding"
+   ```
+2. Stop what uses the database, so that nothing is done after the backup and lost:
+   ```bash
+   docker compose -f docker-compose.poc.yml --env-file .env.poc stop app worker backup
+   ```
+3. Back it up into a folder of its own, which the nightly backups never clear. It is the way back: keep it.
+   ```bash
+   scripts/backup.sh ~/booster-rocket-before-utf8
+   ```
+4. Restore it, which makes it UTF-8 and keeps its owner:
+   ```bash
+   scripts/restore.sh ~/booster-rocket-before-utf8/<the file it names> booster --replace
+   ```
+   If it says `The backup didn't load`, the database was left as it was: start the site again with
+   `docker compose -f docker-compose.poc.yml --env-file .env.poc up -d --no-deps app worker backup`, and report the lines above it.
+5. Deploy (step 1 of this section). It makes the new backup itself, migrates and starts everything:
+   ```bash
+   scripts/poc/deploy.sh
+   ```
+6. Check: the command of step 1 says `UTF8`, and **Health** reads as before. Record the date and the commit in section 11.
 
 ## 9. The test checklist
 
