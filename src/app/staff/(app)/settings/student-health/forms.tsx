@@ -22,6 +22,17 @@ function usePress(atHead = false) {
   return { answer, pending, press };
 }
 
+/**
+ * The ticks, kept for the stored list they were drawn from (`seen`, sent with them): once the page brings another list
+ * they start again from it. Only the ticks do, so the answer, and a date already picked, stay.
+ */
+function useTicks(people: ReaderChoice[]) {
+  const seen = people.filter((p) => p.reader).map((p) => p.id), list = [...seen].sort().join();
+  const [ticked, setTicked] = useState(seen), [drawnFrom, setDrawnFrom] = useState(list);
+  if (drawnFrom !== list) { setDrawnFrom(list); setTicked(seen); }
+  return { seen, ticked, setTicked };
+}
+
 function Readers({ people, ticked, setTicked }: { people: ReaderChoice[]; ticked: string[]; setTicked: (ids: string[]) => void }) {
   return (
     <div>
@@ -42,9 +53,9 @@ const DateInput = ({ days, value, set }: { days: Days; value: string; set: (v: s
 export function TurnOnForm({ people, days, questions }: { people: ReaderChoice[]; days: Days; questions: ReactNode }) {
   const { answer, pending, press } = usePress(true);
   const [lawyer, setLawyer] = useState(false), [day, setDay] = useState("");
-  const [ticked, setTicked] = useState(people.filter((p) => p.reader).map((p) => p.id));
+  const { seen, ticked, setTicked } = useTicks(people);
   return (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); press(() => turnOnHealthAction(lawyer, day, ticked)); }}>
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); press(() => turnOnHealthAction(lawyer, day, ticked, seen)); }}>
       <div>
         <Checkbox id="health-lawyer" label="A lawyer has answered the club's questions about keeping health details." checked={lawyer} onChange={(e) => setLawyer(e.target.checked)} />
         {questions}
@@ -59,9 +70,9 @@ export function TurnOnForm({ people, days, questions }: { people: ReaderChoice[]
 
 export function ReadersForm({ people }: { people: ReaderChoice[] }) {
   const { answer, pending, press } = usePress();
-  const [ticked, setTicked] = useState(people.filter((p) => p.reader).map((p) => p.id));
+  const { seen, ticked, setTicked } = useTicks(people);
   return (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); press(() => changeHealthReadersAction(ticked)); }}>
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); press(() => changeHealthReadersAction(ticked, seen)); }}>
       <Readers people={people} ticked={ticked} setTicked={setTicked} />
       <ActionOutcome state={answer} />
       <div className="row-actions"><Button type="submit" size="lg" busy={pending}>{pending ? "Saving…" : "Save who can read them"}</Button></div>
