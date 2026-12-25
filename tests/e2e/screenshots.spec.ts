@@ -2170,7 +2170,7 @@ test("a discount code through QuickBooks, for the owner to look at", async ({ pa
     await page.emulateMedia({ colorScheme: "light" });
 
     await sql`INSERT INTO store_order (id, family_id, placed_by, source, state, total_cents, code_id, code_words, discount_cents, pay_plugin, provider_ref, pay_url, created_at)
-      VALUES (${order}, ${own!.family_id}, ${own!.placed_by}, 'portal', 'waiting', 3100, ${five}, 'SHIRT5', 500, 'quickbooks', ${order}, 'https://connect.intuit.com/t/scs-v1-picture', now())`;
+      VALUES (${order}, ${own!.family_id}, ${own!.placed_by}, 'portal', 'waiting', ${3600 - 500}, ${five}, 'SHIRT5', 500, 'quickbooks', ${order}, 'https://connect.intuit.com/t/scs-v1-picture', now())`;
     await sql`INSERT INTO store_order_line (order_id, option_id, item_name, option_name, for_name, quantity, price_cents)
       VALUES (${order}, ${E2E_STORE.shirtYouthL}, 'Marching band T-shirt', 'Youth L', 'The family', 2, 1800)`;
     await page.goto(`/store/orders/${order}`);
