@@ -53,8 +53,8 @@ describe("a guardian who can no longer sign for the family", () => {
     expect(await requestNow(anaSigned)).toMatchObject({ state: "waiting", documentId: "envelope_signed" });
     expect(await requestNow(complete)).toMatchObject({ state: "complete", documentId: "envelope_done" });
     expect(await requestNow(meiOnly)).toMatchObject({ state: "waiting", documentId: "envelope_mei" });
-    const withdrawn = (await db.select().from(formWithdrawal)).map((w) => ({ documentId: w.documentId, anySigned: w.anySigned })).sort((a, b) => a.documentId.localeCompare(b.documentId));
-    expect(withdrawn).toEqual([{ documentId: "envelope_any", anySigned: false }, { documentId: "envelope_every", anySigned: true }]);
+    const withdrawn = (await db.select().from(formWithdrawal)).map((w) => ({ documentId: w.documentId, anySigned: w.anySigned, reason: w.reason })).sort((a, b) => a.documentId.localeCompare(b.documentId));
+    expect(withdrawn).toEqual([{ documentId: "envelope_any", anySigned: false, reason: "signer_gone" }, { documentId: "envelope_every", anySigned: true, reason: "signer_gone" }]);
     const gone = await audits("forms.request.signer_gone");
     expect(gone.map((a) => a.targetId).sort()).toEqual([waitingOnAna, meiSigned].sort());
     expect(gone[0]!.after).toMatchObject({ parentId: ana.id, reason: "blocked" });

@@ -256,7 +256,7 @@ describe("signing a form", () => {
     expect((await requestNow(id)).documentId).toBe(documentId);
     await db.update(signatureRequest).set({ checkedAt: new Date(Date.now() - 25 * 60 * 60_000) }).where(eq(signatureRequest.id, id));
     expect((await open(ctx, id)).step).toMatchObject({ kind: "read" });
-    expect(await db.select().from(formWithdrawal)).toMatchObject([{ documentId, anySigned: false }]);
+    expect(await db.select().from(formWithdrawal)).toMatchObject([{ documentId, anySigned: false, reason: "signed_in_portal" }]);
     expect((await audits("form.document.withdraw"))[0]!.after).toMatchObject({ later: true });
   });
 
@@ -599,7 +599,19 @@ describe("a form's document is never lost track of", () => {
     expect(open.view.step).toEqual({ kind: "unavailable" });
     expect(open.view.signers).toEqual([]);
     expect(await requestNow(open.id)).toMatchObject({ state: "not_opened", documentId: null, signers: [] });
-    expect(await db.select({ documentId: formWithdrawal.documentId, anySigned: formWithdrawal.anySigned }).from(formWithdrawal)).toEqual([{ documentId: open.document.id, anySigned: true }]);
+    expect(await db.select({ documentId: formWithdrawal.documentId, anySigned: formWithdrawal.anySigned, reason: formWithdrawal.reason }).from(formWithdrawal)).toEqual([{ documentId: open.document.id, anySigned: true, reason: "student_moved" }]);
+
+    // Its other guardian there, who had not signed, isn't this family's either: the student moved, and nobody was removed.
+    await resetDb(); stub.reset();
+    const { ctx } = await scene({ signers: "every", roles: 2 }), other = await secondGuardian();
+    const id = await requestIdFor(ctx, FAMILY_A.students[0]!.qboId);
+    tokenIn(await agreeAndOpen(ctx, id));
+    stub.sign(stub.documentFor(id)!.id, FAMILY_A.parent.email);
+    const third = ctxOf((await seedParentIn({ familyQboId: FAMILY_A.family.qboId, name: "Alva Alderquist", email: "alva.alderquist@family-a.example" })).identity);
+    await db.update(signatureRequest).set({ state: "not_opened", documentId: null, documentStatus: null, signers: [] }).where(eq(signatureRequest.id, id));
+    for (const old of [ctx, other]) await db.delete(guardian).where(and(eq(guardian.parentId, old.parentId), eq(guardian.familyId, old.familyId)));
+    expect((await agreeAndOpen(third, id)).step).toEqual({ kind: "unavailable" });
+    expect(await db.select({ reason: formWithdrawal.reason }).from(formWithdrawal)).toEqual([{ reason: "student_moved" }]);
 
     await resetDb(); stub.reset();
     const done = await signedElsewhere(true);
@@ -819,8 +831,8 @@ describe("a guardian removed or blocked while their form is being made", () => {
       expect(await audits("form.document.recover")).toEqual([]);
       expect(stub.apiCalls("/envelope/use")).toHaveLength(1); // nothing new made
       expect(stub.apiCalls("/envelope/delete")).toEqual([]); // it holds a signature: the worker cancels it
-      expect(await db.select({ documentId: formWithdrawal.documentId, anySigned: formWithdrawal.anySigned }).from(formWithdrawal))
-        .toEqual([{ documentId: document.id, anySigned: true }]);
+      expect(await db.select({ documentId: formWithdrawal.documentId, anySigned: formWithdrawal.anySigned, reason: formWithdrawal.reason }).from(formWithdrawal))
+        .toEqual([{ documentId: document.id, anySigned: true, reason: "signer_gone" }]);
       const gone = (await audits("forms.request.signer_gone")).filter((a) => (a.after as { reason?: string } | null)?.reason === "gone_before_taken_up");
       expect(gone).toHaveLength(1);
       expect(gone[0]).toMatchObject({ door: "parent", actorId: ctx.parentId, targetId: id });

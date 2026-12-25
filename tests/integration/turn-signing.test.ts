@@ -122,7 +122,7 @@ describe("refused while something is half done", () => {
     await db.update(signatureRequest).set({ signedIn: "documenso", documentId: "envelope_begun" }).where(eq(signatureRequest.id, id));
     expect(await turnOffSigning("documenso", op())).toMatchObject({ ok: false, blockers: [{ key: "withdrawing" }] });
     expect(await requestNow(id)).toMatchObject({ state: "not_opened", documentId: null, signedIn: null });
-    expect(await db.select().from(formWithdrawal)).toMatchObject([{ signedIn: "documenso", documentId: "envelope_begun", anySigned: false }]);
+    expect(await db.select().from(formWithdrawal)).toMatchObject([{ signedIn: "documenso", documentId: "envelope_begun", anySigned: false, reason: "never_finished" }]);
     expect(await audits("form.document.withdraw")).toMatchObject([{ targetId: id }]);
     // One an open holds at this moment is that open's to finish.
     await db.delete(formWithdrawal);
@@ -141,7 +141,7 @@ describe("a form the club no longer asks for", () => {
     expect(await signingBlockers("documenso")).toEqual([]); // the button is drawn
     expect(await turnOffSigning("documenso", op())).toMatchObject({ ok: false, blockers: [{ key: "withdrawing" }] });
     expect(await requestNow(id)).toMatchObject({ state: "not_opened", documentId: null });
-    expect(await db.select().from(formWithdrawal)).toMatchObject([{ documentId: "envelope_lastyear", anySigned: false }]);
+    expect(await db.select().from(formWithdrawal)).toMatchObject([{ documentId: "envelope_lastyear", anySigned: false, reason: "not_asked_for" }]);
     expect(await audits("form.document.withdraw")).toMatchObject([{ targetId: id }]);
     await db.delete(formWithdrawal); // the worker has withdrawn it
     expect((await turnOffSigning("documenso", op())).ok).toBe(true);

@@ -14,9 +14,10 @@ vi.mock("@/plugins/outside-calendars/fetch", () => ({ fetchCalendar: async (a: s
 import { asParent, asStaff, pageOutcome, renderPage, type Page } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
 import { eq } from "drizzle-orm";
-import { jobRun, outsideCalendar, qboConnection, setting } from "@/lib/db/schema";
+import { formWithdrawal, jobRun, outsideCalendar, qboConnection, setting } from "@/lib/db/schema";
 import { BUYOUT_CHECK_MARK } from "@/lib/jobs/marks";
 import { runDueJobs } from "@/lib/jobs/runner";
+import { runEvidenceJob } from "@/lib/signed-forms/evidence-job";
 import { healthReport } from "@/lib/health/report";
 import { TOKEN_JOB } from "@/plugins/quickbooks/worker-jobs";
 import { ROSTER_JOB } from "@/plugins/quickbooks/books/refresh";
@@ -47,7 +48,8 @@ import { calendarSources } from "@/plugins";
 import { HIDDEN_WORDS, pluginsAre, seedOutsideCalendars, SHOWN } from "../helpers/outside-calendars";
 import { accountingOff, resetDb, seedStaff } from "../helpers/db";
 import { FAMILY_A, seedTwoFamilies } from "../helpers/parent";
-import { documensoOn } from "../helpers/forms";
+import { startDocumensoStub } from "../helpers/documenso-stub";
+import { connectForms, documensoOn } from "../helpers/forms";
 import { seedQueued } from "../helpers/roster-writes";
 import { recordOfCustomer } from "../helpers/app-records";
 import { startQboStub, seedConnected, fznCompany, type QboStub } from "../helpers/qbo-stub";
@@ -178,6 +180,23 @@ describe("the worker", () => {
     await seedConnected(stub);
     expect((await runDueJobs()).ran).toEqual([{ job: TOKEN_JOB, ok: true }, { job: ROSTER_JOB, ok: true }]);
     expect(stub.tokenCalls()).toHaveLength(1);
+  });
+});
+
+describe("Documenso", () => {
+  it("is asked nothing about a document still to withdraw while it is off, and the document waits, no try counted", async () => {
+    const documenso = await startDocumensoStub();
+    try {
+      await connectForms(documenso);
+      await db.insert(formWithdrawal).values({ signedIn: "documenso", documentId: "envelope_waiting1", anySigned: false, reason: "signer_gone" });
+      await pluginsAre("quickbooks");
+      await runEvidenceJob();
+      expect(documenso.calls).toEqual([]);
+      expect(await db.select().from(formWithdrawal)).toMatchObject([{ documentId: "envelope_waiting1", tries: 0 }]);
+      await pluginsAre("quickbooks", "documenso");
+      await runEvidenceJob();
+      expect(documenso.calls.length).toBeGreaterThan(0);
+    } finally { await documenso.close(); }
   });
 });
 

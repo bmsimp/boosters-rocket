@@ -514,7 +514,7 @@ describe("a student moved to another family", () => {
     // Its evidence names the new family's record now; its own copies of the QuickBooks ids stay as they were stored.
     expect((await db.select().from(signedFormEvidence).where(eq(signedFormEvidence.id, a.forms!.evidence.id)))[0]).toMatchObject({ familyId: await familyRecord(FAMILY_B.family.qboId),
       studentId: await studentRecord(s2.qboId), familyQboId: FAMILY_A.family.qboId, subjectQboId: s2.qboId });
-    expect((await db.select().from(formWithdrawal)).map((w) => [w.documentId, w.anySigned]).sort()).toEqual([["envelope_alderquistdeclined", false], ["envelope_alderquistother", true], ["envelope_alderquistsigned", true]]);
+    expect((await db.select().from(formWithdrawal)).map((w) => [w.documentId, w.anySigned, w.reason]).sort()).toEqual([["envelope_alderquistdeclined", false, "student_moved"], ["envelope_alderquistother", true, "student_moved"], ["envelope_alderquistsigned", true, "student_moved"]]);
     expect(await audits("forms.request.moved")).toHaveLength(4);
     // A's parent no longer reaches the moved form; the worker withdraws the documents (gone already here) and clears the queue.
     expect(await findMySignedPdf({ ...a.identity, ip: null }, a.forms!.ids.complete)).toBeNull();

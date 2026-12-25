@@ -476,9 +476,10 @@ Here only while the club keeps them (Settings, **Student health details**), or w
 - **"Needs attention"**, "The last backup is more than 2 days old." The nightly backup stopped working:
   `docker compose logs backup` has the reason (exit code 3, a database didn't answer; 2, the folder or a setting is
   wrong; 4, the backup failed and nothing was kept). If the host's own scheduler runs the backups, check its log.
-- **"Documenso's database wasn't part of this backup"**: the backup ran without Documenso's database. With this
-  installation that means `BR_DOCUMENSO_DB_NAME` was changed, or the backup ran from somewhere else; with forms signed in
-  Documenso, put it back so both are backed up.
+- **"Documenso's database wasn't part of this backup"**: normal without Documenso
+  ([backups](backups.md#what-a-backup-is-and-what-else-to-keep)). With forms signed in Documenso, it means
+  `DOCUMENSO_DB_PASSWORD` is empty in `deploy/.env` and this server has no `documenso` database, or the backup ran from
+  somewhere else: if Documenso keeps its database on another server, back it up there.
 
 ## Backup service
 

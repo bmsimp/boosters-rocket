@@ -5,6 +5,7 @@ import "server-only";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { duesPayment, duesPaymentLine } from "@/lib/db/schema";
+import type { SubjectId } from "@/lib/seasons/progress";
 import { subjectOf } from "@/lib/seasons/season-rows";
 import { cameInShort, serviceNameOf } from "./looks";
 import { lineWords } from "./rules";
@@ -13,7 +14,7 @@ import { lineWords } from "./rules";
 export type PaidOnLine = { id: string; service: string; cents: number; refundedCents: number; at: string };
 /** The payment under way on a line. `others`: what else it is for, which closes with it. */
 export type UnderWay = { id: string; service: string; how: "open" | "clearing" | "short"; takenCents: number; totalCents: number; others: string[]; /** Whose it is: a student may have moved to another family since. */ familyId: string };
-export type OnLine = { paid: PaidOnLine[]; underWay: UnderWay | null };
+export type OnLine = { subjectId: SubjectId; paid: PaidOnLine[]; underWay: UnderWay | null };
 
 /** What was paid online on a line and not given back. */
 export const paidCentsOf = (on: OnLine | null): number => (on?.paid ?? []).reduce((n, p) => n + p.cents - p.refundedCents, 0);
@@ -27,7 +28,7 @@ export async function duesOnRequirement(requirementId: string, tx?: Tx): Promise
   const beside = underWay.length === 0 ? [] : await q.select().from(duesPaymentLine).where(inArray(duesPaymentLine.paymentId, underWay)).orderBy(asc(duesPaymentLine.position));
   const out = new Map<string, OnLine>();
   for (const { line, payment: p } of rows) {
-    const key = String(subjectOf(line)), on = out.get(key) ?? { paid: [], underWay: null }, service = serviceNameOf(p.plugin);
+    const subjectId = subjectOf(line), key = String(subjectId), on = out.get(key) ?? { subjectId, paid: [], underWay: null }, service = serviceNameOf(p.plugin);
     if (p.state === "paid") on.paid.push({ id: p.id, service, cents: line.cents, refundedCents: line.refundedCents, at: p.paidAt!.toISOString() });
     else on.underWay = { id: p.id, service, how: cameInShort(p) ? "short" : p.state === "clearing" ? "clearing" : "open", takenCents: p.takenCents ?? 0, totalCents: p.totalCents, familyId: String(p.familyId),
       others: beside.filter((l) => l.paymentId === p.id && l.id !== line.id).map((l) => lineWords(l.title, l.forName)) };

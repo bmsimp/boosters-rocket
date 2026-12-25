@@ -77,6 +77,9 @@ function codeFor(status: number): DocumensoErrorCode {
   if (status === 401 || status === 403) return "unauthorized";
   if (status === 404) return "not_found";
   if (status === 429) return "rate_limited";
+  // A proxy in front of Documenso speaking for it: stopped, or too slow. A 503 stays "server": Documenso's own health check answers it.
+  if (status === 502) return "unreachable";
+  if (status === 504) return "timeout";
   return status >= 500 ? "server" : "refused";
 }
 
