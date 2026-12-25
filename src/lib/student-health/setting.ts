@@ -61,6 +61,7 @@ async function setReaders(tx: Tx, raw: { ticked: unknown; seen: unknown }, op: H
     .where(inArray(staffUser.id, [...new Set([...ids, ...(await readerIds(tx)), op.staffUserId])])).orderBy(asc(staffUser.id)).for("share");
   const listed = new Set(await readerIds(tx)); // read again: a turn-off this waited for has taken its person off
   const people = rows.filter((p) => p.status === "active").map((p) => ({ id: p.id, name: p.name || p.email, reader: listed.has(p.id) })).sort((x, y) => x.name.localeCompare(y.name));
+  if (!people.some((p) => p.id === op.staffUserId)) throw new Refused(NOT_FROM_PAGE); // the Admin who pressed was turned off meanwhile
   const now = people.filter((p) => p.reader);
   if (now.length !== seen.size || now.some((p) => !seen.has(p.id))) throw new Refused(READERS_CHANGED, true);
   if ([...ids].some((id) => !people.some((p) => p.id === id))) throw new Refused("Someone you ticked isn't active staff any more. Reload the page and tick them again.");

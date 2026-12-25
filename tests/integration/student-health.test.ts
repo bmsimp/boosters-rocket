@@ -245,12 +245,12 @@ describe("the list of readers, changed by two people at once", () => {
 
   it("a save that waited behind a reader's sign-in being turned off is refused, and they aren't on the list", async () => {
     await healthSwitchedOn();
-    /** A save pressed while the turn-off is under way: it has to wait for it, and answers once it is done. */
-    const behind = async (save: () => Promise<{ ok: boolean }>) => {
+    /** A save pressed while `who` is being turned off: it has to wait for that, and answers once it is done. */
+    const behind = async (save: () => Promise<{ ok: boolean }>, who = reader.id) => {
       let answered = false, said: Promise<{ ok: boolean }> | undefined;
       await db.transaction(async (tx) => {
-        await tx.update(staffUser).set({ status: "disabled" }).where(eq(staffUser.id, reader.id)); // as setStaffStatus() does
-        await dropHealthReader(tx, reader.id, { actor: actor(), ip: null });
+        await tx.update(staffUser).set({ status: "disabled" }).where(eq(staffUser.id, who)); // as setStaffStatus() does
+        await dropHealthReader(tx, who, { actor: actor(), ip: null });
         said = save().finally(() => { answered = true; });
         await Promise.race([untilALockIsAwaited(), said]);
         expect(answered).toBe(false);
@@ -263,6 +263,9 @@ describe("the list of readers, changed by two people at once", () => {
     await db.update(staffUser).set({ status: "active" }).where(eq(staffUser.id, reader.id));
     await db.insert(healthReader).values({ staffUserId: reader.id, addedBy: admin.id });
     expect(await behind(() => changeHealthReadersAction([reader.id, other.id], [reader.id]))).toEqual(CHANGED);
+    expect(await listed()).toEqual([]);
+    // And when it is the Admin who pressed that is turned off: they name nobody.
+    expect(await behind(() => changeHealthReadersAction([other.id], []), admin.id)).toMatchObject({ ok: false });
     expect(await listed()).toEqual([]);
     expect(outbox).toEqual([]);
   });
