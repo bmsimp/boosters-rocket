@@ -914,59 +914,82 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
    order of an untaxed item says nothing of tax; Store orders has it under **Ready to pick up**; and
    the other family's Store page doesn't show it. In Square, the order names the student by first name only, and no
    family name or email the portal sent. **If not:** press **Check again** on the order, and note what it says.
-3. **Refund one, and leave one unpaid.** Refund the paid order in Square. Make another order and don't pay it.
+3. **Pay with a discount code.** On **Discount codes**, make one code for $5.00 off the whole bag and another for 10% off
+   the taxed item alone. As a test guardian, put two of one size of the taxed item and one untaxed item in the bag, type
+   the first code, press **Use this code**, note the total before tax, and pay on Square. Then do it all again with the
+   second code.
+   **Pass:** each time, Square's page shows the code's word and the money off, once and not once a piece, a total that
+   is the bag's plus sales tax worked out on the lower price, and nowhere to type a coupon or use rewards. In Square's
+   Dashboard the order has a discount named with the code's word, for the same cents. The portal's order reads **Paid**
+   with the code, the tax and what Square took. **If not:** if the bag says Square isn't taking orders, Square refused
+   the discount or took another amount off; families can't use codes there yet. End both codes, and note the words, the
+   time and what the order shows in Square's Dashboard.
+4. **Refund one, and leave one unpaid.** Refund the paid order in Square. Make another order and don't pay it.
    **Pass:** the first reads refunded within 15 minutes; the second closes after a day, its page says nothing was
    charged, its pieces can be bought again, and its old payment page takes no payment. **If not:** note which part
    didn't happen, and Health's Store line.
 
 **Stripe**, in test mode:
 
-4. **Connect it.** Choose **Stripe** and **Use Stripe**, then **Use the club's own Stripe key**, paste a test key
+5. **Connect it.** Choose **Stripe** and **Use Stripe**, then **Use the club's own Stripe key**, paste a test key
    (`sk_test_` or `rk_test_`) and **Connect with this key**.
    **Pass:** Store settings names the account and says **Test mode**, and Store items lists its active products, each
    Price's nickname as a size. If it says Stripe can't reach this portal's address, payments show within 15 minutes
    instead of at once. **If not:** note the words shown. A restricted key may lack a permission: try a secret key.
-5. **Pay for an order.** Stripe keeps no stock, so give one size a count of 2 with **Set stock for Stripe products**, and
+6. **Pay for an order.** Stripe keeps no stock, so give one size a count of 2 with **Set stock for Stripe products**, and
    show the item. As a test guardian, buy one and pay with Stripe's test card, 4242 4242 4242 4242.
    **Pass:** Stripe's page shows the portal's total; it brings you back to the order, which reads **Paid**; the count is
    now 1; and the other family sees nothing of it. In Stripe, the payment carries no family name or email but what was
    typed on Stripe's page. **If not:** press **Check again**, and note what it says.
-6. **Refund one, and leave one unpaid**, as in check 3, in Stripe. **Pass** and **If not** are the same. Then, with
+7. **Pay with a discount code.** First **Disconnect Stripe** and connect a restricted test key, allowed to write Checkout
+   Sessions, Coupons and Webhook Endpoints and to read the account, Products, Prices, PaymentIntents and Charges. Write
+   down what Stripe calls each one, and any other it asks for. Show a second product. On **Discount codes**, make one
+   code for $5.00 off the whole bag and another for 10% off one product alone. As a test guardian, put both products in
+   the bag, type the first code, press **Use this code**, note the total, and pay. Then do it again with the second.
+   **Pass:** each time, Stripe's page shows the code's word, the money off and the bag's total, with nowhere to type a
+   promotion code. In Stripe's Dashboard the payment is that total, and the order's coupon is gone from Coupons within 15
+   minutes. The portal's order reads **Paid** with the code. **If not:** note the words, and what the payment shows in
+   Stripe's Dashboard.
+   Then connect a restricted key that can't write Coupons, and check out with a code as the other test guardian.
+   **Pass:** the bag says "This code can't be used right now. Remove it to pay, or ask the club." and keeps its code; the
+   audit log's entry for the order closed says `key_cannot_make_discounts`; and with the code removed the same bag can be
+   paid. **If not:** note what happened, and end the codes. Connect the first key again before going on.
+8. **Refund one, and leave one unpaid**, as in check 4, in Stripe. **Pass** and **If not** are the same. Then, with
    nothing waiting, **Disconnect Stripe** and connect the club's live key before families pay: test mode takes no money.
    A Stripe order carries no sales tax, even with Stripe Tax on; ask the treasurer whether that will do.
 
 **QuickBooks**, connected to an Intuit sandbox company:
 
-7. **Read the items.** Run check 1 of [part 2](#2-check-the-portals-requests-in-the-intuit-sandbox) first: its row
+9. **Read the items.** Run check 1 of [part 2](#2-check-the-portals-requests-in-the-intuit-sandbox) first: its row
    "Making a store order's invoice" must be as expected. Then choose **QuickBooks Online** as the store and open Store
    items.
    **Pass:** it lists the company's products and services with a price, hidden, each with its category and whether it's
    taxable; **Read items from QuickBooks** brings in a price just changed there. **If not:** note the words shown, and
    Health's Store line.
-8. **Create an item in QuickBooks.** On Store items, **Create an item in QuickBooks**: make one **Taxable** and one **Tax
-   exempt**.
-   **Pass:** each appears once in QuickBooks' own list, with the price, income account and tax choice you gave. The check
-   in part 2 doesn't try this request, so this is the first time QuickBooks sees it. **If not:** note QuickBooks' words
-   on Store items, and don't press again until you have looked for the item in QuickBooks.
-   Then press **Change in QuickBooks** on one of them, change its price alone, and **Save to QuickBooks**.
-   **Pass:** QuickBooks shows the new price, with the item's name, description, income account and sales tax as they
-   were, and Store items shows it too. Open the Drawer again, change the price in QuickBooks, then save another in the
-   Drawer: it says someone changed the item there, and QuickBooks keeps its own. Give one the other's name: it says the
-   name is taken. Empty its description: QuickBooks' is empty too. **If not:** note the words shown, and look at the item
-   in QuickBooks and at Reconciliation.
-   Then tick one and press **Retire 1 item**.
-   **Pass:** it is inactive in QuickBooks and gone from Store items. Choose **Retired items** under Show, tick it and
-   press **Bring back 1 item**: it is active in QuickBooks again, with its price, income account and sales tax as they
-   were, and hidden in the store under the name it had, with nothing added to it. Retire a product QuickBooks counts:
-   with some left it is refused; at 0 it is retired, and QuickBooks' inventory reports show no adjustment made for it.
-   **If not:** note the words shown, the item's name in QuickBooks, and any adjustment.
-9. **Order both and pay.** Show both. As a guardian of a family linked to a customer, buy one of each and press **Pay** …
-   **online**; then receive the payment in full on that invoice in QuickBooks.
-   **Pass:** one invoice is on that family's customer, with a line for each and tax on the taxable one alone (if the
-   company charges sales tax); the order's page gets its Pay button; and the order reads **Paid** within 15 minutes of
-   the payment. QuickBooks doesn't bring a family back to the portal after it pays. **If not:** look at the invoice in
-   QuickBooks and at Reconciliation, and note both.
-10. **Leave one unpaid for 7 days.**
+10. **Create an item in QuickBooks.** On Store items, **Create an item in QuickBooks**: make one **Taxable** and one **Tax
+    exempt**.
+    **Pass:** each appears once in QuickBooks' own list, with the price, income account and tax choice you gave. The check
+    in part 2 doesn't try this request, so this is the first time QuickBooks sees it. **If not:** note QuickBooks' words
+    on Store items, and don't press again until you have looked for the item in QuickBooks.
+    Then press **Change in QuickBooks** on one of them, change its price alone, and **Save to QuickBooks**.
+    **Pass:** QuickBooks shows the new price, with the item's name, description, income account and sales tax as they
+    were, and Store items shows it too. Open the Drawer again, change the price in QuickBooks, then save another in the
+    Drawer: it says someone changed the item there, and QuickBooks keeps its own. Give one the other's name: it says the
+    name is taken. Empty its description: QuickBooks' is empty too. **If not:** note the words shown, and look at the item
+    in QuickBooks and at Reconciliation.
+    Then tick one and press **Retire 1 item**.
+    **Pass:** it is inactive in QuickBooks and gone from Store items. Choose **Retired items** under Show, tick it and
+    press **Bring back 1 item**: it is active in QuickBooks again, with its price, income account and sales tax as they
+    were, and hidden in the store under the name it had, with nothing added to it. Retire a product QuickBooks counts:
+    with some left it is refused; at 0 it is retired, and QuickBooks' inventory reports show no adjustment made for it.
+    **If not:** note the words shown, the item's name in QuickBooks, and any adjustment.
+11. **Order both and pay.** Show both. As a guardian of a family linked to a customer, buy one of each and press **Pay** …
+    **online**; then receive the payment in full on that invoice in QuickBooks.
+    **Pass:** one invoice is on that family's customer, with a line for each and tax on the taxable one alone (if the
+    company charges sales tax); the order's page gets its Pay button; and the order reads **Paid** within 15 minutes of
+    the payment. QuickBooks doesn't bring a family back to the portal after it pays. **If not:** look at the invoice in
+    QuickBooks and at Reconciliation, and note both.
+12. **Leave one unpaid for 7 days.**
     **Pass:** the invoice is voided in QuickBooks and the order closes, its pieces back in the store. An invoice with
     part of it paid is never voided. **If not:** note the invoice's state and Health's Store line.
     Then make one more order, delete its unpaid invoice in QuickBooks, wait 15 minutes, and on Store orders press
@@ -975,13 +998,13 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
 
 **The booster table**, for the portal's own store with no accounting:
 
-11. **Sell one by hand.** Choose **The portal's store** and **Use the portal's store**, then on Store items **Add an
+13. **Sell one by hand.** Choose **The portal's store** and **Use the portal's store**, then on Store items **Add an
     item** with a photo from a phone and a count of 2, and show it. As a test guardian, **Order now, pay at the booster
     table**, twice. On Store orders, under **Waiting for payment**, **Mark paid** the first with a note for staff, and
     **Cancel this order** on the second.
     **Pass:** the photo is the right way up; the first order reads ready to pick up and the second that nothing was
     charged; the note is nowhere in the family's pages; and one is left. **If not:** note which part was wrong.
-12. **Hand it out from a phone.** At the table, mark the paid order picked up from Store orders on a phone, then **Undo
+14. **Hand it out from a phone.** At the table, mark the paid order picked up from Store orders on a phone, then **Undo
     picked up**.
     **Pass:** both take a press or two, and the family's page follows. **If not:** write where it was awkward in
     `docs/ui-backlog.md`.

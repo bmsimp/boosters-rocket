@@ -40,10 +40,12 @@ export const stripe = {
     },
     "store.checkout": {
       begin: async (order) => (await import("@/plugins/stripe/checkout")).beginStripeCheckout(order),
+      takesCodes: true,
     },
     "store.orders": {
       states: async (refs) => (await import("@/plugins/stripe/orders")).stripeStates(refs),
       cancel: async (ref) => (await import("@/plugins/stripe/orders")).cancelStripe(ref),
+      discountOver: async (reference) => (await import("@/plugins/stripe/coupon")).deleteOrderCoupon(reference),
     },
     "store.webhook": {
       verify: async (body, headers) => (await import("@/plugins/stripe/webhook")).verifyStripeNotice(body, headers),

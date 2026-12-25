@@ -381,6 +381,19 @@ describe("staff's codes", () => {
 });
 
 describe("a store paid another way", () => {
+  it("shows no code anywhere with the store in QuickBooks", async () => {
+    await seedStoreCode({ words: "HOODIE5" });
+    await db.update(setting).set({ value: ["quickbooks"] }).where(eq(setting.key, "plugins.on"));
+    await seedStoreWhere("quickbooks");
+    const mug = await seedStoreItem({ name: "Band mug", source: "quickbooks", options: [{ name: "One size", priceCents: 1200 }] });
+    await inBag(a, mug);
+    expect((await type(a, "HOODIE5")).ok).toBe(false);
+    expect(await bagOf(a)).toMatchObject({ discount: null, takesCode: false, stopped: null, totalCents: 1200 });
+    asStaff(keeper);
+    expect((await renderPage(StaffLayout)).includes("/staff/store/codes")).toBe(false);
+    expect(await pageOutcome(DiscountCodesPage)).toEqual({ notFound: true });
+  });
+
   it("has no Discount codes page or menu entry, no field, and no discount, and a code can't be made", async () => {
     const entry = async () => (await renderPage(StaffLayout)).includes("/staff/store/codes");
     await seedStoreCode({ words: "HOODIE5" });
@@ -405,8 +418,8 @@ describe("a store paid another way", () => {
 });
 
 /**
- * No checkout makes an order with both yet: codes work only at the booster table, and only a store service says what tax
- * it took. These orders are written straight to the table, so what reads one is right before a checkout can make it.
+ * These orders are written straight to the table, to try each answer a service may give. The same through a real checkout
+ * on Square is in store-codes-services.test.ts.
  */
 describe("an order with both a discount code and sales tax", () => {
   const now = new Date();

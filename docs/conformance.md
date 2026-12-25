@@ -604,7 +604,7 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.35 | Paid by Square's notice or the 15-minute read-back, for the right family only (1, 4, 5) | Built | `square.test.ts` "marks paid only the family whose order Square says is paid…", "answers 404 and changes nothing for a forged…", "never attaches an order the portal didn't make…", "takes a notice passed on by the relay only…", "never closes an old order that has a payment on it" |
 | S.61 | Square is asked for each item's own sales tax; what it took and the tax in it are read back, kept and shown to the family and staff, never worked out (the sales tax spec, T1) | Built | `src/plugins/square/checkout.ts`, `orders.ts`; `takenOf()` (`src/lib/store/apply.ts`); `square.test.ts` "sales tax…". A taxed sandbox payment is S.37's |
 | S.36 | Disconnect, refused while an order waits; nothing of Square's while the store is elsewhere (4) | Built | `square.test.ts` "is refused while an order waits on Square…", "while the store isn't in Square…" |
-| S.37 | Against Square's sandbox: an order paid there reads paid for the right family only (6, P1) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 1 to 3 |
+| S.37 | Against Square's sandbox: an order paid there reads paid for the right family only (6, P1) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 1 to 4 |
 
 ### In Stripe
 
@@ -616,7 +616,7 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.41 | One Checkout Session for the whole order, closed when its subtotal isn't the order's (4) | Built | `store-stripe.test.ts` "makes one Session for the whole order…", "closes a Session whose subtotal isn't the order's at once…" |
 | S.42 | Paid, expired and refunded as Stripe says when asked again; Disconnect waits for open orders (4, 5) | Built | `store-stripe.test.ts` "marks an order paid only when Stripe, asked again…", "the worker reads a waiting order back…", "a bank debit still clearing stays waiting…", "never attaches a Session the portal didn't make…", "Disconnect waits for orders waiting on Stripe" |
 | S.43 | Stripe Tax, for a club that has turned it on (1) | Missing | `src/plugins/stripe/checkout.ts` never asks for it, so a Stripe order carries no sales tax. The sales tax spec's slice T2 |
-| S.44 | Against Stripe's test mode: the same as S.37 (6, P2) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 4 to 6 |
+| S.44 | Against Stripe's test mode: the same as S.37 (6, P2) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 5 to 8 |
 
 ### In QuickBooks
 
@@ -633,10 +633,10 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.53 | Create an item in QuickBooks, Taxable or Tax exempt with no default, never made twice (9.4) | Built | `src/plugins/quickbooks/store/item-create.ts`; `store-qbo-native.test.ts` "makes the item in QuickBooks with its account and sales tax…", "asks staff to choose the sales tax…", "never makes an item twice…", "is refused while QuickBooks is off…"; with its photo and sizes (issue #343): "one press makes one QuickBooks item and one hidden store item with the photo and all three sizes", "the worker finishes one whose first try never reached QuickBooks…", "one found by its name after a lost answer has them all…", "keeps the photo of one that waits for days…" |
 | S.54 | How often the portal asks QuickBooks for the store's items (9.8) | Built | `src/lib/store/pace.ts`; `store-read-costs.test.ts` "nothing shown: the items, accounts and preferences once each", "one item shown: the items each hour…", "a waiting order is checked every 15 minutes…" |
 | S.55 | Turning QuickBooks off waits for open orders; a change of company ends the old one's items and invoices (9.2, 9.3) | Built | `store-quickbooks.test.ts` "is refused while a store order waits to be paid through QuickBooks", "ends every live store invoice of the earlier company…"; `store-qbo-native.test.ts` "ends the earlier company's items at a change of company…" |
-| S.56 | Against the Intuit sandbox: an invoice with a Pay link, paid there and read paid; voided after 7 days; an item made there with its account and tax (6, P3 and Q1) | Owner check | The check of the portal's requests makes a store order's invoice ("Making a store order's invoice"), but no item; `docs/runbooks/before-the-first-family.md`, part 9, checks 7 to 10 |
+| S.56 | Against the Intuit sandbox: an invoice with a Pay link, paid there and read paid; voided after 7 days; an item made there with its account and tax (6, P3 and Q1) | Owner check | The check of the portal's requests makes a store order's invoice ("Making a store order's invoice"), but no item; `docs/runbooks/before-the-first-family.md`, part 9, checks 9 to 12 |
 | S.57 | Staff cancel an order QuickBooks holds no invoice for, asked first, and its stock returns (issue #188) | Built | `src/plugins/quickbooks/store/close.ts`; `store-quickbooks-close.test.ts` "is cancelled with its stock given back, audited…", "is kept when QuickBooks holds the invoice again…", "is kept while QuickBooks can't be asked…", "is kept when QuickBooks made it after all…" |
-| S.60 | Change an item's name, price, description or sales tax in QuickBooks, never over a change made there since; the store follows QuickBooks' answer (`2026-12-22-quickbooks-item-changes-design.md`, slice I1) | Built, not yet tried on a real QuickBooks company | `src/plugins/quickbooks/store/item-change.ts`; `store-item-change.test.ts`; the owner check is `docs/runbooks/before-the-first-family.md`, part 9, check 8 |
-| S.61 | Retire QuickBooks items from Store items, never one on an unpaid order, in a group, or still counted; list them under Retired items; bring one back as the same row, hidden (the same spec, slice I2) | Built, not yet tried on a real QuickBooks company | `src/plugins/quickbooks/store/item-retire.ts`; `store-item-retire.test.ts`; the owner check is `docs/runbooks/before-the-first-family.md`, part 9, check 8 |
+| S.60 | Change an item's name, price, description or sales tax in QuickBooks, never over a change made there since; the store follows QuickBooks' answer (`2026-12-22-quickbooks-item-changes-design.md`, slice I1) | Built, not yet tried on a real QuickBooks company | `src/plugins/quickbooks/store/item-change.ts`; `store-item-change.test.ts`; the owner check is `docs/runbooks/before-the-first-family.md`, part 9, check 10 |
+| S.61 | Retire QuickBooks items from Store items, never one on an unpaid order, in a group, or still counted; list them under Retired items; bring one back as the same row, hidden (the same spec, slice I2) | Built, not yet tried on a real QuickBooks company | `src/plugins/quickbooks/store/item-retire.ts`; `store-item-retire.test.ts`; the owner check is `docs/runbooks/before-the-first-family.md`, part 9, check 10 |
 
 ### Its move into QuickBooks
 
@@ -654,7 +654,8 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 
 ### Discount codes
 
-`docs/superpowers/specs/2026-12-22-store-discount-codes-design.md`, its slice C1. Slices C2 to C4 have no rows yet.
+`docs/superpowers/specs/2026-12-22-store-discount-codes-design.md`, its slices C1 and C2. Slices C3 (QuickBooks) and C4
+(the public shop) have no rows yet.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
@@ -662,7 +663,12 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.63 | A family's code comes off its bag, its order and what staff take at the table; one left with nothing to pay is ready at once (2, 4, 6) | Built | `discountOf()`; `tests/unit/store-rules.test.ts`; `store-codes.test.ts` "takes its money off the bag…", "makes an order with nothing left to pay…" |
 | S.64 | Uses are counted from the orders: two families can't both take the last, and an order closed unpaid gives its use back (4) | Built | `discountFor()`; `store-codes.test.ts` "two families can't both take the last one…", "an order closed unpaid gives its use back…" |
 | S.65 | Nobody pays a total they weren't shown; one answer for every code that doesn't work, with tries limited; no family sees another's code (7) | Built | `store-codes.test.ts` "is refused at checkout when it ended…", "gives every code that doesn't work the one answer…", "limits a person's tries…", "is never seen by a family…"; `parent-isolation.test.ts` |
-| S.66 | A store paid another way shows no field and no Discount codes page (9) | Built | `codesOffered()`; `store-codes.test.ts` "has no Discount codes page or menu entry…" |
+| S.66 | A store in QuickBooks, or the portal's with QuickBooks on, shows no field and no Discount codes page until C3 (9) | Built | `codesOffered()`; `store-codes.test.ts` "shows no code anywhere with the store in QuickBooks", "has no Discount codes page or menu entry…" |
+| S.88 | With the store in Stripe or Square a family's code comes off its payment page, for everything or for chosen items, to the cent, and the order reads paid at the lower total (6, C2) | Built, not yet tried at either | `splitDiscount()`, `src/plugins/stripe/coupon.ts`, `src/plugins/square/discount.ts`; `store-codes-services.test.ts` "takes a code for everything…", "takes an uneven percentage…" |
+| S.89 | A payment page that didn't take off just the code's cents is closed and never used, nor is one made at full price; the bag, its code and its use come back (6) | Built | `store-codes-services.test.ts` "refuses a page that took off…", "makes no page, never one at full price…", "holds a code's last use…" |
+| S.90 | The service is told the code's word, its items and its cents alone; its own coupons, promotion codes and rewards stay off (1, 6) | Built | `store-codes-services.test.ts` "tells the service the code's word…", "puts the code's cents on the lines…"; `square.test.ts` "makes one payment link…" |
+| S.91 | A free order asks the service nothing; one of a size Square counts is refused, as Square would never hear of the pieces (4, 6) | Built | `store-codes-services.test.ts` "places a free order…", "refuses a free order of a size Square counts…" |
+| S.92 | Against Square's sandbox and Stripe's test mode: a code for everything and one for a chosen item, each paid at the lower total (6, C2) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 3 and 7; the slice merges only once both are recorded |
 
 ### Shipping
 
