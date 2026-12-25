@@ -15,6 +15,7 @@ import { readerChoices } from "@/lib/student-health/readers";
 import { healthOn } from "@/lib/student-health/state";
 import { partsInUse } from "@/lib/settings/parts";
 import { creditSetting } from "@/lib/fundraising/setting";
+import { serviceUse, type ServiceUse } from "@/lib/dues/service-use";
 import { storeWhere } from "@/lib/store/where";
 import { emailStandings } from "@/lib/mail/template-store";
 import { newestAuditAt } from "@/lib/audit/query";
@@ -158,6 +159,13 @@ export const parentProviderRow = cache(async (key: ParentProviderKey): Promise<I
   };
 });
 
+/** What a payment service's row says the portal does with it, by what the club uses it for. */
+const SERVICE_DOES: Record<ServiceUse, string> = {
+  store: "Reads the store's items, sizes and stock; makes a payment page for each order.",
+  dues: "Makes a payment page for each family's dues.",
+  both: "Reads the store's items, sizes and stock; makes a payment page for each order and for dues.",
+};
+
 /**
  * A store plugin's row (the store spec's slice P1: Square), its status its plugin's (slot `settings.status`), as
  * QuickBooks' is. Its Settings item's key is the plugin's key, and its page is its integration page.
@@ -167,7 +175,7 @@ export const storeRow = cache(async (key: "square"): Promise<IntegrationRow | nu
   if (!p) return null;
   const status = p.slots["settings.status"];
   const { status: s, badge } = status ? await status(await healthLines()) : { status: { tone: "neutral" as const, words: "Not set up" }, badge: null };
-  return { key, item: key, name: p.name, does: "Reads the store's items, sizes and stock; makes a payment page for each order.", status: s, href: `/staff/settings/${key}`, expires: null, badge };
+  return { key, item: key, name: p.name, does: SERVICE_DOES[await serviceUse(key)], status: s, href: `/staff/settings/${key}`, expires: null, badge };
 });
 
 /** Outside calendars' row while the plugin is on: its own words (`integration`), its status its plugin's (slot `settings.status`). */

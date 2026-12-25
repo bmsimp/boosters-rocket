@@ -1,7 +1,8 @@
 // The Square store plugin's manifest (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 4, slice P1):
 // the club's store is in Square. It fills the store slots: the catalog read from Square's Catalog and Inventory APIs,
 // a payment link per order, the orders read back, the webhook's signature check, and the Connect step on Store
-// settings. Plain data, and functions that load its code only when called: it imports none of it.
+// settings. It fills the dues slots too (docs/superpowers/specs/2026-12-21-online-dues-payment-design.md, slice D3), so
+// families can pay their dues on Square whether the store is there or not. Plain data, and functions that load its code only when called: it imports none of it.
 import { ACTION_NAMES } from "@/lib/audit/actions";
 import { createElement } from "react";
 import type { Plugin } from "../types";
@@ -45,6 +46,11 @@ export const square = {
     "store.orders": {
       states: async (refs) => (await import("@/plugins/square/orders")).squareOrderStates(refs),
       cancel: async (ref) => (await import("@/plugins/square/orders")).cancelSquareOrder(ref),
+    },
+    "dues.checkout": { begin: async (payment) => (await import("@/plugins/square/dues")).beginSquareDues(payment) },
+    "dues.payments": {
+      states: async (refs) => (await import("@/plugins/square/dues")).squareDuesStates(refs),
+      cancel: async (ref) => (await import("@/plugins/square/dues")).cancelSquareDues(ref),
     },
     "store.webhook": {
       verify: async (body, headers) => (await import("@/plugins/square/webhook")).verifySquareNotice(body, headers),

@@ -4,6 +4,7 @@ import { getStaffIdentity, hasStaffSession } from "@/lib/auth/identity";
 import { effectivePermissions, can } from "@/lib/permissions/effective";
 import { writeAudit } from "@/lib/audit/log";
 import { clientIpFrom } from "@/lib/request";
+import { serviceUse } from "@/lib/dues/service-use";
 import { completeSquareConnect } from "@/plugins/square/connection";
 import { pluginOn } from "@/plugins";
 
@@ -20,7 +21,8 @@ const one = (q: URLSearchParams, k: string, max: number): string | null => {
  * does after the shared Boosters Rocket Square app (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 3).
  * Not there while Square is off. The staff session and its permission are checked first; then completeSquareConnect()
  * spends the state and exchanges the code, server to server, before anything is answered. Nothing is stored unless the
- * state matches. The answer is only ever a redirect to Square settings, sent no-store; no token is in any address.
+ * state matches. The answer is only ever a redirect, to Store settings
+ * when it worked and the store is in Square, and to Square settings otherwise, sent no-store; no token is in any address.
  */
 export async function GET(req: Request): Promise<Response> {
   const to = (p: string) => {
@@ -40,5 +42,6 @@ export async function GET(req: Request): Promise<Response> {
   const q = new URL(req.url).searchParams;
   const error = q.getAll("error").length > 0 ? "denied" : null;
   const r = await completeSquareConnect({ code: one(q, "code", 500), state: one(q, "state", 200), error }, { staffUserId: id.staffUserId, actor, ip, permission });
-  return to(r.ok ? "/staff/settings/store" : `/staff/settings/square?error=${r.reason}`);
+  if (!r.ok) return to(`/staff/settings/square?error=${r.reason}`);
+  return to((await serviceUse("square")) === "dues" ? "/staff/settings/square" : "/staff/settings/store");
 }

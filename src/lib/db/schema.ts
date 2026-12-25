@@ -2957,19 +2957,23 @@ export const squareConnection = pgTable("square_connection", {
 ]);
 
 /**
- * A Square payment link the portal made for one store order (slice P1): Square's order id (the order's `provider_ref`),
- * the link's id (to close it), the portal's order and the location and seller it was made at. A notice or a read-back
+ * A Square payment link the portal made, for one store order (slice P1) or one dues payment (the online dues spec's slice
+ * D3), never both: Square's order id (the `provider_ref` of either), the link's id (to close it), which of the portal's
+ * records it is for, and the location and seller it was made at. A notice or a read-back
  * is believed only for an order named here, at the seller and location it was made at.
  */
 export const squarePaymentLink = pgTable("square_payment_link", {
   squareOrderId: text("square_order_id").primaryKey(),
   paymentLinkId: text("payment_link_id").notNull(),
-  orderId: uuid("order_id").notNull().references(() => storeOrder.id, { onDelete: "restrict" }),
+  orderId: uuid("order_id").references(() => storeOrder.id, { onDelete: "restrict" }),
+  duesPaymentId: uuid("dues_payment_id").references(() => duesPayment.id, { onDelete: "restrict" }),
   merchantId: text("merchant_id").notNull(),
   locationId: text("location_id").notNull(),
   createdAt: created(),
 }, (t) => [
   uniqueIndex("square_payment_link_order_uq").on(t.orderId),
+  uniqueIndex("square_payment_link_dues_uq").on(t.duesPaymentId),
+  check("square_payment_link_one_use", sql`(${t.orderId} is null) <> (${t.duesPaymentId} is null)`),
 ]);
 
 /**

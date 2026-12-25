@@ -4,10 +4,19 @@
 import "server-only";
 import type { HealthLine } from "@/lib/health/report";
 import type { SettingsStatus } from "@/plugins/types";
-import { squareRow } from "./connection";
+import { serviceUse, type ServiceUse } from "@/lib/dues/service-use";
+import { squareRow, UNREAD_DUES } from "./connection";
+
+/** What not being connected stops, by what the club uses Square for. */
+const UNCONNECTED: Record<ServiceUse, string> = {
+  store: "The club's store is in Square, but Square isn't connected, so families can't pay for orders.",
+  dues: "Families pay their dues on Square, but Square isn't connected, so they can't pay online.",
+  both: "The club's store is in Square and families pay their dues there, but Square isn't connected, so they can't pay for orders or dues.",
+};
 
 /** What each recorded failure means, in words an Admin can act on. */
 function failureWords(code: string): string {
+  if (code.startsWith(UNREAD_DUES)) return "The portal couldn't read a dues payment on Square. Compare Dues payments with Square.";
   if (code.endsWith("_unauthorized") || code.endsWith("_forbidden")) return "Square no longer accepts the portal's access. Connect Square again.";
   if (code.endsWith("_unreadable")) return "The portal couldn't read Square's answer, or its saved keys can't be opened with this server's encryption key.";
   if (code.endsWith("_busy")) return "Square asked the portal to slow down. It will try again.";
@@ -15,13 +24,14 @@ function failureWords(code: string): string {
 }
 
 export async function squareHealthLines(): Promise<HealthLine[]> {
-  const r = await squareRow();
+  const [r, use] = await Promise.all([squareRow(), serviceUse("square")]);
   if (!r?.tokenMode) {
-    return [{ key: "square", title: "Square", state: "attention", word: "Not connected", says: "The club's store is in Square, but Square isn't connected, so families can't pay for orders.", times: [], notes: [],
+    return [{ key: "square", title: "Square", state: "attention", word: "Not connected", says: UNCONNECTED[use], times: [], notes: [],
       fix: { href: "/staff/settings/square", label: "Connect Square" } }];
   }
-  const fix = { href: "/staff/settings/store", label: "Open Settings, Store" };
+  const settings = use === "dues" ? { href: "/staff/settings/square", label: "Open Square settings" } : { href: "/staff/settings/store", label: "Open Settings, Store" };
   const failing = Boolean(r.lastError && r.lastErrorAt && (!r.connectedAt || r.lastErrorAt > r.connectedAt));
+  const fix = failing && r.lastError!.startsWith(UNREAD_DUES) ? { href: "/staff/payments", label: "Open Dues payments" } : settings;
   const through = r.tokenMode === "relay" ? "through Boosters Rocket" : "with the club's own Square app";
   return [{
     key: "square", title: "Square", state: failing ? "attention" : "ok", word: failing ? "Needs attention" : "Connected",
