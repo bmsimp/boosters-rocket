@@ -273,7 +273,7 @@ export async function startQboStub(): Promise<QboStub> {
       res.once("close", () => { if (born === generation) answering--; });
       if (stub.apiDelayMs) await new Promise((r) => setTimeout(r, stub.apiDelayMs));
       if (stale()) return;
-      if (stub.rateLimitNext > 0) { stub.rateLimitNext--; return json(429, { Fault: { Error: [{ Message: "a throttling message the portal must never store" }] } }); }
+      if (stub.rateLimitNext > 0) { stub.rateLimitNext--; return json(429, { Fault: { Error: [{ Message: "a throttling message the portal must never store", code: "3001" }] } }); }
       if (stub.failNext > 0) { stub.failNext--; return json(500, { Fault: { Error: [{ Message: "a message the portal must never store" }] } }); }
       if (call.method === "POST" && /\/item$/.test(url.pathname)) {
         if (stub.itemFault) return json(400, fault(stub.itemFault));

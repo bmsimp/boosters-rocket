@@ -466,7 +466,8 @@ export const faultCodeOf = (e: QboError): string | null => /^fault_(\d{1,6})$/.e
  * `Fault.Error[0].code`, else `http_<status>`. A 5xx is not a refusal, whatever is in it. QuickBooks sends its system
  * errors as a 500 or a 503 with a Fault inside, and after one nobody can say the change wasn't made. So the status
  * comes first there, `http_<status>` or `http_<status>_fault_<code>`, and no caller reads that Fault code as "stale"
- * or "a value it won't take", or tells a parent that nothing was changed.
+ * or "a value it won't take", or tells a parent that nothing was changed. A 401 and a 429 are the connection's trouble,
+ * not the change's, and keep their status whatever Fault comes with them: the change waits, and isn't refused.
  */
 async function refusalCode(res: Response): Promise<string> {
   const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
@@ -474,6 +475,7 @@ async function refusalCode(res: Response): Promise<string> {
   const errors = fault?.Error ?? fault?.error;
   const first = (Array.isArray(errors) ? errors[0] : undefined) as { code?: unknown } | null | undefined;
   const code = typeof first?.code === "string" && /^\d{1,6}$/.test(first.code) ? first.code : null;
+  if (res.status === 401 || res.status === 429) return `http_${res.status}`;
   if (res.status >= 400 && res.status < 500) return code === null ? `http_${res.status}` : `fault_${code}`;
   return code === null ? `http_${res.status}` : `http_${res.status}_fault_${code}`;
 }
