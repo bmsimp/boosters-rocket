@@ -952,7 +952,11 @@ describe("what the portal writes to QuickBooks, and who may send each", () => {
       const press = code(everything.find((s) => s.file === BILL_PRESS)!.text), billSend = code(everything.find((s) => s.file === BILL_WRITER)!.text);
       expect([...press.matchAll(/\bbillEmail\b[^,)}\n]*/g)].map((x) => x[0].trim())).toEqual(["billEmail: email"]);
       expect(press).toContain("email: a!.email }));");
-      expect([...billSend.matchAll(/\bbillEmail\b[^,)}\n]*/g)].map((x) => x[0].trim())).toEqual(["billEmail: w.billEmail"]);
+      // The writer's: one never sent takes that same answer read again as it goes (a guardian removed since isn't named on
+      // it), one that may have gone keeps the address it went with, and nothing else is ever sent.
+      expect([...billSend.matchAll(/\bbillEmail\b[^,)}\n]*/g)].map((x) => x[0].trim())).toEqual(["billEmail: string | undefined",
+        "billEmail = item.sent ? w.billEmail : fit.who.email ?? undefined;", "billEmail", "billEmail", "billEmail: ready.billEmail"]);
+      expect(billSend).toContain("const [who] = await everyoneAsked(r, tx, { familyId: b.familyId, studentId: b.studentId });");
       expect(schema).toMatch(/\{ op: "invoice_create"; [^}\n]*; billEmail\?: string \}/);
       expect(schema).toMatch(/\{ op: "store_invoice_create"; .*; billEmail: string \}/);
       // In the store's writer: the ordering guardian's own address put on the queued create, and that item's address sent.
