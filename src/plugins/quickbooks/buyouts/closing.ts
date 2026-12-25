@@ -239,7 +239,8 @@ const looker = (here: boolean) => (kind: EarlierKind, invoiceQboId: string | nul
  * here; one that ended any other way than by the change of company (voided, closed by staff) is history. One the change
  * of company ended (or, which the clear leaves none of, one still live in that company) is read from its invoice, its
  * queue items and what the portal last read of it:
- * - With no invoice known, a create sent and never answered may have made one; one never sent made nothing.
+ * - With no invoice known, a create sent and never answered may have made one; one never sent made nothing. With no
+ *   create left to tell which, one may have been made (issue #477).
  * - Its newest void, unless QuickBooks' answer closed it, may have gone through: a void is not marked sent before it
  *   goes (only a create is), so one the clear gave up mid-send, or a restart cut off, looks like one never sent. One
  *   done voided the invoice.
@@ -262,7 +263,7 @@ export function earlierCompanyLook(f: EarlierFacts): EarlierLook {
   const afterEnding = f.state === "voided" && f.endReason === "earlier_company" ? f.lastCode : null;
   if (invoice === null) {
     if (afterEnding === AFTER_ENDING.refused) return look("nothing_to_settle", null);
-    return creates.some((i) => i.sent && !i.answered) ? look("may_be_made", null, { note: `${BUYOUT_NOTE_PREFIX}${f.id}` }) : look("nothing_to_settle", null);
+    return creates.length === 0 || creates.some((i) => i.sent && !i.answered) ? look("may_be_made", null, { note: `${BUYOUT_NOTE_PREFIX}${f.id}` }) : look("nothing_to_settle", null);
   }
   switch (afterEnding) {
     case AFTER_ENDING.voided: return look("nothing_to_settle", invoice);

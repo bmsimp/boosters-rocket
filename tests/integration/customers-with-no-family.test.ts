@@ -11,7 +11,8 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { accountingLink, auditLog, family, guardian, qboConnection, qboCustomer, qboCustomerType, setting, student } from "@/lib/db/schema";
+import { accountingLink, auditLog, family, guardian, qboConnection, qboCustomer, qboCustomerType, setting, student, writeQueue } from "@/lib/db/schema";
+import { runCleanup } from "@/lib/jobs/cleanup";
 import { AccessDenied } from "@/lib/guards";
 import { loadFamilyMoney } from "@/plugins/quickbooks/money/family-money";
 import { addGuardian } from "@/lib/parents/guardians";
@@ -450,6 +451,10 @@ describe("a customer meant for a family the portal has (stage 4's slice M3a2)", 
     const before = await made();
     expect(await familyFromCustomer("70", asLinker(staff), customerAimedAt)).toEqual({ ok: false, errors: [NO_FAMILY_COPY.suggestedFor(["The Patels"])] });
     for (const id of ["75", "76"]) expect(await familyFromCustomer(id, asLinker(staff), customerAimedAt), id).toEqual({ ok: false, errors: [NO_FAMILY_COPY.suggestedFor(["The Okafors"])] });
+    expect(await familyFromCustomer("90", asLinker(staff), customerAimedAt)).toEqual({ ok: false, errors: [NO_FAMILY_COPY.givenUpFor("The Quiets", true)] });
+    // Nor a month on: the clean-up keeps the given-up create while The Quiets have no link (issue #477).
+    await db.update(writeQueue).set({ finishedAt: new Date(Date.now() - 31 * 86_400_000) });
+    expect((await runCleanup()).ok).toBe(true);
     expect(await familyFromCustomer("90", asLinker(staff), customerAimedAt)).toEqual({ ok: false, errors: [NO_FAMILY_COPY.givenUpFor("The Quiets", true)] });
     expect(await made()).toEqual(before);
     expect(NO_FAMILY_COPY.suggestedFor(["The Patels"])).toBe("Accounting links suggests this customer for, or lists it as a possible customer of, The Patels, a family the portal has already, so no second family was made. Link the two on Accounting links.");
