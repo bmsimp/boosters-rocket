@@ -100,6 +100,32 @@ update leaves it off: staff sign in with Microsoft or Google as before, and noth
 **Settings**, **Staff sign-in** and presses **Turn on portal sign-in**. Before you go back to a release from before it,
 turn it off ([going back](#going-back)).
 
+## The first update past the release of 2026-11-21
+
+An installation last updated on or before 2026-11-21 has every database change from 0056 to 0116 to make in one go, and
+any newer ones with them. Do part 1 as always, its step 4 too if you use Documenso, and know this first:
+
+- **All or nothing.** The changes are made together: if one fails, none is kept, and the version you had still runs
+  on the database as it was (part 3, step 1).
+- **Going back is a restore** of the backup from part 1, never the older version on the updated database
+  ([going back](#going-back)). There the older version opens no form. Once the new version has been in use, the older
+  one would also show every family a message or a file meant for one group, email parents who had turned message emails
+  off, and ask families again for amounts their fundraising credit covered.
+- **QuickBooks stays on.** It is a plugin from this update, turned on by itself where setup was finished. A
+  connection made before keeps using the club's own Intuit app.
+- **Documenso is turned on by itself** where the club had saved an address for it in Forms settings, and stays off
+  otherwise.
+- **New parts start off:** lending, fundraising credit, students' health details, outside calendars, the store, and
+  portal sign-in for staff. Each waits for an Admin to turn it on.
+
+Afterwards, besides part 3:
+
+1. Open **Settings**, **Integrations**: QuickBooks Online is on and connected as before, and so is Documenso if the
+   club signs its forms there.
+2. Open **Health**: with Documenso on, the **Forms (Documenso)** line reads as it did before. With it off there is no
+   such line.
+3. Open a form as a parent would (a test family), and one already signed on **Signed forms**.
+
 ## Parents' phones and addresses
 
 The update that makes a guardian's phone and mailing address the portal's own (rather than read from QuickBooks each
@@ -179,6 +205,14 @@ same way, and works again once the new version is up. Nothing is lost.
 If `migrate` itself stops with "Migration 0049 stopped" (`docker compose logs migrate`), nothing was changed: send
 those words to the portal's maintainers, and run the version you had until they answer (Going back, below).
 
+## Signing a form while the update starts
+
+The update that lets another signing service take Documenso's place (migration 0102) removes columns the version before
+it still names on every read of a form. In the seconds between `migrate` finishing and the new `app` and `worker` taking
+over, opening or signing a form shows an error, and so do the staff pages about forms. Update when nobody is signing.
+Once **Health** names the new version, open the form again. A signature already finished in Documenso isn't lost: the
+new version asks Documenso and takes it up by itself.
+
 ## Going back
 
 After a `migrate` that failed, nothing was changed, so no restore is needed: put back the previous version's files and
@@ -190,7 +224,7 @@ of the backup from part 1:
 
 1. Put back the previous version's files and image: `git checkout <previous version>` and, for the published image, the
    previous version in `BOOSTER_ROCKET_IMAGE` (not `stable`), then `docker compose pull`.
-2. Follow [restore, onto the same machine](restore.md#onto-the-same-machine), steps 3 to 7, with the backup from part 1.
+2. Follow [restore, onto the same machine](restore.md#onto-the-same-machine-by-hand), steps 3 to 7, with the backup from part 1.
 
 **Going back to a version from before password sign-in.** The restore puts back the databases as they were before
 the update, so every password, passkey, authenticator app, backup code and remembered phone or computer made since is
