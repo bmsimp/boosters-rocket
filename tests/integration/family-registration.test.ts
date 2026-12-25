@@ -4,9 +4,9 @@ import { asParent, asStaff, fromIp, pageOutcome, renderPage, type PageOutcome } 
 // A new family registers itself, and staff add it or decline (issue #284,
 // docs/superpowers/specs/2026-12-21-family-registration-design.md, section 9). Mail is sent nowhere: into this outbox.
 // Every request to QuickBooks goes to the stub, never Intuit.
-const mail = vi.hoisted(() => ({ outbox: [] as { to: string; subject: string; text: string }[], down: false }));
+const mail = vi.hoisted(() => ({ outbox: [] as { to: string; subject: string; text: string }[], down: false, onSend: null as null | (() => Promise<void>) }));
 vi.mock("@/lib/mail/senders", () => ({ SMTP_PASSWORD_AAD: "mail:smtp-password",
-  buildSender: async () => async (m: { to: string; subject: string; text: string }) => { if (mail.down) throw new Error("down"); mail.outbox.push(m); } }));
+  buildSender: async () => async (m: { to: string; subject: string; text: string }) => { if (mail.down) throw new Error("down"); await mail.onSend?.(); mail.outbox.push(m); } }));
 const stubBase = vi.hoisted(() => ({ url: "" }));
 vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
   const m = await original<typeof import("@/plugins/quickbooks/connection/endpoints")>();
@@ -32,6 +32,7 @@ import { askToRegister } from "@/lib/registration/ask";
 import { REGISTER_COPY as COPY } from "@/lib/registration/copy";
 import { REGISTRATION_LINK_SETTING } from "@/lib/registration/link";
 import { registrationShown, turnRegistrationOn } from "@/lib/registration/link-settings";
+import { sendOwedWelcomes } from "@/lib/parents/welcome";
 import { REGISTRATIONS_WAITING_MAX } from "@/lib/registration/rules";
 import { clubToday } from "@/lib/settings/club";
 import { daysAfter } from "@/lib/volunteer/clock";
@@ -101,7 +102,7 @@ const add = (id: string, o: { familyName?: string; same?: { own: string | null; 
 const page = async (id: string) => text(await renderPage(RegistrationPage, { params: { id } }));
 
 let a: SeededParent, b: SeededParent;
-beforeEach(async () => { await resetDb(); mail.outbox.length = 0; mail.down = false; guardians.after = null; });
+beforeEach(async () => { await resetDb(); mail.outbox.length = 0; mail.down = false; mail.onSend = null; guardians.after = null; });
 
 describe("before sign-in, with no books", () => {
   let club: string;
@@ -437,6 +438,132 @@ describe("staff answer, with no books", () => {
     expect(await studentsOf("Haddad Family")).toEqual(["Sami Haddad"]);
     expect(await add(id, { names: { 2: "Lina M. Haddad" } })).toMatchObject({ ok: true });
     expect(await studentsOf("Haddad Family")).toEqual(["Lina M. Haddad", "Sami Haddad"]);
+  });
+
+  const LONG_AGO = new Date("2025-09-01T12:00:00Z");
+  const ADDED = "Your family was added";
+  /** Someone an earlier season welcomed, whom no family lets in now. */
+  const returning = (email = EMAIL, name = "Noor Haddad") => seedParent({ name, email, welcomedAt: LONG_AGO });
+  const sent = () => mail.outbox.map((m) => [m.to, m.subject]).sort();
+  const WELCOME = expect.stringMatching(/^You can now sign in to /);
+
+  it("emails a returning guardian that the family was added, once, and a new one the welcome alone (issue #473)", async () => {
+    const noor = await returning(), id = await registered(club);
+    mail.outbox.length = 0;
+    const p = await page(id);
+    expect(p).toContain("Omar Haddad will get an email to set up their sign-in. Noor Haddad will get an email saying the club added their family.");
+    const same = { own: noor.id, other: null };
+    const both = await Promise.all([add(id, { same }), add(id, { same })]);
+    expect(both.filter((r) => r.ok)).toEqual([{ ok: true, message: "Added Haddad Family. Noor Haddad was emailed." }]);
+    expect(await add(id, { same })).toMatchObject({ ok: false, settled: true });
+    expect(sent()).toEqual([[EMAIL, ADDED]]);
+    const said = mail.outbox[0]!.text;
+    for (const s of ["The club added your family to the portal.", "/sign-in\n", "/sign-in/password", "Powered by Boosters Rocket"]) expect(said).toContain(s);
+    for (const s of ["Sami", "Lina", "Omar", "Haddad"]) expect(said).not.toContain(s);
+    await sendOwedWelcomes();
+    expect(sent()).toEqual([[EMAIL, ADDED], ["omar@haddad.example", WELCOME]].sort());
+  });
+
+  it("sends that email only once the add is stored", async () => {
+    const noor = await returning(), id = await registered(club), states: string[] = [];
+    mail.onSend = async () => { states.push((await row(id)).state); };
+    expect(await add(id, { same: { own: noor.id, other: null } })).toMatchObject({ ok: true });
+    expect(states).toEqual(["added"]);
+  });
+
+  it("emails a guardian whose row in the family this add opens again, though they were welcomed after it was made", async () => {
+    const id = await registered(club, { otherName: "", otherEmail: "" });
+    guardians.after = 0;
+    expect(await add(id)).toMatchObject({ ok: false });
+    guardians.after = null;
+    // Staff add them by hand meanwhile, they are welcomed, and staff remove them.
+    const noor = await seedParent({ name: "Noor Haddad", email: EMAIL });
+    await db.insert(guardian).values({ familyId: (await row(id)).familyId!, parentId: noor.id, status: "disabled", disabledReason: "removed", statusBeforeDisable: "invited", createdAt: new Date(Date.now() - 60_000) });
+    await db.update(parent).set({ welcomedAt: new Date() }).where(eq(parent.id, noor.id));
+    mail.outbox.length = 0;
+    expect(await page(id)).toContain("Noor Haddad will get an email saying the club added their family.");
+    expect(await add(id, { same: { own: noor.id, other: null } })).toMatchObject({ ok: true });
+    expect(sent()).toEqual([[EMAIL, ADDED]]);
+  });
+
+  it("emails two new guardians the welcome and nothing more", async () => {
+    const id = await registered(club);
+    mail.outbox.length = 0;
+    expect(await add(id)).toEqual({ ok: true, message: "Added Haddad Family." });
+    expect(sent()).toEqual([]);
+    await sendOwedWelcomes();
+    expect(sent()).toEqual([[EMAIL, WELCOME], ["omar@haddad.example", WELCOME]]);
+  });
+
+  it("emails a second guardian welcomed before by the same rule, with nothing of the family they are in already", async () => {
+    const id = await registered(club, { otherName: "Someone", otherEmail: a.spec.parent.email });
+    mail.outbox.length = 0;
+    expect(await page(id)).toContain(`Noor Haddad will get an email to set up their sign-in. ${FAMILY_A.parent.name} will get an email saying the club added their family.`);
+    expect(await add(id, { same: { own: null, other: a.identity.parentId } })).toMatchObject({ ok: true });
+    expect(sent()).toEqual([[a.spec.parent.email, ADDED]]);
+    const said = mail.outbox[0]!.text.toLowerCase();
+    expect([...a.markers, ...b.markers, ...a.season!.staffOnly, ...b.season!.staffOnly, "haddad"].filter((m) => said.includes(m.toLowerCase()))).toEqual([]);
+  });
+
+  it("emails nobody at a stopped add, then each once when it is finished, and not after a welcome sent in between", async () => {
+    const noor = await returning(), one = await registered(club);
+    const two = await registered(club, { familyName: "New Family", students: ["New Kid"], otherEmail: "other@new.example" }, "new@new.example");
+    mail.outbox.length = 0;
+    guardians.after = 1;
+    expect(await add(one, { same: { own: noor.id, other: null } })).toMatchObject({ ok: false });
+    guardians.after = 1;
+    expect(await add(two, { familyName: "New Family" })).toMatchObject({ ok: false });
+    guardians.after = null;
+    expect(sent()).toEqual([]);
+    expect(await page(one)).toContain("Noor Haddad will get an email saying the club added their family.");
+    await sendOwedWelcomes();
+    expect(sent()).toEqual([["new@new.example", WELCOME]]);
+    expect(await page(two)).not.toContain("saying the club added their family");
+    expect(await add(one)).toEqual({ ok: true, message: "Added Haddad Family. Noor Haddad was emailed." });
+    expect(await add(two)).toEqual({ ok: true, message: "Added New Family." });
+    expect(sent()).toEqual([["new@new.example", WELCOME], [EMAIL, ADDED]].sort());
+  });
+
+  it("emails nobody blocked since they were added, and says so", async () => {
+    const noor = await returning(), id = await registered(club);
+    guardians.after = 1;
+    expect(await add(id, { same: { own: noor.id, other: null } })).toMatchObject({ ok: false });
+    guardians.after = null;
+    await db.update(parent).set({ blocked: true }).where(eq(parent.id, noor.id));
+    mail.outbox.length = 0;
+    expect(await page(id)).toContain("Noor Haddad is blocked, so they won't be emailed.");
+    expect(await add(id)).toEqual({ ok: true, message: "Added Haddad Family." });
+    expect(sent()).toEqual([]);
+  });
+
+  it("emails a new guardian too when welcomes have gone off since", async () => {
+    const id = await registered(club, { otherName: "", otherEmail: "" });
+    await seedParentSettings({ signin: true, welcome: false });
+    mail.outbox.length = 0;
+    expect(await page(id)).toContain("Noor Haddad will get an email saying the club added their family.");
+    const help = "Welcome emails are off, so they'll need the club's help to set up their sign-in.";
+    expect(await page(id)).not.toContain(help);
+    await seedParentSettings({ level: "strict" }); // no set-up link can be asked for
+    expect(await page(id)).toContain(help);
+    expect(await add(id)).toMatchObject({ ok: true });
+    expect(sent()).toEqual([[EMAIL, ADDED]]);
+    expect(mail.outbox[0]!.text).toContain("please ask the club for help.");
+  });
+
+  it("keeps the add when its email can't be sent, and says so", async () => {
+    const noor = await returning(), id = await registered(club);
+    mail.down = true;
+    expect(await add(id, { same: { own: noor.id, other: null } })).toEqual({ ok: true, status: "attention",
+      message: "Added Haddad Family. The email to Noor Haddad couldn't be sent. Check outgoing mail under Settings, Outgoing mail." });
+    expect((await row(id)).state).toBe("added");
+  });
+
+  it("says once that neither email could be sent", async () => {
+    const noor = await returning(), omar = await returning("omar@haddad.example", "Omar Haddad"), id = await registered(club);
+    expect(await page(id)).toContain("Both guardians will get an email saying the club added their family.");
+    mail.down = true;
+    expect(await add(id, { same: { own: noor.id, other: omar.id } })).toEqual({ ok: true, status: "attention",
+      message: "Added Haddad Family. The emails to Noor Haddad and Omar Haddad couldn't be sent. Check outgoing mail under Settings, Outgoing mail." });
   });
 
   it("declines with staff's own note, which is never sent, and mails the confirmed address alone", async () => {

@@ -795,6 +795,7 @@ C.6 to C.10). Tests are in `tests/`, named by file.
 | R.7 | Add makes the family, its students and guardians once, and carries on from any stop, with books on and off (4) | Built | "carries on from a stop at each guardian…", "stops while the books haven't taken the family…" |
 | R.8 | Decline emails the confirmed address and keeps staff's note; Close emails nobody (4) | Built | "declines with staff's own note…" |
 | R.9 | A link to register goes a day after it stops working, an answered registration after 30 days (5) | Built | `cleanup.test.ts` "a family's registration…" |
+| R.10 | (added, issue #473) Every guardian of an added registration is emailed once: the welcome if one is owed, otherwise that the family was added; staff read who before Add (3, 4) | Built | `staff.ts` (`addedRows()`, `tellAdded()`); "emails a returning guardian that the family was added, once…", "emails nobody at a stopped add…" |
 
 ## Who can't make it, and who came
 
