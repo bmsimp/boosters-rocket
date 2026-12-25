@@ -19,6 +19,7 @@ import type { AppStudentId } from "@/lib/families/ids";
 import { calendarDayIn, clubToday, getClubSettings } from "@/lib/settings/club";
 import { daysAfter } from "@/lib/volunteer/clock";
 import { healthOn, storedHealth } from "@/lib/student-health/state";
+import { dropHealthReader } from "@/lib/student-health/readers";
 import { runHealthJob } from "@/lib/student-health/job";
 import { openHealth } from "@/lib/student-health/seal";
 import { BOTH, LEFT_BLANK, NO_DETAILS, NOTHING_TO_TELL } from "@/lib/student-health/rules";
@@ -35,7 +36,7 @@ import { destroyedAction, makeSheetAction } from "@/app/staff/(app)/student-heal
 import { HealthNote } from "@/app/staff/(app)/roster/health-note";
 import StaffHome from "@/app/staff/(app)/page";
 import RosterEntryPage from "@/app/staff/(app)/roster/[id]/page";
-import { accountingOff, resetDb, seedStaff, seedWorkingMail } from "../helpers/db";
+import { accountingOff, resetDb, seedStaff, seedWorkingMail, untilALockIsAwaited } from "../helpers/db";
 import { recordOfCustomer, syncAppRecords } from "../helpers/app-records";
 import { seedClubEvent, seedClubGroup } from "../helpers/calendar";
 import { FAMILY_A, FAMILY_B, seedSignedInParent, type SeededParent } from "../helpers/parent";
@@ -60,6 +61,9 @@ const seedTheirs = () => seedHealth({ familyId: b.identity.familyId, studentId: 
 const guardianPage = (id: string) => ({ params: { studentId: id } });
 const op = () => ({ actor: { door: "staff" as const, id: admin.id, label: admin.email }, ip: null, permission: "Roster.Family.ReadWrite" });
 
+/** Who is on the list of readers now, whatever their status. */
+const listed = async () => (await db.select().from(healthReader)).map((r) => r.staffUserId).sort();
+
 const said: string[] = [];
 beforeEach(async () => {
   await resetDb();
@@ -76,15 +80,15 @@ beforeEach(async () => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("the club's switch", () => {
-  const turnOn = async (o: { lawyer?: unknown; day?: unknown; readers?: unknown } = {}) =>
-    turnOnHealthAction("lawyer" in o ? o.lawyer : true, "day" in o ? o.day : daysAfter(await clubToday(), 90), "readers" in o ? o.readers : [reader.id]);
+  const turnOn = async (o: { lawyer?: unknown; day?: unknown; readers?: unknown; seen?: unknown } = {}) =>
+    turnOnHealthAction("lawyer" in o ? o.lawyer : true, "day" in o ? o.day : daysAfter(await clubToday(), 90), "readers" in o ? o.readers : [reader.id], "seen" in o ? o.seen : await listed());
 
   it("is off for a new club, and turns on only with a lawyer's answers, a date within a year and a reader", async () => {
     asStaff(admin);
     expect(await healthOn()).toBe(false);
     const today = await clubToday();
     for (const bad of [{ lawyer: false }, { lawyer: "true" }, { lawyer: undefined }, { day: "" }, { day: null }, { day: "2027-02-30" }, { day: today }, { day: daysAfter(today, 400) },
-      { readers: [] }, { readers: "all" }, { readers: [crypto.randomUUID()] }, { readers: [{ id: reader.id }] }]) {
+      { readers: [] }, { readers: "all" }, { readers: [crypto.randomUUID()] }, { readers: [{ id: reader.id }] }, { seen: undefined }, { seen: "none" }, { seen: ["none"] }]) {
       expect(await turnOn(bad), JSON.stringify(bad)).toMatchObject({ ok: false });
       expect(await healthOn()).toBe(false);
       expect(await db.select().from(healthReader)).toEqual([]);
@@ -108,7 +112,7 @@ describe("the club's switch", () => {
     for (const signIn of [() => asStaff(wide), () => asStaff(reader), () => asParent(a.identity)]) {
       signIn();
       await expect(turnOn()).rejects.toBeInstanceOf(AccessDenied);
-      await expect(changeHealthReadersAction([wide.id])).rejects.toBeInstanceOf(AccessDenied);
+      await expect(changeHealthReadersAction([wide.id], [reader.id])).rejects.toBeInstanceOf(AccessDenied);
       await expect(changeHealthDateAction(daysAfter(await clubToday(), 5))).rejects.toBeInstanceOf(AccessDenied);
       await expect(turnOffHealthAction()).rejects.toBeInstanceOf(AccessDenied);
     }
@@ -138,15 +142,15 @@ describe("the club's switch", () => {
     expect(outbox[0]!.text).toContain("Rae Reader");
     expect(outbox[0]!.text).toContain("Ada Admin");
     outbox.length = 0;
-    expect(await changeHealthReadersAction([admin.id])).toMatchObject({ ok: true });
+    expect(await changeHealthReadersAction([admin.id], [reader.id])).toMatchObject({ ok: true });
     expect(outbox.map((m) => m.to)).toEqual([second.email]);
     expect((await db.select().from(healthReader)).map((r) => r.staffUserId)).toEqual([admin.id]);
     expect((await audits("health.reader.remove")).map((r) => r.targetId)).toEqual([reader.id]);
     outbox.length = 0;
-    expect(await changeHealthReadersAction([admin.id])).toEqual({ ok: true, message: "Nothing changed." });
+    expect(await changeHealthReadersAction([admin.id], [admin.id])).toEqual({ ok: true, message: "Nothing changed." });
     expect(outbox).toEqual([]);
     // The last one can be taken off while it is on, as the leak runbook asks: then nobody reads any.
-    expect(await changeHealthReadersAction([])).toMatchObject({ ok: true });
+    expect(await changeHealthReadersAction([], [admin.id])).toMatchObject({ ok: true });
     expect(await healthOn()).toBe(true);
     expect(await pageOutcome(ReadersPage)).toEqual({ notFound: true });
     expect(await renderPage(SettingsPage)).toContain("Nobody can read them now.");
@@ -181,6 +185,98 @@ describe("the club's switch", () => {
     expect(await setStaffStatus(reader.id, "disabled", actor, null)).toEqual({ ok: true });
     expect(await db.select().from(healthReader)).toEqual([]);
     expect(await setStaffStatus(reader.id, "active", actor, null)).toEqual({ ok: true });
+    asStaff(reader);
+    expect(await pageOutcome(ReadersPage)).toEqual({ notFound: true });
+  });
+});
+
+describe("the list of readers, changed by two people at once", () => {
+  const CHANGED = { ok: false, changed: true, errors: [expect.stringMatching(/^Who can read them changed since you opened this page, so nothing was saved\./)] };
+  const actor = () => ({ door: "staff" as const, id: admin.id, label: admin.email });
+  let other: typeof staffUser.$inferSelect;
+  beforeEach(async () => {
+    await seedWorkingMail();
+    await seedStaff({ email: "second@club.org", name: "Sol Second", admin: true }); // who a save that went through would email
+    other = await seedStaff({ email: "other@club.org", name: "Ola Other" });
+    asStaff(admin);
+  });
+  /** What a refused save must leave as it was. */
+  const untouched = async () => ({ listed: await listed(), added: (await audits("health.reader.add")).length, removed: (await audits("health.reader.remove")).length, mails: outbox.length });
+
+  it("a save from before someone was taken off never puts them back", async () => {
+    await healthSwitchedOn();
+    expect(await changeHealthReadersAction([reader.id], [])).toMatchObject({ ok: true });
+    expect(await changeHealthReadersAction([], [reader.id])).toMatchObject({ ok: true });
+    const before = await untouched();
+    expect(before.listed).toEqual([]);
+    expect(await changeHealthReadersAction([reader.id, other.id], [reader.id])).toEqual(CHANGED);
+    expect(await untouched()).toEqual(before);
+    expect(await changeHealthReadersAction([other.id], [])).toMatchObject({ ok: true }); // from the list as it is
+    expect(await listed()).toEqual([other.id]);
+  });
+
+  it("a save from before someone was added never takes them off", async () => {
+    await healthSwitchedOn({ readers: [reader] });
+    expect(await changeHealthReadersAction([reader.id, other.id], [reader.id])).toMatchObject({ ok: true });
+    const before = await untouched();
+    expect(await changeHealthReadersAction([reader.id, admin.id], [reader.id])).toEqual(CHANGED);
+    expect(await changeHealthReadersAction([reader.id], [reader.id])).toEqual(CHANGED); // a press that changed nothing on its own page
+    expect(await untouched()).toEqual(before);
+    expect(before.listed).toEqual([reader.id, other.id].sort());
+  });
+
+  it("turning them on from an older list is refused the same way, and leaves them off", async () => {
+    await healthSwitchedOn({ readers: [reader] });
+    expect(await turnOffHealthAction()).toMatchObject({ ok: true }); // the readers stay on the list
+    const day = daysAfter(await clubToday(), 90), before = await untouched();
+    expect(await turnOnHealthAction(true, day, [other.id], [])).toEqual(CHANGED);
+    expect(await turnOnHealthAction(true, day, [reader.id], [reader.id, other.id])).toEqual(CHANGED);
+    expect(await healthOn()).toBe(false);
+    expect(await untouched()).toEqual(before);
+    expect(await turnOnHealthAction(true, day, [reader.id], [reader.id])).toMatchObject({ ok: true });
+  });
+
+  it("two saves from the same list: one is kept, and the other is told", async () => {
+    await healthSwitchedOn();
+    const both = await Promise.all([changeHealthReadersAction([reader.id], []), changeHealthReadersAction([other.id], [])]);
+    expect(both.map((r) => r.ok).sort()).toEqual([false, true]);
+    expect(await listed()).toHaveLength(1);
+  });
+
+  it("a save that waited behind a reader's sign-in being turned off is refused, and they aren't on the list", async () => {
+    await healthSwitchedOn();
+    /** A save pressed while `who` is being turned off: it has to wait for that, and answers once it is done. */
+    const behind = async (save: () => Promise<{ ok: boolean }>, who = reader.id) => {
+      let answered = false, said: Promise<{ ok: boolean }> | undefined;
+      await db.transaction(async (tx) => {
+        await tx.update(staffUser).set({ status: "disabled" }).where(eq(staffUser.id, who)); // as setStaffStatus() does
+        await dropHealthReader(tx, who, { actor: actor(), ip: null });
+        said = save().finally(() => { answered = true; });
+        await Promise.race([untilALockIsAwaited(), said]);
+        expect(answered).toBe(false);
+      });
+      return said!;
+    };
+    expect(await behind(() => changeHealthReadersAction([reader.id], []))).toMatchObject({ ok: false, errors: [expect.stringContaining("isn't active staff any more")] });
+    expect(await listed()).toEqual([]);
+    // The same when they were a reader already: the list the page was drawn with is gone.
+    await db.update(staffUser).set({ status: "active" }).where(eq(staffUser.id, reader.id));
+    await db.insert(healthReader).values({ staffUserId: reader.id, addedBy: admin.id });
+    expect(await behind(() => changeHealthReadersAction([reader.id, other.id], [reader.id]))).toEqual(CHANGED);
+    expect(await listed()).toEqual([]);
+    // And when it is the Admin who pressed that is turned off: they name nobody.
+    expect(await behind(() => changeHealthReadersAction([other.id], []), admin.id)).toMatchObject({ ok: false });
+    expect(await listed()).toEqual([]);
+    expect(outbox).toEqual([]);
+  });
+
+  it("someone turned off who was left on the list goes at the next save, and is no reader when let back in", async () => {
+    await healthSwitchedOn({ readers: [reader] });
+    await db.update(staffUser).set({ status: "disabled" }).where(eq(staffUser.id, reader.id)); // left by a save before this rule
+    expect(await changeHealthReadersAction([other.id], [])).toMatchObject({ ok: true }); // the page never showed them
+    expect(await listed()).toEqual([other.id]);
+    expect((await audits("health.reader.remove")).map((r) => [r.targetId, r.after])).toEqual([[reader.id, { reason: "not_active" }]]);
+    expect(await setStaffStatus(reader.id, "active", actor(), null)).toEqual({ ok: true });
     asStaff(reader);
     expect(await pageOutcome(ReadersPage)).toEqual({ notFound: true });
   });
@@ -555,7 +651,7 @@ describe("what a family wrote stays where it belongs", () => {
     await seedWorkingMail();
     asStaff(admin);
     const day = daysAfter(await clubToday(), 30);
-    await turnOnHealthAction(true, day, [reader.id]);
+    await turnOnHealthAction(true, day, [reader.id], []);
     asParent(a.identity);
     const r = await saveHealthAction(String(aurelio), null, mine);
     if (!r.ok) throw new Error(r.errors.join());
