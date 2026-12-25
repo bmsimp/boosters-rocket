@@ -8,10 +8,11 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
     api: { sandbox: stubBase.url, production: stubBase.url } }) };
 });
 
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { accountingLink, auditLog, buyout, family, familyMoney, jobRun, qboConnection, requirement, seasonStep, setting, student, writeQueue, type StoredInvoice } from "@/lib/db/schema";
 import { recordNameWords } from "@/lib/families/words";
+import { runCleanup } from "@/lib/jobs/cleanup";
 import { queueVoid, sendBuyoutWrite } from "@/plugins/quickbooks/buyouts/writes";
 import { INVOICE_WRITES, WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
 import { checkBuyoutInvoices } from "@/plugins/quickbooks/buyouts/daily-check";
@@ -909,6 +910,11 @@ describe("connecting a different company", () => {
     expect(shown(refund)).toMatchObject({ words: "Paid instead", earlier: { kind: "refund_owed" }, close: { may: true, why: "paid_in_full" } });
     expect(shown(neverSent)).toMatchObject({ invoice: { kind: "none" }, earlier: { kind: "nothing_to_settle" } });
     expect(shown(refused)).toMatchObject({ invoice: { kind: "none" }, earlier: { kind: "nothing_to_settle" } });
+
+    // A month on, the clean-up has taken only the writes the list no longer needs: it says the same (issue #477).
+    await db.update(writeQueue).set({ finishedAt: new Date(Date.now() - 31 * 86_400_000) }).where(inArray(writeQueue.state, ["done", "given_up"]));
+    expect((await runCleanup()).counts!.writeQueue).toBeGreaterThan(0);
+    expect(await loadEarlierCompanyBuyouts()).toEqual(list);
 
     // The refund owed closes as today: in the portal alone, and it leaves the list.
     expect(await closeBuyout(refund.id, closeTag(await row(refund.id)), await currentRosterTag(), "Refunded in the earlier company.", staff)).toEqual({ ok: true, message: CLOSE_COPY.done });

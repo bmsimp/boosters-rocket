@@ -25,6 +25,7 @@ import { requestIdOf } from "@/plugins/quickbooks/connection/request-id";
 import { clearRosterOfOtherCompany } from "@/plugins/quickbooks/books/source";
 import { itemUses } from "@/plugins/quickbooks/store/item-change";
 import { BOOKS_KEY } from "@/plugins/quickbooks/store/shipping";
+import { lookForStoreInvoice } from "@/plugins/quickbooks/store/writes";
 import { loadOpenWrites, runWriteQueue } from "@/plugins/quickbooks/writes/queue";
 import { checkOrderAction, checkoutAction } from "@/app/(parent)/store/actions";
 import BagPage from "@/app/(parent)/store/bag/page";
@@ -452,6 +453,21 @@ describe("a shipped order's create that didn't finish", () => {
     expect(voids()).toHaveLength(1);
     expect(await rowOf(id)).toMatchObject({ state: "voided", payUrl: null });
     expect((await orderOf(id)).payUrl).toBeNull();
+  });
+
+  it("found with the wrong total once its create has left the queue is voided too, and never the order's to pay", async () => {
+    stub.loseInvoiceAnswer = true;
+    stub.afterInvoiceMade = (i) => { i.TotalAmt = 36; i.Balance = 36; };
+    const id = await ship(a);
+    stub.loseInvoiceAnswer = false;
+    await db.delete(writeQueue);
+    await db.update(qboStoreInvoice).set({ state: "stuck" }).where(eq(qboStoreInvoice.orderId, id));
+    expect(await rowOf(id)).toMatchObject({ invoiceQboId: null });
+    expect(await lookForStoreInvoice(id, { door: "system", id: null, label: "test" })).toBe("stands");
+    expect(voids()).toHaveLength(1);
+    expect(await rowOf(id)).toMatchObject({ state: "voided", payUrl: null });
+    expect((await orderOf(id)).payUrl).toBeNull();
+    expect(await audits("quickbooks.store_invoice.wrong_total")).toHaveLength(1);
   });
 
   it("of an order closed since, its address gone, makes nothing; one QuickBooks has already is voided", async () => {
