@@ -899,12 +899,19 @@ test("billing families for a payment, for the owner to look at", async ({ page }
       await check(new Date());
       await page.goto(`/staff/bills/${feeId}?who=1`);
       const press = page.getByRole("button", { name: /^Bill \d+ famil(y|ies)$/ });
-      await expect(press).toBeVisible();
+      const sheet = page.getByRole("button", { name: /^\d+ selected · Actions$/ }); // on a phone the bar's press is in it
+      await expect(info.project.name === "phone" ? sheet : press).toBeVisible();
       await settle(page);
       await page.screenshot(shot(`bill-families-2-who-${scheme}`, info.project.name));
 
+      if (info.project.name === "phone") {
+        await sheet.click();
+        await expect(press).toBeVisible();
+        await settle(page);
+        await page.screenshot({ path: `test-results/screenshots/bill-families-2-who-sheet-${scheme}-phone.png` });
+      }
       await press.click();
-      const ask = page.getByRole("dialog");
+      const ask = page.getByRole("dialog").filter({ hasText: "will be added to QuickBooks" }).last();
       await expect(ask).toContainText("QuickBooks won't email them.");
       await expect(ask.getByRole("button", { name: /^Make \d+ invoices?$/ })).toBeVisible();
       await settle(page);
