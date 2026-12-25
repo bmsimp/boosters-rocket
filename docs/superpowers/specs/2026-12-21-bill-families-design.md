@@ -1,6 +1,7 @@
 # Billing families in QuickBooks from the portal — design
 
-**Status:** draft for the owner's review (2026-12-21). Nothing is built until he merges it. His answers are in section 9.
+**Status:** approved by the owner on 2026-12-22 (#285). Slice B1 is built (#283); slice B2 is built (#468), and its pull
+request merges only once the owner has recorded the sandbox check. B3 and B4 are not built. His answers are in section 9.
 **Issue:** [#265](https://github.com/bmsimp/boosters-rocket/issues/265). Research: [#249](https://github.com/bmsimp/boosters-rocket/issues/249).
 **Builds on:** the v1 spec's section 10.2 (a payment requirement is met by a QuickBooks product), and the write queue
 (`docs/agents/quickbooks-writes.md`).

@@ -3,7 +3,7 @@
 import "server-only";
 import { and, asc, eq, inArray, isNotNull, ne, notInArray, or, sql, type AnyColumn } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { qboItem, requirement, setting, storeItem, writeQueue, type QboCallReason } from "@/lib/db/schema";
+import { qboBill, qboItem, requirement, setting, storeItem, writeQueue, type QboCallReason } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { isQboId, qboItems } from "@/plugins/quickbooks/connection/client";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
@@ -13,6 +13,7 @@ import { toCents } from "@/lib/cents";
 import { isCalendarDate } from "@/lib/seasons/progress";
 import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { ROSTER_MOVED } from "@/lib/seasons/roster-lock";
+import { LIVE_BILLS } from "@/plugins/quickbooks/bills/rules";
 import { LIST_KEY } from "./run-keys";
 import { lockBooksAs } from "@/plugins/quickbooks/books/lock";
 
@@ -24,6 +25,8 @@ type Read = { ok: true; count: number; rows: ReadItem[] } | { ok: false; errors:
 export type ReadItem = { qboId: string; name: string; type: string | null; active: boolean; description: string; unitPriceCents: number | null; qtyOnHand: number | null };
 const refuse = (...errors: string[]): { ok: false; errors: string[] } => ({ ok: false, errors });
 const GONE = "That isn't there any more. Reload the page.";
+/** Why a payment's product can't be changed once someone has been billed for it. */
+export const PRODUCT_BILLED = "People have been billed for this payment as this product, so it can't be changed. Void their invoices in QuickBooks and check who to bill again, or add a new payment.";
 /** A category groups products in QuickBooks and is never on an invoice line: it is not offered. */
 const NOT_SOLD = new Set(["Category"]);
 const text = (v: unknown, max: number): string | null => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
@@ -192,6 +195,11 @@ export async function chooseItem(requirementId: string, rosterTag: string, chang
       if (!item.active) return refuse("That product or service is inactive in QuickBooks. Choose another.");
     }
     if (r.itemQboId === itemQboId && r.countInvoicesFrom === countFrom) return { ok: true };
+    // An invoice the portal made carries the product it was billed as: changed, the payment would no longer be met by it.
+    if (r.itemQboId !== itemQboId) {
+      const [billed] = await tx.select({ id: qboBill.id }).from(qboBill).where(and(eq(qboBill.requirementId, r.id), inArray(qboBill.state, [...LIVE_BILLS]))).limit(1);
+      if (billed) return refuse(PRODUCT_BILLED);
+    }
     await tx.update(requirement).set({ itemQboId, countInvoicesFrom: countFrom, updatedAt: new Date() }).where(eq(requirement.id, r.id));
     if (r.countInvoicesFrom !== countFrom) await writeAudit({ actor: o.actor, action: "season.requirement.update", permission: o.permission, targetType: "requirement", targetId: r.id, ip: o.ip,
       before: { title: r.title, countInvoicesFrom: r.countInvoicesFrom }, after: { title: r.title, countInvoicesFrom: countFrom } }, tx);

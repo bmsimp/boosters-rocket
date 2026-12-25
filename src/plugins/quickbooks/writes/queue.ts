@@ -21,6 +21,7 @@ import { afterFailedTry, afterReadWait, beforeResend, classify, contactDiffers, 
 import { isUuid } from "@/lib/seasons/ids";
 import { contactAgeFrom, contactSendsMayGo, contactSendsSince } from "@/lib/parents/take-in-setting";
 import { isBuyoutWrite, sendBuyoutWrite } from "@/plugins/quickbooks/buyouts/writes";
+import { billWaitsAgain, giveUpBill, isBillWrite, sendBill } from "@/plugins/quickbooks/bills/writes";
 import { isStoreWrite, sendStoreWrite } from "@/plugins/quickbooks/store/writes";
 import { isItemWrite, sendItemCreate } from "@/plugins/quickbooks/store/item-create";
 import { describeItemChange, isItemChange, sendItemChange } from "@/plugins/quickbooks/store/item-change";
@@ -120,6 +121,12 @@ async function tryItem(item: Item, now: Date, refreshedAt: Date | null): Promise
   // A store order's invoice write likewise, by its own module (src/plugins/quickbooks/store/writes.ts).
   if (isStoreWrite(item.request)) {
     const step = await sendStoreWrite(item, now, { mayWait: true });
+    return step === "waiting" || step === "stuck" ? step : "done";
+  }
+  // A bill's invoice (the billing spec's slice B2) likewise, by its own module (src/plugins/quickbooks/bills/writes.ts):
+  // one QuickBooks refuses is settled there, and holds up no other.
+  if (isBillWrite(item.request)) {
+    const step = await sendBill(item, now);
     return step === "waiting" || step === "stuck" ? step : "done";
   }
   // A new store item (the store spec's slice Q1) likewise: it looks for the item by its name, not in the roster.
@@ -395,8 +402,8 @@ async function giveUpOtherCompanys(): Promise<number> {
   });
 }
 
-/** Whether an item's try reads what it needs itself (a buy-out's or a store order's invoices, a new store item by its name, a changed one by its id), never the roster. */
-const readsForItself = (i: Item) => isBuyoutWrite(i.request) || isStoreWrite(i.request) || isItemWrite(i.request) || isItemChange(i.request) || isItemActive(i.request);
+/** Whether an item's try reads what it needs itself (a buy-out's, a store order's or a bill's invoices, a new store item by its name, a changed one by its id), never the roster. */
+const readsForItself = (i: Item) => isBuyoutWrite(i.request) || isStoreWrite(i.request) || isBillWrite(i.request) || isItemWrite(i.request) || isItemChange(i.request) || isItemActive(i.request);
 /** Whether an item can't be tried before another roster read: QuickBooks may already have it, and no good read has started since its last try. */
 const needsRead = (i: Item, refreshedAt: Date | null) => !readsForItself(i) && i.sent && (!refreshedAt || refreshedAt <= i.lastTriedAt);
 
@@ -405,7 +412,8 @@ const needsRead = (i: Item, refreshedAt: Date | null) => !readsForItself(i) && i
  * or a waiting item needs one before it can be looked for, then up to PER_WAKE items whose time has come. The refresh
  * keeps the worker's one wait after a read that failed (rosterReadMayGo(), ../books/refresh-ask.ts). While there is no
  * good read, the items that need one are left exactly as they are, no try counted, no place of this wake's taken and
- * their order kept, and the others go ahead; the first wake after a good read, whoever made it, tries them. Only items of
+ * their order kept, and the others go ahead; the first wake after a good read, whoever made it, tries them. The invoices
+ * staff bill families with come many at a time, so they take only the places every other change leaves in a wake. Only items of
  * the company QuickBooks is connected to, which the cache came from, are tried. In the wake's answer only when it did
  * something.
  */
@@ -422,7 +430,7 @@ export async function runWriteQueue(now: Date = new Date()): Promise<{ ran: bool
   const contactsMayGo = await db.transaction((tx) => contactSendsMayGo(tx));
   const dueNow = () => db.select().from(writeQueue).where(and(eq(writeQueue.state, "waiting"), eq(writeQueue.realmId, source), lte(writeQueue.nextTryAt, now),
     ...(contactsMayGo ? [] : [sql`${writeQueue.request}->>'op' is distinct from 'contact'`])))
-    .orderBy(asc(writeQueue.nextTryAt), asc(writeQueue.createdAt));
+    .orderBy(sql`(${writeQueue.request}->>'op' = 'bill_create')`, asc(writeQueue.nextTryAt), asc(writeQueue.createdAt));
   let due = await dueNow().limit(PER_WAKE);
   const asked = await refreshAsked();
   let refreshedAt = await lastGoodRefresh();
@@ -608,6 +616,8 @@ export function describeWrite(w: QueuedWrite, names: Map<string, string>, o: { s
     case "invoice_void": return `Void the volunteer buy-out invoice of ${name(w.customerQboId)}${w.why === "student_moved" ? ", as the student moved to another family" : ""}`;
     case "store_invoice_create": return `Invoice ${name(w.customerQboId)}${o.showAmounts ? ` ${formatMoney(w.lines.reduce((n, l) => n + l.quantity * l.unitCents, 0))}` : ""} for a store order`;
     case "store_invoice_void": return `Void the store order invoice of ${name(w.customerQboId)}, as it wasn't paid in time`;
+    // Its amount is what a family is billed, said as a buy-out's is.
+    case "bill_create": return `Invoice ${name(w.customerQboId)}${o.showAmounts ? ` ${formatMoney(w.amountCents)}` : ""} for a payment`;
     // All that is compared with an item already there by its name (isWhatWasAsked()), so staff can make the two match.
     case "store_item_create": return `Make the store item “${w.name}” in QuickBooks: ${{ Service: "service", NonInventory: "product", Inventory: "product counted in QuickBooks" }[w.type]}, ${formatMoney(w.priceCents)}, ${w.taxable ? "taxable" : "tax exempt"}, income account ${w.incomeAccountName}${w.inventory ? `, stock account ${w.inventory.assetAccountName}, cost account ${w.inventory.expenseAccountName}` : ""}`;
     case "store_item_update": return describeItemChange(w);
@@ -870,9 +880,14 @@ export async function queueCounts(): Promise<{ waiting: number; stuck: number; r
   return { waiting: n("waiting"), stuck: n("stuck"), refused: n("refused") };
 }
 
-export type QueueOp = { actor: Actor; ip: string | null; permission: string };
+/** `mayBill`: the person may bill families (Finance.Invoices.ReadWrite), and so press on a bill; `onlyBills`: on nothing else. */
+export type QueueOp = { actor: Actor; ip: string | null; permission: string; mayBill?: boolean; onlyBills?: boolean };
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 const GONE: Done = { ok: false, errors: ["That is no longer waiting: it went through, or was given up. Reload the page."] };
+/** Why a bill's presses aren't offered to a staff member who may not bill families. */
+export const BILL_NEEDS_BILLING = "This is a family's bill, so trying it again or giving it up takes the permission to bill families.";
+/** Whether this person's press may touch this item: a bill is for who may bill families, and everything else for who may change families. */
+const pressRefused = (w: QueuedWrite, o: QueueOp): Done | null => (isBillWrite(w) ? (o.mayBill ? null : { ok: false, errors: [BILL_NEEDS_BILLING] }) : o.onlyBills ? GONE : null);
 /** Why "Try again now" isn't offered on a family's create to a staff member who may not link families to accounting. */
 export const TRY_AGAIN_NEEDS_LINKING = "Trying this again makes the family in QuickBooks and links it to the portal's family, which takes the permission to link families to accounting. Someone who holds it can try it again.";
 /** A family's or member's create: trying it again makes a family's customer in QuickBooks and links it (tryAgainNow()). */
@@ -886,9 +901,20 @@ export const isFamilyCreateItem = (w: QueuedWrite) => w.op === "create" && (w.ro
  * stage 3's slice 9d) may ask for it, checked here under the item's row lock, as the page offers it.
  */
 export async function tryAgainNow(id: string, o: QueueOp & { mayLink?: boolean }): Promise<Done> {
+  // What an item asks for never becomes another kind of change, so this is read before any lock.
+  const [asked] = await db.select({ request: writeQueue.request }).from(writeQueue).where(eq(writeQueue.id, id));
   return db.transaction(async (tx) => {
+    // A bill's: before the item, as every finish of a bill takes them (a change of company holds it while it ends the
+    // bills), waiting at most 10 seconds for it, as Give up does. Nothing else waits for a roster read here.
+    if (asked && isBillWrite(asked.request) && o.mayBill) {
+      await tx.execute(sql`set local lock_timeout = '10s'`);
+      await tx.execute(sql`select pg_advisory_xact_lock_shared(${ROSTER_LOCK})`);
+      await tx.execute(sql`set local lock_timeout to default`);
+    }
     const [item] = await tx.select().from(writeQueue).where(and(eq(writeQueue.id, id), inArray(writeQueue.state, ["waiting", "stuck", "refused"]))).for("update");
     if (!item) return GONE;
+    const no = pressRefused(item.request, o);
+    if (no) return no;
     // A change QuickBooks refused is never tried again by the worker: it is sent again only on purpose, or given up.
     if (item.state === "refused") return { ok: false as const, errors: [REFUSED_NOT_AGAIN] };
     if (isFamilyCreateItem(item.request) && !o.mayLink) return { ok: false as const, errors: [TRY_AGAIN_NEEDS_LINKING] };
@@ -906,14 +932,23 @@ export async function tryAgainNow(id: string, o: QueueOp & { mayLink?: boolean }
     }
     // Its count of tries and its age are kept, so a stuck item that fails again is stuck again at once.
     await tx.update(writeQueue).set({ state: "waiting", nextTryAt: now, updatedAt: now }).where(eq(writeQueue.id, id));
+    if (isBillWrite(item.request)) await billWaitsAgain(tx, item.request.billId);
     await writeAudit({ actor: o.actor, action: "roster.write.again", permission: o.permission, ip: o.ip, targetType: "write_queue", targetId: id,
       before: { state: item.state, tries: item.tries, code: item.lastCode }, after: { state: "waiting" } }, tx);
     return { ok: true as const, message: "It will be tried again within a minute." };
+  }).catch((e: unknown): Done => {
+    if (lockTimedOut(e)) return { ok: false, errors: [TRY_AGAIN_BUSY] };
+    throw e;
   });
 }
+/** What staff are told when a bill's "Try again now" waited for the roster lock past its wait: nothing was changed. */
+export const TRY_AGAIN_BUSY = "The roster is being brought up to date from QuickBooks just now, so it isn't being tried again yet. Try again in a moment.";
 
 /** What staff are told when a store order's invoice write is given up (slice P3). */
 export const STORE_GIVEN_UP = "Given up: nothing more will be sent. If the invoice is on the family's customer in QuickBooks, settle it there. If it isn't, staff can cancel the order on Store orders.";
+
+/** What staff are told when a bill is given up. */
+export const BILL_GIVEN_UP = "Given up, so nothing more will be sent. Check who to bill again before you bill them: if QuickBooks did make the invoice, the check finds it.";
 
 /** Why a give-up's note is refused, or null: it says why, in at most NOTE_MAX characters. */
 const noteRefused = (note: string): string | null => (!note ? "Say why, in a few words. The note is kept in the audit log."
@@ -953,7 +988,7 @@ export async function giveUp(id: string, rawNote: string, o: QueueOp): Promise<D
  * press's words. At most PRESS_MAX rows; the rest are handed back.
  */
 export async function tryAgainEach(ids: readonly string[], o: QueueOp & { mayLink?: boolean }): Promise<{ rows: RowDone[]; left: string[] }> {
-  return eachRow(ids, (id) => id, (id) => tryAgainNow(id, o));
+  return eachRow(ids, (id) => id, (id) => tryAgainNow(id, o), { stop: (errors) => errors.includes(TRY_AGAIN_BUSY) });
 }
 
 /**
@@ -982,11 +1017,15 @@ function lockTimedOut(e: unknown): boolean {
 export async function giveUpIn(tx: Tx, id: string, note: string, o: QueueOp): Promise<Done> {
   const [item] = await tx.select().from(writeQueue).where(and(eq(writeQueue.id, id), inArray(writeQueue.state, ["waiting", "stuck", "refused"]))).for("update");
   if (!item) return GONE;
+  const no = pressRefused(item.request, o);
+  if (no) return no;
   await tx.update(writeQueue).set({ state: "given_up", note, nextTryAt: null, finishedAt: new Date(), updatedAt: new Date() }).where(eq(writeQueue.id, id));
   // A buy-out whose invoice write is given up waits for the treasurer: its outcome in QuickBooks isn't known.
   if (isBuyoutWrite(item.request)) await tx.update(buyout).set({ state: "stuck", flag: "given_up", flaggedAt: new Date(), updatedAt: new Date() }).where(and(eq(buyout.id, item.request.buyoutId), inArray(buyout.state, ["being_invoiced", "being_voided", "stuck"])));
   // A store order's invoice write given up waits for the treasurer likewise: its order stays waiting for payment.
   if (isStoreWrite(item.request)) await tx.update(qboStoreInvoice).set({ state: "stuck", lastCode: "given_up", updatedAt: new Date() }).where(and(eq(qboStoreInvoice.orderId, item.request.orderId), inArray(qboStoreInvoice.state, ["being_invoiced", "being_voided"])));
+  // A bill given up isn't live any more: the next check who to bill looks for its invoice first.
+  if (isBillWrite(item.request)) await giveUpBill(tx, item.request.billId, { actor: o.actor, ip: o.ip, permission: o.permission, queueId: id });
   await writeAudit({ actor: o.actor, action: "roster.write.given_up", permission: o.permission, ip: o.ip, targetType: "write_queue", targetId: id,
     before: { state: item.state, tries: item.tries, code: item.lastCode, op: item.request.op }, after: { state: "given_up", note } }, tx);
   // A change QuickBooks refused (stage 3's slice 9e) was never made there: the portal keeps its own value.
@@ -1009,6 +1048,7 @@ export async function giveUpIn(tx: Tx, id: string, note: string, o: QueueOp): Pr
   // it into line from the family's page (a move or a make-inactive QuickBooks has already sends nothing there).
   // A store order's invoice (slice P3): its order waits for payment until it is settled; nothing looks for the invoice again.
   if (isStoreWrite(item.request)) return { ok: true as const, message: STORE_GIVEN_UP };
+  if (isBillWrite(item.request)) return { ok: true as const, message: BILL_GIVEN_UP };
   // A new store item (slice Q1): if QuickBooks made it, the next read of its items brings it into the store, hidden.
   if (isItemWrite(item.request)) return { ok: true as const, message: "Given up, so nothing more will be sent. If QuickBooks did make the item, it shows on Store items, hidden, after the next read."
     + givenUpAdditions(item.request.additions) };

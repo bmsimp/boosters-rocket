@@ -152,10 +152,13 @@ export const saveFamilyDetailsAction = pluginAction("quickbooks", P, async (ctx,
 
 /* ---- The write queue, from the Reconciliation page ---- */
 
+/** A bill among the changes is pressed only by staff who may bill families (pressRefused(), ../writes/queue.ts). */
+const mayBill = (ctx: StaffCtx) => can(ctx.effective, "Finance.Invoices.ReadWrite");
+
 /** "Try again now": a family's or member's create, which makes its customer and links it, also takes the linking permission (tryAgainNow()). */
 export const tryAgainAction = pluginAction("quickbooks", P, async (ctx, itemId: string): Promise<Done> => {
   if (!canRead(ctx) || !uuid(itemId) || !(await accountingOn())) return NOT_FROM_PAGE;
-  const r = await tryAgainNow(itemId, { ...op(ctx), mayLink: mayLink(ctx) });
+  const r = await tryAgainNow(itemId, { ...op(ctx), mayLink: mayLink(ctx), mayBill: mayBill(ctx) });
   if (r.ok) revalidatePath("/staff", "layout");
   return r;
 });
@@ -168,7 +171,7 @@ export const tryAgainAction = pluginAction("quickbooks", P, async (ctx, itemId: 
 export const tryAgainManyAction = pluginAction("quickbooks", P, async (ctx, itemIds: string[]): Promise<BulkDone> => {
   const ids = canRead(ctx) && (await accountingOn()) ? idsFrom(itemIds, uuid) : null;
   if (ids === null) return NOT_FROM_PAGE;
-  const r = await tryAgainEach(ids, { ...op(ctx), mayLink: mayLink(ctx) });
+  const r = await tryAgainEach(ids, { ...op(ctx), mayLink: mayLink(ctx), mayBill: mayBill(ctx) });
   if (r.rows.some((x) => x.outcome === "done")) revalidatePath("/staff", "layout");
   return { ok: true, message: bulkWords(r, "asked to be tried again"), ...r };
 });
@@ -198,7 +201,7 @@ export const sendPortalValueAction = pluginAction("quickbooks", P, async (ctx, i
 
 export const giveUpAction = pluginAction("quickbooks", P, async (ctx, itemId: string, note: string): Promise<Done> => {
   if (!canRead(ctx) || !uuid(itemId) || !str(note, NOTE_MAX * 4) || !(await accountingOn())) return NOT_FROM_PAGE;
-  const r = await giveUp(itemId, note, op(ctx));
+  const r = await giveUp(itemId, note, { ...op(ctx), mayBill: mayBill(ctx) });
   if (r.ok) revalidatePath("/staff", "layout");
   return r;
 });
@@ -211,7 +214,7 @@ export const giveUpAction = pluginAction("quickbooks", P, async (ctx, itemId: st
 export const giveUpManyAction = pluginAction("quickbooks", P, async (ctx, itemIds: string[], note: string): Promise<BulkDone> => {
   const ids = canRead(ctx) && str(note, NOTE_MAX * 4) && (await accountingOn()) ? idsFrom(itemIds, uuid) : null;
   if (ids === null) return NOT_FROM_PAGE;
-  const r = await giveUpEach(ids, note, op(ctx));
+  const r = await giveUpEach(ids, note, { ...op(ctx), mayBill: mayBill(ctx) });
   if (!r.ok) return r;
   if (r.rows.some((x) => x.outcome === "done")) revalidatePath("/staff", "layout");
   return { ok: true, message: bulkWords(r, "given up"), rows: r.rows, left: r.left };

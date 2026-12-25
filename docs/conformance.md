@@ -65,13 +65,14 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Scheduled messages | 10 | 0 | 0 | 0 | 0 |
 | Finding, pinning and stopping messages | 10 | 0 | 0 | 0 | 0 |
 | Fundraising credit | 19 | 0 | 0 | 0 | 0 |
-| **All** | **499** | **6** | **4** | **23** | **11** |
+| Billing families in QuickBooks | 14 | 0 | 2 | 0 | 1 |
+| **All** | **514** | **6** | **6** | **23** | **12** |
 
-Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), two of the public shop's, still to be built (S.79 and S.80), and one of lending's, which waits for Bill this family (LI.36). The four owner checks of
+Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), two of the public shop's, still to be built (S.79 and S.80), one of lending's, which waits for Bill this family (LI.36), and two of billing's, its slices B3 and B4 (BF.16 and BF.17). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; staff portal sign-in's two, only on
 real devices and in a real mailbox; the store's three, only at Square,
 Stripe and Intuit; the one of notifications, only on real phones;
-and the one of lending, by a person at a door with a phone and a list. The partly built rows, and what each lacks, are listed at the foot
+the one of lending, by a person at a door with a phone and a list; and the one of billing, only in an Intuit sandbox company. The partly built rows, and what each lacks, are listed at the foot
 of this page with a rough size; the changes the step made are under "Fixed in this step", and the roadmap's Known gaps
 are checked one by one after that.
 
@@ -1015,6 +1016,31 @@ credit memos in QuickBooks, is not built. Tests are in `tests/integration/fundra
 | FC.18 | Which way a fundraiser was given is kept with it, and the setting changes nothing already given (4) | Built | `givenAs()`; B "the two ways, on one fundraiser", "changes nothing already given" |
 | FC.19 | Parents read the same words in both settings (3) | Built | B "is the same in both settings for the same balance…" |
 
+## Billing families in QuickBooks
+
+`docs/superpowers/specs/2026-12-21-bill-families-design.md`, its slice B2 (issue #468); slice B1 is row 10.2.2. Tests are in
+`tests/integration/bills.test.ts` (B) or `tests/integration/bills-queue.test.ts` (Q).
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| BF.1 | Paid by's Bill families opens two steps, for `Finance.Invoices.ReadWrite` alone, while QuickBooks is on (2, 6) | Built | `src/app/staff/(app)/bills/[requirementId]/page.tsx`; B "open only for someone who may bill families…"; `plugin-off.test.ts` |
+| BF.2 | The check reads QuickBooks then, several customers a request, and bills nobody when any of it fails (4) | Built | `bills/check.ts`; B "reads several customers a request…", "bills nobody when any part of the read fails…" |
+| BF.3 | Anyone with an invoice that counts isn't billed: made by hand or by the portal, open or paid, however long ago (4) | Built | `stopping()`; B "doesn't bill a family that paid 13 months ago…", "is stopped by an invoice staff made…", "is stopped by the portal's own invoice…" |
+| BF.4 | A payment with no Count invoices from is asked for one first; only someone who may change the season sets it (4) | Built | B "saves a new day to count from only for someone…", "refuses an amount, a due date…" |
+| BF.5 | The press takes ids alone, judges everything again, and saves every bill, its queued write and its audit row together, or none (5, 6) | Built | `bills/press.ts`; B "saves a bill, its queued invoice and an audit row…", "refuses a forged id…", "refuses in words when the payment has changed…" |
+| BF.6 | A check over 15 minutes old is made again before anyone is billed (4) | Built | B "reads QuickBooks again before it saves…" |
+| BF.7 | Two presses at once make one invoice (4) | Built | `qbo_bill_family_live_uq`, `qbo_bill_student_live_uq`; B "leaves one bill and one queue item a family…" |
+| BF.8 | A lost answer makes one invoice (4) | Built | `sendBill()`; Q "makes one invoice when the answer is lost…", "makes one invoice when the worker stopped after the mark…", "makes one invoice from Try again now…" |
+| BF.9 | The invoice: one line, the due date, the bill's note, an address for the Pay link, nothing emailed (5) | Owner check | `qboCreateBillInvoice()`; Q "sends one line of the product…"; `quickbooks-check.test.ts`; the owner's runbook, part 9, checks 13 and 14 |
+| BF.10 | Bills take only the places other writes leave (5) | Built | `dueNow()`; Q "lets every other change go first…" |
+| BF.11 | One refused says why and the others go on; while QuickBooks is down they wait; one that no longer fits isn't sent (7) | Built | Q "marks only the row QuickBooks refuses…", "sends nothing for a bill that no longer fits…" |
+| BF.12 | A stuck bill is on Reconciliation with its presses for who may bill (7) | Built | Q "shows on Reconciliation with its presses…", "gives a treasurer's press nothing but bills" |
+| BF.13 | The product can't change, nor QuickBooks be turned off or switched, under a bill; a change of company ends them (5, 7) | Built | Q "keeps the payment's product while a bill stands…", "refuses to turn QuickBooks off…", "ends every live bill at a change of company…" |
+| BF.14 | Waiving someone billed says the invoice stays in QuickBooks (7) | Built | `bills/waive-notes.ts`; Q "says on the waive form…" |
+| BF.15 | Parents read the invoice as any other, and nothing of the bill (3, 6) | Built | Q "shows the family what it owes…"; `parent-isolation.test.ts` |
+| BF.16 | Void this bill, a bill's own lines on Reconciliation, and the staff home's line (2, 7) | Missing | Slice B3 |
+| BF.17 | Bill this family (2) | Missing | Slice B4 |
+
 ## What is partly built or missing, and what it would take
 
 | Row | What is missing | Rough size | It would touch |
@@ -1024,6 +1050,7 @@ credit memos in QuickBooks, is not built. Tests are in `tests/integration/fundra
 | S.13 | A photo from Stripe, copied into the portal as Square's is | An hour or two, once a test-mode answer shows the host Stripe serves an uploaded product image from | `src/plugins/stripe/catalog.ts`, `plugin.ts` |
 | S.15, S.18 | A test for Move up and Move down, and for the staff home's line | An hour or two | `tests/integration/store.test.ts`, `staff-home.test.ts` |
 | S.43 | Stripe Tax on the payment page, for a club that has turned it on | A day: the owner decided on Stripe Tax (2026-12-22), the sales tax spec's slice T2 | `src/plugins/stripe/checkout.ts` |
+| BF.16, BF.17 | Void this bill, with its lines on Reconciliation and the staff home, and Bill this family | Two slices, B3 and B4 | `src/plugins/quickbooks/bills/` |
 | S.79, S.80 | The public shop's bag, checkout, orders and Open the shop | Two slices; the first merges only with sandbox payments recorded (#181) | `src/app/shop/`, `src/lib/store/`, `src/plugins/square/`, `src/plugins/stripe/` |
 
 ## Fixed in this step

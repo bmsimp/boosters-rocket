@@ -34,7 +34,7 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
   const found = isUuid(id) && isUuid(requirementId) ? await getRequirementSetup(requirementId) : null;
   // The address names the season too: a requirement asked for under another season isn't there.
   if (!found || found.season.id !== id) notFound();
-  const { requirement: r, step, season, recorded, answered, place } = found;
+  const { requirement: r, step, season, recorded, answered, billed, place } = found;
   const canChange = can(ctx.effective, "Season.Steps.ReadWrite");
   // The tag first: a change of company before the roster is read leaves it the older one, and the save is refused.
   const rosterTag = await currentRosterTag();
@@ -54,7 +54,7 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
   const payments = (await paymentTracking()).kind;
   // The books' boxes are the accounting plugin's (slice P7): the product or service a payment is met by, and the buy-out.
   const books = await accountingOn();
-  const ask = { requirementId: r.id, appliesTo: r.appliesTo, unit: r.amountUnit, rosterTag, canChange };
+  const ask = { requirementId: r.id, appliesTo: r.appliesTo, unit: r.amountUnit, rosterTag, canChange, mayBill: can(ctx.effective, "Finance.Invoices.ReadWrite") };
   const paidBy = r.kind === "payment" && payments === "books" ? await books?.slots["seasons.requirementBoxes"]?.payment(ask) : null;
   const each = r.appliesTo === "family" ? "each family" : "each student";
   const offersBuyouts = Boolean(books?.slots["volunteer.requirementOffers"]);
@@ -148,6 +148,8 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
             ? <p>It has {r.kind === "payment" ? (recorded === 1 ? "a payment mark or waiver" : `${recorded} payment marks and waivers`) : recorded === 1 ? "a tick or waiver" : `${recorded} ticks and waivers`}, so it can&apos;t be removed. Clear them on its progress page first, or make it optional.</p>
             : answered > 0
             ? <p>{answered === 1 ? `A ${r.appliesTo} has` : `${answered} ${noun} have`} answered it, so it can&apos;t be removed. Make it optional instead.</p>
+            : billed > 0
+            ? <p>{billed === 1 ? "A bill is" : `${billed} bills are`} on record for it, so it can&apos;t be removed. Make it optional instead.</p>
             : <><p>Nothing is recorded against this requirement yet, so it can be removed.</p>
                 <OneButton label="Remove this requirement" pendingLabel="Removing…" act={removeRequirementAction.bind(null, r.id)} goTo={back} /></>}
         </section>

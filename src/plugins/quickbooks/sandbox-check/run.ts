@@ -19,7 +19,7 @@ import { allAsExpected, EXPECTATIONS, untriedChanges, type ExpectationKey } from
 import { checkReadiness } from "./view";
 import { newRequestKey } from "@/plugins/quickbooks/connection/request-id";
 import {
-  checkCreateCustomer, checkCreateInvoice, checkCreateStoreInvoice, checkMove, checkRename, checkSetActive, checkUpdateContact, checkUpdateEmail, checkVoidInvoice,
+  checkCreateBillInvoice, checkCreateCustomer, checkCreateInvoice, checkCreateStoreInvoice, checkMove, checkRename, checkSetActive, checkUpdateContact, checkUpdateEmail, checkVoidInvoice,
   closeLostCreate, noteCloseFailed, recordClosed, recordMade, type CheckKind, type CheckRun,
 } from "./writes";
 
@@ -50,6 +50,8 @@ const RUN_DEADLINE_MS = 5 * 60_000;
 const CLEANUP_MS = 2 * 60_000;
 /** The amount of the check's invoice, in cents: one unit at $1.00. */
 const CHECK_UNIT_CENTS = 100;
+/** How far ahead the check's bill is due: a number of days no usual terms give. */
+const BILL_DUE_DAYS = 45;
 
 export type CheckAsk = { staffUserId: string; label: string | null; ip: string | null; writes: boolean };
 export type CheckAnswer = { ok: true; runId: string; outcome: "passed" | "not_as_expected" | "incomplete" | "stopped" } | { ok: false; reason: "running" | "not_ready" };
@@ -443,7 +445,7 @@ class Check {
     // The invoice: on the check's m.student, with an active product or service from the company's own list.
     const item = this.items.find((i) => i.Active === true && idOf(i) && (i.Type === "Service" || i.Type === "NonInventory"));
     const itemId = item ? idOf(item)! : null;
-    if (!itemId) for (const k of ["invoice_create", "invoice_note", "invoice_no_email", "pay_link_probe", "store_invoice_create", "repeat_request_id", "void_stale", "invoice_void"] as const) this.set(k, "not_run", {}, "no_item");
+    if (!itemId) for (const k of ["invoice_create", "invoice_note", "invoice_no_email", "pay_link_probe", "store_invoice_create", "bill_invoice_create", "repeat_request_id", "void_stale", "invoice_void"] as const) this.set(k, "not_run", {}, "no_item");
     const studentInvoice = async (): Promise<Raw | null> => {
       const rows = invoiceRows(await this.get({ query: INVOICE_QUERIES.oneForm(m.student!.id, 1), include: INVOICE_INCLUDE })) ?? [];
       return rows.find((r) => r.Id === m.invoice!.id) ?? null;
@@ -521,6 +523,28 @@ class Check {
       const emailStatus = typeof back?.EmailStatus === "string" && /^[A-Za-z]{1,20}$/.test(back.EmailStatus) ? back.EmailStatus : "";
       const unsafe = link !== null && safePayLink(link) === null;
       this.set("store_invoice_create", wrong.length || !back || unsafe || emailStatus !== "NotSet" ? "not_as_expected" : "as_expected",
+        { wrong, found: back !== null, linked: link !== null, emailStatus });
+    });
+    // A bill's invoice (the billing spec, slice B2): on family A, dated the club's today and due in 45 days, which no
+    // usual terms give, so a due date worked out by QuickBooks can't pass for the one sent. Read back, then voided.
+    if (itemId) await this.step("bill_invoice_create", [m.famA], async () => {
+      const marker = randomUUID(), billedOn = await clubToday(), dueOn = new Date(Date.parse(billedOn) + BILL_DUE_DAYS * 86_400_000).toISOString().slice(0, 10);
+      const inv = await checkCreateBillInvoice(run, { familyQboId: m.famA!.id, itemQboId: itemId, amountCents: CHECK_UNIT_CENTS, billedOn, dueOn, marker, billEmail: `check-parent-${mark}@example.com` });
+      const id = idOf(inv);
+      const rows = invoiceRows(await this.get({ query: INVOICE_QUERIES.oneForm(m.famA!.id, 1), include: INVOICE_INCLUDE })) ?? [];
+      const back = id ? rows.find((r) => r.Id === id) ?? null : null;
+      if (id && back && toCents(back.TotalAmt) !== 0) await checkVoidInvoice(run, { qboId: id }, tokenOf(back));
+      const link = typeof back?.InvoiceLink === "string" && back.InvoiceLink.trim() ? back.InvoiceLink.trim() : null;
+      const wrong = back === null ? [] : [
+        ...(ref(back.CustomerRef) === m.famA!.id ? [] : ["CustomerRef"]), ...(back.DueDate === dueOn ? [] : ["DueDate"]), ...(back.TxnDate === billedOn ? [] : ["TxnDate"]),
+        ...(toCents(back.TotalAmt) === CHECK_UNIT_CENTS ? [] : ["TotalAmt"]), ...(back.PrivateNote === `${INVOICE_WRITES.billNotePrefix}${marker}` ? [] : ["PrivateNote"]),
+      ];
+      const emailStatus = typeof back?.EmailStatus === "string" && /^[A-Za-z]{1,20}$/.test(back.EmailStatus) ? back.EmailStatus : "";
+      const unsafe = link !== null && safePayLink(link) === null;
+      // No link where the probe's invoice, made for the same address, had one: the bill's own fields lost it. In a company
+      // that gives no invoice a link, that is the company's setting, as the probe says.
+      const lostLink = link === null && this.results.get("pay_link_probe")?.learned.emailLinked === true;
+      this.set("bill_invoice_create", wrong.length || !back || lostLink || unsafe || emailStatus !== "NotSet" ? "not_as_expected" : "as_expected",
         { wrong, found: back !== null, linked: link !== null, emailStatus });
     });
     // A repeated request ID (Intuit's `requestid`, docs/agents/quickbooks-writes.md): one invoice on the student, then

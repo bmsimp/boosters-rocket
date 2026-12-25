@@ -261,7 +261,9 @@ export type SettingsStatus = { status: { tone: "done" | "due" | "neutral"; words
  * requirement's id and who it is asked of, its unit, the tag of the books' company the page was drawn with, and whether
  * the person may change the season.
  */
-export type RequirementBoxAsk = { requirementId: string; appliesTo: "family" | "student"; unit: "shifts" | "hours" | null; rosterTag: string; canChange: boolean };
+export type RequirementBoxAsk = { requirementId: string; appliesTo: "family" | "student"; unit: "shifts" | "hours" | null; rosterTag: string; canChange: boolean;
+  /** Whether the person may bill families in the books (Finance.Invoices.ReadWrite). */
+  mayBill: boolean };
 
 /**
  * A date a plugin puts on a family's calendar (slot `calendar.items`, the calendar spec's slice C6): a day, words and
@@ -601,6 +603,12 @@ export type Slots = {
     payment(ask: RequirementBoxAsk): Promise<ReactNode>;
     volunteer(ask: RequirementBoxAsk): Promise<ReactNode>;
   };
+  /**
+   * What waiving a payment leaves behind in the books (the billing spec, section 7), for staff: one plain sentence for
+   * each family or student it is so for, by the app's own id, said in the waiver's Drawer before the press. For the
+   * progress page alone, which shows it to staff who may see amounts owed.
+   */
+  "seasons.waiveNotes": (requirementId: string) => Promise<ReadonlyMap<string, string>>;
   /**
    * Volunteering's counts (slice P5): what an outside source says of volunteer requirements, keyed by `key`. Read from
    * every installed plugin that fills it, on or not (section 5: a paid buy-out is a settled fact in the plugin's own

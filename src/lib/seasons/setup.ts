@@ -3,7 +3,7 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { clubGroup, duesPaymentLine, requirement, requirementCover, requirementCoverGroup, requirementAnswer, requirementProgress, season, seasonStep, type QuestionSetting, type RequirementKind } from "@/lib/db/schema";
+import { clubGroup, duesPaymentLine, qboBill, requirement, requirementCover, requirementCoverGroup, requirementAnswer, requirementProgress, season, seasonStep, type QuestionSetting, type RequirementKind } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { RECORDS_LOCK } from "@/lib/families/records-lock";
@@ -122,6 +122,8 @@ export async function getSeasonSetup(seasonId: string, tx?: Tx): Promise<SeasonS
 export type RequirementSetup = { requirement: SetupRequirement; step: { id: string; name: string }; season: { id: string; name: string; isCurrent: boolean }; recorded: number;
   /** A question's answers, how many there are, someone no longer asked included. */
   answered: number;
+  /** How many bills were made of it in the books, whatever became of each. */
+  billed: number;
   /** Where it stands among its step's requirements: `index` from 0, of `of`. */
   place: { index: number; of: number } };
 /** One requirement with the step and season it is in, its place in the step, and how many ticks and waivers are recorded against it; null when there is none. */
@@ -130,13 +132,14 @@ export async function getRequirementSetup(requirementId: string, tx?: Tx): Promi
   const [row] = await q.select({ r: requirement, step: { id: seasonStep.id, name: seasonStep.name }, season: { id: season.id, name: season.name, isCurrent: season.isCurrent } })
     .from(requirement).innerJoin(seasonStep, eq(requirement.stepId, seasonStep.id)).innerJoin(season, eq(seasonStep.seasonId, season.id)).where(eq(requirement.id, requirementId));
   if (!row) return null;
-  const [covers, [recorded], inStep, answers] = await Promise.all([
+  const [covers, [recorded], inStep, answers, billed] = await Promise.all([
     everyCover([row.r], tx),
     q.select({ n: count() }).from(requirementProgress).where(eq(requirementProgress.requirementId, row.r.id)),
     requirementsOf([row.step.id], tx),
     row.r.kind === "question" ? everyAnswer([row.r.id], tx) : [],
+    row.r.kind === "payment" ? billsHeld([row.r.id], q) : 0,
   ]);
-  return { requirement: { ...toRequirement(row.r, covers), position: row.r.position, itemQboId: row.r.itemQboId, question: row.r.question }, step: row.step, season: row.season, recorded: recorded?.n ?? 0, answered: answers.length,
+  return { requirement: { ...toRequirement(row.r, covers), position: row.r.position, itemQboId: row.r.itemQboId, question: row.r.question }, step: row.step, season: row.season, recorded: recorded?.n ?? 0, answered: answers.length, billed,
     place: { index: inStep.findIndex((x) => x.id === row.r.id), of: inStep.length } };
 }
 
@@ -249,6 +252,13 @@ async function duesHeld(requirementIds: string[], tx: Tx): Promise<number> {
   return r?.n ?? 0;
 }
 
+/** How many of these requirements' families and students were billed in the books, whatever became of the invoice: each is history. */
+async function billsHeld(requirementIds: string[], tx: Tx | typeof db): Promise<number> {
+  if (requirementIds.length === 0) return 0;
+  const [r] = await tx.select({ n: sql<number>`count(*)::int` }).from(qboBill).where(inArray(qboBill.requirementId, requirementIds));
+  return r?.n ?? 0;
+}
+
 /** What is recorded in a season with these requirements, each in a word or two; empty when nothing is. */
 async function recordedInSeason(requirementIds: string[], tx: Tx): Promise<string[]> {
   if (requirementIds.length === 0) return [];
@@ -261,9 +271,9 @@ async function recordedInSeason(requirementIds: string[], tx: Tx): Promise<strin
   // An answer to a question is history too, whoever gave it and whether its student is still asked.
   const answered = await tx.select({ id: requirementAnswer.id }).from(requirementAnswer).where(inArray(requirementAnswer.requirementId, requirementIds)).limit(1);
   const forms = await seasonFormsHeld(requirementIds, tx), v = await volunteerRecords(requirementIds, tx);
-  const paidOnline = await duesHeld(requirementIds, tx), credit = await creditHeld(requirementIds, tx);
+  const paidOnline = await duesHeld(requirementIds, tx), credit = await creditHeld(requirementIds, tx), billed = await billsHeld(requirementIds, tx);
   return [
-    ...(p?.ticks ? ["ticks"] : []), ...(p?.waivers ? ["waivers"] : []), ...(p?.marks ? ["payments marked paid"] : []), ...(paidOnline > 0 ? ["online payments"] : []), ...(credit > 0 ? ["fundraising credit"] : []), ...(answered.length > 0 ? ["answers to questions"] : []), ...(forms ? ["forms made for families to sign"] : []),
+    ...(p?.ticks ? ["ticks"] : []), ...(p?.waivers ? ["waivers"] : []), ...(p?.marks ? ["payments marked paid"] : []), ...(paidOnline > 0 ? ["online payments"] : []), ...(credit > 0 ? ["fundraising credit"] : []), ...(billed > 0 ? ["bills"] : []), ...(answered.length > 0 ? ["answers to questions"] : []), ...(forms ? ["forms made for families to sign"] : []),
     ...(v.places > 0 ? ["volunteer places"] : []), ...(v.credits > 0 ? ["volunteer credit"] : v.removedOutside + v.removedCheckIns > 0 ? ["removed volunteer credit"] : []),
     ...(v.buyouts > 0 ? ["buy-outs"] : []),
   ];
@@ -410,6 +420,9 @@ export async function removeStep(stepId: string, o: SeasonOp): Promise<Done> {
     if (paid > 0) return refuse(`${s.name} can't be removed: ${paid === 1 ? "an online payment is" : `${paid} online payments are`} on record for it. You can rename the step and keep it.`);
     // And fundraising credit used on one, put back or not.
     if ((await creditHeld(rows.map((r) => r.id), tx)) > 0) return refuse(`${s.name} can't be removed: fundraising credit was used on its payments. You can rename the step and keep it.`);
+    // And a bill made in the books for one, whatever became of it.
+    const billed = await billsHeld(rows.map((r) => r.id), tx);
+    if (billed > 0) return refuse(`${s.name} can't be removed: ${billed === 1 ? "a bill is" : `${billed} bills are`} on record for its payments. You can rename the step and keep it.`);
     const shifts = await linkedShifts(rows.map((r) => r.id), tx);
     await dropUnopenedForms(rows.map((r) => r.id), tx);
     await tx.delete(seasonStep).where(eq(seasonStep.id, s.id)); // its requirements and their chosen lists go with it
@@ -625,6 +638,8 @@ export async function removeRequirement(requirementId: string, o: SeasonOp): Pro
     const paid = await duesHeld([r.id], tx);
     if (paid > 0) return refuse(`${r.title} can't be removed: ${paid === 1 ? "an online payment is" : `${paid} online payments are`} on record for it. Make it optional so it no longer holds the step open.`);
     if ((await creditHeld([r.id], tx)) > 0) return refuse(`${r.title} can't be removed: fundraising credit was used on it. Make it optional so it no longer holds the step open.`);
+    const billed = await billsHeld([r.id], tx);
+    if (billed > 0) return refuse(`${r.title} can't be removed: ${billed === 1 ? "a bill is" : `${billed} bills are`} on record for it. Make it optional so it no longer holds the step open.`);
     const shifts = (await linkedShifts([r.id], tx)).get(r.id);
     await dropUnopenedForms([r.id], tx);
     const covered = (await tx.select({ familyId: requirementCover.familyId, studentId: requirementCover.studentId }).from(requirementCover).where(eq(requirementCover.requirementId, r.id))).map(coverText).sort();

@@ -973,15 +973,32 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
     **Cancel this order** on it. **Pass:** the button wasn't there before the invoice was deleted; the order is
     cancelled, and its pieces are back in the store. **If not:** note the words shown.
 
+**Billing families**, for any club whose books are in QuickBooks, whether it has a store or not. Connected to an Intuit
+sandbox company, before anyone is billed in the club's own books:
+
+13. **Run the check.** Run check 1 of [part 2](#2-check-the-portals-requests-in-the-intuit-sandbox).
+    **Pass:** its row "Making a bill's invoice" is as expected: the invoice came back with the customer, both dates, the
+    amount and the note the portal sent, it isn't marked to be emailed, and it has a Pay link if the check's other
+    invoice with an address had one. **If not:** send a picture of the row to whoever maintains the portal, and bill
+    nobody. A due date that came back changed usually means the customer's own terms replaced it.
+14. **Bill one family whose email you read.** In QuickBooks, open Account Settings, Sales, and look for "Automatically
+    send imported invoices": while it is on, QuickBooks emails every invoice the portal makes, whatever the portal asks.
+    Turn it off unless the club wants those emails. Then give a test family's customer an address you read, and on a
+    payment asked of that family press **Bill families**, **Check who to bill**, tick that family alone and bill it.
+    **Pass:** within a few minutes QuickBooks has one invoice on that customer, with the amount and due date you gave;
+    the family's Payments shows it with **Pay**, which offers a bank payment; and by the next day no email about it has
+    come. Check who to bill again: the family has its invoice and can't be ticked. **If not:** note which part, and keep
+    any email that came.
+
 **The booster table**, for the portal's own store with no accounting:
 
-11. **Sell one by hand.** Choose **The portal's store** and **Use the portal's store**, then on Store items **Add an
+15. **Sell one by hand.** Choose **The portal's store** and **Use the portal's store**, then on Store items **Add an
     item** with a photo from a phone and a count of 2, and show it. As a test guardian, **Order now, pay at the booster
     table**, twice. On Store orders, under **Waiting for payment**, **Mark paid** the first with a note for staff, and
     **Cancel this order** on the second.
     **Pass:** the photo is the right way up; the first order reads ready to pick up and the second that nothing was
     charged; the note is nowhere in the family's pages; and one is left. **If not:** note which part was wrong.
-12. **Hand it out from a phone.** At the table, mark the paid order picked up from Store orders on a phone, then **Undo
+16. **Hand it out from a phone.** At the table, mark the paid order picked up from Store orders on a phone, then **Undo
     picked up**.
     **Pass:** both take a press or two, and the family's page follows. **If not:** write where it was awkward in
     `docs/ui-backlog.md`.
