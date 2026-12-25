@@ -205,13 +205,21 @@ services:
       - "127.0.0.1:${DOCUMENSO_LOCAL_PORT:-3001}:3000"
 
   backup:
-    # The backup service (scripts/backup-agent.sh): the nightly backup of both databases (scripts/backup.sh) at the
-    # time saved on Settings, Backups (BACKUP_AT club time until someone saves one), into BACKUP_DIR, and what that page
-    # asks for: back up now, a download, a restore, an off-site copy. Its lines are in: docker compose logs backup. It
-    # tells the portal, so the Health page's backup lines stay current. One now: docker compose run --rm backup --now
+    # The backup service (scripts/backup-agent.sh): the nightly backup of the portal's database, and of Documenso's when
+    # there is one (scripts/backup.sh), at the time saved on Settings, Backups (BACKUP_AT club time until someone saves
+    # one), into BACKUP_DIR, and what that page asks for: back up now, a download, a restore, an off-site copy. Its
+    # lines are in: docker compose logs backup. It tells the portal, so the Health page's backup lines stay current.
+    # One now: docker compose run --rm backup --now
     image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     restart: unless-stopped
-    entrypoint: ["bash", "/opt/booster-rocket/scripts/backup-agent.sh", "/backups"]
+    # Without DOCUMENSO_DB_PASSWORD, BR_DOCUMENSO_DB_NAME is unset, not empty: empty would leave Documenso's database
+    # out even when the server has one. Unset, it is backed up when it is there, and the output says when it isn't.
+    entrypoint:
+      - "bash"
+      - "-c"
+      - '[ -n "$$BR_DOCUMENSO_DB_NAME" ] || unset BR_DOCUMENSO_DB_NAME; exec bash /opt/booster-rocket/scripts/backup-agent.sh "$$@"'
+      - "backup-agent"
+      - "/backups"
     command: []
     environment:
       TZ: ${CLUB_TIME_ZONE}
@@ -226,7 +234,8 @@ services:
       PGUSER: postgres
       PGPASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
       BR_DB_NAME: booster
-      BR_DOCUMENSO_DB_NAME: documenso
+      # Named only when the installation has Documenso: a database that is named must be there, or nothing is backed up.
+      BR_DOCUMENSO_DB_NAME: ${DOCUMENSO_DB_PASSWORD:+documenso}
     volumes:
       - ../scripts:/opt/booster-rocket/scripts:ro
       - ${BACKUP_DIR:?Set BACKUP_DIR in deploy/.env, the folder backups are written to}:/backups

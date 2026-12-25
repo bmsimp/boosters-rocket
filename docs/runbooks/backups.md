@@ -1,8 +1,8 @@
 # Backups
 
-Every night the installation backs up both databases: the portal's (families' records, staff, settings, the audit log,
-kept signed forms) and Documenso's (templates, accounts, every form while it is being signed). Most of what follows is
-done in the portal, on **Settings, Backups** (an Admin's page). The commands run in `~/booster-rocket/deploy`; add the
+Every night the installation backs up the portal's database (families' records, staff, settings, the audit log, kept
+signed forms) and, if the installation has Documenso, Documenso's too (templates, accounts, every form while it is
+being signed). Most of what follows is done in the portal, on **Settings, Backups** (an Admin's page). The commands run in `~/booster-rocket/deploy`; add the
 `-f` files and `--profile` you start the installation with.
 
 ## On Settings, Backups
@@ -14,7 +14,7 @@ page asks. On the page an Admin can:
 2. press **Back up now** (before an update, or when the update's migrate step asks for a recent backup);
 3. change the schedule (the time, or none; how many to keep, 1 to 60). Until someone saves one, `BACKUP_AT` and
    `BACKUP_KEEP` from `deploy/.env` are used;
-4. download a backup: one `.tar` file with both databases and a note of what else to keep, ready for 15 minutes and
+4. download a backup: one `.tar` file with the databases in that backup and a note of what else to keep, ready for 15 minutes and
    taken once;
 5. put a backup back (**Restore this backup**, [restore](restore.md#from-the-portal));
 6. turn on off-site copies (below).
@@ -25,12 +25,20 @@ logs backup` says why not. An installation older than this page runs the old nig
 
 ## What a backup is, and what else to keep
 
-Each night `scripts/backup.sh` writes two files into `BACKUP_DIR`, with the same time in their names:
+Each night `scripts/backup.sh` writes into `BACKUP_DIR`:
 
 - `booster-rocket-<time>.dump`, the portal's database;
-- `documenso-<time>.dump`, Documenso's database.
+- `documenso-<time>.dump`, Documenso's database, with the same time in its name, if the installation has Documenso.
 
-It reads each file back in full before it keeps it, keeps both or neither, keeps the newest 14 of each
+What a backup holds follows `DOCUMENSO_DB_PASSWORD` in `deploy/.env`:
+
+- **With Documenso** (the line is filled in): both databases. If Documenso's isn't there or doesn't answer, nothing is
+  backed up and the output says so, so a backup never leaves it out by accident.
+- **Without Documenso** (the line is empty): the portal's database alone. The output says "This server has no database
+  named documenso", and Health that Documenso's database wasn't part of the backup. Both are normal. If the line was
+  emptied later and the server still has Documenso's database, it is still backed up.
+
+It reads each file back in full before it keeps it, keeps every database's file or none, keeps the newest 14 of each
 (`BACKUP_KEEP`), and tells the portal, so the Health page's **Last backup** line says when it ran and whether
 Documenso's database was in it.
 
@@ -53,7 +61,7 @@ somewhere safe that is not this machine (the board's password manager):
    key the worker seals them all again within a minute. Its
    `BETTER_AUTH_SECRET` matters too: with a different one, every backup code and emailed link, parents' and staff's,
    and every parent's remembered phones and computers stop working ([first install, part 3](first-install.md#3-fill-in-the-settings)).
-2. Documenso's signing certificate (the `.p12` file named by `DOCUMENSO_SIGNING_CERTIFICATE`) and its passphrase.
+2. With Documenso, its signing certificate (the `.p12` file named by `DOCUMENSO_SIGNING_CERTIFICATE`) and its passphrase.
 3. A copy of the backups themselves: a backup that lives only on the machine it protects is lost with it.
 
 ## The nightly schedule
@@ -123,7 +131,7 @@ docker compose run --rm --entrypoint bash backup /opt/booster-rocket/scripts/res
 docker compose run --rm --entrypoint bash backup /opt/booster-rocket/scripts/restore.sh /backups/<documenso file> documenso_restore_check --owner documenso
 ```
 
-Each says `Restored ... (<number> tables, owned by ...)`. Then remove the copies:
+The second line is for a backup that has a `documenso-` file. Each says `Restored ... (<number> tables, owned by ...)`. Then remove the copies:
 
 ```bash
 docker compose exec db psql -U postgres -c "drop database booster_restore_check" -c "drop database documenso_restore_check"
