@@ -46,7 +46,7 @@ export function WhoCameForm({ students, save }: { students: Student[]; save: (ro
           ))}
         </fieldset>
       </Card>}
-      {unmarked.length > 0 && <Card title="Not marked" titleId="unmarked-h" description="Families see nothing about these students unless you choose There or Not there.">
+      {unmarked.length > 0 && <Card title="Not marked" titleId="unmarked-h" description="Families see no mark for these students unless you choose one. Once saved, a mark can be changed but not taken away.">
         <div className="who-came-unmarked">
           {unmarked.map((s) => (
             <fieldset className="connected" key={s.id}>
