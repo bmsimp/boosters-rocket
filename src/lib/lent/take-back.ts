@@ -12,7 +12,7 @@ import { PRESS_MAX } from "@/lib/bulk";
 import { recordNameWords } from "@/lib/families/words";
 import { clubToday } from "@/lib/settings/club";
 import { calledWords, lockedItems, lockedPiecesOf, openLoans, said, type Piece } from "./hand-out";
-import { LENDING_OFF, lendingHeld, type LentOp } from "./items";
+import { LENDING_OFF, lendingHeld, nameShared, type LentOp } from "./items";
 import { STATE_WORDS, byNumber, piecesListed, type PieceOut } from "./rules";
 
 const refuse = (...errors: string[]) => ({ ok: false as const, errors });
@@ -27,7 +27,7 @@ export async function piecesOut(): Promise<PieceOut[]> {
   const rows = await db.select({
     loanId: lentLoan.id, item: lentItem.name, number: lentPiece.number, studentId: lentLoan.studentId, name: student.name, family: family.name, backBy: lentLoan.backBy, studentActive: student.active, familyActive: family.active,
     // Whether anyone else has the name, with something out or not: a piece handed over by the other one is then not taken for this one's.
-    shared: sql<boolean>`exists (select 1 from student s where s.id <> ${student.id} and lower(coalesce(s.name, '')) = lower(coalesce(${student.name}, '')))`,
+    shared: nameShared,
   }).from(lentLoan).innerJoin(lentPiece, eq(lentPiece.id, lentLoan.pieceId)).innerJoin(lentItem, eq(lentItem.id, lentPiece.itemId))
     .innerJoin(student, eq(student.id, lentLoan.studentId)).leftJoin(family, eq(family.id, student.familyId)).where(isNull(lentLoan.endedOn));
   return rows.map((r) => ({ loanId: r.loanId, item: r.item, number: r.number, studentId: String(r.studentId), student: recordNameWords(r.name, "student"),
