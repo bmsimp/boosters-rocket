@@ -39,7 +39,7 @@ export function ShopBag({ price, checkout }: {
   const [leaving, setLeaving] = useState(false);
   const [pending, start] = useTransition();
   const press = useRef<string | null>(null);
-  const focus = useRef<HTMLDivElement>(null);
+  const focus = useRef<HTMLDivElement>(null), lacking = useRef<HTMLDivElement>(null);
   const say = (r: Refused) => { setAnswer(r); requestAnimationFrame(() => focus.current?.focus()); };
 
   const look = useCallback(async (quiet: boolean) => {
@@ -70,7 +70,8 @@ export function ShopBag({ price, checkout }: {
   };
   const type = (field: keyof About, v: string) => { press.current = null; setAbout((a) => ({ ...a, [field]: v })); setWrong((w) => ({ ...w, [field]: undefined })); };
   const pay = () => {
-    if (pending || leaving || !bag?.open || !bag.ready) return;
+    if (pending || leaving || !bag?.open) return;
+    if (!bag.ready) { lacking.current?.focus(); return; }
     const { stamp, lines } = bag;
     setAnswer(null); setWrong({});
     press.current ??= newPress();
@@ -127,13 +128,13 @@ export function ShopBag({ price, checkout }: {
           ))}
         </List>
         <ListTotal label={bag.totalLabel} amount={formatMoney(bag.totalCents)} />
-        {short.length > 0 && <Notice tone="warning" live="none">{short.length === 1 ? "One line has" : `${short.length} lines have`} more than is left. Remove {short.length === 1 ? "it" : "them"}, or lower how many, to check out.</Notice>}
       </Card>
       <Card title="About you" titleId="about-h">
         <form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); pay(); }}>
           <TextInput id="buyer-name" label="Your name" hint="We'll ask for it at pickup." autoComplete="name" maxLength={100} error={wrong.name} value={about.name} onChange={(e) => type("name", e.target.value)} />
           <TextInput id="buyer-email" label="Email" hint="For your receipt." type="email" autoComplete="email" maxLength={254} error={wrong.email} value={about.email} onChange={(e) => type("email", e.target.value)} />
           <TextInput id="buyer-pickupName" label="Picking up for you (optional)" hint="The name of anyone else who may collect it." autoComplete="off" maxLength={100} error={wrong.pickupName} value={about.pickupName} onChange={(e) => type("pickupName", e.target.value)} />
+          {short.length > 0 && <Notice tone="warning" live="none" ref={lacking} tabIndex={-1}>There aren&apos;t enough left of {short.length === 1 ? "one item. Remove it" : `${short.length} items. Remove them`}, or choose fewer, to pay.</Notice>}
           {answer && <ActionOutcome state={answer} ref={focus} />}
           <p><Button type="submit" size="lg" busy={pending || leaving} aria-disabled={!bag.ready || undefined}>{pending || leaving ? "One moment…" : bag.button}</Button></p>
           <p className="hint">{bag.line} Your name and email are used for this order only.</p>

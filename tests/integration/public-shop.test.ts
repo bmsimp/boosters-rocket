@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { asParent, asStaff, pageOutcome, renderPage, signedOut } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
 import { auditLog, setting, storeItem, storeOption, storePhoto } from "@/lib/db/schema";
@@ -70,6 +70,12 @@ describe("the shop's pages", () => {
     expect(page).toContain("Heavy fleece &lt;b&gt;here&lt;/b&gt;");
     expect(page.match(/Sold out/g)).toHaveLength(1);
     for (const words of ["Size", "How many", "Add to bag"]) expect(page).toContain(words);
+    // A lone size is named, but for one that is no size.
+    await db.update(storeOption).set({ goneAt: new Date() }).where(and(eq(storeOption.itemId, ids.hoodie), eq(storeOption.name, "Large")));
+    const lone = await renderPage(ShopItemPage, { params: { itemId: ids.hoodie } });
+    expect(lone).toContain("Size: Medium");
+    expect(lone).toContain("Add to your bag");
+    await db.update(storeOption).set({ goneAt: null });
     const shownPhoto = await keepPhoto(ids.hoodie);
     const res = await photo(shownPhoto);
     expect(res.status).toBe(200);

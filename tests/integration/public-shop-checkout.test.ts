@@ -247,6 +247,13 @@ describe("checking out", () => {
     expect(await audits("store.checkout.limited")).toMatchObject([{ door: "system", actorId: null, ip: "198.51.100.7" }]);
     expect(await orders()).toEqual([]);
     fromIp("198.51.100.8");
+    expect(await buy()).toMatchObject({ ok: true });
+    fromIp("");
+    for (let i = 0; i < 7; i++) expect(await buy({ stamp: "old" })).toMatchObject({ errors: [expect.stringContaining("Your bag changed")] });
+  });
+
+  it("gives a press whose answer was lost its own order, even over the limit", async () => {
+    fromIp("198.51.100.8");
     const id = press(), first = await buy({ id });
     expect(first).toMatchObject({ ok: true });
     // Over the limit since, the press whose answer was lost still gets its own order, and no other is made.
@@ -254,14 +261,15 @@ describe("checking out", () => {
     expect(await buy()).toMatchObject({ errors: [expect.stringContaining("several tries")] });
     expect(await buy({ id })).toEqual(first);
     expect(await orders()).toHaveLength(1);
+  });
+
+  it("counts one IPv6 connection as one, wherever in its /64 it asks from", async () => {
     // One IPv6 connection holds a whole /64: moving about in it is still one.
     for (let i = 1; i <= 5; i++) { fromIp(`2001:db8:7:9::${i}`); await buy({ stamp: "old" }); }
     fromIp("2001:db8:7:9:aaaa::6");
     expect(await buy()).toMatchObject({ errors: [expect.stringContaining("several tries")] });
     fromIp("2001:db8:7:a::1");
     expect(await buy({ stamp: "old" })).toMatchObject({ errors: [expect.stringContaining("Your bag changed")] });
-    fromIp("");
-    for (let i = 0; i < 7; i++) expect(await buy({ stamp: "old" })).toMatchObject({ errors: [expect.stringContaining("Your bag changed")] });
   });
 
   it("does the same for a parent's address as for a stranger's, signed in or not, and links the order to no family", async () => {
@@ -361,7 +369,7 @@ describe("the order's page", () => {
     const o = await theOrder(), link = linkOf(o.id);
     await renderPage(OrderPage, { params: { link }, searchParams: { paid: "true", transactionId: "x", session_id: "cs_1" } });
     expect(await theOrder()).toMatchObject({ state: "waiting" });
-    expect(await checkShopOrderAction(link)).toEqual({ ok: true, message: "Checked." });
+    expect(await checkShopOrderAction(link)).toEqual({ ok: true, message: expect.stringContaining("hasn't told us it's paid yet. Try again in a minute."), waiting: true });
     expect(await theOrder()).toMatchObject({ state: "waiting" });
     t.states.set(o.providerRef!, { state: "paid", paidCents: 3700 });
     await checkShopOrderAction(link);

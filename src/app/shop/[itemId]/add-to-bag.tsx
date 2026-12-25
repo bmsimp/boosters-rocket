@@ -16,14 +16,16 @@ export function AddToBag({ itemId, itemName, options }: { itemId: string; itemNa
   const size = options.find((o) => o.id === optionId)!;
   const most = Math.min(PER_SIZE, size.upTo), many = Math.min(quantity, Math.max(1, most));
   const differ = new Set(options.map((o) => o.priceCents)).size > 1;
+  // A lone size is said too, but for one that is no size at all.
+  const lone = options.length === 1 && size.name !== "One size";
   const add = (): Said => {
     const bag = readBag(), had = bag.find((p) => p.optionId === optionId);
     const now = (had?.quantity ?? 0) + many;
     if (now > most) return { ok: false, errors: [`You can have ${most} of ${size.name} at most, and your bag has ${had?.quantity ?? 0}.`] };
-    if (!had && bag.length >= LINES) return { ok: false, errors: [`Your bag holds ${LINES} lines at most. Check out what's in it first.`] };
+    if (!had && bag.length >= LINES) return { ok: false, errors: [`Your bag holds ${LINES} different items and sizes at most. Check out what's in it first.`] };
     const next = had ? bag.map((p) => (p === had ? { ...p, quantity: now } : p)) : [...bag, { itemId, optionId, quantity: many }];
     if (!writeBag(next)) return { ok: false, errors: ["This browser won't keep a bag. Turn off private browsing, or try another browser."] };
-    return { ok: true, message: `Added ${many} of ${itemName}${options.length > 1 ? `, ${size.name},` : ""} to your bag.` };
+    return { ok: true, message: `Added ${many} of ${itemName}${options.length > 1 || lone ? `, ${size.name},` : ""} to your bag.` };
   };
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); setSaid(add()); setQuantity(1); requestAnimationFrame(() => answer.current?.focus()); }}>
@@ -32,6 +34,7 @@ export function AddToBag({ itemId, itemName, options }: { itemId: string; itemNa
           {options.map((o) => <option key={o.id} value={o.id} disabled={o.soldOut}>{o.name}{o.soldOut ? ": Sold out" : differ ? `: ${formatMoney(o.priceCents)}` : ""}</option>)}
         </Select>
       )}
+      {lone && <p>Size: {size.name}</p>}
       <Select id="how-many" label="How many" value={String(many)} onChange={(e) => setQuantity(Number(e.target.value))}>
         {Array.from({ length: Math.max(1, most) }, (_, n) => n + 1).map((n) => <option key={n} value={n}>{n}</option>)}
       </Select>

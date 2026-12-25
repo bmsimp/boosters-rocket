@@ -30,7 +30,7 @@ export default async function ShopItemPage({ params }: { params: Promise<{ itemI
       {item.soldOut && <p><StatusBadge tone="neutral">Sold out</StatusBadge></p>}
       {item.description && <p className="store-description">{item.description}</p>}
       {!item.soldOut && (
-        <Card title={item.options.length === 1 ? "How many" : "Choose a size"} titleId="sizes-h">
+        <Card title={item.options.length === 1 ? "Add to your bag" : "Choose a size"} titleId="sizes-h">
           <AddToBag itemId={item.id} itemName={item.name} options={item.options.map((o) => ({ id: o.id, name: o.name, priceCents: o.priceCents, upTo: o.upTo, soldOut: o.soldOut }))} />
         </Card>
       )}

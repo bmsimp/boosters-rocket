@@ -47,7 +47,8 @@ export async function shopOrder(link: unknown): Promise<ShopOrder | null> {
     taxNotKnown: !tax && (o.state === "paid" || o.state === "refunded"), service: plugin?.name ?? "the club", payUrl: waiting ? o.payUrl : null };
 }
 
-export type ShopChecked = { ok: true; message: string } | { ok: false; errors: string[] };
+/** `waiting`: the service was asked, and hasn't said the order is paid. */
+export type ShopChecked = { ok: true; message: string; waiting?: true } | { ok: false; errors: string[] };
 const REFUSED: ShopChecked = { ok: false, errors: ["We couldn't check that order. Reload the page and try again."] };
 
 /** Check again: asks the order's service about that one order, and writes what it says. A link this portal didn't sign is refused uncounted; then the limit, under the order's keyed hash; then the order. */
@@ -64,6 +65,6 @@ export async function checkShopOrder(link: unknown, ip: string | null, now = new
   try { said = (await installedPlugin(o.payPlugin)?.slots["store.orders"]?.states([o.providerRef]))?.get(o.providerRef); } catch {
     return { ok: false, errors: ["We couldn't check just now. Try again in a few minutes."] };
   }
-  if (said && said.state !== "open") await applyOne(o.id, said, now);
-  return { ok: true, message: "Checked." };
+  if (said && said.state !== "open" && (await applyOne(o.id, said, now))) return { ok: true, message: "Checked." };
+  return { ok: true, message: `${installedPlugin(o.payPlugin)?.name ?? "The club's store"} hasn't told us it's paid yet. Try again in a minute.`, waiting: true };
 }
