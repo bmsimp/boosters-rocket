@@ -445,9 +445,9 @@ describe("the count of calls", () => {
       return { ok: r.ok, calls: (await db.select().from(qboCallCount)).map((c) => `${c.kind} ${c.reason} ${c.count}`).sort() };
     };
     const pickup = await cost(false);
-    expect(pickup).toEqual({ ok: true, calls: ["query store_orders 1", "write store_orders 1"] }); // the invoice, and its Pay link
+    expect(pickup).toEqual({ ok: true, calls: ["write store_orders 1"] }); // the invoice, its Pay link in this stub's answer
     expect(await cost(true)).toEqual(pickup);
-    // The create, then the void's own read and write: a wrong one's Pay link is never read.
+    // The create, then the void's own read and write.
     stub.afterInvoiceMade = (i) => { i.TotalAmt = 1; i.Balance = 1; };
     expect(await cost(true)).toEqual({ ok: false, calls: ["query store_orders 1", "write store_orders 2"] });
   });

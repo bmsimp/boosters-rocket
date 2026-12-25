@@ -982,8 +982,9 @@ describe("the move is offered whatever the club did before (the owner's decision
     stub.items.push(ITEM("73", "Pin sales"));
     await readItems({ reason: "staff", actor: actor(), ip: null });
     await link(pin.itemId, "73");
+    await seedShipping({ on: true, flatCents: 800, heavyCents: 0, product: { id: "1", scope: MONEY_REALM } }); // turned off by the move, and said so
     asStaff(keeper);
-    expect(await pressMove(await look())).toEqual({ ok: true, message: "The store is in QuickBooks now. Check which items families see." });
+    expect(await pressMove(await look())).toEqual({ ok: true, message: "The store is in QuickBooks now. Check which items families see. Shipping is off." });
     expect(await itemRow(pin.itemId)).toMatchObject({ source: "quickbooks", sourceId: "73", name: "Pin sales", shown: true });
     expect(await where()).toEqual({ where: "quickbooks" });
   });

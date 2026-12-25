@@ -1,14 +1,15 @@
 // Shipping on a store order's QuickBooks invoice (docs/superpowers/specs/2026-12-22-store-shipping-design.md, slice H4):
 // the product shipping is billed as, while it can still be billed, and whether the order's address goes on the invoice
-// and as what. Asks QuickBooks nothing: everything is as last read, of the company the roster was read from. It names no
-// family; the one address it reads is that of the order it is handed. Parent code: the bag and checkout reach it
+// and as what; and which of one family's invoices Payments offers no way to pay. Asks QuickBooks nothing: everything is
+// as last read, of the company the roster was read from. The one address it reads is that of the order it is handed. Parent code: the bag and checkout reach it
 // (PARENT_CODE_ELSEWHERE in tests/integration/page-guards.test.ts). Staff's choice of the product is ./shipping-product.ts.
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { qboItem, setting, storeOrderAddress } from "@/lib/db/schema";
+import { qboItem, qboStoreInvoice, setting, storeOrder, storeOrderAddress } from "@/lib/db/schema";
+import type { AppFamilyId } from "@/lib/families/ids";
 import { shippingSetting } from "@/lib/store/shipping";
-import { isQboId, type StoreShipTo } from "@/plugins/quickbooks/connection/client";
+import { INVOICE_WRITES, isQboId, type StoreShipTo } from "@/plugins/quickbooks/connection/client";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 
 /** The accounts and preferences the store last read, as ./catalog.ts keeps them. */
@@ -49,4 +50,26 @@ export async function shipToOf(orderId: string): Promise<StoreShipTo | null> {
   const [a] = await db.select({ line1: storeOrderAddress.line1, line2: storeOrderAddress.line2, city: storeOrderAddress.city, state: storeOrderAddress.state, zip: storeOrderAddress.zip })
     .from(storeOrderAddress).where(eq(storeOrderAddress.orderId, orderId));
   return a ? { line1: a.line1, line2: a.line2 ?? undefined, city: a.city, state: a.state, zip: a.zip } : null;
+}
+
+/**
+ * This family's shipped store orders' invoices with no Pay online link of their own, by QuickBooks id: one with a wrong
+ * total never gets one (./writes.ts), so Payments must not offer QuickBooks' own link to it either while its void is
+ * under way or the treasurer has it. One whose total is put right gets its link back at the order's next read.
+ */
+export async function unpayableStoreInvoices(familyId: AppFamilyId, realmId: string): Promise<Set<string>> {
+  const rows = await db.select({ id: qboStoreInvoice.invoiceQboId }).from(qboStoreInvoice).innerJoin(storeOrder, eq(storeOrder.id, qboStoreInvoice.orderId))
+    .where(and(eq(qboStoreInvoice.familyId, familyId), eq(qboStoreInvoice.realmId, realmId), isNotNull(storeOrder.shipCents), isNotNull(qboStoreInvoice.invoiceQboId), isNull(qboStoreInvoice.payUrl)));
+  return new Set(rows.flatMap((r) => r.id ?? []));
+}
+
+/**
+ * What the notes of this family's shipped store orders' invoices say while the portal hasn't one's answer yet: it may
+ * be in QuickBooks already, its answer lost, and its total isn't checked. A read of the family's invoices keeps no way
+ * to pay one of these; once the portal takes the invoice in, the figures are read again.
+ */
+export async function uncheckedStoreNotes(familyId: AppFamilyId, tx: Tx): Promise<string[]> {
+  const rows = await tx.select({ orderId: qboStoreInvoice.orderId }).from(qboStoreInvoice).innerJoin(storeOrder, eq(storeOrder.id, qboStoreInvoice.orderId))
+    .where(and(eq(qboStoreInvoice.familyId, familyId), isNotNull(storeOrder.shipCents), isNull(qboStoreInvoice.invoiceQboId)));
+  return rows.map((r) => `${INVOICE_WRITES.storeNotePrefix}${r.orderId}`);
 }

@@ -110,7 +110,7 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     // Audited when it starts and ends, with counts.
     expect(await audits("quickbooks.check.start")).toHaveLength(1);
     const [end] = await audits("quickbooks.check.end");
-    expect(end!.after).toMatchObject({ outcome: "passed", notAsExpected: 0, made: 9, open: 0 });
+    expect(end!.after).toMatchObject({ outcome: "passed", notAsExpected: 0, made: 10, open: 0 });
   });
 
   it("sends every write with a request ID, the same one only for the repeat of one request, and learns what QuickBooks does with it", async () => {
@@ -132,18 +132,18 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     // The second answer named the first invoice: its row is closed with no id, and that invoice is voided once.
     const rows = (await recordsOf(r.id)).filter((m) => m.kind === "invoice");
     expect(rows.filter((m) => m.qboId === null).map((m) => m.lastCode)).toEqual(["same_record"]);
-    expect(rows.filter((m) => m.qboId !== null)).toHaveLength(4);
+    expect(rows.filter((m) => m.qboId !== null)).toHaveLength(5);
     expect(rows.every((m) => m.closedAt !== null)).toBe(true);
   });
 
   it("voids a second invoice of the repeat whose answer was lost, giving its open row the invoice's id first, then stops as for any lost answer", async () => {
     await checkCompany(stub);
-    // The fifth invoice create is the repeat's second: QuickBooks makes it and its answer is lost.
+    // The sixth invoice create is the repeat's second: QuickBooks makes it and its answer is lost.
     let creates = 0;
     stub.onApiRequest = (c) => {
       const create = c.method === "POST" && c.path.endsWith("/invoice") && c.query.get("operation") === null;
       if (create) creates++;
-      stub.loseInvoiceAnswer = create && creates === 5;
+      stub.loseInvoiceAnswer = create && creates === 6;
     };
     expect(await run()).toMatchObject({ ok: true, outcome: "stopped" });
     stub.onApiRequest = null;
@@ -152,7 +152,7 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     expect(byKey.repeat_request_id).toMatchObject({ outcome: "not_run", code: "stopped" });
     // Both of the repeat's invoices were made, and both are voided and closed, the second by the id read back.
     const rows = (await recordsOf(r.id)).filter((m) => m.kind === "invoice");
-    expect(rows).toHaveLength(5);
+    expect(rows).toHaveLength(6);
     expect(rows.every((m) => m.qboId !== null && m.closedAt !== null)).toBe(true);
     for (const m of rows) expect(stub.invoices.find((i) => i.Id === m.qboId)).toMatchObject({ TotalAmt: 0, Balance: 0 });
   });

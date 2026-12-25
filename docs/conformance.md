@@ -686,7 +686,7 @@ can charge for shipping yet, so a test plugin pays. Stripe and Square (H3) and Q
 | S.87 | An order refunded late, its notice missed, leaves To ship, and its address goes as any refunded order's (5) | Built | `readBackOrders()`; `store-sending.test.ts` "is read back while it waits to be sent…" |
 | S.88 | With a store paid through QuickBooks, staff choose the product shipping is billed as, and shipping can't be on without it (3) | Built | `store.shippingProduct`, `shipping-product.ts`, `saveShipping()`; `store-quickbooks-shipping.test.ts` "is needed to turn shipping on…", "gone from the list…", "is named among what the product is used for…" |
 | S.89 | A shipped order's QuickBooks invoice has shipping as its last line and where it goes; an order to pick up is billed as before (6) | Built, not yet tried in a real company (#181) | `beginStoreCheckout()`, `INVOICE_WRITES.storeCreate`; `store-quickbooks-shipping.test.ts` "has the bag's lines, then shipping…", "of an order to pick up is what it was…" |
-| S.90 | A shipped order's invoice whose total before tax isn't the order's is never payable: it is voided, or the treasurer's once anything is paid on it (6) | Built, not yet tried in a real company (#181) | `billsTheOrder()`, `askVoid()`; `store-quickbooks-shipping.test.ts` "made without its shipping line…", "wrong and paid meanwhile…" |
+| S.90 | A shipped order's invoice whose total before tax isn't the order's is never payable: it is voided, or the treasurer's once anything is paid on it (6) | Built, not yet tried in a real company (#181) | `billsTheOrder()`, `askVoid()`, `unpayableStoreInvoices()`; `store-quickbooks-shipping.test.ts` "made without its shipping line…", "wrong and paid meanwhile…" |
 
 ## Students' health details
 

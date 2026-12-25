@@ -20,6 +20,7 @@ import { addressesCsv } from "@/lib/store/sending";
 import { shippingSetting } from "@/lib/store/shipping";
 import type { ShipAddress } from "@/lib/store/shipping-rules";
 import { storeWhere } from "@/lib/store/where";
+import { loadFamilyMoney } from "@/plugins/quickbooks/money/family-money";
 import { requestIdOf } from "@/plugins/quickbooks/connection/request-id";
 import { clearRosterOfOtherCompany } from "@/plugins/quickbooks/books/source";
 import { itemUses } from "@/plugins/quickbooks/store/item-change";
@@ -147,7 +148,7 @@ describe("the product shipping is billed as", () => {
     const id = await ship(a);
     await clearRosterOfOtherCompany("another-company", { actor: { door: "system", id: null, label: "test" }, ip: null });
     expect(await shippingSetting()).toEqual({ on: false, flatCents: 800, heavyCents: 300 });
-    expect((await audits("store.shipping.changed"))[0]).toMatchObject({ before: { on: true, productId: POSTAGE }, after: { on: false } });
+    expect((await audits("store.shipping.changed"))[0]).toMatchObject({ before: { on: true, product: "Postage", productId: POSTAGE }, after: { on: false } });
     await readBackOrders(new Date());
     expect((await orderOf(id)).state).toBe("expired");
     expect(await db.select().from(storeOrderAddress)).toEqual([]);
@@ -310,6 +311,10 @@ describe("what a shipped order's invoice comes to", () => {
     expect(await rowOf(id)).toMatchObject({ state: "being_voided", payUrl: null });
     expect((await loadOpenWrites()).map((w) => w.words)).toEqual([expect.stringContaining("as its total isn't the order's")]);
     stub.failNext = 0;
+    // Payments reads the invoice with QuickBooks' own link on it, and offers no way to pay it.
+    expect(stub.invoices.find((i) => String(i.PrivateNote).includes(id))!.InvoiceLink).toBeTruthy();
+    const shown = (await loadFamilyMoney(a.identity.familyId)).figures!.open.find((i) => i.totalCents === 3600)!;
+    expect(shown).toMatchObject({ balanceCents: 3600, payLink: null });
     asParent(a.identity);
     expect((await checkOrderAction(id)).ok).toBe(true);
     expect((await orderOf(id)).payUrl).toBeNull();
@@ -318,6 +323,30 @@ describe("what a shipped order's invoice comes to", () => {
     await readBackOrders(new Date());
     expect((await orderOf(id)).state).toBe("expired");
     expect(await db.select().from(writeQueue).where(eq(writeQueue.state, "waiting"))).toEqual([]);
+  });
+
+  it("wrong for a tax that couldn't be read, then read right with its void on its way: no Pay link comes back", async () => {
+    stub.afterInvoiceMade = (i) => { i.TxnTaxDetail = {}; stub.failNext = 9; };
+    const id = await ship(a);
+    expect(await rowOf(id)).toMatchObject({ state: "being_voided", payUrl: null });
+    stub.failNext = 0;
+    invoiceOf(id).TxnTaxDetail = { TotalTax: 0 };
+    await readBackOrders(new Date());
+    expect((await orderOf(id)).payUrl).toBeNull();
+    expect((await rowOf(id)).payUrl).toBeNull();
+    expect((await loadFamilyMoney(a.identity.familyId)).figures!.open.find((i) => i.totalCents === 4400)).toMatchObject({ payLink: null });
+  });
+
+  it("made with its answer lost, Payments offers no way to pay it until the portal has checked it", async () => {
+    stub.loseInvoiceAnswer = true;
+    const id = await ship(a);
+    stub.loseInvoiceAnswer = false;
+    expect(await rowOf(id)).toMatchObject({ state: "being_invoiced", invoiceQboId: null });
+    const onPayments = async () => (await loadFamilyMoney(a.identity.familyId)).figures!.open.find((i) => i.totalCents === 4400);
+    expect(await onPayments()).toMatchObject({ payLink: null });
+    await runWriteQueue(later(HOUR));
+    expect(await rowOf(id)).toMatchObject({ state: "invoiced" });
+    expect((await onPayments())!.payLink).not.toBeNull();
   });
 
   it("wrong and paid meanwhile: kept for the treasurer, never voided, never read as paid until its total is right", async () => {

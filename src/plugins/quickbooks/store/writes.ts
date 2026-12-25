@@ -603,8 +603,10 @@ export async function storeInvoiceStates(refs: readonly string[]): Promise<Map<s
       if (inv.totalCents >= (order?.totalCents ?? Number.MAX_SAFE_INTEGER)) await noteRead(r, { state: "paid", why: "paid", inv });
       out.set(r.orderId, { state: "paid", paidCents: inv.totalCents });
     } else {
-      if (inv.balanceCents < inv.totalCents) await noteRead(r, { flag: "part_paid", link: inv.link, why: "part_paid", inv });
-      else if (inv.link) await noteRead(r, { link: inv.link, why: "link", inv });
+      // A shipped order's being voided learns no link, even if its total reads right now: the void is on its way.
+      const link = r.state === "being_voided" && order && order.shipCents !== null ? null : inv.link;
+      if (inv.balanceCents < inv.totalCents) await noteRead(r, { flag: "part_paid", link, why: "part_paid", inv });
+      else if (link) await noteRead(r, { link, why: "link", inv });
       out.set(r.orderId, { state: "open", paidCents: null });
     }
   }
