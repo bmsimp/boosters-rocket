@@ -54,7 +54,7 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Students' health details | 9 | 0 | 0 | 0 | 0 |
 | Outside calendars | 26 | 0 | 0 | 0 | 0 |
 | Signing in the portal | 10 | 0 | 0 | 0 | 0 |
-| Who can't make it, and who came | 11 | 0 | 0 | 0 | 0 |
+| Who can't make it, and who came | 12 | 0 | 0 | 0 | 0 |
 | Notifications on Home | 1 | 0 | 0 | 0 | 1 |
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
 | Club files | 10 | 0 | 0 | 0 | 0 |
@@ -65,7 +65,7 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Scheduled messages | 10 | 0 | 0 | 0 | 0 |
 | Finding, pinning and stopping messages | 10 | 0 | 0 | 0 | 0 |
 | Fundraising credit | 19 | 0 | 0 | 0 | 0 |
-| **All** | **498** | **6** | **4** | **23** | **11** |
+| **All** | **499** | **6** | **4** | **23** | **11** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), two of the public shop's, still to be built (S.79 and S.80), and one of lending's, which waits for Bill this family (LI.36). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; staff portal sign-in's two, only on
@@ -758,6 +758,7 @@ DocuSeal, aren't built and have no rows yet. Tests are in `tests/`, named by fil
 | F.13 | An Admin turns a signing service on under Signing on Integrations, and off from its page; while it is off its pages, webhook, Health line and settings row are not there (section 5) | Built | `src/lib/settings/turn-signing.ts`; `turn-signing.test.ts`; `plugin-off.test.ts` |
 | F.14 | Off is refused in words while a form waits, is being sealed, has evidence not kept, or a document is still to withdraw; signed forms stay and still count; the dialog says how many forms use it (section 5) | Built | `turn-signing.test.ts` |
 | F.16 | A service that is gone for good can be turned off anyway, its dialog saying what is lost: unfinished forms start over, a signed one still counts (section 5, "Turned off anyway") | Built | `turnOffSigningAnyway()`, `src/lib/settings/turn-signing.ts`; `turn-signing.test.ts` |
+| F.17 | A document left for the worker to withdraw waits out an outage, and its audit row says why it was queued (issue #478) | Built | `src/lib/forms/withdrawals.ts`, `src/lib/signed-forms/evidence-job.ts`; `forms-withdrawals.test.ts` |
 | F.15 | Documenso's own hosted service, tried by hand (section 5, slice 6) | Not done | Owner check: `docs/runbooks/before-the-first-family.md`, part 4 |
 
 ## Club files
@@ -811,6 +812,7 @@ C.6 to C.10). Tests are in `tests/`, named by file.
 | A.6 | The staff home's line on the day (4) | Built | "has a line on the staff home on the day…" |
 | A.7 | The named person emailed each time, checked again before the send, never with the reason (4) | Built | "who loses the permission before the send…" |
 | A.8 | Mark who came, from the start until 14 days after, each person's own changes kept (4) | Built | "who came" |
+| A.8a | A student with no mark once anyone is marked, or who joined after the event ended, is Not marked, and gets a mark only when staff choose one (issue #479) | Built | "a student added to the group after who came was saved…", "a first save marks no one who joined…"; `calendar.spec.ts` |
 | A.9 | The download, audited, with no reasons (4, 6) | Built | "downloads names with who came and never a reason…" |
 | A.10 | A parent reads their own students' marks, once the event has ended (2, 7) | Built | "a parent reads only their own students' marks…" |
 | A.11 | A reason gone 14 days after the event, on a move of day or family; the rest after a year, the queue after 90 days (5) | Built | `cleanup.test.ts` "who can't make an event…"; "a reason goes when the student moves family…" |

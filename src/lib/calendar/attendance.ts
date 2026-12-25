@@ -15,21 +15,21 @@ import { can, effectivePermissions } from "@/lib/permissions/effective";
 import type { Permission } from "@/lib/permissions/registry";
 import { isUuid } from "@/lib/seasons/ids";
 import { clubToday, getClubSettings } from "@/lib/settings/club";
-import { listOpen, mayMark, startsAtInstant } from "./absence-rules";
-import { isForStudent } from "./audience";
+import { endsAtInstant, listOpen, mayMark, startingMark, startsAtInstant } from "./absence-rules";
+import { isForStudent, joinedAt } from "./audience";
 
 export type AttendanceOp = { actor: Actor; ip: string | null; permission: Permission };
 
-/** Every student an event is for, by name, with their family, whether they are out (said, and not for a day since moved), and any mark. */
+/** Every student an event is for, by name, with their family, whether they are out (said, and not for a day since moved), any mark, and when they joined those it is for. */
 async function studentsOf(eventId: string, tx?: Tx) {
-  const rows = await (tx ?? db).select({ id: student.id, name: student.name, family: family.name, saidAt: eventAbsence.saidAt, reason: eventAbsence.reason, dayMovedAt: eventAbsence.dayMovedAt, came: eventAttendance.came })
+  const rows = await (tx ?? db).select({ id: student.id, name: student.name, family: family.name, saidAt: eventAbsence.saidAt, reason: eventAbsence.reason, dayMovedAt: eventAbsence.dayMovedAt, came: eventAttendance.came, joinedAt: joinedAt() })
     .from(clubEvent).innerJoin(student, sql`true`).innerJoin(family, eq(family.id, student.familyId))
     .leftJoin(eventAbsence, and(eq(eventAbsence.eventId, clubEvent.id), eq(eventAbsence.studentId, student.id)))
     .leftJoin(eventAttendance, and(eq(eventAttendance.eventId, clubEvent.id), eq(eventAttendance.studentId, student.id)))
     .where(and(eq(clubEvent.id, eventId), isForStudent()));
   return rows.map((r) => {
     const out = r.saidAt !== null && r.dayMovedAt === null;
-    return { id: String(r.id), name: recordNameWords(r.name, "student"), family: recordNameWords(r.family, "family"), out, saidAt: out ? r.saidAt : null, reason: out ? r.reason : null, came: r.came };
+    return { id: String(r.id), name: recordNameWords(r.name, "student"), family: recordNameWords(r.family, "family"), out, saidAt: out ? r.saidAt : null, reason: out ? r.reason : null, came: r.came, joinedAt: r.joinedAt };
   }).sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.family.localeCompare(b.family, "en", { sensitivity: "base" }) || a.id.localeCompare(b.id));
 }
 
@@ -63,8 +63,12 @@ export async function absencesToday(now: Date = new Date()): Promise<{ id: strin
   return rows;
 }
 
-/** Who came, as the page draws it: the event, and every student it is for, `came` null where nobody has marked them. */
-export type AttendanceSheet = { id: string; title: string; startsOn: string; students: { id: string; name: string; out: boolean; came: boolean | null }[] };
+/** Whether anyone has been marked at an event, a student it is no longer for included. */
+const anyMarked = async (eventId: string, tx?: Tx): Promise<boolean> =>
+  (await (tx ?? db).select({ id: eventAttendance.id }).from(eventAttendance).where(eq(eventAttendance.eventId, eventId)).limit(1)).length > 0;
+
+/** Who came, as the page draws it: the event, whether anyone is marked yet, and every student it is for as they start (startingMark()), null for one drawn as not marked. */
+export type AttendanceSheet = { id: string; title: string; startsOn: string; marked: boolean; students: { id: string; name: string; out: boolean; starts: boolean | null }[] };
 type EventRow = typeof clubEvent.$inferSelect;
 const markable = (e: EventRow | undefined, now: Date, zone: string): e is EventRow => !!e && e.asksAbsence && e.cancelledAt === null && mayMark(e, now, zone);
 
@@ -72,51 +76,59 @@ const markable = (e: EventRow | undefined, now: Date, zone: string): e is EventR
 export async function attendanceSheet(id: unknown, now: Date = new Date()): Promise<AttendanceSheet | null> {
   if (!isUuid(id)) return null;
   const [e] = await db.select().from(clubEvent).where(eq(clubEvent.id, id));
-  if (!markable(e, now, (await getClubSettings()).timeZone)) return null;
-  return { id: e.id, title: e.title, startsOn: e.startsOn, students: (await studentsOf(e.id)).map(({ id: studentId, name, out, came }) => ({ id: studentId, name, out, came })) };
+  const zone = (await getClubSettings()).timeZone;
+  if (!markable(e, now, zone)) return null;
+  const [all, marked] = await Promise.all([studentsOf(e.id), anyMarked(e.id)]);
+  return { id: e.id, title: e.title, startsOn: e.startsOn, marked, students: all.map((s) => ({ id: s.id, name: s.name, out: s.out, starts: startingMark(s, marked, endsAtInstant(e, zone)) })) };
 }
 
-/** One student as the page sends it: ticked or not, and as it was when the page was drawn (or last saved). */
-export type Mark = { id: string; came: boolean; was: boolean };
+/** One student as the page sends it: there or not, and as it was when the page was drawn (or last saved); null is not marked. */
+export type Mark = { id: string; came: boolean | null; was: boolean | null };
 const CLOSED = "Who came can't be marked for this event now. Reload the page.";
+const NO_ONE = "No one is marked yet. Choose There or Not there for a student first.";
 
 /**
- * Saves who came: a row this person changed is written over whatever is there, and one they left alone only where nobody
- * has marked the student yet, so two people saving at once each keep their own changes. Only students the event is for
- * are written, whatever is sent. The answer counts everyone the event is for, as marked now.
+ * Saves who came: a row this person changed is written over whatever is there, so two people saving at once each keep
+ * their own changes. One they left alone is written only by the event's first save, as the student starts; after it, and
+ * for a student who joined once the event had ended, no mark is made unless staff choose one (issue #479). Only students
+ * the event is for are written, whatever is sent. The answer counts those marked now, and no one who isn't.
  */
 export async function saveAttendance(id: string, marks: readonly Mark[], o: AttendanceOp, now: Date = new Date()): Promise<{ ok: true; message: string } | { ok: false; errors: string[] }> {
   const zone = (await getClubSettings()).timeZone;
   return db.transaction(async (tx) => {
     const [e] = await tx.select().from(clubEvent).where(eq(clubEvent.id, id)).for("update");
     if (!markable(e, now, zone)) return { ok: false as const, errors: [CLOSED] };
-    const before = await studentsOf(e.id, tx);
+    const before = await studentsOf(e.id, tx), marked = await anyMarked(e.id, tx), endedAt = endsAtInstant(e, zone);
     const sent = new Map(marks.map((m) => [m.id, m]));
     const write = before.flatMap((s) => {
       const m = sent.get(s.id);
       if (!m) return [];
       // A row nobody touched or marked is saved as it starts now, not as it was drawn: the family may have said it since.
-      const came = m.came !== m.was ? m.came : s.came ?? !s.out;
-      return came === s.came ? [] : [{ s, came }];
+      const came = m.came !== null && m.came !== m.was ? m.came : startingMark(s, marked, endedAt);
+      return came === null || came === s.came ? [] : [{ s, came }];
     });
     for (let i = 0; i < write.length; i += 500) {
       await tx.insert(eventAttendance).values(write.slice(i, i + 500).map(({ s, came }) => ({ eventId: e.id, studentId: asAppStudentId(s.id), came, markedBy: o.actor.id! })))
         .onConflictDoUpdate({ target: [eventAttendance.eventId, eventAttendance.studentId], set: { came: sql`excluded.came`, markedBy: sql`excluded.marked_by`, markedAt: sql`now()` } });
     }
-    const marked = new Map(write.map(({ s, came }) => [s.id, came]));
-    const came = before.filter((s) => marked.get(s.id) ?? s.came).length;
+    const written = new Map(write.map(({ s, came }) => [s.id, came]));
+    const standing = before.flatMap((s) => written.get(s.id) ?? s.came ?? []), came = standing.filter(Boolean).length;
+    if (standing.length === 0) return { ok: false as const, errors: [NO_ONE] };
     if (write.length > 0) {
       await writeAudit({ actor: o.actor, action: "calendar.attendance.save", permission: o.permission, targetType: "club_event", targetId: e.id, ip: o.ip,
-        after: { came, of: before.length, changed: write.map(({ s, came: c }) => ({ studentId: s.id, was: s.came, came: c })) } }, tx);
+        after: { came, of: standing.length, changed: write.map(({ s, came: c }) => ({ studentId: s.id, was: s.came, came: c })) } }, tx);
     }
-    return { ok: true as const, message: `Saved. ${came} of ${before.length} came.` };
+    return { ok: true as const, message: `Saved. ${came} of ${standing.length} came.` };
   });
 }
 
 export const ATTENDANCE_CSV_HEADER = ["Student", "Family", "Who came"];
-/** The list as a CSV's lines, without any reason: "Came", "Didn't come" or, for one nobody marked there, "Said they can't make it". */
-async function attendanceCsv(id: string): Promise<{ lines: string[] }> {
-  const rows = await studentsOf(id);
+/**
+ * The list as a CSV's lines, without any reason: "Came", "Didn't come" or, for one nobody marked there, "Said they can't
+ * make it". A student who joined after the event had ended is in it only once staff have marked them.
+ */
+async function attendanceCsv(id: string, endedAt: Date): Promise<{ lines: string[] }> {
+  const rows = (await studentsOf(id)).filter((s) => s.came !== null || s.joinedAt.getTime() < endedAt.getTime());
   const words = (s: (typeof rows)[number]) => (s.came === true ? "Came" : s.out ? "Said they can't make it" : s.came === false ? "Didn't come" : "Not marked");
   return { lines: rows.map((s) => csvLine([s.name, s.family, words(s)])) };
 }
@@ -125,6 +137,7 @@ async function attendanceCsv(id: string): Promise<{ lines: string[] }> {
 export async function attendanceDownload(id: unknown, now: Date = new Date()): Promise<{ id: string; lines: string[] } | null> {
   if (!isUuid(id)) return null;
   const [e] = await db.select().from(clubEvent).where(eq(clubEvent.id, id));
-  if (!e || !e.asksAbsence || e.cancelledAt !== null || now.getTime() < startsAtInstant(e, (await getClubSettings()).timeZone).getTime()) return null;
-  return { id: e.id, lines: (await attendanceCsv(e.id)).lines };
+  const zone = (await getClubSettings()).timeZone;
+  if (!e || !e.asksAbsence || e.cancelledAt !== null || now.getTime() < startsAtInstant(e, zone).getTime()) return null;
+  return { id: e.id, lines: (await attendanceCsv(e.id, endsAtInstant(e, zone))).lines };
 }

@@ -39,6 +39,9 @@ export async function storeCalendar(tx: postgres.TransactionSql, staffId: string
   await tx`INSERT INTO club_group (id, name) VALUES (${c.ownGroup}, 'Drumline'), (${c.otherGroup}, ${c.otherGroupName})`;
   await tx`INSERT INTO club_group (id, name, active, inactive_since) VALUES (${c.oldGroup}, 'Jazz band', false, current_date - 21)`;
   await tx`INSERT INTO club_group_member (group_id, student_id) VALUES (${c.ownGroup}, ${await studentOf("E2E-S1")}), (${c.otherGroup}, ${await studentOf("E2E-S3")})`;
+  // Everyone joined before the past events here: who came starts a student who joined after an event as not marked (issue #479).
+  await tx`UPDATE student SET created_at = now() - interval '60 days'`;
+  await tx`UPDATE club_group_member SET created_at = now() - interval '60 days'`;
   await tx`INSERT INTO club_event (id, series_id, title, kind, starts_on, ends_on, all_day, starts_at, ends_at, place, details, audience, staff_note, created_by) VALUES
     (${c.game}, ${c.game}, ${c.gameTitle}, 'game', current_date + 2, current_date + 2, false, '19:00', '21:30', 'Panther Stadium',
       'Band call is 6:15 pm at the band room, in full uniform. The stands open at 6:30.', 'everyone', ${c.staffNote}, ${staffId}),
