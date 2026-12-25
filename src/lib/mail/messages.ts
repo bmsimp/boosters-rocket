@@ -61,6 +61,8 @@ export const guardianRequestAnsweredMessage = (b: Brand, to: string, o: { name: 
 export const continueRegistrationMessage = (b: Brand, to: string, o: { link: string }): MailMessage => renderEmail(T.registrationContinue, b, to, o);
 /** To an address someone tried to register that has a sign-in already: the way to sign in, and nothing of who asked. */
 export const alreadyRegisteredMessage = (b: Brand, to: string, o: { link: string }): MailMessage => renderEmail(T.registrationHasSignIn, b, to, o);
+/** To a guardian of a registration staff added who isn't sent the welcome: how to sign in, by the door and the club's level. It names no family, student or person. */
+export const registrationAddedMessage = (b: Brand, to: string, o: { appUrl: string; signins: boolean; strict: boolean }): MailMessage => renderEmail(T.registrationAdded, b, to, o);
 /** To the address a declined registration confirmed: that the family wasn't added, never why. */
 export const registrationDeclinedMessage = (b: Brand, to: string): MailMessage => renderEmail(T.registrationDeclined, b, to, {});
 /** The notice after a parent changed their password in sign-in settings. No link that acts. */

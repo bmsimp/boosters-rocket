@@ -39,8 +39,14 @@ describe("deploy/compose.yml's documenso profile", () => {
   it("requires no Documenso setting outside the profile", () => {
     expect(compose).not.toMatch(/\$\{DOCUMENSO_[A-Z_]+:\?/);
     for (const name of ["db", "migrate", "app", "worker", "backup", "proxy"]) {
-      for (const m of service(name).matchAll(/\$\{(DOCUMENSO_[A-Z_]+)([^}]*)\}/g)) expect(m[2], `${name}: ${m[0]}`).toBe(":-");
+      for (const m of service(name).matchAll(/\$\{(DOCUMENSO_[A-Z_]+)([^}]*)\}/g)) expect([":-", ":+documenso"], `${name}: ${m[0]}`).toContain(m[2]);
     }
+  });
+
+  it("tells the backup service of Documenso's database only when its password is set, and otherwise leaves the name unset", () => {
+    const backup = service("backup");
+    expect(backup).toContain("BR_DOCUMENSO_DB_NAME: ${DOCUMENSO_DB_PASSWORD:+documenso}");
+    expect(backup).toContain('[ -n "$$BR_DOCUMENSO_DB_NAME" ] || unset BR_DOCUMENSO_DB_NAME; exec bash /opt/booster-rocket/scripts/backup-agent.sh "$$@"');
   });
 
   it("hands the check every setting it requires", () => {
