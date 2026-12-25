@@ -1,14 +1,16 @@
 import type { ReactNode } from "react";
 import { requireStaffPage } from "@/lib/guards";
-import { accountingOn, accountingPlugins, installedPlugin, integrationPlugins, pluginsOn, settingsOff, signingPlugins, signingProvider } from "@/plugins";
-import { Badge, CalendarDate, List, ListRow, Notice, StatusDot } from "@/app/components/ui";
+import { can } from "@/lib/permissions/effective";
+import { storedDuesFee, storedDuesService } from "@/lib/dues/stored";
+import { accountingOn, accountingPlugins, duesPlugins, installedPlugin, integrationPlugins, pluginsOn, settingsOff, signingPlugins, signingProvider, storeProvider } from "@/plugins";
+import { Badge, CalendarDate, Card, List, ListRow, Notice, StatusDot } from "@/app/components/ui";
 import { SettingsHeader } from "../back-to-settings";
 import { integrationItems, type IntegrationKey } from "../sections";
 import { integrationRows, type IntegrationRow } from "../statuses";
 import { IntegrationLogo } from "../integration-logo";
 import { paymentsByHand } from "@/lib/settings/payments";
 import { PaymentsChoice } from "./payments-choice";
-import { setPaymentsAction, turnOnAccountingAction, turnOnIntegrationAction, turnOnSigningAction } from "./actions";
+import { saveHowFamiliesPayAction, turnOnAccountingAction, turnOnIntegrationAction, turnOnSigningAction } from "./actions";
 import { TurnOnButton } from "./turn-on";
 
 export const metadata = { title: "Integrations" };
@@ -107,6 +109,28 @@ function SigningOffers(): ReactNode {
   );
 }
 
+/**
+ * How families pay (the online dues spec, section 3): the question with each installed service that takes dues, saying
+ * whether it is connected, and under it the Connect step of the one saved, as Store settings draws a store's. A service
+ * chosen before that this release doesn't have reads as No.
+ */
+async function HowFamiliesPay({ tracking, canConnect }: { tracking: "byHand" | "none"; canConnect: boolean }): Promise<ReactNode> {
+  const [stored, feeCents, store] = await Promise.all([storedDuesService(), storedDuesFee(), storeProvider()]);
+  const services = await Promise.all(duesPlugins().map(async (p) => {
+    const connected = (await p.slots["store.connect"]?.status())?.connected ?? true;
+    return { value: p.key, label: p.name, hint: !connected ? "Not connected. You connect it next."
+      : store?.key === p.key ? "Connected for the club's store. Dues use the same account." : `Connected. Families pay on ${p.name}'s own page.` };
+  }));
+  const chosen = duesPlugins().find((p) => p.key === stored), service = chosen?.key ?? "none";
+  const step = tracking === "byHand" ? await chosen?.slots["store.connect"]?.step({ canChange: canConnect }) : null;
+  return (
+    <>
+      <PaymentsChoice chosen={{ tracking, service, feeCents }} services={services} save={saveHowFamiliesPayAction} />
+      {chosen && step && <Card title={chosen.name} titleId="dues-step-h">{step}</Card>}
+    </>
+  );
+}
+
 export default async function IntegrationsPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> } = {}) {
   const ctx = await requireStaffPage("Settings.Integrations.ReadWrite");
   const asked = await searchParams;
@@ -123,7 +147,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams?
       {signingOff && <Notice tone="done">{signingOff}</Notice>}
       {integrationOff && <Notice tone="done">{integrationOff}</Notice>}
       {payments && (
-        // No accounting system is on: its kind holds the payments choice alone (mock, screen 2b), first, where the Accounting kind is when one is on.
+        // No accounting system is on: its kind holds how families pay (mock, screen 2b; the online dues mock, screen 4), first, where the Accounting kind is when one is on.
         <section className="integration-kind" aria-labelledby="kind-accounting-h" data-kind="accounting">
           <h2 id="kind-accounting-h">Accounting</h2>
           <p className="kind-lede">No accounting system is connected. Families, students, forms and volunteering work on their own. <span className="kind-rule">Turn one on to show families what they owe.</span></p>
@@ -135,7 +159,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams?
                 action={<TurnOnButton name={p.name} act={turnOnAccountingAction.bind(null, p.key)} />} />
             ))}
           </List>
-          <PaymentsChoice chosen={payments} save={setPaymentsAction} />
+          <HowFamiliesPay tracking={payments} canConnect={can(ctx.effective, "Settings.Store.ReadWrite")} />
         </section>
       )}
       {KINDS.map((k) => {

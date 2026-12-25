@@ -887,10 +887,10 @@ assessment, and that can take weeks. Start it as early as you like; it doesn't w
    (after 7 days) unused: press again for them when you choose. **If not:** Health's mail line says why sending failed,
    and while it fails Health's parent sign-ins line says welcome emails are waiting.
 
-## 9. The club store, if the club has one
+## 9. The club store and dues paid online, if the club has them
 
-Only for a club that wants a store, and before its families see it: do the checks for the place its store will be, and
-skip the others. The portal's tests answer for Square, Stripe and QuickBooks from stand-ins, so none of this has been
+Only for a club that wants a store or its dues paid online, and before its families see either: do the checks for the
+places it will use, and skip the others. The portal's tests answer for Square, Stripe and QuickBooks from stand-ins, so none of this has been
 seen at the real ones. Use a test host, a test family with a student, and two test guardians in two families.
 
 The store is chosen in **Settings, Store**, by an Admin, under "Where is the club's store?". It can't be moved while an
@@ -985,6 +985,40 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
     picked up**.
     **Pass:** both take a press or two, and the family's page follows. **If not:** write where it was awkward in
     `docs/ui-backlog.md`.
+
+**Dues on Stripe**, in test mode, only for a club with no accounting system whose families will pay their dues online.
+Checks 13 to 20 are needed whether or not the club has a store. In Stripe's Dashboard, stay in the same test mode all the
+way. Give a test season one payment requirement for each student, of $150.00, and one for the family, of $100.00.
+
+13. **Choose Stripe.** In **Settings, Integrations**, choose **Track payments by hand**, **Stripe** and a fee of 4.00,
+    tick the box and press **Save how families pay**. Then connect a test key, as in check 4.
+    **Pass:** the page says Stripe is connected and **Test mode**. With the store elsewhere, Store items gains nothing.
+    **If not:** note the words shown.
+14. **Pay for two things.** As a test guardian, press **Pay your dues** on Home, tick both, and pay with the card
+    4242 4242 4242 4242.
+    **Pass:** Stripe's page shows three lines, the third **Online payment fee**, in US dollars, with the portal's total.
+    It brings you back to "Your payment of $254.00 is in." One email comes, to that guardian alone. In Stripe, no family
+    name or email the portal sent is on the payment, and the product catalog has nothing new. **If not:** press **Check
+    again**, and note what each page says.
+15. **Look for your currency choice.** In Stripe's settings, see whether Adaptive Pricing is on, and leave it as it is.
+    **Pass:** the payment of check 14 reads $254.00 USD in Stripe. **If not:** note the currency and amount.
+16. **Pay from a bank.** Turn on bank debits (ACH) in Stripe's payment methods, and as the other family's guardian tick
+    the $150.00 one alone and pay with Stripe's test bank that succeeds.
+    **Pass:** the payment reads "on its way" and can't be cancelled, then reads that it is in. **If not:** note what
+    Stripe shows for it.
+17. **Have a bank payment fail.** The same guardian ticks the $100.00 one and pays with Stripe's test bank that
+    fails.
+    **Pass:** the payment says nothing was charged, and the same thing can be paid again. **If not:** note both.
+18. **Refund a part.** In Stripe, refund $50.00 of check 14's payment.
+    **Pass:** within 15 minutes, **Dues payments** lists it under **Needs a look**, asking what it was for. **If not:**
+    note the payment's words there.
+19. **Refund the rest.** In Stripe, refund what is left of it.
+    **Pass:** its page says the club refunded it, and both amounts are owed again. **If not:** note which isn't.
+20. **Cancel one.** Start another payment, keep Stripe's page open in a tab, come back and press **Cancel this payment**.
+    **Pass:** the portal says nothing was charged, and Stripe's old tab takes no payment. Leave one
+    more alone for a day: it closes by itself, with nothing charged. **If not:** note which.
+    With a restricted key (`rk_test_`), do checks 13, 14, 18 and 20 again: note any permission Stripe says is missing.
+    Then disconnect, and connect the club's live key before families pay.
 
 ## Results
 

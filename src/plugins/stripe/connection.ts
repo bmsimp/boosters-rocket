@@ -90,7 +90,7 @@ async function accountOf(key: string): Promise<{ id: string; name: string | null
 async function makeWebhook(key: string): Promise<{ id: string; secret: string } | null> {
   try {
     const e = await stripeCall(key, "POST", "/v1/webhook_endpoints", {
-      form: { url: webhookUrl(), enabled_events: [...WEBHOOK_EVENTS], description: "Boosters Rocket portal: store orders", api_version: STRIPE_VERSION },
+      form: { url: webhookUrl(), enabled_events: [...WEBHOOK_EVENTS], description: "Boosters Rocket portal: store orders and dues", api_version: STRIPE_VERSION },
     });
     const id = str(e, "id"), secret = str(e, "secret");
     return id && STRIPE_ID.webhook.test(id) && secret && /^whsec_[A-Za-z0-9+/=_-]{8,200}$/.test(secret) ? { id, secret } : null;

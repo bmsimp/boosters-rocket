@@ -5,15 +5,18 @@ import { isUuid } from "@/lib/seasons/ids";
 import { syncCatalog } from "@/lib/store/sync";
 import { installedPlugin } from "@/plugins";
 import { connectOwnKey, disconnectStripe } from "@/plugins/stripe/connection";
+import { stripeUse } from "@/plugins/stripe/use";
 import { setStripeStock, STOCK_MAX } from "@/plugins/stripe/stock";
 
 // The Stripe store's presses (docs/superpowers/specs/2026-11-29-store-plugin-design.md, slice P2): connecting and
 // disconnecting the club's Stripe account, an Admin's alone (Settings.Store.ReadWrite), and the stock of each size and
-// reading products again (Store.Items.ReadWrite). Refused while Stripe isn't the club's store (pluginAction()). Every
+// reading products again (Store.Items.ReadWrite). Refused while Stripe is neither the club's store nor where
+// families pay their dues (pluginAction()). Every
 // argument comes from the browser and is checked here, whatever its type says, and again by the library.
 const SETTINGS = "Settings.Store.ReadWrite" as const;
 const ITEMS = "Store.Items.ReadWrite" as const;
-const STORE_SETTINGS = "/staff/settings/store";
+/** The two pages the Connect step is drawn on. */
+const stepChanged = () => { for (const p of ["/staff/settings/store", "/staff/settings/integrations"]) revalidatePath(p); };
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 const NOT_FROM_PAGE: Done = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
 const op = (ctx: StaffCtx, permission: string) => ({ actor: { door: "staff" as const, id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission, staffUserId: ctx.staffUserId });
@@ -27,20 +30,23 @@ async function readNow(ctx: StaffCtx): Promise<boolean> {
   return r.ok;
 }
 
-/** The only way (issue #236): a key pasted from the club's own Stripe account, checked with Stripe and kept sealed. */
+/** The only way (issue #236): a key pasted from the club's own Stripe account, checked with Stripe and kept sealed. Its products are read only for a store that is there. */
 export const connectOwnKeyAction = pluginAction("stripe", SETTINGS, async (ctx, key: unknown): Promise<Done> => {
   if (typeof key !== "string" || key.length > 300) return NOT_FROM_PAGE;
   const r = await connectOwnKey(key, op(ctx, SETTINGS));
   if (!r.ok) return r;
-  revalidatePath(STORE_SETTINGS);
-  const read = await readNow(ctx);
-  return { ok: true, message: `${r.message} ${read ? "Its products are in Store items, hidden until you show them." : "Its products show in Store items within 15 minutes."}` };
+  stepChanged();
+  const use = await stripeUse(), said = [r.message];
+  if (use.store) said.push((await readNow(ctx)) ? "Its products are in Store items, hidden until you show them." : "Its products show in Store items within 15 minutes.");
+  // Not of a test key: the step says to connect the live account first.
+  if (use.dues && /^[sr]k_live_/.test(key.trim())) said.push("Families can pay their dues now.");
+  return { ok: true, message: said.join(" ") };
 });
 
-/** Disconnect Stripe, refused while an order waits for payment there. */
+/** Disconnect Stripe, refused while an order waits for payment there or a dues payment there isn't finished. */
 export const disconnectStripeAction = pluginAction("stripe", SETTINGS, async (ctx): Promise<Done> => {
   const r = await disconnectStripe(op(ctx, SETTINGS));
-  if (r.ok) revalidatePath(STORE_SETTINGS);
+  if (r.ok) stepChanged();
   return r;
 });
 

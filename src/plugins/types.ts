@@ -840,11 +840,13 @@ export type Slots = {
   "dues.payments": { states(refs: readonly string[]): Promise<Map<string, DuesPaymentStanding>>; cancel(ref: string): Promise<boolean> };
   /**
    * Connecting the source (the store spec, section 3): whether it is connected, with the account's name as the source
-   * gives it (text only), and the step drawn on Store settings under the choice (Connect, or the connection with
-   * Disconnect). A server component, given only whether the person may change it.
+   * gives it (text only), and the step drawn under the choice on Store settings, and on Integrations when families pay
+   * their dues on it (Connect, or the connection with Disconnect). A server component, given only whether the person may
+   * change it. `status` is asked for a parent's page too (`duesTakenOn()`), and inside a start's transaction, so it reads
+   * only the portal's own tables, on `tx` when it is given one.
    */
   "store.connect": {
-    status(): Promise<{ connected: boolean; account: string | null }>;
+    status(tx?: Tx): Promise<{ connected: boolean; account: string | null }>;
     step(o: { canChange: boolean }): Promise<ReactNode>;
   };
   /** The signing service that is on (the signing spec, section 5). Parent code: what it answers a guardian's page is that guardian's alone. */

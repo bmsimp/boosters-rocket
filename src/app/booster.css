@@ -1230,6 +1230,8 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 /* Pay your dues: the total under the lines to tick is a tile of its own, as wide as the fields over it. */
 .pay-dues { max-width: 760px; } /* as wide as a parent page's other cards: its form is what the page holds */
 .pay-dues > .list-total { margin-top: var(--s4); max-width: 520px; border-radius: var(--shape-l-inc); }
+.pay-dues > .list { margin-top: var(--s4); max-width: 520px; } /* the online fee, joined to the total under it */
+.pay-dues > .list + .list-total { margin-top: 2px; border-radius: var(--shape-xs) var(--shape-xs) var(--shape-l-inc) var(--shape-l-inc); }
 .move-locked label { color: var(--on-surface-variant); cursor: not-allowed; } /* its box can't be changed while the store moves */
 .checks.move-locked input { cursor: not-allowed; }
 .checks.move-locked label:hover input:not(:focus-visible) { background: transparent; }
@@ -1581,6 +1583,7 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 .integration-kind h2 { font-size: var(--text-lg); line-height: 1.35; }
 .kind-lede { color: var(--on-surface-variant); font-size: var(--text-control); margin-top: 2px; max-width: 70ch; }
 .integration-kind > .list { margin-top: var(--s3); }
+.integration-kind > .box { margin-top: var(--s4); } /* a service's Connect step, under the form that chose it */
 /* An integration's mark in its tile (IntegrationLogo): the vendor's own file, small and never recolored, or a text tile. */
 .logo-tile { flex: none; display: grid; place-items: center; width: 64px; height: 40px; border: 1px solid var(--outline-variant); border-radius: var(--shape-m);
   background: var(--card); color: var(--on-surface-variant); }

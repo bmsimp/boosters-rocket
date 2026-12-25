@@ -10,7 +10,7 @@ import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { clubToday } from "@/lib/settings/club";
 import { NOT_TRACKED_WORDS, paymentTracking, paymentsByHand, setPaymentsByHand } from "@/lib/settings/payments";
 import { markManyPaidAction, markPaidAction, unmarkPaidAction } from "@/app/staff/(app)/seasons/paid-actions";
-import { setPaymentsAction, turnOnAccountingAction } from "@/app/staff/(app)/settings/integrations/actions";
+import { saveHowFamiliesPayAction, turnOnAccountingAction } from "@/app/staff/(app)/settings/integrations/actions";
 import IntegrationsPage from "@/app/staff/(app)/settings/integrations/page";
 import { accountingOn as accountingOnNow } from "@/plugins";
 import { myOffers } from "@/plugins/quickbooks/buyouts/my-buyouts";
@@ -72,13 +72,14 @@ describe("the payments choice", () => {
     expect((await paymentTracking()).kind).toBe("books");
   });
 
+  const how = (tracking: string) => ({ tracking, service: "none", fee: "", ticked: false });
   it("is saved by an Admin's press only while no accounting system is on, and only as one of the two words", async () => {
     const admin = await seedStaff({ email: "admin@club.org", admin: true });
     asStaff(admin);
-    expect(await setPaymentsAction("none")).toMatchObject({ ok: false });
+    expect(await saveHowFamiliesPayAction(how("none"))).toMatchObject({ ok: false });
     await accountingOff();
-    expect(await setPaymentsAction("maybe")).toMatchObject({ ok: false });
-    expect(await setPaymentsAction("none")).toMatchObject({ ok: true });
+    expect(await saveHowFamiliesPayAction(how("maybe"))).toMatchObject({ ok: false });
+    expect(await saveHowFamiliesPayAction(how("none"))).toMatchObject({ ok: true });
     expect(await paymentsByHand()).toBe(false);
     expect((await audits("settings.payments.save")).at(-1)).toMatchObject({ actorId: admin.id, permission: "Settings.Integrations.ReadWrite" });
     expect(revalidatedPaths()).toContain("/");

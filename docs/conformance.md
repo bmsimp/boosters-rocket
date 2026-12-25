@@ -59,13 +59,13 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
 | Club files | 10 | 0 | 0 | 0 | 0 |
 | Lent items | 35 | 0 | 1 | 0 | 1 |
-| Dues paid online | 18 | 0 | 0 | 0 | 0 |
+| Dues paid online | 27 | 0 | 0 | 0 | 0 |
 | Groups for messages | 8 | 0 | 0 | 0 | 0 |
 | Messages to one family | 10 | 0 | 0 | 0 | 0 |
 | Scheduled messages | 10 | 0 | 0 | 0 | 0 |
 | Finding, pinning and stopping messages | 10 | 0 | 0 | 0 | 0 |
 | Fundraising credit | 19 | 0 | 0 | 0 | 0 |
-| **All** | **498** | **6** | **4** | **23** | **11** |
+| **All** | **508** | **6** | **4** | **23** | **11** |
 
 Nothing the v1 spec asks for is missing outright. One row of the store spec is (S.43), two of the public shop's, still to be built (S.79 and S.80), and one of lending's, which waits for Bill this family (LI.36). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; staff portal sign-in's two, only on
@@ -889,9 +889,10 @@ named by file; those of `lent-items.test.ts` unless another is named.
 
 ## Dues paid online
 
-`docs/superpowers/specs/2026-12-21-online-dues-payment-design.md`, its slices D1 and D4, proved with a test plugin: no
-installed service takes dues yet. Slices D2 and D3 (Stripe with the fee and the email, and Square) have no rows yet. Tests of P.11 on are in
-`dues-staff.test.ts` unless named.
+`docs/superpowers/specs/2026-12-21-online-dues-payment-design.md`, its slices D1 and D4, proved with a test plugin,
+and D2 (Stripe, the fee and the email), proved with the real plugin against a stub of Stripe: what only Stripe can show is
+in `docs/runbooks/before-the-first-family.md`, part 9. Slice D3 (Square) has no rows yet. Tests of P.11 to P.18 are in
+`dues-staff.test.ts`, and of P.19 on in `dues-stripe.test.ts`, unless named.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
@@ -913,6 +914,15 @@ installed service takes dues yet. Slices D2 and D3 (Stripe with the fee and the 
 | P.16 | The staff home says how many need a look, a count alone, to those who may read them (3) | Built | `src/app/staff/(app)/dues-home.ts`; "someone who may only read sees it without the buttons…" |
 | P.17 | Mark paid closes the family's open payment at the service first, and is refused when it can't be closed or came in meanwhile (3) | Built | `closeForMark()`, `markPaid()`; "Mark paid and a payment open online" |
 | P.18 | The progress page says what was paid online, on which service and when, with no Undo for it; parents' words don't change (3) | Built | `on-lines.ts`; "the progress page and what parents read" |
+| P.19 | Integrations asks whether families can pay online, saves tracking, service and fee in one audited press or none of it, and draws the service's Connect step (3) | Built | `saveHowFamiliesPay()`; "the question on Integrations" |
+| P.20 | Families see Pay your dues only once the service is connected (2, 3) | Built | `duesTakenOn()`; "until Stripe is connected, and once it is disconnected…" |
+| P.21 | One flat fee an Admin sets, up to $10.00, after a tick kept in the audit log; shown before the press, on the payment and counted toward nothing owed (3, 9) | Built | `typedFee()`, `storedDuesFee()`; "refuses what can't be…", "shows the fee on Pay your dues…", "makes one Session with a line for each due…" |
+| P.22 | A fee changed since the page was opened is refused with the new figures (4, 5) | Built | `duesStamp()`; "refuses a fee changed since the page was opened…" |
+| P.23 | Stripe: one Checkout Session for the whole payment with the club's own key, told no family name, email or id (4, 5) | Built | `src/plugins/stripe/dues.ts`; "makes one Session with a line for each due…", "closes at once a Session that isn't what was asked for…" |
+| P.24 | A bank payment is on its way until Stripe says it is in or failed (2, 4) | Built | "a bank payment is on its way…", "a bank payment that fails is closed…" |
+| P.25 | A refund at Stripe, part or all, is read back, the fee first (3, 4) | Built | "a refund gives the fee back first…" |
+| P.26 | One email to the guardian who paid, once the money is in (3, 9) | Built | `src/lib/dues/paid-mail.ts`; "the email that a payment is in", "two guardians pressing at once…" |
+| P.27 | A due-date reminder links to Pay your dues when what it asks can be paid there (3) | Built | `due-reminders.ts`; "reminders before a due date" |
 
 ## Groups for messages
 

@@ -76,9 +76,9 @@ describe("email templates' defaults", () => {
     expect(own).not.toContain("Your other sign-ups");
   });
 
-  it("are forty-one emails, each with a unique key, and every default passes its own check", () => {
-    expect(EMAILS).toHaveLength(41);
-    expect(new Set(EMAILS.map((e) => e.key)).size).toBe(41);
+  it("are forty-two emails, each with a unique key, and every default passes its own check", () => {
+    expect(EMAILS).toHaveLength(42);
+    expect(new Set(EMAILS.map((e) => e.key)).size).toBe(42);
     for (const e of EMAILS) {
       const d = defaultTemplate(emailByKey(e.key)!);
       expect(checkTemplate(rulesOf(e), d), e.key).toEqual({ ok: true, subject: d.subject, body: d.body });
@@ -221,7 +221,7 @@ describe("the copy of a form signed in the portal", () => {
 });
 
 describe("the Family name field", () => {
-  const FAMILY_EMAILS = ["form_copy", "form_copy_words", "form_reminder", "volunteer_due", "requirement_due"];
+  const FAMILY_EMAILS = ["form_copy", "form_copy_words", "form_reminder", "volunteer_due", "requirement_due", "dues_payment_paid"];
   const familyLine = (key: string) => {
     const e = emailByKey(key)!;
     const d = defaultTemplate(e);
@@ -233,7 +233,7 @@ describe("the Family name field", () => {
   const volunteer = { dueWords: "Friday", daysLeft: 7, items: [{ title: "Hours", whoMust: "Anyone", standing: "2 of 6" }], link: "https://p/v" };
   const requirement = { dueWords: "Friday", daysLeft: 3, items: [{ title: "Fee", forName: "Maya", standing: "Not paid yet" }], season: "https://p/season", payments: null };
 
-  it("is offered, labelled Family name with the sample Ortiz family, by the five emails about one family and no other", () => {
+  it("is offered, labelled Family name with the sample Ortiz family, by the six emails about one family and no other", () => {
     for (const e of EMAILS) {
       const f = (e.fields as { id: string; label: string; sample: string }[]).find((x) => x.id === "familyName");
       if (FAMILY_EMAILS.includes(e.key)) expect(f, e.key).toEqual({ id: "familyName", label: "Family name", sample: "Ortiz family" });
@@ -258,6 +258,7 @@ describe("the Family name field", () => {
       now.formReminderMessage(b("form_reminder"), "a@x.org", { ...reminder, familyName: name }),
       now.volunteerDueMessage(b("volunteer_due"), "a@x.org", { ...volunteer, familyName: name }),
       now.requirementDueMessage(b("requirement_due"), "a@x.org", { ...requirement, familyName: name }),
+      now.duesPaymentPaidMail(b("dues_payment_paid"), "a@x.org", { lines: [{ what: "Fee", amount: "$5.00", left: null }], fee: null, total: "$5.00", link: "https://p/pay", familyName: name }),
     ];
     for (const m of sends("Ortiz <b>& Sons</b>")) {
       expect(m.text).toContain("For the Ortiz <b>& Sons</b>.");

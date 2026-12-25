@@ -53,13 +53,15 @@ export async function anyDuesToRead(now: Date): Promise<boolean> {
 
 /**
  * The worker's read-back, one plugin at a time, so one that fails stops no other. A payment open for longer than a day
- * is closed only once its service says nothing can be paid on it.
+ * is closed only once its service says nothing can be paid on it. Paid ones wait while their service is disconnected: it
+ * can't be asked, and one open there holds the disconnect back.
  */
 export async function readBackDues(now = new Date()): Promise<{ asked: number; changed: number; failed: number }> {
-  const rows = await db.select({ plugin: duesPayment.plugin, ref: duesPayment.providerRef }).from(duesPayment).where(and(isNotNull(duesPayment.providerRef), await stillRead(now)));
+  const rows = await db.select({ plugin: duesPayment.plugin, ref: duesPayment.providerRef, state: duesPayment.state }).from(duesPayment).where(and(isNotNull(duesPayment.providerRef), await stillRead(now)));
   let asked = 0, changed = 0, failed = 0;
-  const byPlugin = new Map<string, string[]>();
-  for (const r of rows) byPlugin.set(r.plugin, [...(byPlugin.get(r.plugin) ?? []), r.ref!]);
+  const byPlugin = new Map<string, string[]>(), away = new Set<string>();
+  for (const key of new Set(rows.map((r) => r.plugin))) if ((await installedPlugin(key)?.slots["store.connect"]?.status())?.connected === false) away.add(key);
+  for (const r of rows) if (r.state !== "paid" || !away.has(r.plugin)) byPlugin.set(r.plugin, [...(byPlugin.get(r.plugin) ?? []), r.ref!]);
   for (const [key, refs] of byPlugin) {
     try {
       for (let i = 0; i < refs.length; i += ASK_AT_ONCE) {

@@ -3,6 +3,7 @@ import { formatMoney } from "@/lib/cents";
 import { duesOwed, duesStamp } from "@/lib/dues/my-dues";
 import { lineWords } from "@/lib/dues/rules";
 import { duesTakenOn } from "@/lib/dues/service";
+import { storedDuesFee } from "@/lib/dues/stored";
 import { requireParentPage } from "@/lib/guards";
 import { getClubSettings } from "@/lib/settings/club";
 import { Card, EmptyState, LinkButton, List, ListRow, PageHeader } from "../../../components/ui";
@@ -23,7 +24,7 @@ export default async function PayDuesPage() {
   const ctx = await requireParentPage("/season/pay");
   const service = await duesTakenOn();
   if (!service) notFound();
-  const [owed, club] = await Promise.all([duesOwed(ctx.familyId), getClubSettings()]);
+  const [owed, club, feeCents] = await Promise.all([duesOwed(ctx.familyId), getClubSettings(), storedDuesFee()]);
   const started = (owed ?? []).filter((l) => l.startedId !== null);
   const held = (owed ?? []).filter((l) => l.held);
   const open = (owed ?? []).filter((l) => l.startedId === null && !l.held);
@@ -45,15 +46,15 @@ export default async function PayDuesPage() {
               </Card>
             )}
             {open.length > 0 ? (
-              <PayForm service={service.name} stamp={duesStamp(service.key, owed)}
+              <PayForm service={service.name} feeCents={feeCents} stamp={duesStamp(service.key, owed, feeCents)}
                 lines={open.map((l) => ({ key: l.key, title: l.title, forName: l.forName, required: l.required, leftCents: l.leftCents }))} />
             ) : null}
             {held.length > 0 && (
               <Card>
-                <List label="Not online today">
+                <List label="Not online right now">
                   {held.map((l) => (
                     <ListRow key={l.key} title={lineWords(l.title, l.forName)} meta={`${formatMoney(l.leftCents)} left`}
-                      detail={<p className="hint">We can&apos;t take this one online today. You can try tomorrow, or ask the club.</p>} />
+                      detail={<p className="hint">We can&apos;t take this one online right now. Try again in a few days, or ask the club.</p>} />
                   ))}
                 </List>
               </Card>

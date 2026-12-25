@@ -1,27 +1,30 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { staffAction } from "@/lib/guards";
-import { PAYMENTS_PERMISSION, setPaymentsByHand } from "@/lib/settings/payments";
-import { accountingOn, accountingPlugins, integrationPlugins, signingPlugins } from "@/plugins";
+import { saveHowFamiliesPay, type HowSaved } from "@/lib/dues/set-service";
+import { PAYMENTS_PERMISSION } from "@/lib/settings/payments";
+import { accountingPlugins, integrationPlugins, signingPlugins } from "@/plugins";
 import { TURN_ON_PERMISSION, turnOnAccounting } from "@/lib/settings/turn-on";
 import { TURN_OFF_PERMISSION, turnOffAccounting } from "@/lib/settings/turn-off";
 import { turnOffIntegration, turnOnIntegration } from "@/lib/settings/turn-integration";
 import { turnOffSigning, turnOffSigningAnyway, turnOnSigning } from "@/lib/settings/turn-signing";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
-const NOT_FROM_PAGE: Done = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
+const NOT_FROM_PAGE: { ok: false; errors: string[] } = { ok: false, errors: ["That didn't go through. Reload the page and try again."] };
 
 /**
- * The payments choice while no accounting system is on (stage 5's slice P5b): "byHand" or "none". The page sends one of
- * the two words; anything else, or a press while an accounting system is on (its books meet payments then), is refused.
+ * How families pay while no accounting system is on (the online dues spec, section 3): whether payments are tracked by
+ * hand, the service families pay on, or "none", the online fee as typed, and whether its tick was made. Anything else,
+ * or a press while an accounting system is on (its books meet payments then), is refused, and a refusal saves no part of it.
  */
-export const setPaymentsAction = staffAction(PAYMENTS_PERMISSION, async (ctx, choice: unknown): Promise<Done> => {
-  if (choice !== "byHand" && choice !== "none") return NOT_FROM_PAGE;
-  if (await accountingOn()) return NOT_FROM_PAGE;
-  await setPaymentsByHand(choice === "byHand", { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip });
+export const saveHowFamiliesPayAction = staffAction(PAYMENTS_PERMISSION, async (ctx, how: unknown): Promise<HowSaved> => {
+  if (typeof how !== "object" || how === null) return NOT_FROM_PAGE;
+  const { tracking, service, fee, ticked } = how as Record<string, unknown>;
+  if ((tracking !== "byHand" && tracking !== "none") || typeof service !== "string" || service.length > 64 || typeof fee !== "string" || fee.length > 40 || typeof ticked !== "boolean") return NOT_FROM_PAGE;
+  const r = await saveHowFamiliesPay({ tracking, service, fee, ticked }, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: PAYMENTS_PERMISSION });
   // Parents' season pages and the staff season pages read it.
-  revalidatePath("/", "layout");
-  return { ok: true, message: choice === "byHand" ? "Saved. Staff mark payments paid on each payment's progress page." : "Saved. Payment requirements are hidden from parents and count toward no step." };
+  if (r.ok) revalidatePath("/", "layout");
+  return r;
 });
 
 /**
