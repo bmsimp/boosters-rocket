@@ -32,7 +32,7 @@ export function ShippingForm({ on: wasOn, flatCents, heavyCents, product, save }
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!pending) startTransition(() => run()); }}>
       <Checkbox id="ship-on" label="Families can have orders shipped" checked={on} onChange={(e) => setOn(e.target.checked)} />
-      {product?.gone && <Notice tone="warning" live="none">{wasOn ? "Orders can't be shipped now: " : ""}{product.gone} can&apos;t be billed any more. Choose another product.</Notice>}
+      {product?.gone && <Notice tone="warning" live="none">{wasOn ? "Orders can't be shipped now: " : ""}{product.gone} can&apos;t be billed any more.{product.choices.length > 0 && " Choose another product."}</Notice>}
       {product && (
         <Select id="ship-product" label={product.label} hint={product.choices.length ? product.hint : product.empty} error={wrong("product")} value={billedAs} onChange={(e) => setBilledAs(e.target.value)}>
           <option value="">None</option>

@@ -4,7 +4,7 @@
 // as last read, of the company the roster was read from. The one address it reads is that of the order it is handed. Parent code: the bag and checkout reach it
 // (PARENT_CODE_ELSEWHERE in tests/integration/page-guards.test.ts). Staff's choice of the product is ./shipping-product.ts.
 import "server-only";
-import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { qboItem, qboStoreInvoice, setting, storeOrder, storeOrderAddress } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
@@ -72,4 +72,15 @@ export async function uncheckedStoreNotes(familyId: AppFamilyId, tx: Tx): Promis
   const rows = await tx.select({ orderId: qboStoreInvoice.orderId }).from(qboStoreInvoice).innerJoin(storeOrder, eq(storeOrder.id, qboStoreInvoice.orderId))
     .where(and(eq(qboStoreInvoice.familyId, familyId), isNotNull(storeOrder.shipCents), isNull(qboStoreInvoice.invoiceQboId)));
   return rows.map((r) => `${INVOICE_WRITES.storeNotePrefix}${r.orderId}`);
+}
+
+/**
+ * The slot `store.orders`' `wrong`: whether this shipped order's invoice came out wrong, as its family's page says it:
+ * it has no Pay online link, and its void is under way or the treasurer has it. One still being made isn't.
+ */
+export async function invoiceIsWrong(orderId: string): Promise<boolean> {
+  const [row] = await db.select({ id: qboStoreInvoice.orderId }).from(qboStoreInvoice).innerJoin(storeOrder, eq(storeOrder.id, qboStoreInvoice.orderId))
+    .where(and(eq(qboStoreInvoice.orderId, orderId), isNotNull(storeOrder.shipCents), isNotNull(qboStoreInvoice.invoiceQboId), isNull(qboStoreInvoice.payUrl),
+      or(inArray(qboStoreInvoice.state, ["being_voided", "stuck"]), inArray(qboStoreInvoice.flag, ["part_paid", "void_refused"]))));
+  return row !== undefined;
 }

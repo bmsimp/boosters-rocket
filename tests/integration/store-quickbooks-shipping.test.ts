@@ -311,6 +311,10 @@ describe("what a shipped order's invoice comes to", () => {
     expect(await rowOf(id)).toMatchObject({ state: "being_voided", payUrl: null });
     expect((await loadOpenWrites()).map((w) => w.words)).toEqual([expect.stringContaining("as its total isn't the order's")]);
     stub.failNext = 0;
+    asParent(a.identity);
+    const page = async () => ((await pageOutcome(StoreOrderPage, { params: { orderId: id } })) as { html: string }).html;
+    expect(await page()).toContain("Please don&#x27;t pay it. If you already have, ask the club.");
+    expect(await page()).not.toContain("making your invoice");
     // Payments reads the invoice with QuickBooks' own link on it, and offers no way to pay it.
     expect(stub.invoices.find((i) => String(i.PrivateNote).includes(id))!.InvoiceLink).toBeTruthy();
     const shown = (await loadFamilyMoney(a.identity.familyId)).figures!.open.find((i) => i.totalCents === 3600)!;
@@ -344,6 +348,8 @@ describe("what a shipped order's invoice comes to", () => {
     expect(await rowOf(id)).toMatchObject({ state: "being_invoiced", invoiceQboId: null });
     const onPayments = async () => (await loadFamilyMoney(a.identity.familyId)).figures!.open.find((i) => i.totalCents === 4400);
     expect(await onPayments()).toMatchObject({ payLink: null });
+    asParent(a.identity);
+    expect(JSON.stringify(await pageOutcome(StoreOrderPage, { params: { orderId: id } }))).toContain("making your invoice"); // not known to be wrong
     await runWriteQueue(later(HOUR));
     expect(await rowOf(id)).toMatchObject({ state: "invoiced" });
     expect((await onPayments())!.payLink).not.toBeNull();

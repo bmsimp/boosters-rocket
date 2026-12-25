@@ -804,6 +804,12 @@ export type Slots = {
     cancel(providerRef: string): Promise<boolean>;
     /** How long an order waits for payment before the core asks `cancel` (QuickBooks' invoice: 7 days). Left out: a day. */
     waitingMs?: number;
+    /**
+     * Whether what this waiting order would be paid on came out wrong, so its family must not pay it (QuickBooks: a shipped
+     * order's invoice being voided, or the treasurer's). Given the order's own id, one of the session family's; it asks the
+     * source nothing: the order's page calls it, and says so in place of its Pay button. Left out: never.
+     */
+    wrong?(orderId: string): Promise<boolean>;
   };
   /**
    * Waiting orders that can never close by themselves, for Store orders (QuickBooks: nothing there is left to pay or

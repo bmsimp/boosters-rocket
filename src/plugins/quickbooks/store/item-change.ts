@@ -87,6 +87,9 @@ export function describeItemChange(w: StoreItemChange): string {
   return `Change the store item “${w.was.name}” in QuickBooks: ${parts.join(", ")}`;
 }
 
+/** How the product shipping is billed as says its use, beside the payments an item is used for. */
+export const SHIPPING_USE = "shipping store orders";
+
 /** What else each of these QuickBooks items is used for: shipping store orders, then the payments it meets and the buy-outs it bills, this season's first. */
 export async function itemUses(itemQboIds: readonly string[], tx?: Tx): Promise<Map<string, string[]>> {
   const uses = new Map<string, string[]>();
@@ -96,7 +99,7 @@ export async function itemUses(itemQboIds: readonly string[], tx?: Tx): Promise<
     .where(and(inArray(requirement.itemQboId, [...itemQboIds]), or(eq(requirement.kind, "payment"), and(eq(requirement.kind, "volunteer"), isNotNull(requirement.buyoutUnitCents)))))
     .orderBy(desc(season.isCurrent), desc(season.createdAt), asc(seasonStep.position), asc(requirement.position));
   const { product } = await shippingSetting(tx);
-  if (product && itemQboIds.includes(product.id) && product.scope === (await getRosterSource(tx))) uses.set(product.id, ["shipping store orders"]);
+  if (product && itemQboIds.includes(product.id) && product.scope === (await getRosterSource(tx))) uses.set(product.id, [SHIPPING_USE]);
   for (const r of rows) uses.set(r.item!, [...(uses.get(r.item!) ?? []), `${r.title}, ${r.season}`]);
   return uses;
 }

@@ -253,6 +253,7 @@ export const quickbooks = {
       states: async (refs) => (await import("@/plugins/quickbooks/store/writes")).storeInvoiceStates(refs),
       cancel: async (ref) => (await import("@/plugins/quickbooks/store/writes")).cancelStoreInvoice(ref),
       waitingMs: 7 * 86_400_000,
+      wrong: async (orderId) => (await import("@/plugins/quickbooks/store/shipping")).invoiceIsWrong(orderId),
     },
     "store.stuckOrders": async (orders) => (await import("@/plugins/quickbooks/store/close-press")).stuckOrderPresses(orders),
     // Until the portal's own store has moved into QuickBooks (section 9.5), each of its items sells to a product, as before.

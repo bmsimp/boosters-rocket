@@ -2043,7 +2043,7 @@ test("shipping on QuickBooks invoices, for the owner to look at", async ({ page,
     if (info.project.name === "phone") await page.getByRole("button", { name: /selected · Actions/ }).click();
     await page.getByRole("button", { name: "Retire 1 item" }).click();
     const retire = page.getByRole("dialog");
-    await expect(retire.getByText("Shipping and handling is used for shipping store orders. No new invoice for it can be made from the portal.")).toBeVisible();
+    await expect(retire.getByText("Shipping and handling is used for shipping store orders. No new invoice for it can be made from the portal. Families can't have orders shipped until you choose another product in Store settings.")).toBeVisible();
     for (const scheme of SCHEMES) {
       await page.emulateMedia({ colorScheme: scheme });
       await settle(page);
@@ -2090,6 +2090,16 @@ test("shipping on QuickBooks invoices, for the owner to look at", async ({ page,
       await page.goto(`/store/orders/${paid}`);
       await expect(page.getByText("12 Example Street").first()).toBeVisible();
       await picture(`store-h4-order-paid-${scheme}`);
+    }
+    // Its invoice came out wrong and its void hasn't gone through: no way to pay it, and why.
+    await sql`UPDATE qbo_store_invoice SET state = 'being_voided', pay_url = null WHERE order_id = ${waiting}`;
+    await sql`UPDATE store_order SET pay_url = null WHERE id = ${waiting}`;
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/store/orders/${waiting}`);
+      await expect(page.getByText("Please don't pay it.")).toBeVisible();
+      await expect(page.getByRole("link", { name: /^Pay / })).toHaveCount(0);
+      await picture(`store-h4-order-wrong-${scheme}`);
     }
   } finally {
     await sql`UPDATE accounting_link SET customer_id = 'E2E-FAMILY' WHERE customer_id = '7700'`;
