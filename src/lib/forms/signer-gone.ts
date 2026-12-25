@@ -12,10 +12,11 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
-import { formWithdrawal, signatureRequest } from "@/lib/db/schema";
+import { signatureRequest } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { NO_DOCUMENT, requestRecords } from "./requests";
+import { leaveToWithdraw } from "./withdrawals";
 import { endSignatures } from "./words";
 
 export type SignerGoneReason = "blocked" | "access_ended";
@@ -39,7 +40,7 @@ export async function formsForGoneSigner(tx: Tx, o: { parentId: string; family: 
     if (!mine || mine.signedAt !== null || (row.documentId === null && row.signedIn !== "portal")) continue;
     const anySigned = row.signers.some((s) => s.signedAt !== null);
     await tx.update(signatureRequest).set({ ...NO_DOCUMENT, preparingAt: null, evidenceOwed: false, updatedAt: now }).where(eq(signatureRequest.id, row.id));
-    if (row.documentId !== null && row.signedIn !== null) await tx.insert(formWithdrawal).values({ signedIn: row.signedIn, documentId: row.documentId, anySigned }).onConflictDoNothing();
+    if (row.documentId !== null && row.signedIn !== null) await leaveToWithdraw(tx, { signedIn: row.signedIn, documentId: row.documentId, anySigned, reason: "signer_gone" });
     else await endSignatures(tx, row.id, now);
     await writeAudit({ actor: o.actor, action: "forms.request.signer_gone", targetType: "signature_request", targetId: row.id, ip: o.ip ?? null,
       before: { state: row.state, documentId: row.documentId },

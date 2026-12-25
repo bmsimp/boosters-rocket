@@ -81,10 +81,10 @@ describe("migrations 0101 and 0102: a document is kept by its signing service", 
 
   it("keeps the evidence's document and what is left to withdraw, and drops the old names", async () => {
     const [evidence, left, old] = await q(async (pg) => [
-      await pg`SELECT signed_in, document_id FROM signed_form_evidence ORDER BY signed_in COLLATE "C"`, await pg`SELECT signed_in, document_id, any_signed, tries FROM form_withdrawal`,
+      await pg`SELECT signed_in, document_id FROM signed_form_evidence ORDER BY signed_in COLLATE "C"`, await pg`SELECT signed_in, document_id, any_signed, tries, reason FROM form_withdrawal`,
       await pg`SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name LIKE 'envelope%'`]);
     expect(evidence.map((r) => ({ ...r }))).toEqual([{ signed_in: "documenso", document_id: "envelope_kept" }, { signed_in: "portal", document_id: null }]);
-    expect(left.map((r) => ({ ...r }))).toEqual([{ signed_in: "documenso", document_id: "envelope_left", any_signed: true, tries: 3 }]);
+    expect(left.map((r) => ({ ...r }))).toEqual([{ signed_in: "documenso", document_id: "envelope_left", any_signed: true, tries: 3, reason: "student_moved" }]);
     expect([...old]).toEqual([]);
   });
 
