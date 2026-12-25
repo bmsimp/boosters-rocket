@@ -22,8 +22,8 @@ export const PUSH_JOB = "push.send";
 export const PUSH_BATCH = 50;
 /** How long one wake may spend sending: what is left waits for the next wake, so a slow push service holds nothing up for long. */
 export const PUSH_WAKE_MS = 30_000;
-/** Only one wake sends at a time: a second finds the lock taken and sends nothing, so a push never goes twice at once. */
-const SEND_LOCK = 7461058;
+/** Only one wake sends at a time: a second finds the lock taken and sends nothing, so a push never goes twice at once. Its own number: the mail queues have 7461057 to 7461060. */
+const SEND_LOCK = 7461061;
 const ACTOR: Actor = { door: "system", id: null, label: "web push" };
 
 const choiceColumn = (kind: PushKind) => {
