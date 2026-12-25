@@ -1,5 +1,5 @@
 "use client";
-import { startTransition, useActionState, useEffect, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { usePageAnswer } from "@/app/components/page-answer";
@@ -44,11 +44,18 @@ export function CheckAgain({ check }: { check: () => Promise<Done> }) {
 }
 
 /** Bill the ticked ones: how many invoices, of how much, and what they come to, before anything is made. */
-export function BillPress({ each, amountCents, act }: { each: { one: string; many: string }; amountCents: number; act: (ids: string[]) => Promise<Done> }) {
-  const router = useRouter(), say = usePageAnswer(), { selection, pageIds, untick, closeMenu } = useBulkSelection();
+export function BillPress({ each, amountCents, starts, act }: { each: { one: string; many: string }; amountCents: number; /** Who starts ticked. */ starts: string[]; act: (ids: string[]) => Promise<Done> }) {
+  const router = useRouter(), say = usePageAnswer(), { selection, pageIds, tick, untick, closeMenu } = useBulkSelection();
   const ids = [...selection.ids].filter((id) => pageIds.includes(id)), gone = [...selection.ids].filter((id) => !pageIds.includes(id)).join(), n = ids.length, label = `Bill ${n} ${n === 1 ? each.one : each.many}`;
   // Ticked, and no longer to be billed since a newer check: the count is of those who can be.
   useEffect(() => { if (gone) untick(gone.split(",")); });
+  // Not billed at all since a newer check, and not on offer before it: ticked, as they would have started.
+  const offered = useRef(pageIds);
+  useEffect(() => {
+    const fresh = starts.filter((id) => !offered.current.includes(id));
+    offered.current = pageIds;
+    if (fresh.length) tick(fresh);
+  });
   if (n === 0) return null;
   return (
     <ConfirmDialog label={label} variant="filled" cancelLabel="Go back" confirmLabel={`Make ${n} ${n === 1 ? "invoice" : "invoices"}`} busyLabel="Billing…" answerHere={false}

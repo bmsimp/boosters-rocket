@@ -53,8 +53,8 @@ function Fix({ row, mayLink, mayReconcile }: { row: BillRow; mayLink: boolean; m
 }
 
 /** Step 2: everyone the payment is asked of, and the press. */
-function Who({ v, mayLink, mayReconcile }: { v: BillsView; mayLink: boolean; mayReconcile: boolean }) {
-  const r = v.requirement, noun = NOUN[r.appliesTo], can = v.check ? v.rows.filter((x) => x.may) : [];
+function Who({ v, today, mayLink, mayReconcile }: { v: BillsView; today: string; mayLink: boolean; mayReconcile: boolean }) {
+  const r = v.requirement, noun = NOUN[r.appliesTo], can = v.check ? v.rows.filter((x) => x.may) : [], starts = can.filter((x) => x.ticked).map((x) => x.id);
   const columns: Column<BillRow>[] = [
     { key: "name", header: r.appliesTo === "family" ? "Family" : "Student", rowHeader: true, cell: (x) => x.name },
     ...(r.appliesTo === "student" ? [{ key: "family", header: "Family", cell: (x: BillRow) => x.family }] : []),
@@ -65,12 +65,12 @@ function Who({ v, mayLink, mayReconcile }: { v: BillsView; mayLink: boolean; may
     <>
       <UnderWay v={v} />
       <Card title={r.appliesTo === "family" ? "Families" : "Students"} titleId="who-h" description={v.check ? <>Checked with QuickBooks <LocalTime iso={v.check.readAt} />.</> : "Check who to bill to see what QuickBooks holds now."}
-        actions={v.check ? <CheckAgain check={checkWhoAction.bind(null, r.id, { amount: formatMoney(v.check.amountCents), dueOn: v.check.dueOn, countFrom: r.countFrom })} />
-          : <LinkButton variant="outlined" size="sm" href={billsPage(r.id)}>Check who to bill</LinkButton>}>
+        actions={v.check && v.check.dueOn >= today ? <CheckAgain check={checkWhoAction.bind(null, r.id, { amount: formatMoney(v.check.amountCents), dueOn: v.check.dueOn, countFrom: r.countFrom })} />
+          : <LinkButton variant="outlined" size="sm" href={billsPage(r.id)}>{v.check ? "Change the due date" : "Check who to bill"}</LinkButton>}>
         {v.rows.length === 0 ? <EmptyState title="This payment is asked of nobody right now." />
           : can.length === 0 || !v.check ? table : (
-            <BulkSelect pageIds={can.map((x) => x.id)} initial={can.filter((x) => x.ticked).map((x) => x.id)} noun={noun}
-              actions={<BillPress each={noun} amountCents={v.check.amountCents} act={billThemAction.bind(null, r.id, v.check.id)} />}>{table}</BulkSelect>
+            <BulkSelect pageIds={can.map((x) => x.id)} initial={starts} noun={noun}
+              actions={<BillPress each={noun} amountCents={v.check.amountCents} starts={starts} act={billThemAction.bind(null, r.id, v.check.id)} />}>{table}</BulkSelect>
           )}
       </Card>
     </>
@@ -87,14 +87,14 @@ export default async function BillsPage({ params, searchParams }: { params: Prom
   const { requirementId } = await params, who = (await searchParams).who === "1";
   const v = isUuid(requirementId) ? await billsView(requirementId, ctx.staffUserId) : null;
   if (!v) notFound();
-  const r = v.requirement, maySetUp = can(ctx.effective, "Season.Steps.ReadWrite"), maySee = can(ctx.effective, "Season.Steps.Read");
+  const today = await clubToday(), r = v.requirement, maySetUp = can(ctx.effective, "Season.Steps.ReadWrite"), maySee = can(ctx.effective, "Season.Steps.Read");
   const back = who ? { href: billsPage(r.id), label: "The bill" } : maySee ? { href: `/staff/seasons/${r.seasonId}/requirements/${r.id}`, label: r.title } : undefined;
   return (
     <main className="wrap single">
       <PageAnswer head={<PageHeader back={back} title={who ? "Who to bill" : `Bill ${NOUN[r.appliesTo].many} for ${r.title}`}
         lede={who ? <>{r.title}{v.check && <>, {formatMoney(v.check.amountCents)} each, due <CalendarDate iso={v.check.dueOn} /></>}.</> : undefined} />}>
-        {who ? <Who v={v} mayLink={can(ctx.effective, "Accounting.Link.ReadWrite")} mayReconcile={can(ctx.effective, "Roster.Read")} />
-          : <Terms v={v} today={await clubToday()} maySetCountFrom={maySetUp} mayOpenSeason={maySetUp && maySee} />}
+        {who ? <Who v={v} today={today} mayLink={can(ctx.effective, "Accounting.Link.ReadWrite")} mayReconcile={can(ctx.effective, "Roster.Read")} />
+          : <Terms v={v} today={today} maySetCountFrom={maySetUp} mayOpenSeason={maySetUp && maySee} />}
       </PageAnswer>
     </main>
   );

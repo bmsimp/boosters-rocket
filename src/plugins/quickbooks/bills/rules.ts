@@ -49,12 +49,13 @@ export function whyNotMade(code: string | null): string {
 
 /** The write queue makes this many a minute at most, so a long list says how long it takes. */
 const A_MINUTE = 10, FEW = 30;
-/** How the bills asked for together are getting on: `left` still on their way, `failed` refused or stuck. Null when none is left, or nothing has come of any yet (the press has just said so, and each row does). */
-export function gettingOn(of: number, left: number, failed: number): string | null {
-  const made = of - left - failed;
+/** How the bills asked for together are getting on: `left` still on their way, `refused` with nothing made, and `stuck` whose invoice may be there. Null when none is left, or nothing has come of any yet (the press has just said so, and each row does). */
+export function gettingOn(of: number, { left, refused, stuck }: { left: number; refused: number; stuck: number }): string | null {
   if (left === 0 || left === of) return null;
   const when = left > FEW ? `in about ${Math.ceil(left / A_MINUTE)} minutes` : "in the next few minutes";
-  return failed === 0 ? `${made} of ${of} made. The rest follow ${when}.` : `${made} of ${of} made, and ${failed} couldn't be. ${left} more ${left === 1 ? "follows" : "follow"} ${when}.`;
+  const so = [`${of - left - refused - stuck} of ${of} made`, ...(refused ? [`${refused} couldn't be`] : []), ...(stuck ? [`${stuck} ${stuck === 1 ? "is" : "are"} stuck`] : [])];
+  if (so.length === 1) return `${so[0]}. The rest follow ${when}.`;
+  return `${so.slice(0, -1).join(", ")}, and ${so.at(-1)}. ${left} more ${left === 1 ? "follows" : "follow"} ${when}.`;
 }
 
 /** An invoice as QuickBooks answers with it, before the portal decides what a family is shown: a paid one of any age, and a voided one (a total of 0), are here too. */

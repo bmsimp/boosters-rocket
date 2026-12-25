@@ -114,14 +114,14 @@ export async function billsView(requirementId: string, staffUserId: string): Pro
   // The newest bill of each: a live one is always it, since nobody with one can be billed again.
   const newest = new Map<string, Bill>();
   for (const b of bills) if (!newest.has(String(b.studentId ?? b.familyId))) newest.set(String(b.studentId ?? b.familyId), b);
-  const last = bills.filter((b) => b.createdAt.getTime() === bills[0]!.createdAt.getTime());
+  const last = bills.filter((b) => b.createdAt.getTime() === bills[0]!.createdAt.getTime()), inState = (s: Bill["state"]) => last.filter((b) => b.state === s).length;
   return {
     requirement: { id: r.id, title: r.title, appliesTo: r.appliesTo, dueOn: r.dueOn, countFrom: r.countInvoicesFrom, seasonId: setup.season.id },
     product: item ? { name: item.name } : null, sharing: [...new Set(sharing.map((s) => s.title))],
     check: check && { id: check.id, amountCents: check.amountCents, dueOn: check.dueOn, readAt: check.readAt.toISOString() },
     start: { amountCents: kept?.amountCents ?? bills[0]?.amountCents ?? r.owedCents, dueOn: check?.dueOn ?? r.dueOn },
     rows: [...everyone.map((a) => rowOf(a, newest.get(a.id), check, elsewhere)), ...(await noLongerAsked([...newest.values()], new Set(everyone.map((a) => a.id))))],
-    underWay: gettingOn(last.length, last.filter((b) => b.state === "being_made").length, last.filter((b) => b.state === "refused" || b.state === "stuck").length),
+    underWay: gettingOn(last.length, { left: inState("being_made"), refused: inState("refused"), stuck: inState("stuck") }),
     billed: bills.length > 0,
   };
 }

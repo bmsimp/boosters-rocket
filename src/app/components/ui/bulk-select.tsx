@@ -19,6 +19,8 @@ import {
 type Bulk = {
   selection: Selection; pageIds: readonly string[]; total: number; count: number;
   toggleRow: (id: string, range: boolean) => void; togglePage: () => void; clear: () => void;
+  /** Ticks these rows, leaving every other as it is: ones that can be done since the page was read again. */
+  tick: (ids: readonly string[]) => void;
   /** Unticks these rows, leaving every other as it is: after a bulk press, the ones it did. */
   untick: (ids: readonly string[]) => void;
   /** Closes the phone's Drawer of actions, for a press whose answer is said on the page behind it. */
@@ -50,6 +52,7 @@ export function BulkSelect({ pageIds, total, noun, actions, initial, children }:
     },
     togglePage: () => setSelection((s) => togglePage(s, pageIds)),
     clear: () => { setSelection(NOTHING); setMenu(false); },
+    tick: (ids) => setSelection((s) => (s.allMatching ? s : { ...s, ids: new Set([...s.ids, ...ids]) })),
     untick: (ids) => setSelection((s) => untick(s, ids)),
     closeMenu: () => setMenu(false),
   };

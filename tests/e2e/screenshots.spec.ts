@@ -932,6 +932,13 @@ test("billing families for a payment, for the owner to look at", async ({ page }
       await expect(page.getByRole("checkbox", { name: "Select Okafor Family" })).toBeChecked();
       await settle(page);
       await page.screenshot(shot(`bill-families-3-refused-${scheme}`, info.project.name));
+      // Another refusal, on a newer check that finds an invoice gone: that family is ticked, and Lee still isn't.
+      await sql`UPDATE qbo_bill_check SET id = gen_random_uuid(), found = jsonb_set(found, ARRAY[${familyOf("E2E-FAMILY-2")}::text], ${sql.json({ as: "none", read: read("E2E-FAMILY-2") } as never)}) WHERE requirement_id = ${feeId}`;
+      if (info.project.name === "phone") await sheet.click();
+      await press.click();
+      await ask.getByRole("button", { name: /^Make \d+ invoices?$/ }).click();
+      await expect(page.getByRole("checkbox", { name: "Select Second Family" })).toBeChecked();
+      await expect(page.getByRole("checkbox", { name: "Select Lee Family" })).not.toBeChecked();
 
       await bill(okafor, "E2E-40", "made", { invoice: "1187" });
       await bill(rivera, "E2E-10", "being_made");

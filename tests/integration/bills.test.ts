@@ -476,6 +476,12 @@ describe("the Bill families page and its actions", () => {
     expect(after).toContain("Being made");
     // Billed, it can't be removed, and its own page says so before anyone presses.
     expect((await getRequirementSetup(id))!.billed).toBe(1);
+    // Its due date passed, reading QuickBooks again can't help: the way on is to change the day.
+    expect(after).toContain("Check again");
+    await db.update(qboBillCheck).set({ dueOn: "2026-01-02" });
+    const late = await page(id, { who: "1" });
+    expect(late).toContain("Change the due date");
+    expect(late).not.toContain("Check again");
     expect(await billsOf(other)).toEqual([]);
   });
 
