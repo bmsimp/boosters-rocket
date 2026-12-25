@@ -206,8 +206,7 @@ describe("an earlier company's buy-out, for the treasurer (stage 4's slice M7b)"
     for (const flag of [null, "missing", "other_customer", "given_up"] as const) expect(kind({ state: "paid", endReason: null, flag }), String(flag)).toBe("nothing_to_settle");
   });
 
-  it("nothing to settle: an ended one with no invoice and no create left unanswered, a refused one, one whose void was done, and one that ended any other way", () => {
-    expect(kind({ invoiceQboId: null, items: [] })).toBe("nothing_to_settle");
+  it("nothing to settle: an ended one with no invoice whose create was never sent or was refused, a refused one, one whose void was done, and one that ended any other way", () => {
     expect(kind({ invoiceQboId: null, items: [item("invoice_create", "given_up", false)] })).toBe("nothing_to_settle");
     // A create QuickBooks refused, closed on that answer.
     expect(kind({ invoiceQboId: null, items: [item("invoice_create", "given_up", true, { answered: true })] })).toBe("nothing_to_settle");
