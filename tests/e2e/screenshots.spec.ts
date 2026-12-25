@@ -9,6 +9,7 @@ import { E2E_ACCOUNT, connectZelda, googleOnForParents } from "./accounts-seed";
 import { keepZeldaProof, setZeldaProof } from "./authenticator-steps";
 import { startMailSink } from "../helpers/mail-sink";
 import { E2E_HEALTH } from "./health-seed";
+import { E2E_DUES } from "./dues-seed";
 import { staffSessionCookie } from "./staff-session";
 import { E2E_PUSH, IPHONE_SAFARI, canNotify, cantNotify } from "./notification-browser";
 import { PARENT_SESSION_TOKEN, parentSessionCookie } from "./parent-session";
@@ -811,6 +812,41 @@ test("payments by hand, for the owner to look at", async ({ page, context }, inf
     await sql`DELETE FROM requirement_progress WHERE requirement_id = ${feeId}`;
     await sql`UPDATE requirement SET owed_cents = NULL WHERE id = ${feeId}`;
     await sql`DELETE FROM setting WHERE key = 'payments.byHand'`;
+    await sql`UPDATE setting SET value = ${sql.json(["quickbooks", "documenso"])} WHERE key = 'plugins.on'`;
+  }
+});
+
+/**
+ * No longer asked with money paid online (issue #474): the Band fee asked of the signed-in family alone, so the Riveras,
+ * with credit and an online payment on it, and a family that only paid online are kept apart. All of it is put back after.
+ */
+test("a payment's No longer asked with online payments, for the owner to look at", async ({ page }, info) => {
+  const extra = "d0e50000-0000-4000-8000-0000000004a4";
+  const [fee] = await sql`SELECT id, covers, owed_cents FROM requirement WHERE title = 'Band fee'`;
+  const familyOf = async (customer: string) => (await sql`SELECT family_id FROM accounting_link WHERE customer_id = ${customer} AND family_id IS NOT NULL`)[0]!.family_id as string;
+  const feeId = fee!.id as string, asked = await familyOf("E2E-FAMILY"), paidOnly = await familyOf("E2E-40");
+  await sql`UPDATE setting SET value = ${sql.json(["documenso"])} WHERE key = 'plugins.on'`;
+  try {
+    await sql`UPDATE requirement SET covers = 'chosen', owed_cents = 15000 WHERE id = ${feeId}`;
+    await sql`INSERT INTO requirement_cover (requirement_id, family_id) VALUES (${feeId}, ${asked})`;
+    await sql`INSERT INTO dues_payment (id, family_id, started_by, dues_cents, total_cents, plugin, provider_ref, state, taken_cents, refunded_cents, paid_at)
+      SELECT ${extra}, ${paidOnly}, started_by, 15000, 15000, 'square', 'e2e-dues-474', 'paid', 15000, 0, now() - interval '2 days' FROM dues_payment WHERE id = ${E2E_DUES.other}`;
+    await sql`INSERT INTO dues_payment_line (payment_id, requirement_id, family_id, title, cents, refunded_cents, underway, position) VALUES (${extra}, ${feeId}, ${paidOnly}, 'Band fee', 15000, 0, false, 0)`;
+    for (const scheme of SCHEMES) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/staff/seasons/progress/${feeId}`);
+      const left = page.getByRole("region", { name: "No longer asked" });
+      await expect(left).toContainText("Marks, waivers, fundraising credit and online payments");
+      await expect(left).toContainText(`Paid ${E2E_DUES.otherPaid} on Square`);
+      await expect(left).toContainText("Paid $150.00 on Square");
+      await settle(page);
+      await page.screenshot(shot(`no-longer-asked-online-${scheme}`, info.project.name));
+    }
+  } finally {
+    await sql`DELETE FROM dues_payment_line WHERE payment_id = ${extra}`;
+    await sql`DELETE FROM dues_payment WHERE id = ${extra}`;
+    await sql`DELETE FROM requirement_cover WHERE requirement_id = ${feeId}`;
+    await sql`UPDATE requirement SET covers = ${fee!.covers as string}, owed_cents = ${fee!.owed_cents as number | null} WHERE id = ${feeId}`;
     await sql`UPDATE setting SET value = ${sql.json(["quickbooks", "documenso"])} WHERE key = 'plugins.on'`;
   }
 });

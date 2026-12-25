@@ -914,7 +914,7 @@ installed service takes dues yet. Slices D2 and D3 (Stripe with the fee and the 
 | P.15 | A short payment is listed, marks nothing paid, and closes once its refund is read (3) | Built | `cameInShort()`; "a short payment is listed with what came in…" |
 | P.16 | The staff home says how many need a look, a count alone, to those who may read them (3) | Built | `src/app/staff/(app)/dues-home.ts`; "someone who may only read sees it without the buttons…" |
 | P.17 | Mark paid closes the family's open payment at the service first, and is refused when it can't be closed or came in meanwhile (3) | Built | `closeForMark()`, `markPaid()`; "Mark paid and a payment open online" |
-| P.18 | The progress page says what was paid online, on which service and when, with no Undo for it; parents' words don't change (3) | Built | `on-lines.ts`; "the progress page and what parents read" |
+| P.18 | The progress page says what was paid online, on which service and when, with no Undo for it, for someone no longer asked too; parents' words don't change (3) | Built | `on-lines.ts`; "the progress page and what parents read" |
 
 ## Groups for messages
 
