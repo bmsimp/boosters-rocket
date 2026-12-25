@@ -910,7 +910,7 @@ export type QueuedWrite = RosterWrite | BuyoutWrite | StoreInvoiceWrite | StoreI
  * student's or parent's family, a changed student's or parent's, the family itself, a member's own in flat books, the
  * family a student moves from, the family that chose a buy-out), and `student_id`, the student a rename, move or
  * make-inactive is for. Each is null where there is no such record: a new family or member (made after QuickBooks
- * answers), a parent's own customer, an invoice's student. A done or given-up item is kept 30 days (the daily
+ * answers), a parent's own customer, an invoice's student. A done or given-up item is kept 30 days, and longer while something still decides by it (the daily
  * clean-up); when a different company is connected every item still to go (waiting, stuck or refused) is given up, with
  * one note, and one done or given up is kept as it was (stage 4's slice M7a).
  * `refused` (stage 3's slice 9e): a change the portal saved first (a rename of a linked family, member or student, or a

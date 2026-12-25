@@ -1,7 +1,8 @@
 import { and, eq, inArray, isNotNull, isNull, lt, ne, not, notExists, notInArray, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { absenceMail, backupRequest, calendarMail, clubEvent, eventAbsence, eventAttendance, familyMoney, formReminderClaim, formReminderRound, guardianRequest, jobRun, messageFile, messageMail, messageScheduled, messageVersion, messageVersionFile, parent, parentAuthSession, parentAuthUser, parentAuthVerification, parentDevice, parentEmailChange, parentSigninToken, qboBillCheck, qboCallCount, rateLimitEvent, registration, registrationAsk, requirementReminder, setting, signinCode, staffAuthSession, staffAuthVerification, staffSigninToken, storeItem, storeOrder, storeOrderAddress, storeOrderMail, storePhoto, writeQueue } from "@/lib/db/schema";
+import { absenceMail, accountingLink, backupRequest, buyout, calendarMail, clubEvent, eventAbsence, eventAttendance, familyMoney, formReminderClaim, formReminderRound, guardianRequest, jobRun, messageFile, messageMail, messageScheduled, messageVersion, messageVersionFile, parent, parentAuthSession, parentAuthUser, parentAuthVerification, parentDevice, parentEmailChange, parentSigninToken, qboBillCheck, qboCallCount, rateLimitEvent, registration, registrationAsk, requirementReminder, setting, signinCode, staffAuthSession, staffAuthVerification, staffSigninToken, storeItem, storeOrder, storeOrderAddress, storeOrderMail, storePhoto, writeQueue } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
+import { QUICKBOOKS } from "@/lib/families/ids";
 import { RATE_LIMITS, type RateLimitKind } from "@/lib/parents/rate-limit";
 import { ATTENDANCE_DAYS, LIST_DAYS } from "@/lib/calendar/absence-rules";
 import { clubToday } from "@/lib/settings/club";
@@ -18,7 +19,7 @@ export const JOB_HISTORY_DAYS = 90;
 export const REMINDER_CLAIM_DAYS = 365;
 /** A staff set-up link is kept this long past its expiry, used or not: until then Settings, Staff says when it was emailed. */
 export const STAFF_LINK_DAYS = 30;
-/** A staff roster write that went through, or that staff gave up, is kept this long for the Reconciliation page's story. */
+/** A staff roster write that went through, or that staff gave up, is kept this long, and longer while something still decides by it (stillDecides()). */
 export const FINISHED_WRITES_DAYS = 30;
 /** A picture or file uploaded for a message and never posted (still held by the staff member who uploaded it) is kept this long. */
 export const HELD_MESSAGE_FILE_HOURS = 24;
@@ -184,6 +185,30 @@ export const KEPT_TABLES: Record<string, string> = {
   calendar_feed: "a guardian's private calendar link for a family: kept while it stands (a new link takes its place in the row), gone when turned off or ended with their guardian row or a sign-in reset",
 };
 
+/**
+ * A finished write to QuickBooks that something still decides by, so it is kept whatever its age (issue #477). Each is the
+ * only record that QuickBooks may have made, or voided, something the portal never heard back about:
+ *
+ * - A store invoice's create, while its order waits: the order is never closed as unpaid while the create may have gone.
+ * - A buy-out's invoice write given up, while the buy-out is live and not paid, or was ended by a change of company: it
+ *   says whether staff may close it, and what the treasurer still has to look for in the earlier company's books.
+ * - A family's, member's or student's create given up after a try QuickBooks may have taken, while its record has no link
+ *   in that company: no second customer, and no second family, is made for it.
+ */
+const stillDecides = () => {
+  const op = sql`${writeQueue.request}->>'op'`;
+  return or(
+    sql`${op} = 'store_invoice_create' and exists (select 1 from ${storeOrder} where ${storeOrder.id}::text = ${writeQueue.request}->>'orderId' and ${storeOrder.state} = 'waiting')`,
+    sql`${writeQueue.state} = 'given_up' and ${op} in ('invoice_create', 'invoice_void') and exists (select 1 from ${buyout} where ${buyout.id}::text = ${writeQueue.request}->>'buyoutId'
+      and (${buyout.state} in ('being_invoiced', 'invoiced', 'being_voided', 'stuck') or (${buyout.state} = 'voided' and ${buyout.endReason} = 'earlier_company')))`,
+    sql`${writeQueue.state} = 'given_up' and ${writeQueue.sent} and ${op} = 'create' and (
+      (${writeQueue.request}->>'role' in ('family', 'member') and ${writeQueue.familyId} is not null and not exists (select 1 from ${accountingLink}
+        where ${accountingLink.familyId} = ${writeQueue.familyId} and ${accountingLink.system} = ${QUICKBOOKS} and ${accountingLink.realmId} = ${writeQueue.realmId}))
+      or (${writeQueue.request}->>'role' = 'student' and ${writeQueue.studentId} is not null and not exists (select 1 from ${accountingLink}
+        where ${accountingLink.studentId} = ${writeQueue.studentId} and ${accountingLink.system} = ${QUICKBOOKS} and ${accountingLink.realmId} = ${writeQueue.realmId})))`,
+  )!;
+};
+
 export const removedInAll = (c: CleanupCounts): number => Object.values(c).reduce((a, b) => a + b, 0);
 
 /** The counts as a sentence for the job history, e.g. "Removed 3 expired parent sessions and 12 rate-limit records." */
@@ -221,8 +246,8 @@ export function describeCleanup(c: CleanupCounts): string {
  * - Reminder claims and scheduled rounds older than REMINDER_CLAIM_DAYS, the forms' and the due-date reminders': they
  *   only stop a second reminder the same day.
  *   A signed form's evidence is never deleted.
- * - Staff roster writes that went through or were given up more than FINISHED_WRITES_DAYS ago. Waiting and stuck ones
- *   stay until they finish.
+ * - Staff roster writes that went through or were given up more than FINISHED_WRITES_DAYS ago, but for one that is still
+ *   the only record of what QuickBooks may hold (stillDecides()). Waiting and stuck ones stay until they finish.
  * - A file uploaded for a message and never posted, still held by whoever uploaded it, older than
  *   HELD_MESSAGE_FILE_HOURS: a post or an edit takes up only the files its form holds now. A posted file stays, and so
  *   does one saved with a scheduled message, until that posts or is deleted.
@@ -321,7 +346,7 @@ export async function cleanUp(tx: Tx, now: Date = new Date()): Promise<CleanupCo
     + n(await tx.delete(formReminderRound).where(lt(formReminderRound.createdAt, yearAgo)).returning({ id: formReminderRound.id }))
     + n(await tx.delete(requirementReminder).where(lt(requirementReminder.createdAt, yearAgo)).returning({ id: requirementReminder.id }));
   const writes = n(await tx.delete(writeQueue).where(and(inArray(writeQueue.state, ["done", "given_up"]),
-    lt(writeQueue.finishedAt, new Date(now.getTime() - FINISHED_WRITES_DAYS * 86_400_000)))).returning({ id: writeQueue.id }));
+    lt(writeQueue.finishedAt, new Date(now.getTime() - FINISHED_WRITES_DAYS * 86_400_000)), not(stillDecides()))).returning({ id: writeQueue.id }));
 
   const verifications = n(await tx.delete(staffAuthVerification).where(lt(staffAuthVerification.expiresAt, now)).returning({ id: staffAuthVerification.id }))
     + n(await tx.delete(parentAuthVerification).where(lt(parentAuthVerification.expiresAt, now)).returning({ id: parentAuthVerification.id }));
