@@ -216,7 +216,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
 
       {left.length > 0 && (
         <section className="box" aria-labelledby="left-h"><h2 id="left-h">No longer asked</h2>
-          <p>{r.kind === "payment" ? keptWords(left) : answers ? "Answers and waivers" : "Ticks and waivers"} recorded for {leftOnline ? "someone it is no longer asked of" : "someone who has left the roster, or whom the chosen list no longer names"}. They are kept, and families don&apos;t see them{leftOnline && " on their Season page"}.</p>
+          <p>{r.kind === "payment" ? keptWords(left) : answers ? "Answers and waivers" : "Ticks and waivers"} recorded for {leftOnline ? "someone this payment is no longer asked of" : "someone who has left the roster, or whom the chosen list no longer names"}. They are kept, and families don&apos;t see them{leftOnline && " on their Season page"}.</p>
           <DataTable caption={`${leftOnline ? keptWords(left) : `${answers ? "Answers" : "Ticks"} and waivers`} kept for someone no longer asked`} captionHidden rows={left} rowKey={(row) => String(row.subjectId)} columns={[
             { key: "name", header: "Who", rowHeader: true, cell: (row) => recordNameWords(row.name, row.kind) },
             { key: "recorded", header: "Recorded", cell: (row) => (
@@ -225,7 +225,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
                 {row.waivedAt && <span className="t-line">Waived <LocalTime iso={row.waivedAt} />: {row.waivedReason}</span>}
                 {row.credit.length > 0 && <span className="t-line">{formatMoney(row.credit.reduce((n, u) => n + u.cents, 0))} fundraising credit</span>}
                 <PaidOnlineWords paid={row.online} /></>) },
-            ...((canChange && left.some((row) => row.answer || row.metAt || row.waivedAt)) || (canPutBack && left.some((row) => row.credit.length > 0)) ? [{ key: "do", header: "What you can do", quiet: true, cell: (row: (typeof left)[number]) => (
+            ...((canChange && (!leftOnline || left.some((row) => row.metAt || row.waivedAt))) || (canPutBack && left.some((row) => row.credit.length > 0)) ? [{ key: "do", header: "What you can do", quiet: true, cell: (row: (typeof left)[number]) => (
               <div className="row-actions">
                 {canChange && <>
                 {row.answer && answerDrawer(String(row.subjectId), recordNameWords(row.name, row.kind), row.answer)}

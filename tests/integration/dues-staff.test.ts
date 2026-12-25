@@ -545,7 +545,7 @@ describe("the progress page and what parents read", () => {
     const text = await noLongerAsked();
     expect(text).toContain("Marks, waivers and online payments recorded for");
     expect(text).toContain("families don't see them on their Season page.");
-    expect(text).toContain("recorded for someone it is no longer asked of.");
+    expect(text).toContain("recorded for someone this payment is no longer asked of.");
     for (const paid of ["Paid $60.00 on Test Pay, ", "Paid $25.00 on Test Pay, "]) expect(text.split("Aurelio")[1]).toContain(paid);
     expect(text).not.toContain("What you can do");
   });
