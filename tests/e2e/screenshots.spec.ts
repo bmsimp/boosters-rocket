@@ -3590,7 +3590,7 @@ test("a save of who can read health details from an older page, for the owner to
   const readers = await sql`SELECT * FROM health_reader`;
   const asSeeded = async () => { await sql`DELETE FROM health_reader`; await sql`INSERT INTO health_reader ${sql(readers)}`; };
   const refused = page.getByText("Who can read them changed since you opened this page, so nothing was saved.");
-  const dana = page.getByLabel("Dana Reyes"), seeded = page.getByLabel("E2E Admin");
+  const dana = page.getByRole("checkbox", { name: "Dana Reyes" }), seeded = page.getByRole("checkbox", { name: "E2E Admin" });
   await sql`INSERT INTO staff_user (id, email, name, status) VALUES (${id}, ${`dana-${id}@example.com`}, 'Dana Reyes', 'active')`;
   try {
     for (const scheme of SCHEMES) {
