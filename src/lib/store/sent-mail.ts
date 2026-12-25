@@ -5,20 +5,19 @@
 // calendar's mail goes, and reads the order, its address and who may be told again right before each send. The email goes
 // to the guardian who placed the order and holds that order alone.
 import "server-only";
-import { and, asc, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { guardian, parent, storeOrder, storeOrderAddress, storeOrderLine, storeOrderMail } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { env } from "@/env";
 import { storeOrderSentMail } from "@/lib/mail/messages";
 import { currentBrand, sendMail } from "@/lib/mail/send";
+import { startMailRun } from "@/lib/mail/queue";
 import { mailWorking } from "@/lib/mail/settings";
-import { MESSAGE_MAIL_BATCH, MESSAGE_MAIL_TRIES, outageWaitMinutes } from "@/lib/messages/mail";
 import { guardianRowCounts, studentsRuleInForce } from "@/lib/parents/sessions";
 import { addressLines, CARRIER_NAMES } from "./shipping-rules";
 
 export const STORE_MAIL_JOB = "store.order_mail";
-const REASON_MAX = 200;
 /** Only one wake sends at a time (the calendar's mail about who can't make an event has 7461059). */
 const SEND_LOCK = 7461060;
 const ACTOR: Actor = { door: "system", id: null, label: "store mail" };
@@ -58,10 +57,9 @@ async function mailFor(row: typeof storeOrderMail.$inferSelect) {
 }
 
 /**
- * One wake's share of this mail, while outgoing mail works: at most MESSAGE_MAIL_BATCH emails that are due, oldest
- * first. Tries, waits and failures are the calendar mail's: only a refusal of the address counts a try, and a failure of
- * the mail itself puts every queued one off. Audited once per wake that sent or tried something, in counts. `now` is for
- * tests.
+ * One wake's share of this mail, while outgoing mail works: the emails that are due, in turn. The order, the batch, the
+ * tries and the waits are every queue's (startMailRun(), src/lib/mail/queue.ts). Audited once per wake that sent or
+ * tried something, in counts. `now` is for tests.
  */
 export async function sendOrderSentMail(now: Date = new Date()): Promise<{ sent: number; failed: number; retrying: number }> {
   const none = { sent: 0, failed: 0, retrying: 0 };
@@ -69,42 +67,24 @@ export async function sendOrderSentMail(now: Date = new Date()): Promise<{ sent:
   return db.transaction(async (lockTx) => {
     const [lock] = (await lockTx.execute(sql`select pg_try_advisory_xact_lock(${SEND_LOCK}) as locked`)) as unknown as { locked: boolean }[];
     if (!lock?.locked) return none;
-    const due = await db.select({ id: storeOrderMail.id }).from(storeOrderMail)
-      .where(and(eq(storeOrderMail.status, "queued"), or(isNull(storeOrderMail.nextTryAt), lte(storeOrderMail.nextTryAt, now))))
-      .orderBy(asc(storeOrderMail.createdAt), asc(storeOrderMail.id)).limit(MESSAGE_MAIL_BATCH);
-    if (!due.length) return none;
+    const run = await startMailRun(storeOrderMail, now);
+    if (run.idle) return none;
     const brand = await currentBrand();
-    let sent = 0, failed = 0, retrying = 0, refused = 0;
-    for (const { id } of due) {
+    for (const id of run.due) {
       const [row] = await db.select().from(storeOrderMail).where(and(eq(storeOrderMail.id, id), eq(storeOrderMail.status, "queued")));
       if (!row) continue;
       const m = await mailFor(row);
-      if (m === "undone") { await db.delete(storeOrderMail).where(and(eq(storeOrderMail.id, id), eq(storeOrderMail.status, "queued"))); continue; }
+      if (m === "undone") { await run.drop(id); continue; }
       if (m === "nobody") {
         await db.update(storeOrderMail).set({ status: "failed", reason: "The guardian who placed the order can't sign in for this family now." }).where(eq(storeOrderMail.id, id));
-        failed++;
+        run.counts.failed++;
         continue;
       }
       const out = await sendMail(storeOrderSentMail(brand, m.to, m.data), { purpose: "store_order_sent", actor: ACTOR });
-      if (out.ok) {
-        await db.update(storeOrderMail).set({ status: "sent", sentAt: new Date(), reason: null, nextTryAt: null }).where(eq(storeOrderMail.id, id));
-        sent++;
-        continue;
-      }
-      const reason = out.error.slice(0, REASON_MAX);
-      if (!out.recipientRefused) {
-        const until = new Date(now.getTime() + outageWaitMinutes(row, now) * 60_000);
-        await db.update(storeOrderMail).set({ reason }).where(eq(storeOrderMail.id, id));
-        await db.update(storeOrderMail).set({ nextTryAt: sql`greatest(${storeOrderMail.nextTryAt}, ${until.toISOString()}::timestamptz)` }).where(eq(storeOrderMail.status, "queued"));
-        retrying++;
-        break;
-      }
-      const [tried] = await db.update(storeOrderMail).set({ tries: sql`${storeOrderMail.tries} + 1`, reason }).where(eq(storeOrderMail.id, id)).returning({ tries: storeOrderMail.tries });
-      const last = (tried?.tries ?? MESSAGE_MAIL_TRIES) >= MESSAGE_MAIL_TRIES;
-      if (last) await db.update(storeOrderMail).set({ status: "failed" }).where(eq(storeOrderMail.id, id));
-      if (last) failed++; else retrying++;
-      if (++refused >= 2 && sent === 0) break;
+      if (out.ok) await run.went(id);
+      else if (await run.didntGo(row, out)) break;
     }
+    const { sent, failed, retrying } = await run.end();
     if (sent + failed + retrying > 0) await writeAudit({ actor: ACTOR, action: "store.order.mail.sent", targetType: "store_order_mail", after: { sent, failed, retrying } });
     return { sent, failed, retrying };
   });
