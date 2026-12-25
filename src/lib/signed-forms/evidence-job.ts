@@ -179,7 +179,7 @@ export async function runEvidenceJob(now: Date = new Date()): Promise<EvidenceRu
  * queued from what the portal last stored: one the service has sealed since is never deleted or cancelled (it is
  * left there and audited for staff, form.document.withdraw.kept); one that can't be signed any more needs
  * nothing; otherwise it is deleted while nobody has signed it and cancelled once anyone has. A service that gives no
- * answer ends the pass and counts no try, so an outage is waited out however long it is. A document it answers about and
+ * answer, or has too many requests, ends the pass and counts no try, so an outage is waited out however long it is. A document it answers about and
  * refuses eleven times is audited as failed, with its code, and dropped: never recorded as done.
  */
 async function withdrawLeftDocuments(signing: Signing): Promise<number> {
@@ -200,7 +200,7 @@ async function withdrawLeftDocuments(signing: Signing): Promise<number> {
         else if (!withdrawn.ok) failure = withdrawn.code;
       }
     }
-    if (failure !== null && noAnswer(failure)) break;
+    if (failure !== null && (noAnswer(failure) || failure === "rate_limited")) break; // too many requests says nothing of this document
     if (failure !== null && w.tries < 10) { await db.update(formWithdrawal).set({ tries: w.tries + 1 }).where(one); continue; }
     await db.transaction(async (tx) => {
       await tx.delete(formWithdrawal).where(one);

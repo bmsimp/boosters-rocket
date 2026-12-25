@@ -33,13 +33,13 @@ async function left(id: string, reason: WithdrawalReason, o: { anySigned?: boole
 }
 
 describe("an outage", () => {
-  it("is waited out: twelve wakes with no answer count no try, and the document is withdrawn once Documenso answers", async () => {
+  it.each([["nothing answers", () => { stub.drop = true; }], ["the proxy in front answers 502", () => { stub.proxyAnswers = 502; }]])("is waited out when %s: twelve wakes count no try, and the document is withdrawn once Documenso answers", async (_how, down) => {
     const id = await left("envelope_waited1", "signed_in_portal");
-    stub.drop = true;
+    down();
     for (let wake = 0; wake < 12; wake++) await runEvidenceJob();
     expect(await queue()).toMatchObject([{ documentId: id, tries: 0 }]);
     expect(await audits()).toEqual([]);
-    stub.drop = false;
+    stub.drop = false; stub.proxyAnswers = null;
     expect((await runEvidenceJob()).withdrawn).toBe(1);
     expect(stub.envelopes.has(id)).toBe(false);
     expect(await queue()).toEqual([]);
@@ -53,6 +53,8 @@ describe("an outage", () => {
       vi.spyOn(AbortSignal, "timeout").mockImplementation(() => real(100));
       stub.delayMs = 1_000;
     }],
+    ["is stopped and its proxy times out", async () => { stub.proxyAnswers = 504; }],
+    ["has too many requests", async () => { stub.rateLimitNext = 1; }],
     ["refuses the portal's key", async () => { await connectForms({ origin: stub.origin, token: "api_another" }); }],
   ])("ends the pass at the first document when Documenso %s, counting no try, even for one refused ten times", async (_how, silent) => {
     await left("envelope_first11", "student_moved");

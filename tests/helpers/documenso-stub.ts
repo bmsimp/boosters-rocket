@@ -70,6 +70,7 @@ export type DocumensoStub = {
   healthy: boolean;
   failNext: number;             // answer this many API requests, from the next one, with HTTP 500 and a stack trace in the body
   rateLimitNext: number;        // answer this many with HTTP 429
+  proxyAnswers: number | null;  // answer every request with this status, as a proxy in front of a stopped Documenso does
   drop: boolean;                // close the connection on every request without answering
   delayMs: number;
   /** Fail the call with this path (such as "/envelope/distribute") once, with HTTP 500: a crash in the middle of the recipe. */
@@ -125,7 +126,7 @@ function matches(query: string, value: string | null): boolean {
 export async function startDocumensoStub(): Promise<DocumensoStub> {
   let nextRecipient = 100, nextField = 1000, generation = 0;
   const stub = { token: `api_${randomBytes(12).toString("hex")}`, calls: [], envelopes: new Map(), sealing: "auto", sealWhenAsked: true, sealAsks: 0, healthy: true,
-    failNext: 0, rateLimitNext: 0, drop: false, delayMs: 0, failPathOnce: null, beforeAnswer: null,
+    failNext: 0, rateLimitNext: 0, proxyAnswers: null, drop: false, delayMs: 0, failPathOnce: null, beforeAnswer: null,
     breakDownloadOnce: null, sealedSize: 2048, auditEntries: 12, alterSealed: new Set<string>(), refuseToWithdraw: new Set<string>() } as unknown as DocumensoStub;
   const now = () => new Date().toISOString();
   const recipientOf = (envelope: StubEnvelope, who: string | number) => {
@@ -191,7 +192,7 @@ export async function startDocumensoStub(): Promise<DocumensoStub> {
   stub.reset = () => {
     generation++;
     stub.calls.length = 0; stub.envelopes.clear(); stub.sealing = "auto"; stub.sealWhenAsked = true; stub.sealAsks = 0; stub.healthy = true;
-    stub.failNext = 0; stub.rateLimitNext = 0; stub.drop = false; stub.delayMs = 0; stub.failPathOnce = null; stub.beforeAnswer = null;
+    stub.failNext = 0; stub.rateLimitNext = 0; stub.proxyAnswers = null; stub.drop = false; stub.delayMs = 0; stub.failPathOnce = null; stub.beforeAnswer = null;
     stub.breakDownloadOnce = null; stub.sealedSize = 2048; stub.auditEntries = 12; stub.alterSealed.clear(); stub.refuseToWithdraw.clear(); renders = 0;
   };
   // Made-up PDFs: a PDF's header, then bytes that follow from the document and the item, padded to the size asked for.
@@ -221,6 +222,7 @@ export async function startDocumensoStub(): Promise<DocumensoStub> {
       const call: DocumensoCall = { method: req.method!, path: url.pathname, query: url.searchParams, auth: req.headers.authorization ?? "", body };
       stub.calls.push(call);
       if (stub.drop) { req.socket.destroy(); return; }
+      if (stub.proxyAnswers !== null) { res.writeHead(stub.proxyAnswers); res.end(); return; }
       if (stub.delayMs) await new Promise((r) => setTimeout(r, stub.delayMs));
       if (stale()) return;
       const send = (status: number, json: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(json)); };
