@@ -106,8 +106,8 @@ describe("a code in the bag", () => {
     expect(await markPaidAction(id, { amount: "76.99", paidOn: await clubToday(), note: "" })).toMatchObject({ ok: false });
     expect(await markPaidAction(id, { amount: "77.00", paidOn: await clubToday(), note: "" })).toMatchObject({ ok: true });
     const csv = (await (await downloadRoute(new Request("http://localhost/staff/store/orders/download?show=all"))).text()).trim().split(/\r?\n/);
-    expect(csv[0]!.replace(/"/g, "")).toMatch(/,Code,Discount,Sales tax,Amount taken,Shipping,Sent on$/);
-    const ends = csv.slice(1).map((l) => l.replace(/"/g, "").split(",").slice(-6, -2));
+    expect(csv[0]!.replace(/"/g, "")).toMatch(/,Code,Discount,Sales tax,Amount taken,Shipping,Sent on,Email,Sold in$/);
+    const ends = csv.slice(1).map((l) => l.replace(/"/g, "").split(",").slice(-8, -4));
     expect(ends).toHaveLength(2);
     // Paid at the booster table: no store service took anything, so neither of its columns is filled, not even with $0.00.
     expect(ends).toEqual([["HOODIE5", "$5.00", "", ""], ["", "", "", ""]]);
@@ -423,7 +423,7 @@ describe("an order with both a discount code and sales tax", () => {
   const csvEnds = async () => {
     asStaff(keeper);
     const text = await (await downloadRoute(new Request("http://localhost/staff/store/orders/download?show=all"))).text();
-    return text.trim().split(/\r?\n/).slice(1).map((l) => l.replace(/"/g, "").split(",").slice(-6, -2));
+    return text.trim().split(/\r?\n/).slice(1).map((l) => l.replace(/"/g, "").split(",").slice(-8, -4));
   };
 
   it("paid in full with the tax added: the family, staff and the download each show the discount, the tax and what was taken", async () => {

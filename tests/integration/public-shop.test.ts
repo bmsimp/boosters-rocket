@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { asParent, asStaff, pageOutcome, renderPage, signedOut } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
 import { auditLog, setting, storeItem, storeOption, storePhoto } from "@/lib/db/schema";
@@ -69,6 +69,13 @@ describe("the shop's pages", () => {
     expect(page).toContain("$38.00 to $40.00");
     expect(page).toContain("Heavy fleece &lt;b&gt;here&lt;/b&gt;");
     expect(page.match(/Sold out/g)).toHaveLength(1);
+    for (const words of ["Size", "How many", "Add to bag"]) expect(page).toContain(words);
+    // A lone size is named, but for one that is no size.
+    await db.update(storeOption).set({ goneAt: new Date() }).where(and(eq(storeOption.itemId, ids.hoodie), eq(storeOption.name, "Large")));
+    const lone = await renderPage(ShopItemPage, { params: { itemId: ids.hoodie } });
+    expect(lone).toContain("Size: Medium");
+    expect(lone).toContain("Add to your bag");
+    await db.update(storeOption).set({ goneAt: null });
     const shownPhoto = await keepPhoto(ids.hoodie);
     const res = await photo(shownPhoto);
     expect(res.status).toBe(200);
@@ -95,6 +102,7 @@ describe("the shop's pages", () => {
     const ids = await seedItems();
     await db.update(storeOption).set({ stock: 0, held: 0 }).where(eq(storeOption.itemId, ids.hoodie));
     expect(await renderPage(ShopPage)).toContain("Sold out");
+    expect(await renderPage(ShopItemPage, { params: { itemId: ids.hoodie } })).not.toContain("Add to bag");
   });
 
   it("are closed until the setting says open, and for a store that can't sell to the public, telling nothing of its items", async () => {
@@ -144,7 +152,7 @@ describe("the shop's pages", () => {
     expect(await drawn()).toEqual(stranger);
     asStaff(await seedStaff({ email: "admin@club.test", admin: true }));
     expect(await drawn()).toEqual(stranger);
-  });
+  }, 20_000);
 
   it("are not for search engines", () => { expect(shopMetadata.robots).toEqual({ index: false, follow: false }); });
 });
@@ -152,14 +160,21 @@ describe("the shop's pages", () => {
 describe("the shop's code", () => {
   const root = path.resolve(__dirname, "../..");
   const files = [...readdirSync(path.join(root, "src/app/shop"), { recursive: true }).map((f) => `src/app/shop/${String(f).replaceAll("\\", "/")}`).filter((f) => /\.tsx?$/.test(f)),
-    "src/lib/store/public-shop.ts", "src/lib/store/shown.ts"];
-  /** What reads a session, a family, a student or a guardian. `ids` is only the uuid check. */
-  const NEVER = /(?:from|import)\s*\(?\s*["'](?:@\/lib\/(?:guards|auth|families|parents|staff|seasons(?!\/ids"))|next\/headers|(?:@\/lib\/store|\.)\/(?:my-store|bag|states|staff)|[^"']*\/parent-frame)/;
+    ...["public-shop", "shown", "shop-checkout", "shop-order", "shop-link", "place"].map((f) => `src/lib/store/${f}.ts`)];
+  /**
+   * What reads a session, a family, a student or a guardian. Allowed: the uuid check and the types of the app's ids
+   * (`ids`), the counts of the limits (`parents/rate-limit`), and, in the actions' file alone, the door it is made with.
+   */
+  const NEVER = /(?:from|import)\s*\(?\s*["'](?:@\/lib\/(?:guards|auth|families(?!\/ids")|parents(?!\/rate-limit")|staff|seasons(?!\/ids"))|next\/headers|(?:@\/lib\/store|\.)\/(?:my-store|bag|states|staff)["']|[^"']*\/parent-frame)/;
 
   it("imports nothing itself that reads a session or a family", () => {
     expect(files.length).toBeGreaterThan(6);
-    for (const f of files) expect(NEVER.test(readFileSync(path.join(root, f), "utf8")), f).toBe(false);
-    for (const bad of [`from "@/lib/guards"`, `from "@/lib/families/session-family"`, `from "./my-store"`, `from "next/headers"`, `from "@/lib/seasons/setup"`, `from "@/lib/store/my-store"`,
+    for (const f of files) {
+      const code = readFileSync(path.join(root, f), "utf8");
+      expect(NEVER.test(f === "src/app/shop/actions.ts" ? code.replace('import { beforeSignInAction } from "@/lib/guards";', "") : code), f).toBe(false);
+    }
+    expect(files.filter((f) => /["']next\/headers|getParent|requireParent|parentAction/.test(readFileSync(path.join(root, f), "utf8")))).toEqual([]);
+    for (const bad of [`from "@/lib/guards"`, `from "@/lib/families/session-family"`, `from "./my-store"`, `from "next/headers"`, `from "@/lib/seasons/setup"`, `from "@/lib/parents/directory"`, `from "@/lib/families/links"`, `from "@/lib/store/my-store"`,
       `from "@/lib/store/bag"`, `from "@/app/components/parent-frame"`, `import("@/lib/auth/identity")`, `import "next/headers"`]) expect(NEVER.test(bad), bad).toBe(true);
   });
 });

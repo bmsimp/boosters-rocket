@@ -45,6 +45,7 @@ async function mailFor(row: typeof storeOrderMail.$inferSelect) {
   const [found] = await db.select({ o: storeOrder, a: storeOrderAddress }).from(storeOrder).leftJoin(storeOrderAddress, eq(storeOrderAddress.orderId, storeOrder.id)).where(eq(storeOrder.id, row.orderId));
   if (!found || found.o.sentAt === null) return "undone" as const;
   const { o, a } = found;
+  if (o.familyId === null) return "nobody" as const; // a buyer's order is never shipped
   const [to] = await db.select({ email: parent.email }).from(parent).innerJoin(guardian, eq(guardian.parentId, parent.id))
     .where(and(eq(parent.id, row.toParentId), eq(parent.blocked, false), eq(guardian.familyId, o.familyId), guardianRowCounts(await studentsRuleInForce()))).limit(1);
   if (!to) return "nobody" as const;

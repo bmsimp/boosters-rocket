@@ -32,6 +32,23 @@ function addressOf(entry: string | undefined): string | null {
   return v6 && isIP(v6) === 6 ? v6.toLowerCase() : null;
 }
 
+/**
+ * What a limit counts an address under: an IPv4 address as it is, and an IPv6 one as its /64, the block one connection
+ * is given whole, so its owner can't pass a limit by moving about inside it. The audit log keeps the address itself.
+ */
+export function networkOf(ip: string): string {
+  if (isIP(ip) !== 6) return ip;
+  const mapped = /^::ffff:(\d+(?:\.\d+){3})$/i.exec(ip)?.[1];
+  if (mapped) return mapped;
+  const groups = (part: string | undefined) => (part ? part.split(":").flatMap((g) => (g.includes(".") ? ["0", "0"] : [g])) : []);
+  const [before, after] = ip.replace(/%.*$/, "").split("::");
+  const head = groups(before), tail = groups(after);
+  const all = [...head, ...Array.from({ length: 8 - head.length - tail.length }, () => "0"), ...tail].map((g) => parseInt(g, 16).toString(16));
+  // An IPv4 address written as IPv6 in hex shares its /64 with every other: counted whole.
+  if (all.slice(0, 5).every((g) => g === "0") && all[5] === "ffff") return all.join(":");
+  return `${all.slice(0, 4).join(":")}::/64`;
+}
+
 export async function requestIp(): Promise<string | null> {
   return clientIpFrom(await headers());
 }

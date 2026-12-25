@@ -5,11 +5,12 @@
 // webhook and the worker (./read-back.ts), so it is parent code (PARENT_CODE_ELSEWHERE in
 // tests/integration/page-guards.test.ts): it reads no family's data to return.
 import "server-only";
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { storeOption, storeOrder, storeOrderLine } from "@/lib/db/schema";
+import { storeBuyer, storeOption, storeOrder, storeOrderLine, storeReceiptMail } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { removeAddressOf } from "./shipping";
+import type { AppFamilyId } from "@/lib/families/ids";
 import type { StoreOrderStanding } from "@/plugins/types";
 
 const SYSTEM = { door: "system" as const, id: null, label: "store" };
@@ -55,6 +56,19 @@ export function takenOf(said: StoreOrderStanding): { takenCents: number | null; 
   return { takenCents, taxCents: takenCents !== null && tax !== null && tax <= takenCents ? tax : null };
 }
 
+/** An order's family for its audit row; a buyer's order in the public shop has none, and says nothing. */
+export const familyOf = (o: { familyId: AppFamilyId | null }): { family?: string } => (o.familyId === null ? {} : { family: String(o.familyId) });
+
+/** Queues the one receipt of a buyer's order (./receipt-mail.ts sends it), in the transaction that marks it paid or staff's Send again. Nothing for one whose details are removed, or already queued. */
+export async function queueReceipt(tx: Tx, orderId: string, now: Date): Promise<boolean> {
+  const [kept] = await tx.select({ id: storeBuyer.orderId }).from(storeBuyer).where(and(eq(storeBuyer.orderId, orderId), isNull(storeBuyer.removedAt))).for("update");
+  if (!kept) return false;
+  const again = { status: "queued" as const, tries: 0, reason: null, sentAt: null, nextTryAt: null, lastTriedAt: null, tryUncounted: false, createdAt: now };
+  const rows = await tx.insert(storeReceiptMail).values({ orderId, createdAt: now })
+    .onConflictDoUpdate({ target: storeReceiptMail.orderId, set: again, setWhere: ne(storeReceiptMail.status, "queued") }).returning({ id: storeReceiptMail.id });
+  return rows.length > 0;
+}
+
 /** Writes what the plugin said of one order, if it moves the order forward. Answers whether anything changed. */
 export async function applyOne(orderId: string, said: StoreOrderStanding, now: Date): Promise<boolean> {
   return db.transaction(async (tx) => {
@@ -72,7 +86,8 @@ export async function applyOne(orderId: string, said: StoreOrderStanding, now: D
       await moveStock(tx, o.id, true);
       await tx.update(storeOrder).set({ state: next, ...taken, paidAt: now, closedAt: next === "refunded" ? now : null, updatedAt: now }).where(eq(storeOrder.id, o.id));
       await writeAudit({ actor: SYSTEM, action: said.state === "paid" ? "store.order.paid" : "store.order.refunded", targetType: "store_order", targetId: o.id,
-        before: { state: o.state }, after: { state: said.state, plugin: o.payPlugin, family: String(o.familyId), paidCents: said.paidCents, taxCents: taken.taxCents } }, tx);
+        before: { state: o.state }, after: { state: said.state, plugin: o.payPlugin, ...familyOf(o), paidCents: said.paidCents, taxCents: taken.taxCents } }, tx);
+      if (next === "paid" && o.familyId === null) await queueReceipt(tx, o.id, now);
       return true;
     }
     if (o.state === "waiting" && said.state === "expired") {
@@ -87,6 +102,8 @@ export async function applyOne(orderId: string, said: StoreOrderStanding, now: D
       await tx.update(storeOrder).set({ state: "refunded", closedAt: now, updatedAt: now }).where(eq(storeOrder.id, o.id));
       await writeAudit({ actor: SYSTEM, action: "store.order.refunded", targetType: "store_order", targetId: o.id,
         before: { state: o.state, pickedUp: o.pickedUpAt !== null }, after: { state: "refunded", plugin: o.payPlugin, paidCents: o.takenCents, taxCents: o.taxCents } }, tx);
+      // Paid and refunded before its receipt went: none is sent.
+      if (o.familyId === null) await tx.delete(storeReceiptMail).where(and(eq(storeReceiptMail.orderId, o.id), eq(storeReceiptMail.status, "queued")));
       return true;
     }
     return false;

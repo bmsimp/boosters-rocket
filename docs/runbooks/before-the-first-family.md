@@ -918,6 +918,20 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
    **Pass:** the first reads refunded within 15 minutes; the second closes after a day, its page says nothing was
    charged, its pieces can be bought again, and its old payment page takes no payment. **If not:** note which part
    didn't happen, and Health's Store line.
+   Then the public shop, which stays closed for every club until both parts of this pass:
+   - **A buyer pays.** On Store items, tick an item with a price and press **Sell in the public shop**. On **Settings,
+     Store**, under **Public shop**, say how to pick up and press **Open the shop**. In a private window, signed in to
+     nothing, open the shop's address, **Add to bag**, give a name and an email address you can read, and pay on
+     Square's page, with its test card (4111 1111 1111 1111, code 111) or the test payment it offers.
+     **Pass:** Square's page shows the portal's total, a line with no name on it, and nothing you typed in the shop; it
+     brings you back to **Your order**, which reads paid within a few minutes; one receipt arrives, whose link opens that
+     order; and Store orders lists it under **Public shop** with the name you gave. In Square, the order's reference is
+     the portal's order, and its total in cents is what you paid. **If not:** note the whole address Square brought you
+     back to, except the part after `/shop/order/`, the words shown, and the order's state in Square.
+   - **A buyer leaves one unpaid.** Order again, leave Square's page open without paying, and wait 45 minutes.
+     **Pass:** the order reads "This order wasn't paid, so nothing was charged", its piece can be bought again, and
+     Square's page, still open, takes no payment when you try the test card. In Square the order is canceled.
+     **If not:** close the public shop, and note what Square's page did and whether money was taken.
 
 **Stripe**, in test mode:
 
@@ -934,6 +948,11 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
 6. **Refund one, and leave one unpaid**, as in check 3, in Stripe. **Pass** and **If not** are the same. Then, with
    nothing waiting, **Disconnect Stripe** and connect the club's live key before families pay: test mode takes no money.
    A Stripe order carries no sales tax, even with Stripe Tax on; ask the treasurer whether that will do.
+   Before you disconnect, the public shop, as in check 3:
+   - **A buyer pays**, with Stripe's test card, 4242 4242 4242 4242. **Pass** is the same, on Stripe's page; in Stripe, the
+     payment's session carries the portal's order as its reference, and no name or email but what was typed on Stripe's page.
+   - **A buyer leaves one unpaid**, with Stripe's page left open, for 45 minutes. **Pass** is the same; Stripe's own page
+     says it has expired, and the session reads Expired in Stripe. **If not:** close the public shop, and note both.
 
 **QuickBooks**, connected to an Intuit sandbox company:
 

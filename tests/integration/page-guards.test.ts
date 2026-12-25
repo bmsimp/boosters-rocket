@@ -174,6 +174,8 @@ const OTHER_PAGES: Record<string, string> = {
   "src/app/one-more-step/page.tsx": "requireEnrolmentPage() (src/lib/guards.ts), its first line: only an enrolling session under Strict (the gate's `enrol`) sees it; a whole session goes home and none to /sign-in. It shows nothing of a person or a family, and its actions (enrolmentAction, src/app/one-more-step/actions.ts) only set up the session's own person's first second factor (tests/integration/enrolment.test.ts, tests/integration/parent-isolation.test.ts).",
   "src/app/shop/page.tsx": "Public on purpose: the public shop (docs/superpowers/specs/2026-12-22-public-shop-design.md), for anyone with no sign-in. While it is closed, one fixed line; while open, only the items staff chose for it (publicItems()). It reads no session, family, student or guardian, and writes nothing (tests/integration/public-shop.test.ts, tests/integration/doors.test.ts).",
   "src/app/shop/[itemId]/page.tsx": "Public on purpose, as the shop: the id is looked for only among the items staff chose for the open shop (publicItem()); a hidden or unchosen item's and an unknown one are the same Not found, and while the shop is closed every id gets the same line (tests/integration/public-shop.test.ts, tests/integration/doors.test.ts).",
+  "src/app/shop/bag/page.tsx": "Public on purpose, as the shop: the same page for everyone, whose bag is the browser's own. It reads whether the shop is open and no more; its actions (beforeSignInAction ones in src/app/shop/actions.ts) price the bag from the items staff chose, and check it out, limited per IP address and to 30 buyers' orders waiting. No session, family, student or guardian is read, whatever is typed (tests/integration/public-shop-checkout.test.ts).",
+  "src/app/shop/order/[link]/page.tsx": "No session: the order's signed link in its address is the guard (shopOrderAt(), src/lib/store/shop-order.ts), for the page and for Check again. A forged link, an unknown order's, a family's and one whose buyer's details are removed are the same Not found. Opening it writes nothing and asks no service; it shows no name or email, and marks nothing paid (tests/integration/public-shop-checkout.test.ts).",
   "src/app/setup/page.tsx": "Answers 404 once setup is finished; while it is open, everything past the unlock form needs the setup session cookie (tests/integration/setup-state.test.ts, tests/e2e/setup.spec.ts).",
   "src/app/setup/back-in/page.tsx": "Setup's own guard: 404 once setup is finished, and to /setup without the setup session cookie, or while portal sign-in is off or there is no Admin. It names nobody; its actions (setupAction, src/app/setup/back-in/actions.ts) are bound to that session and one Admin (tests/integration/staff-back-in.test.ts).",
 };
@@ -247,6 +249,9 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/store/staff", names: "all", why: "every family's store orders with their families' names, and the store's settings (the store spec, section 3)" },
   { module: "@/lib/store/sending", names: "all", why: "every family's shipping addresses, and Mark as sent, its undo and Change the address for any order (the shipping spec, slice H2)" },
   { module: "@/lib/store/sent-mail", names: "all", why: "the email that an order was sent: any family's order, its address and the sign-in address it goes to (the shipping spec, slice H2)" },
+  { module: "@/lib/store/receipt-mail", names: "all", why: "a buyer's receipt: the name and address of anyone who bought in the public shop, and staff's Send the receipt again (the public shop spec, slice S3)" },
+  { module: "@/lib/store/buyers", names: "all", why: "the clean-up's removal of buyers' details, for any order of the public shop" },
+  { module: "@/lib/store/public-shop-staff", names: "all", why: "opening and closing the public shop, an Admin's alone (the public shop spec, slice S3)" },
   { module: "@/lib/store/shipping-staff", names: "all", why: "whether the club ships store orders, what it charges, and which items can go (the shipping spec, slice H1)" },
   { module: "@/lib/store/sync", names: "all", why: "the copy of a store plugin's whole catalog into the core's tables, for the worker and staff" },
   { module: "@/lib/store/photo-copy", names: "all", why: "the copy of a store plugin's item photos, hidden items' too, for the worker (issue #334)" },
@@ -813,6 +818,11 @@ const PARENT_CODE_ELSEWHERE = [
   // The items a store page shows, for a family or the public, and the public shop (docs/superpowers/specs/2026-12-22-public-shop-design.md).
   "src/lib/store/shown.ts",
   "src/lib/store/public-shop.ts",
+  // A buyer's bag and checkout there, the order's signed link and its page, and the one placing of an order, a family's or a buyer's.
+  "src/lib/store/shop-checkout.ts",
+  "src/lib/store/shop-link.ts",
+  "src/lib/store/shop-order.ts",
+  "src/lib/store/place.ts",
   "src/lib/store/bag.ts",
   "src/lib/store/where.ts",
   "src/lib/store/rules.ts",
@@ -906,7 +916,7 @@ describe("parent code never imports the staff-only queries", () => {
       "src/app/sign-in/password-actions.ts", "src/app/sign-in/set-up/[token]/page.tsx", "src/app/sign-in/reset/[token]/page.tsx",
       "src/app/sign-in/password/page.tsx", "src/app/sign-in/password-request-form.tsx"]));
     expect(parentCode).toEqual(expect.arrayContaining(["src/app/one-more-step/page.tsx", "src/app/one-more-step/actions.ts", "src/app/one-more-step/enrolment-steps.tsx"]));
-    expect(parentCode).toEqual(expect.arrayContaining(["src/app/shop/page.tsx", "src/app/shop/[itemId]/page.tsx", "src/app/shop/photos/[id]/route.ts", "src/app/shop/layout.tsx"]));
+    expect(parentCode).toEqual(expect.arrayContaining(["src/app/shop/page.tsx", "src/app/shop/[itemId]/page.tsx", "src/app/shop/photos/[id]/route.ts", "src/app/shop/layout.tsx", "src/app/shop/actions.ts", "src/app/shop/bag/page.tsx", "src/app/shop/order/[link]/page.tsx"]));
     // read() throws for a file that is gone, so a module renamed or removed can't stay listed and unscanned.
     for (const file of PARENT_CODE_ELSEWHERE) expect(read(file).length, file).toBeGreaterThan(0);
   });

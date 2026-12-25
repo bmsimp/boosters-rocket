@@ -9,7 +9,7 @@ import type { StoreCheckoutAnswer, StoreCheckoutOrder } from "@/plugins/types";
 import { int, str, stripeCall, StripeError, STRIPE_ID } from "./api";
 import { stripeKey } from "./keys";
 
-/** How long the payment page can be used: a little under Stripe's limit of a day, so it closes before the core's day is up. */
+/** How long the payment page can be used, unless the core says (`holdMs`): a little under Stripe's limit of a day, so it closes before the core's day is up. Stripe takes 30 minutes at least. */
 const PAGE_MS = 23 * 3_600_000;
 const SORRY = "Stripe couldn't open a payment page just now. Your bag is as it was: try again in a few minutes.";
 const PRICES_MOVED = "Stripe's prices have changed since this page was drawn. Your bag is as it was: try again in a few minutes.";
@@ -36,7 +36,8 @@ export async function beginStripeCheckout(order: StoreCheckoutOrder, now = Date.
     byPrice.set(l.optionSourceId, (byPrice.get(l.optionSourceId) ?? 0) + l.quantity);
   }
   if (byPrice.size === 0 || byPrice.size > 100) return { ok: false, words: SORRY };
-  const forNames = [...new Set(order.lines.map((l) => l.forName))].join(", ").slice(0, 450);
+  // Whom it is for, for a family's order; a buyer's in the public shop names nobody.
+  const forNames = [...new Set(order.lines.flatMap((l) => (l.forName === null ? [] : [l.forName])))].join(", ").slice(0, 450);
   let key: string;
   try { key = (await stripeKey()).key; } catch { return { ok: false, words: SORRY }; }
   let s: unknown;
@@ -45,9 +46,9 @@ export async function beginStripeCheckout(order: StoreCheckoutOrder, now = Date.
       idempotencyKey: `br-order-${order.reference}`,
       form: {
         mode: "payment", client_reference_id: order.reference, success_url: order.returnUrl, cancel_url: order.returnUrl, submit_type: "pay",
-        expires_at: Math.floor((now + PAGE_MS) / 1000),
+        expires_at: Math.floor((now + (order.holdMs ?? PAGE_MS)) / 1000),
         line_items: [...byPrice].map(([price, quantity]) => ({ price, quantity })),
-        metadata: { portal_order: order.reference, for: forNames },
+        metadata: { portal_order: order.reference, ...(forNames ? { for: forNames } : {}) },
         payment_intent_data: { metadata: { portal_order: order.reference } },
       },
     });

@@ -30,6 +30,9 @@ import { resetDb, seedStaff } from "../helpers/db";
 import { FAMILY_A, seedSignedInParent, type SeededParent } from "../helpers/parent";
 import { seedStoreItem, seedStoreOrder, seedStoreWhere } from "../helpers/store";
 import { startStripeStub, type StripeStub } from "../helpers/stripe-stub";
+import { openPublicShop } from "../helpers/public-shop";
+import { checkoutShopAction, priceShopBagAction } from "@/app/shop/actions";
+import { shopOrderPath } from "@/lib/store/shop-link";
 
 /**
  * The Stripe store plugin, slice P2 of docs/superpowers/specs/2026-11-29-store-plugin-design.md: connecting the club's
@@ -214,6 +217,30 @@ describe("checking out on Stripe", () => {
     const [order] = await db.select().from(storeOrder).where(eq(storeOrder.id, r.orderId));
     expect(order).toMatchObject({ state: "waiting", payPlugin: "stripe", providerRef: s!.id });
     expect((await db.select().from(storeOption).where(eq(storeOption.id, ys.id)))[0]!.held).toBe(2);
+  });
+
+  it("tells Stripe nothing of a buyer in the public shop, and gives them 35 minutes to pay", async () => {
+    const { ys } = await bagWithTees();
+    await db.update(storeItem).set({ publicShop: true });
+    await openPublicShop();
+    signedOut();
+    const picks = [{ optionId: ys.id, quantity: 1 }], bag = await priceShopBagAction(picks);
+    if (!bag.ok || !bag.bag.open) throw new Error("not priced");
+    expect(bag.bag.button).toBe("Pay $18.00 on Stripe");
+    const from = Date.now() / 1000;
+    const r = await checkoutShopAction(picks, bag.bag.stamp, { name: "Dana Ortiz", email: "dana@example.net", pickupName: "Uncle Fennimore" }, crypto.randomUUID());
+    const [o] = await db.select().from(storeOrder), form = [...stub.sessions.values()][0]!.form;
+    expect(r).toEqual({ ok: true, go: `https://checkout.stripe.com/c/pay/${o!.providerRef}` });
+    expect(form).toMatchObject({ client_reference_id: o!.id, "metadata[portal_order]": o!.id });
+    expect(form.success_url).toContain(shopOrderPath(o!.id));
+    expect(Object.keys(form).filter((k) => /for|name|email/.test(k))).toEqual([]);
+    expect(JSON.stringify(form)).not.toMatch(/Dana|dana|Fennimore/);
+    expect(Number(form.expires_at) - from).toBeGreaterThan(34 * 60);
+    expect(Number(form.expires_at) - from).toBeLessThan(36 * 60);
+    // Left unpaid: expired at Stripe and closed here by the first round past 30 minutes.
+    await readBackOrders(new Date(o!.createdAt.getTime() + 31 * 60_000));
+    expect((await db.select().from(storeOrder))[0]!.state).toBe("expired");
+    expect([...stub.sessions.values()][0]!.status).toBe("expired");
   });
 
   it("closes a Session whose subtotal isn't the order's at once, and gives the bag back", async () => {

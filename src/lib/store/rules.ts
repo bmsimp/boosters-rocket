@@ -9,6 +9,16 @@ export const MAX_QUANTITY = 20;
 export const MAX_BAG_LINES = 30;
 /** How long an order waits for its payment page before the core closes it unpaid and gives its stock back. */
 export const WAITING_MS = 24 * 3_600_000;
+/** A buyer's order in the public shop holds its stock for this long, from when it is placed (docs/superpowers/specs/2026-12-22-public-shop-design.md, section 5): the store job closes it after, once its service says it can't be paid. */
+export const BUYER_WAITING_MS = 30 * 60_000;
+/** How long a buyer's payment page is asked to stay open: past BUYER_WAITING_MS, and over the 30 minutes Stripe takes at least. */
+export const BUYER_PAGE_MS = 35 * 60_000;
+/** The most of one size a buyer's bag holds. */
+export const SHOP_MAX_QUANTITY = 10;
+/** At most this many buyers' orders wait for payment at once, so strangers can't hold the club's stock. */
+export const SHOP_WAITING_MAX = 30;
+/** The most characters of How to pick up. */
+export const PICK_UP_MAX = 500;
 /** The kinds of photo an item may have, read from its bytes: a picture any browser draws, with nothing in it that runs. */
 export const STORE_PHOTO_TYPES = ["jpeg", "png"] as const;
 export type StorePhotoType = (typeof STORE_PHOTO_TYPES)[number];
@@ -90,6 +100,9 @@ export const leftOf = (o: { stock: number | null; held: number }): number | null
 
 /** How many of a size the item page offers: up to MAX_QUANTITY, and no more than is left. */
 export const offerUpTo = (o: { stock: number | null; held: number }): number => Math.min(MAX_QUANTITY, leftOf(o) ?? MAX_QUANTITY);
+
+/** An order's number as people read it: the first eight of its id. */
+export const orderNumber = (id: string): string => id.slice(0, 8);
 
 /** "3 pieces", "1 piece". */
 export const piecesWords = (n: number): string => `${n} ${n === 1 ? "piece" : "pieces"}`;

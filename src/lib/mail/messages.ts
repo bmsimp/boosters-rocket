@@ -129,6 +129,10 @@ export const absenceDayMovedMail = (b: Brand, to: string, o: { student: string; 
 export const storeOrderSentMail = (b: Brand, to: string, o: { items: string[]; address: string[] | null; carrier: string | null; tracking: string | null; link: string }): MailMessage =>
   renderEmail(T.storeOrderSent, b, to, o);
 
+/** To the address a buyer typed in the public shop, once their order is read back paid: its number, items, total, how to pick up and its own link. */
+export const shopReceiptMail = (b: Brand, to: string, o: { number: string; items: string[]; tax: { amount: string; added: boolean } | null; total: string; pickUp: string; link: string }): MailMessage =>
+  renderEmail(T.shopReceipt, b, to, o);
+
 /** Outgoing mail's test: not a template, since it proves the connection. */
 export function testMessage(b: Brand, to: string): MailMessage {
   const line = `This is a test from the ${b.clubName} portal. Outgoing mail works.`;

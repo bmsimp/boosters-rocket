@@ -1,11 +1,11 @@
-// The worker's side of the four mail queues (club messages', the calendar's, who can't make an event, and a store order
-// sent): which emails are due and in what order, and the one rule for what a failed send does. Each queue keeps its own
+// The worker's side of the five mail queues (club messages', the calendar's, who can't make an event, a store order sent,
+// and a buyer's receipt): which emails are due and in what order, and the one rule for what a failed send does. Each queue keeps its own
 // lock, what its emails say and who they go to; a wake of it goes through startMailRun() here. Worker only: it writes
 // to every family's queued mail, and hands back ids and counts, never an address.
 import "server-only";
 import { and, asc, eq, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { absenceMail, calendarMail, messageMail, storeOrderMail } from "@/lib/db/schema";
+import { absenceMail, calendarMail, messageMail, storeOrderMail, storeReceiptMail } from "@/lib/db/schema";
 import type { SendOutcome } from "./send";
 
 /** How many emails of one queue go at one wake (the worker wakes every minute): a club's worth goes out over some minutes, not in one burst. */
@@ -16,7 +16,7 @@ export const MESSAGE_MAIL_TRIES = 3;
 export const MESSAGE_MAIL_WAITS = [5, 15, 60] as const;
 const REASON_MAX = 200;
 
-export type MailQueue = typeof messageMail | typeof calendarMail | typeof absenceMail | typeof storeOrderMail;
+export type MailQueue = typeof messageMail | typeof calendarMail | typeof absenceMail | typeof storeOrderMail | typeof storeReceiptMail;
 
 /**
  * How long the queue waits after the mail itself failed on this email: 5 minutes when it had not been put off before,
@@ -29,7 +29,7 @@ export function outageWaitMinutes(row: { nextTryAt: Date | null; createdAt: Date
 }
 
 /** When any queue last had an email go: the proof that the mail works. */
-const lastSent = sql`greatest((select max(sent_at) from message_mail), (select max(sent_at) from calendar_mail), (select max(sent_at) from absence_mail), (select max(sent_at) from store_order_mail))`;
+const lastSent = sql`greatest((select max(sent_at) from message_mail), (select max(sent_at) from calendar_mail), (select max(sent_at) from absence_mail), (select max(sent_at) from store_order_mail), (select max(sent_at) from store_receipt_mail))`;
 
 /**
  * Starts one wake of a queue, under that queue's lock: its due emails, at most MESSAGE_MAIL_BATCH, those that never met
@@ -52,7 +52,7 @@ const lastSent = sql`greatest((select max(sent_at) from message_mail), (select m
  * Every write is one statement of its own, so a wake cut off anywhere is picked up by the next.
  */
 export async function startMailRun(queue: MailQueue, now: Date, turn?: SQL[]) {
-  // The four tables have the same columns for all that is read and written here; the queries take one type for them.
+  // The five tables have the same columns for all that is read and written here; the queries take one type for them.
   const q = queue as typeof messageMail;
   const counts = { sent: 0, failed: 0 };
   const retrying = new Set<string>();

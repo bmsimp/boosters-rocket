@@ -10,6 +10,7 @@ import { db } from "@/lib/db/client";
 import { storeOrder, storeOrderAddress, storeOrderMail } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { csvLine } from "@/lib/audit/csv";
+import { familyOf } from "./apply";
 import { emailsOf } from "./sent-mail";
 import { shippingSetting } from "./shipping";
 import { ADDRESS_FIELDS, CARRIER_NAMES, checkAddress, checkSent, trackingLink, type AddressErrors, type ShipAddress } from "./shipping-rules";
@@ -62,9 +63,9 @@ export async function markSent(orderId: string, input: { carrier: string; tracki
     if (!o) return { ok: false as const, errors: [NOT_TO_SEND] };
     const now = new Date();
     await tx.update(storeOrder).set({ sentAt: now, sentBy: staffUserId, carrier, tracking, updatedAt: now }).where(eq(storeOrder.id, o.id));
-    await tx.insert(storeOrderMail).values({ orderId: o.id, toParentId: o.placedBy });
+    if (o.placedBy) await tx.insert(storeOrderMail).values({ orderId: o.id, toParentId: o.placedBy });
     await writeAudit({ actor: op.actor, action: "store.order.sent", permission: op.permission, targetType: "store_order", targetId: o.id,
-      after: { family: String(o.familyId), carrier, tracked: tracking !== null }, ip: op.ip }, tx);
+      after: { ...familyOf(o), carrier, tracked: tracking !== null }, ip: op.ip }, tx);
     return { ok: true as const, message: "Marked sent. The portal is emailing the family." };
   });
 }
@@ -84,7 +85,7 @@ export async function undoSent(orderId: string, op: StaffOp): Promise<Done> {
     await tx.update(storeOrder).set({ sentAt: null, sentBy: null, carrier: null, tracking: null, updatedAt: new Date() }).where(eq(storeOrder.id, o.id));
     const dropped = await tx.delete(storeOrderMail).where(and(eq(storeOrderMail.orderId, o.id), eq(storeOrderMail.status, "queued"))).returning({ id: storeOrderMail.id });
     await writeAudit({ actor: op.actor, action: "store.order.sent_undone", permission: op.permission, targetType: "store_order", targetId: o.id,
-      before: { sentAt: o.sentAt.toISOString(), sentBy: o.sentBy, carrier: o.carrier, tracked: o.tracking !== null }, after: { family: String(o.familyId) }, ip: op.ip }, tx);
+      before: { sentAt: o.sentAt.toISOString(), sentBy: o.sentBy, carrier: o.carrier, tracked: o.tracking !== null }, after: familyOf(o), ip: op.ip }, tx);
     return { ok: true as const, message: `No longer marked sent. The order is back in To ship.${dropped.length ? " The email hadn't gone, so the family won't get it." : ""}` };
   });
 }
@@ -104,7 +105,7 @@ export async function changeAddress(orderId: string, typed: ShipAddress, op: Sta
     const was = asAddress(row), changed = ADDRESS_FIELDS.filter((f) => was[f] !== to[f]);
     if (changed.length === 0) return { ok: true as const, message: "Nothing changed." };
     await tx.update(storeOrderAddress).set({ ...to, line2: to.line2 || null, updatedAt: new Date() }).where(eq(storeOrderAddress.orderId, o.id));
-    await writeAudit({ actor: op.actor, action: "store.order.address_changed", permission: op.permission, targetType: "store_order", targetId: o.id, after: { family: String(o.familyId), changed }, ip: op.ip }, tx);
+    await writeAudit({ actor: op.actor, action: "store.order.address_changed", permission: op.permission, targetType: "store_order", targetId: o.id, after: { ...familyOf(o), changed }, ip: op.ip }, tx);
     return { ok: true as const, message: "Address changed. What the family paid for shipping stays the same." };
   });
 }
