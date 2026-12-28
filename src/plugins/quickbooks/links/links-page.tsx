@@ -200,9 +200,9 @@ function KeptGoneLine({ kept, about }: { kept: KeptOffer; about: string }) {
   return <li>{kept.words} {kept.giveUp ? KEPT_GONE : KEPT_GONE_ASK}{kept.giveUp && <div className="row-actions"><GiveUpPress kept={kept} about={about} /></div>}</li>;
 }
 
-/** Take the books' value (slice M4a): the press, a bound action given only its words. */
+/** Use what's in the books (slice M4a): the press, a bound action given only its words. */
 function TakePress({ take, tag }: { take: TakeOffer; tag: string }) {
-  return <LinkPress label="Take the books' value" busy="Taking it…" about={take.about} act={takeDifferenceAction.bind(null, take.field, take.kind, take.recordId, tag, take.stamp)} />;
+  return <LinkPress label="Use what's in the books" busy="Taking it…" about={take.about} act={takeDifferenceAction.bind(null, take.field, take.kind, take.recordId, tag, take.stamp)} />;
 }
 
 /**
@@ -346,7 +346,7 @@ function ReviewDrawer({ row, tag, maySend, w }: { row: LinkRow; tag: string; may
         <ul>{row.review.leaves.map((l) => <li key={l.linkId}>{l.name} ({REVIEW_LEFT_WORDS[l.why]})</li>)}</ul></>}
       {row.status.key === "several" && <><p>Possible {w.customerNounPlural}:</p>
         <ul className="links-acts">{row.status.candidates.map((c) => <li key={c.qboId}>{c.name}{c.email ? ` (${c.email})` : ""}
-          <LinkButton variant="tonal" size="sm" href={pickHref(id, c.qboId)}>Look at it before linking<span className="visually-hidden">: {c.name}</span></LinkButton></li>)}</ul>
+          <LinkButton variant="tonal" size="sm" href={pickHref(id, c.qboId)}>Review this match<span className="visually-hidden">: {c.name}</span></LinkButton></li>)}</ul>
         {row.status.alsoMatches.length > 0 && <p>Also matched by: {row.status.alsoMatches.join(", ")}.</p>}</>}
       {row.differences.length > 0 && <><h3>Where the portal and the books differ</h3><ul>{row.differences.map((d, i) => <DifferenceLine key={i} d={d} tag={tag} take={row.takes.find((t) => t.at === i)} note={row.takeNotes.find((n) => n.at === i)?.words}
         send={maySend ? row.sends.find((x) => x.at === i) ?? row.guardianSends.find((x) => x.at === i) : undefined} sendNote={maySend ? row.sendNotes.find((n) => n.at === i)?.words : undefined} kept={row.kept.find((k) => k.at === i)} />)}</ul>
@@ -465,7 +465,7 @@ function PickDrawer({ view, familyId, customerId, cq, tag, made, w }: { view: Li
   const shown = found.slice(0, CHOOSER_MAX);
   const columns: Column<(typeof shown)[number]>[] = [
     { key: "name", header: capitalized(w.customerNoun), rowHeader: true, cell: (c) => <>{c.name}<span className="when">{c.email ?? "No email address"}</span></> },
-    { key: "do", header: "Actions", quiet: true, cell: (c) => <LinkButton variant="tonal" size="sm" href={pickHref(id, c.qboId)}>Look at it<span className="visually-hidden">: {c.name}</span></LinkButton> },
+    { key: "do", header: "Actions", quiet: true, cell: (c) => <LinkButton variant="tonal" size="sm" href={pickHref(id, c.qboId)}>Review this match<span className="visually-hidden">: {c.name}</span></LinkButton> },
   ];
   const confirm = step !== null && step.ok
     ? <Act say={linkEffect(step.customer.name)}><ConfirmPress familyId={id} about={row.name} offer={step.offer} tag={tag} variant="filled" /></Act> : undefined;

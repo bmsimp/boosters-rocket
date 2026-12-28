@@ -1353,7 +1353,7 @@ export function familySendStudentsWords(own: readonly string[], elsewhere: reado
   const parts: string[] = [];
   if (own.length) {
     parts.push(`${listed([...own])} ${own.length === 1 ? "is" : "are"} active in the portal, so the family's inactive status isn't sent: the portal's value of them isn't inactive.`
-      + " While the family is inactive in the portal they can't be made inactive on its page, so take the books' value instead, which makes the family active again here;"
+      + " While the family is inactive in the portal they can't be made inactive on its page, so use what's in the books instead, which makes the family active again here;"
       + " then, to have it inactive in the books, make them inactive on the family's page, and the family after them.");
   }
   if (elsewhere.length) {
@@ -2359,7 +2359,7 @@ export type { PortalChange };
 const INACTIVE_HERE = "That is inactive in the portal, so nothing was changed.";
 /** A linked record's way back (the owner's decision of 2026-12-08, issue #208): active in QuickBooks, then taken on Accounting links. */
 export const linkedActiveWords = (name: string) =>
-  `${name} is linked to QuickBooks, so nothing was changed. Make it active in QuickBooks, then press Take QuickBooks' into the app on Accounting links.`;
+  `${name} is linked to QuickBooks, so nothing was changed. Make it active in QuickBooks, then press Use what's in the books on Accounting links.`;
 
 /** Books with families but no student type: their students are added in the portal only, and never sent (slice P2). */
 export const booksKeepNoStudents = (shape: MembershipShape | null): boolean => shape?.kind === "layered" && shape.studentTypeId === null;

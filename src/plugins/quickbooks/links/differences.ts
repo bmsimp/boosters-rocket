@@ -274,7 +274,7 @@ export const CONTACT_FIELD_WORDS: Record<ContactFieldKey, string> = { email: "em
 /** Said for each side of a contact difference in the list, in place of its value. */
 export const CONTACT_SEE_DETAILS = "shown under Show details";
 /** What settles a contact difference, said after it in the Settle drawer. */
-export const CONTACT_NEXT = "Show details on the family's row shows both, with Send the app's to QuickBooks and Take QuickBooks' into the app.";
+export const CONTACT_NEXT = "Show details on the family's row shows both, with Send the app's to QuickBooks and Use what's in QuickBooks.";
 
 /**
  * What staff can do about a guardian's difference (slice M3c3), in one sentence drawn after it: since slice M3c4 beside

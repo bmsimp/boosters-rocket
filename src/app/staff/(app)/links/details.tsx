@@ -195,8 +195,8 @@ function ContactLine({ c, familyId, person }: { c: ContactShown; familyId: strin
       <span>{where}: {c.books === "" ? "None" : c.books}</span>
       {(send !== null || take !== null || byLink !== null) && <div className="row-actions">
         {send !== null && <Button variant="outlined" size="sm" busy={pending} onClick={send}>Send the app&apos;s to QuickBooks<span className="visually-hidden">: {about}</span></Button>}
-        {take !== null && <Button variant="outlined" size="sm" busy={pending} onClick={take}>Take QuickBooks&apos; into the app<span className="visually-hidden">: {about}</span></Button>}
-        {byLink !== null && <ConfirmDialog label="Take QuickBooks' into the app" context={about} variant="outlined" size="sm" answerHere={false} busyLabel="Sending…"
+        {take !== null && <Button variant="outlined" size="sm" busy={pending} onClick={take}>Use what&apos;s in QuickBooks<span className="visually-hidden">: {about}</span></Button>}
+        {byLink !== null && <ConfirmDialog label="Use what's in QuickBooks" context={about} variant="outlined" size="sm" answerHere={false} busyLabel="Sending…"
           consequence={BY_LINK} check={CALLED_BACK} reason={{ label: "Why? (staff only)", maxLength: 500 }}
           act={async (text: string) => {
             const r = await takeContactEmailAction(familyId, guardian, byLink.stamp, "by_link", text, true);
