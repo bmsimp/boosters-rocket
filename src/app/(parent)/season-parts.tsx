@@ -64,6 +64,14 @@ export function SeasonRuler({ season }: { season: MySeason }) {
   );
 }
 
+/** Where the season stands in one line, as the ruler's heading says it: "Step 2 of 4: Uniforms"; its name while it has no steps. */
+export function seasonStands(season: MySeason): string {
+  const { steps, currentIndex } = season;
+  if (steps.length === 0) return season.name;
+  if (currentIndex !== null) return `Step ${currentIndex + 1} of ${steps.length}: ${steps[currentIndex]!.name}`;
+  return !asksAnything(season) ? "Nothing to do yet" : steps.length === 1 ? "The one step is done" : `All ${steps.length} steps done`;
+}
+
 /** A requirement's due date in words while something is left ("Due Nov 22", "Was due Oct 30"); nothing otherwise. */
 export function RequirementDue({ line, today }: { line: Pick<Line, "dueOn">; today: string }) {
   const due = line.dueOn ? dueState(line.dueOn, today) : null;

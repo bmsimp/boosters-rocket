@@ -648,10 +648,11 @@ describe("what surrounds the parent pages", () => {
     const a = await seedSignedInParent();
     asParent(a.identity);
     const html = await frame();
-    // Family is a top-nav link only: on a phone it is on the initials' page (the calendar spec's answer 2).
-    const tabs = [{ href: "/", current: true }, { href: "/calendar", current: false }, { href: "/forms", current: false }, { href: "/payments", current: false }, { href: "/volunteer", current: false }];
-    expect(links(html, "tabs")).toEqual(tabs);
-    expect(links(html, "top-nav")).toEqual([...tabs, { href: "/family", current: false }]);
+    // The same areas at every width; the last is More, its own page on a phone and a menu's button in the top nav (issue #511).
+    const tabs = [{ href: "/", current: true }, { href: "/calendar", current: false }, { href: "/payments", current: false }, { href: "/volunteer", current: false }];
+    expect(links(html, "tabs")).toEqual([...tabs, { href: "/more", current: false }]);
+    expect(links(html, "top-nav")).toEqual(tabs);
+    expect(html).toContain(`class="more-button"`);
   });
 
   it("marks the tab of the page that is open, and the account control on the Display page", async () => {
@@ -659,16 +660,17 @@ describe("what surrounds the parent pages", () => {
     asParent(a.identity);
     atPath("/family");
     let html = await frame();
-    const none = [{ href: "/", current: false }, { href: "/calendar", current: false }, { href: "/forms", current: false }, { href: "/payments", current: false }, { href: "/volunteer", current: false }];
-    expect(links(html, "tabs")).toEqual(none);
-    expect(links(html, "top-nav")).toEqual([...none, { href: "/family", current: true }]);
+    const none = [{ href: "/", current: false }, { href: "/calendar", current: false }, { href: "/payments", current: false }, { href: "/volunteer", current: false }];
+    // Family is in More, so More is current on it.
+    expect(links(html, "tabs")).toEqual([...none, { href: "/more", current: true }]);
+    expect(links(html, "top-nav")).toEqual(none);
     expect(account(html)).toContain(`href="/display"`);
     expect(account(html)).not.toContain("aria-current");
     atPath("/display");
     html = await frame();
     expect(account(html)).toContain(`aria-current="page"`);
-    expect(links(html, "tabs")).toEqual(none);
-    expect(links(html, "top-nav")).toEqual([...none, { href: "/family", current: false }]);
+    expect(links(html, "tabs")).toEqual([...none, { href: "/more", current: false }]);
+    expect(links(html, "top-nav")).toEqual(none);
   });
 
   it("the not-found page keeps the club bar and the tabs for a signed-in parent, and is plain for anyone else", async () => {

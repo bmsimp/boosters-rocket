@@ -8,6 +8,7 @@ import { PARENT_SESSION_FAMILY, PARENT_SESSION_TOKEN, parentSessionCookie } from
 import { E2E_VOLUNTEER } from "./volunteer-seed";
 import { E2E_EMAIL, emailTokenHash } from "./email-seed";
 import { codeFor, passOffer } from "./journey-helpers";
+import { moreControl, moreEntry } from "./parent-bar";
 import { E2E_SIGNIN, deviceTokenHash } from "./signin-seed";
 import { removeZeldaDevicesMadeHere, resetPasskeyOffer } from "./signin-links";
 import { appCodeAt, clearZeldaCounts, keepZeldaProof, nextAppCode, removeZeldaSecondSteps, setZeldaProof } from "./authenticator-steps";
@@ -146,6 +147,14 @@ test("the trap measure finds a box that holds the keyboard, and lets a page Tab 
 });
 
 const bar = (page: Page, name: string) => page.locator("header.bar").getByRole("link", { name, exact: true });
+/** Opens More's menu and moves down it with the arrow to one of its entries, which has the focus. */
+async function byMore(page: Page, name: string): Promise<void> {
+  await tabTo(page, moreControl(page));
+  await page.keyboard.press("Enter");
+  const entry = moreEntry(page, page.getByRole("menu"), name);
+  for (let i = 0; i < 6 && !(await focusedIn(entry)); i++) await page.keyboard.press("ArrowDown");
+  await expect(entry).toBeFocused();
+}
 
 test("a parent's journeys by keyboard alone: sign in, Home to Payments, a form, a shift and its cancelling, a check-in, the details and the Display page", async ({ page }) => {
   test.setTimeout(180_000);
@@ -214,7 +223,7 @@ test("a parent's journeys by keyboard alone: sign in, Home to Payments, a form, 
 
     await fromTheTop(page);
     const order = await tabTo(page, bar(page, "Payments"));
-    expect(order.slice(0, 5).map((s) => s.replace(/^a(\.[\w-]+)* /, ""))).toEqual(['"Skip to the page"', '"Home"', '"Calendar"', '"Forms"', '"Payments"']);
+    expect(order.slice(0, 4).map((s) => s.replace(/^a(\.[\w-]+)* /, ""))).toEqual(['"Skip to the page"', '"Home"', '"Calendar"', '"Payments"']);
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/payments$/);
     await expect(bar(page, "Payments")).toBeFocused(); // the frame is kept, and the focus with it
@@ -227,7 +236,7 @@ test("a parent's journeys by keyboard alone: sign in, Home to Payments, a form, 
 
   await test.step("3. Forms: opens the signed form, whose page is titled with its name, and goes back", async () => {
     await fromTheTop(page);
-    await tabTo(page, bar(page, "Forms"));
+    await byMore(page, "Forms");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/forms$/);
     await tabTo(page, page.getByRole("region", { name: "Your family" }).getByRole("link", { name: /^Open\s*: Travel consent/ }));
@@ -294,7 +303,7 @@ test("a parent's journeys by keyboard alone: sign in, Home to Payments, a form, 
 
   await test.step("6. Family: opens Update my details, reaches its form, and goes back", async () => {
     await fromTheTop(page);
-    await tabTo(page, bar(page, "Family"));
+    await byMore(page, "Family");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/family$/);
     await tabTo(page, page.getByRole("link", { name: "Update my details" }));

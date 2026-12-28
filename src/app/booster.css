@@ -700,11 +700,26 @@ main.wrap.single > .page-head + .list { margin-top: var(--s4); max-width: 760px;
    secondary container. The staff rail from 1200px (D5): M3's expanded navigation rail, always open, every group's pages
    under its heading, no collapse; the current page on the secondary-container pill. --- */
 .top-nav { display: none; margin-left: auto; gap: var(--s1); align-items: center; }
-.top-nav a { color: var(--on-surface-variant); text-decoration: none; font: var(--label-l); font-weight: 500; padding: 0 var(--s4);
+:is(.top-nav > a, .more-button) { border: 0; background: transparent; color: var(--on-surface-variant); text-decoration: none; font: var(--label-l); font-weight: 500; padding: 0 var(--s4);
   min-height: var(--target); display: inline-flex; align-items: center; border-radius: var(--shape-full); white-space: nowrap;
   transition: background-color var(--effects-dur) var(--effects); }
-.top-nav a:hover { background: color-mix(in srgb, var(--on-surface-variant) var(--sl-hover), transparent); }
-.top-nav a[aria-current="page"] { color: var(--on-secondary-container); background: var(--secondary-container); font-weight: 700; }
+:is(.top-nav > a, .more-button):hover, .more-button[aria-expanded="true"] { background: color-mix(in srgb, var(--on-surface-variant) var(--sl-hover), transparent); }
+:is(.top-nav > a, .more-button)[aria-current="page"] { color: var(--on-secondary-container); background: var(--secondary-container); font-weight: 700; }
+/* More (more-menu.tsx): M3's menu under its button, over the page (a floating thing, so it has a shadow), a 48px row for each
+   area. The count is M3's large badge, in the club's primary, beside the word here and over the icon in the tab bar. */
+.more { position: relative; }
+.more-button { gap: var(--s1); cursor: pointer; }
+.more-button svg { width: 20px; height: 20px; flex: none; margin-right: calc(-1 * var(--s1)); }
+.more-button[aria-expanded="true"] svg { transform: scaleY(-1); }
+.nav-count { display: inline-grid; place-items: center; min-width: 1.25rem; height: 1.25rem; padding: 0 0.3rem; border-radius: var(--shape-full);
+  background: var(--primary); color: var(--on-primary); font: var(--label-m); font-weight: 700; line-height: 1; letter-spacing: 0; }
+.more-menu { position: absolute; z-index: 10; top: calc(100% + var(--s1)); right: 0; min-width: 14rem; padding: var(--s2) 0; border-radius: var(--shape-l);
+  background: var(--surface-container-high); box-shadow: var(--shadow-3); }
+.more-menu a { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-height: var(--target); padding: 0 var(--s4);
+  color: var(--on-surface); text-decoration: none; font: var(--label-l); font-weight: 500; white-space: nowrap; }
+.more-menu a:hover { background: color-mix(in srgb, var(--on-surface) var(--sl-hover), transparent); }
+.more-menu a[aria-current="page"] { background: var(--secondary-container); color: var(--on-secondary-container); font-weight: 700; }
+.more-menu a:focus-visible { outline-offset: -3px; }
 .staff-rail { align-content: start; gap: 2px; padding: var(--s2) var(--s3) var(--s5); }
 .rail-heading { display: block; font: var(--title-s); color: var(--on-surface-variant); padding: var(--s4) var(--s4) 6px; }
 .staff-rail a { display: flex; align-items: center; gap: var(--s3); min-height: 56px; padding: 0 var(--s4); border-radius: var(--shape-full);
@@ -884,6 +899,8 @@ p.errors, .sign-out .errors { padding-left: 0; }
    little closer, so the bar fits the screen and no label runs off its edge. */
 @media (max-width: 399.98px) { :root[data-text="larger"] .tabs a { letter-spacing: -0.03em; } }
 .tabs svg { width: 56px; height: 32px; padding: 4px 16px; border-radius: var(--shape-full); transition: background-color var(--effects-dur) var(--effects); }
+.tabs a:has(.nav-count) { position: relative; }
+.tabs .nav-count { position: absolute; top: 10px; left: calc(50% + 4px); }
 .tabs a:hover svg { background: color-mix(in srgb, var(--on-surface-variant) var(--sl-hover), transparent); }
 .tabs a[aria-current="page"] { color: var(--on-surface); font-weight: 700; }
 .tabs a[aria-current="page"] svg { background: var(--secondary-container); color: var(--on-secondary-container); animation: pill-in var(--spring-fast-dur) var(--spring-fast) both; }
@@ -1001,9 +1018,6 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .signin > h2 { margin-top: var(--s5); } /* the next way to do it, clear of the buttons above */
 .signin [role="status"], .signin > .notice { margin-top: var(--s3); }
 .sign-out { display: grid; gap: var(--s2); justify-items: start; margin-top: var(--s3); }
-/* The Display page's way to Family on a phone, where Family has no tab; from 840px it is in the top links. */
-.display-family { margin-top: var(--s4); }
-@media (min-width: 840px) { .display-family { display: none; } }
 /* ---- End of Home and Family ---- */
 
 /* ---- Season: requirement lines, the Season page, and the staff season pages. Keep new rules for them inside this block. ---- */
@@ -1375,6 +1389,7 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 .ds-frame { border: 1px solid var(--outline-variant); border-radius: var(--shape-l); overflow: hidden; margin-top: var(--s4); background: var(--ground); }
 .ds-frame .bar .wrap { max-width: none; }
 .ds-frame .top-nav.ds-show { display: flex; }
+.ds-frame .more-menu.ds-show { position: static; width: max-content; margin: var(--s2) var(--s4) 0 auto; }
 .ds-frame .tabs { position: static; display: grid; margin-top: var(--s7); }
 @media (max-width: 559.98px) { .ds-frame .top-nav.ds-show { display: none; } }
 @media (min-width: 840px) { .ds-pair { grid-template-columns: 1fr 1fr; } }

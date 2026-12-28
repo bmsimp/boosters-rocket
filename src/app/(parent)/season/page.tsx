@@ -27,7 +27,7 @@ function StepDates({ startsOn, endsOn }: { startsOn: string | null; endsOn: stri
 
 /**
  * The whole season for the signed-in family: every step in order, what each asks of the family and of each student,
- * and how each stands, in words. Reached from the ruler on Home; it has no tab.
+ * and how each stands, in words. Reached from the ruler on Home and from More.
  */
 export default async function SeasonPage() {
   const ctx = await requireParentPage("/season");

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { parentSessionCookie } from "./parent-session";
-import { PARENT_NAV, phoneTabs, withStore } from "../../src/app/components/parent-nav";
+import { MORE, PARENT_NAV } from "../../src/app/components/parent-nav";
 
 // Stage 5's slice P4: with no accounting system on (`plugins.on` empty), a parent sees no money anywhere they look: no
 // Payments tab, no money box, no open invoice and no "as of" line on Home, and /payments answers not found with the
@@ -16,18 +16,16 @@ test.afterEach(async () => { await sql`UPDATE setting SET value = ${sql.json(["q
 
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 840;
 const mainNav = (page: Page) => page.locator(isPhone(page) ? "nav.tabs" : "nav.top-nav");
-/**
- * The phone's bar has every tab but Family, which is on the initials' page there. The seeded club has a store
- * (tests/e2e/store-seed.ts), whatever its books: a top link only, before Family.
- */
-const NAV = withStore(PARENT_NAV, true);
-const navWords = (page: Page) => (isPhone(page) ? phoneTabs(NAV) : NAV).map((n) => n.label);
+/** The bar's links: the core's areas, and on a phone More, which is a menu's button in the top nav. */
+const navWords = (page: Page) => [...PARENT_NAV, ...(isPhone(page) ? [MORE] : [])].map((n) => n.label);
+/** More's own words are its count's too (": 1 new message"), so each link is matched by how it starts. */
+const starts = (words: string[]) => words.map((w) => new RegExp(`^${w}`));
 
 test("Home shows the family, its students and its details, and no money", async ({ page }) => {
   const res = await page.goto("/");
   expect(res?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Quetzalcoatl Family");
-  await expect(mainNav(page).getByRole("link")).toHaveText(navWords(page));
+  await expect(mainNav(page).getByRole("link")).toHaveText(starts(navWords(page)));
   await expect(page.getByRole("link", { name: "Payments" })).toHaveCount(0);
   const main = page.getByRole("main");
   await expect(main).not.toContainText("Payments as of");
@@ -42,7 +40,7 @@ test("Payments answers not found and keeps the club bar and the tabs", async ({ 
   const res = await page.goto("/payments");
   expect(res?.status()).toBe(404);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("We can't find that page");
-  await expect(mainNav(page).getByRole("link")).toHaveText(navWords(page));
+  await expect(mainNav(page).getByRole("link")).toHaveText(starts(navWords(page)));
   await expect(page.getByRole("main")).not.toContainText("QZ-1041");
 });
 

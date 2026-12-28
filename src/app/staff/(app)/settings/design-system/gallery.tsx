@@ -7,6 +7,7 @@ import {
   Notice, PageHeader, SectionLabel, Select, Stat, StateWords, StatusBadge, StatusDot, StatusIcon, StepIndicator, TextArea, TextInput, Toolbar, type Column,
 } from "@/app/components/ui";
 import { IntegrationLogo } from "../integration-logo";
+import { MoreCount } from "@/app/components/more-menu";
 import { PoweredBy } from "@/app/components/powered-by";
 import { ChoiceSample, TakenChoiceSample } from "./gallery-choice";
 import { BulkSample, ConfirmSample, DockedDrawerSample, DrawerSample, StepsChoiceSample } from "./gallery-sheets";
@@ -425,17 +426,22 @@ export function Gallery() {
         <div className="ds-samples"><LocalTime iso="2026-11-21T19:14:00Z" /><CalendarDate iso="2026-11-22" /><span className="num">{formatMoney(18500)}</span></div>
       </Section>
 
-      <Section id="frame" name="Club bar, rail and tabs" use="The frame every page sits in. ClubBar is M3's small top app bar, 64px: the club's logo tile (its logo, whole, on white or its color; or its short name on its exact color), its name, and the account. A parent's places are links in the bar from 840px (the current one on M3's pill) and M3's navigation bar at the foot below that, labels always shown. Staff have the expanded navigation rail from 1200px, always open, every group's pages under its heading; on a page with a list pane of its own (Settings) it is M3's compact rail instead, Home, the groups and Settings, each icon on its pill with its label under it, a group opening its first page; and below 1200px the same navigation bar with Home, the groups and Settings. The current place is the secondary container and bold, never the color alone. Drawn here as samples." importLine={`import { ClubBar } from "@/app/components/club-bar";  import { StaffRail } from "@/app/components/top-nav";`}>
+      <Section id="frame" name="Club bar, rail and tabs" use="The frame every page sits in. ClubBar is M3's small top app bar, 64px: the club's logo tile (its logo, whole, on white or its color; or its short name on its exact color), its name, and the account. A parent's places are links in the bar from 840px (the current one on M3's pill) and M3's navigation bar at the foot below that, labels always shown: the same areas at every width, the last of them More, which holds the rest. More is a page of rows on a phone and M3's menu under its button from 840px, and carries a count of what in it needs the parent. Staff have the expanded navigation rail from 1200px, always open, every group's pages under its heading; on a page with a list pane of its own (Settings) it is M3's compact rail instead, Home, the groups and Settings, each icon on its pill with its label under it, a group opening its first page; and below 1200px the same navigation bar with Home, the groups and Settings. The current place is the secondary container and bold, never the color alone. Drawn here as samples." importLine={`import { ClubBar } from "@/app/components/club-bar";  import { StaffRail } from "@/app/components/top-nav";`}>
         <div className="ds-frame">
           <div className="bar"><div className="wrap">
             <span className="monogram" aria-hidden="true">SB</span><span className="club">Sample Boosters</span>
-            <nav className="top-nav ds-show" aria-label="Sample menu"><a href="#ds-frame" aria-current="page">Home</a><a href="#ds-frame">Forms</a><a href="#ds-frame">Payments</a></nav>
+            <nav className="top-nav ds-show" aria-label="Sample menu"><a href="#ds-frame" aria-current="page">Home</a><a href="#ds-frame">Calendar</a><a href="#ds-frame">Payments</a>
+              <button type="button" className="more-button" aria-expanded="true">More<MoreCount menu={{ count: 3, words: "2 new messages, 1 form to sign" }} /><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg></button></nav>
             <span className="account" aria-hidden="true">AS</span>
           </div></div>
+          <div className="more-menu ds-show" role="group" aria-label="Sample More menu">
+            <a href="#ds-frame">Messages <StatusDot tone="due" words="2 new" /></a><a href="#ds-frame">Forms <StatusDot tone="due" words="1 to sign" /></a><a href="#ds-frame">Season</a><a href="#ds-frame" aria-current="page">Family</a>
+          </div>
           <nav className="tabs" aria-label="Sample tabs">
             <a href="#ds-frame" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z" /></svg>Home</a>
-            <a href="#ds-frame"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 3h9l3 3v15H6z" /><path d="M9 13l2 2 4-4" /></svg>Forms</a>
+            <a href="#ds-frame"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>Calendar</a>
             <a href="#ds-frame"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="6" width="18" height="12" /><path d="M3 10h18M7 15h3" /></svg>Payments</a>
+            <a href="#ds-frame"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="5" cy="12" r="1.2" fill="currentColor" /><circle cx="12" cy="12" r="1.2" fill="currentColor" /><circle cx="19" cy="12" r="1.2" fill="currentColor" /></svg>More<MoreCount menu={{ count: 3, words: "2 new messages, 1 form to sign" }} /></a>
           </nav>
         </div>
         <div className="ds-frame ds-frame-rail">

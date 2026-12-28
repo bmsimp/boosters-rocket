@@ -3,6 +3,7 @@ import { requireParentPage } from "@/lib/guards";
 import { groupsWords } from "@/lib/groups/words";
 import { openMyMessage } from "@/lib/messages/parent";
 import { Card, LocalTime, PageHeader } from "@/app/components/ui";
+import { CountAgain } from "../count-again";
 import { ParentVersionView, PostedBy } from "../message-parts";
 
 export const metadata = { title: "Message" };
@@ -27,6 +28,7 @@ export default async function MessagePage({ params, searchParams }: { params: Pr
   const shown = earlier.find((v) => typeof asked === "string" && String(v.n) === asked) ?? null;
   return (
     <main className="wrap single">
+      {m.wasNew && <CountAgain />}
       <PageHeader title={current!.title} back={{ href: "/messages", label: "Back to Messages" }}
         lede={<>{m.forGroups.length > 0 && <>For {groupsWords(m.forGroups.map((name) => ({ name, active: true })))} · </>}{m.forFamily && <>For {m.forFamily} · </>}<PostedBy row={m} />{m.editedAt && <> · Edited <LocalTime iso={m.editedAt.toISOString()} dateOnly /></>}</>} />
       {shown ? (

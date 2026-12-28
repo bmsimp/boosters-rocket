@@ -22,7 +22,7 @@ The owner's taste, in his words where we have them. Read this before you touch a
 
 ## 3. Nothing hidden: no fold-outs
 
-- No `<details>`, no "How this works", no "More".
+- No `<details>`, no "How this works", no "More" over an action or an explanation. One exception, his own (2026-12-28, issue #511): the parent's bar ends with **More**, a menu of the areas a family uses less, with a count of what waits in them. It holds places to go and nothing else, and no other "More" follows from it.
 - Forms for a row, or secondary forms, open in a **drawer**. One-press risky actions get a **confirm dialog**. Many rows at once use **bulk select**.
 
 > Brian: "honestly I hate every fold out you put in the app. They all feel like a waste."

@@ -4,9 +4,9 @@
 // for groups none of the family's students is in isn't there at all. It says nothing of who on the staff added a file, and imports nothing
 // staff-only (./club-staff.ts).
 import "server-only";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, exists, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { clubFile } from "@/lib/db/schema";
+import { clubFile, family } from "@/lib/db/schema";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { activeFamilyOf } from "@/lib/families/session-family";
 import { isUuid } from "@/lib/seasons/ids";
@@ -23,6 +23,13 @@ export async function myClubFiles(familyId: AppFamilyId): Promise<MyClubFile[] |
     .from(clubFile).where(fileIsFor(familyId)).orderBy(asc(clubFile.position), asc(clubFile.id));
   const groups = await familyGroupsOf(familyId, rows.map((f) => f.id));
   return rows.map(({ addedAt, replacedAt, ...f }) => ({ ...f, at: replacedAt ?? addedAt, updated: replacedAt !== null, forGroups: groups.get(f.id) ?? [] }));
+}
+
+/** How many club files this family may see, for More: 0 for a family whose record isn't active. One read. */
+export async function countMyClubFiles(familyId: AppFamilyId): Promise<number> {
+  const active = db.select({ one: sql`1` }).from(family).where(and(eq(family.id, familyId), eq(family.active, true)));
+  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(clubFile).where(and(exists(active), fileIsFor(familyId)));
+  return r?.n ?? 0;
 }
 
 /** The file added or updated last, for Home's card; null when there are none. Pure. */

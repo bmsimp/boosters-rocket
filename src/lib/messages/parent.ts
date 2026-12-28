@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { clubMessage, messageFile, messageRead, messageVersion, messageVersionFile, staffUser } from "@/lib/db/schema";
@@ -39,6 +40,8 @@ export type ParentMessage = Omit<ParentMessageRow, "isNew" | "pinned"> & {
   forGroups: string[];
   /** For a message to one family, that family ("the Rivera family"), since another of theirs may be showing; else null. */
   forFamily: string | null;
+  /** It was new to this parent until this opening marked it read, so the counts drawn beside it are one too many. */
+  wasNew: boolean;
   /** Newest first: the first is the current version, the rest its earlier ones. */
   versions: ParentVersion[];
 };
@@ -75,12 +78,15 @@ export async function myMessages(parentId: string, typed = ""): Promise<ParentMe
   return [...rows.filter((r) => r.pinned), ...rows.filter((r) => !r.pinned)];
 }
 
-/** Home's card: how many messages there are, how many this parent hasn't read, and the newest of those, a pinned one or not. */
-export async function myMessagesSummary(parentId: string): Promise<{ total: number; fresh: number; newest: { id: string; title: string } | null }> {
+/**
+ * Home's card and More's count: how many messages there are, how many this parent hasn't read, and the newest of those, a
+ * pinned one or not. Kept for the one request, since the frame around Home asks too.
+ */
+export const myMessagesSummary = cache(async (parentId: string): Promise<{ total: number; fresh: number; newest: { id: string; title: string } | null }> => {
   const rows = await messageRows(parentId);
   const fresh = rows.filter((r) => r.isNew);
   return { total: rows.length, fresh: fresh.length, newest: fresh[0] ? { id: fresh[0].id, title: fresh[0].title } : null };
-}
+});
 
 /**
  * One message as its page shows it, with every version, newest first, and each version's files, marked read for this
@@ -89,8 +95,9 @@ export async function myMessagesSummary(parentId: string): Promise<{ total: numb
  */
 export async function openMyMessage(parentId: string, id: unknown): Promise<ParentMessage | null> {
   if (!isUuid(id)) return null;
-  const [m] = await db.select({ id: clubMessage.id, postedAt: clubMessage.postedAt, posterId: staffUser.id, poster: staffUser.name })
-    .from(clubMessage).innerJoin(staffUser, eq(staffUser.id, clubMessage.postedBy)).where(and(eq(clubMessage.id, id), isNull(clubMessage.deletedAt), await seenByParent(parentId)));
+  const [m] = await db.select({ id: clubMessage.id, postedAt: clubMessage.postedAt, posterId: staffUser.id, poster: staffUser.name, readN: messageRead.versionN })
+    .from(clubMessage).innerJoin(staffUser, eq(staffUser.id, clubMessage.postedBy))
+    .leftJoin(messageRead, and(eq(messageRead.messageId, clubMessage.id), eq(messageRead.parentId, parentId))).where(and(eq(clubMessage.id, id), isNull(clubMessage.deletedAt), await seenByParent(parentId)));
   if (!m) return null;
   const versions = await db.select().from(messageVersion).where(eq(messageVersion.messageId, id)).orderBy(desc(messageVersion.n));
   if (!versions.length) return null;
@@ -104,6 +111,7 @@ export async function openMyMessage(parentId: string, id: unknown): Promise<Pare
   await markRead(parentId, m.id, current.n);
   return {
     id: m.id, title: current.title, forGroups, forFamily, poster: { id: m.posterId, name: m.poster }, postedAt: m.postedAt, editedAt: versions.length > 1 ? current.savedAt : null,
+    wasNew: stillNew(m.readN, versions.find((v) => v.emailed && v.n > 1)?.n),
     versions: versions.map((v) => {
       const fs = byVersion.get(v.id) ?? [];
       return { n: v.n, title: v.title, savedAt: v.savedAt, files: fs, body: storedBody(v.body, fs.filter((f) => f.picture).map((f) => f.id)) };

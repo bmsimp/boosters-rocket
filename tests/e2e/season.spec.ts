@@ -107,7 +107,7 @@ test("Home shows the season ruler for the current season, and each student's pro
   await expect(wrap).toContainText("Banquet RSVP");
   await expect(wrap.locator(".when")).toContainText("Due ");
   await expect(page.locator("body")).not.toContainText(/Tuba locker|Percussion truck|Cast on his arm|Wolfgang/);
-  // The Season page has no tab: it is reached from the ruler.
+  // The Season page has no tab: it is reached from the ruler and from More.
   await expect(page.locator(isPhone(page) ? "nav.tabs" : "nav.top-nav").getByRole("link", { name: /season/i })).toHaveCount(0);
   await noSidewaysScroll(page);
 });

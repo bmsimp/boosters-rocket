@@ -634,7 +634,7 @@ export type Slots = {
     items(ask: { from: string; to: string }): Promise<OutsideEvent[]>;
     one(key: string): Promise<OutsideEvent | null>;
   };
-  /** The parent bar's tabs it brings (slice P4): Payments, after Forms. None while it is off. */
+  /** The parent bar's tabs it brings (slice P4): Payments, after Calendar. None while it is off. */
   "parent.tabs": readonly PluginParentTab[];
   /**
    * What it adds to Home for the session's family (slice P4), handed `ctx.familyId` and nothing else, and only for a

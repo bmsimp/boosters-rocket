@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { E2E_DETAILS } from "./details-seed";
+import { moreControl } from "./parent-bar";
 import { PARENT_SESSION_FAMILY, parentSessionCookie } from "./parent-session";
 
 const sql = postgres(process.env.DATABASE_URL!);
@@ -10,8 +11,6 @@ const sql = postgres(process.env.DATABASE_URL!);
 // and a save changes the portal alone, sending nothing to QuickBooks (tests/integration/contact-edits.test.ts proves
 // that against a stub). The save here changes her details, so each test that saves puts the seeded ones back after
 // it, and both passes of the run find the seed as it was.
-const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 840;
-const mainNav = (page: Page) => page.locator(isPhone(page) ? "nav.tabs" : "nav.top-nav");
 const noSidewaysScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), `${page.url()} scrolls sideways`).toBe(false);
 /** Her details as the seed stores them, and the version nobody has changed. */
@@ -78,9 +77,8 @@ test.describe("signed in", () => {
     await expect(edit.getByLabel("State or region")).toHaveValue(E2E_DETAILS.region);
     await expect(edit.getByLabel("ZIP or postal code")).toHaveValue(E2E_DETAILS.postalCode);
     await expect(edit.getByRole("button", { name: "Save my details" })).toBeVisible();
-    // The page belongs to Family: its link stays marked in the top links (a phone has no Family tab: it is on the
-    // initials' page there), and nothing of her second family is here.
-    if (!isPhone(page)) await expect(mainNav(page).getByRole("link", { name: "Family", exact: true })).toHaveAttribute("aria-current", "page");
+    // The page belongs to Family, which is in More: More stays marked, and nothing of her second family is here.
+    await expect(moreControl(page)).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("main")).not.toContainText(/Second Family|Wolfgang/);
     await noSidewaysScroll(page);
 
