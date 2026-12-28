@@ -84,6 +84,7 @@
   .mock-or { margin-top: var(--s5); color: var(--on-surface-variant); }
   @media (max-width: 599.98px) { .list-row:has(.list-trail .btn) { flex-wrap: wrap; } .list-row:has(.list-trail .btn) > .list-main { flex-basis: 100%; } .list-row:has(.list-trail .btn) > .list-trail { flex-basis: 100%; flex-direction: row; align-items: center; justify-content: space-between; margin: 0; } .list-row > .list-trail > .btn:only-child { margin-left: calc(-1 * var(--s3)); } }
   .mock-app main.wrap.single > .box:has(.mock-gridwrap) { max-width: none !important; }
+  .list-trail .btn { white-space: nowrap; } @media (max-width: 599.98px) { .list-row > .list-trail:has(.btn + .btn) { flex-direction: column; align-items: flex-start; } .list-row > .list-trail:has(.btn + .btn) .btn-text { margin-left: calc(-1 * var(--s3)); } }
   .mock-app .stack > .setting:first-child { margin-top: 0; } .mock-app main.wrap.single > .setting { max-width: 760px; }
   .checkin-sheet .box > p { margin-inline: auto; }
   .mock-words { padding-left: 1.2em; margin: var(--s2) 0 var(--s4); max-width: 760px; }
@@ -104,202 +105,207 @@
 
 <hr class="mock-rule">
 <p class="mock-caption"><b>Screen 2. Staff: A new event, with nothing in it.</b> It says what to add first. Open sign-ups comes once it has a shift.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s2" title="Screen 2, 390 wide" width="390" height="965" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s2" title="Screen 2, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s2" title="Screen 2, 390 wide" width="390" height="1033" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s2" title="Screen 2, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
 <p class="mock-caption"><b>Screen 3. Staff: The event while staff build it.</b> Hidden, with what staff set up first. Once sign-ups open, Places comes first (The grid, below) and the same cards follow it.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s3" title="Screen 3, 390 wide" width="390" height="2993" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s3" title="Screen 3, 1440 wide" width="1440" height="2139" loading="lazy"></iframe></div>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s3" title="Screen 3, 390 wide" width="390" height="3137" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s3" title="Screen 3, 1440 wide" width="1440" height="2139" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 4. Staff: Add a time block.</b></p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s4" title="Screen 4, 390 wide" width="390" height="900" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s4" title="Screen 4, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 4. Staff: Change the event.</b> Today's Drawer, with a last day. A day with a time block on it can't be left out: the save names the block.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s4" title="Screen 4, 390 wide" width="390" height="1044" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s4" title="Screen 4, 1440 wide" width="1440" height="1044" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 5. Staff: Add an area.</b> The lead gets no sign-in and no email.</p>
+<p class="mock-caption"><b>Screen 5. Staff: Add a time block.</b></p>
 <div class="mock-pair"><iframe class="mock-phone" src="screens.html#s5" title="Screen 5, 390 wide" width="390" height="900" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s5" title="Screen 5, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 6. Staff: Add positions.</b> Several in one press. A number that differs is corrected in the grid.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s6" title="Screen 6, 390 wide" width="390" height="1291" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s6" title="Screen 6, 1440 wide" width="1440" height="995" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 6. Staff: Add an area.</b> The lead gets no sign-in and no email.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s6" title="Screen 6, 390 wide" width="390" height="900" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s6" title="Screen 6, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 7. Staff: Change the numbers.</b> A box for each square, and one save for all of them. On a phone, one time block at a time: what was typed in the others is kept, and saved with it.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s7" title="Screen 7, 390 wide" width="390" height="2462" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s7" title="Screen 7, 1440 wide" width="1440" height="2454" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 7. Staff: Add positions.</b> Several in one press. A number that differs is corrected in the grid.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s7" title="Screen 7, 390 wide" width="390" height="1291" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s7" title="Screen 7, 1440 wide" width="1440" height="995" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 8. Staff: Numbers that can't be saved.</b> Nothing is saved, and the grid under it keeps what was typed.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s8" title="Screen 8, 390 wide" width="390" height="2709" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s8" title="Screen 8, 1440 wide" width="1440" height="2604" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 8. Staff: Change the numbers.</b> A box for each square, and one save for all of them. On a phone, one time block at a time: what was typed in the others is kept, and saved with it.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s8" title="Screen 8, 390 wide" width="390" height="2462" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s8" title="Screen 8, 1440 wide" width="1440" height="2454" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 9. Staff: Change a position.</b></p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s9" title="Screen 9, 390 wide" width="390" height="964" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s9" title="Screen 9, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 9. Staff: Numbers that can't be saved.</b> Nothing is saved, and the grid under it keeps what was typed.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s9" title="Screen 9, 390 wide" width="390" height="2709" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s9" title="Screen 9, 1440 wide" width="1440" height="2604" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 10. Staff: A shift with its own hours.</b> First aid is one person from 7:00 am to 2:00 pm. The blocks it reaches say Covered.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s10" title="Screen 10, 390 wide" width="390" height="900" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s10" title="Screen 10, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 10. Staff: Change a position.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s10" title="Screen 10, 390 wide" width="390" height="964" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s10" title="Screen 10, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 11. Staff: Copy this event.</b> Every day moves by the same number of days. The copy starts hidden.</p>
+<p class="mock-caption"><b>Screen 11. Staff: A shift with its own hours.</b> First aid is one person from 7:00 am to 2:00 pm. The blocks it reaches say Covered.</p>
 <div class="mock-pair"><iframe class="mock-phone" src="screens.html#s11" title="Screen 11, 390 wide" width="390" height="900" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s11" title="Screen 11, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 12. Staff: Copy this event.</b> Every day moves by the same number of days. The copy starts hidden.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s12" title="Screen 12, 390 wide" width="390" height="900" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s12" title="Screen 12, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
 
 <h2 class="mock-h2">Opening sign-ups</h2>
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 12. Staff: Open sign-ups now.</b></p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s12" title="Screen 12, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s12" title="Screen 12, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 13. Staff: Open sign-ups now.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s13" title="Screen 13, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s13" title="Screen 13, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 13. Staff: Open sign-ups on a day and time.</b></p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s13" title="Screen 13, 390 wide" width="390" height="955" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s13" title="Screen 13, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 14. Staff: Open sign-ups on a day and time.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s14" title="Screen 14, 390 wide" width="390" height="955" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s14" title="Screen 14, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 14. Staff: The opening is set.</b></p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s14" title="Screen 14, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s14" title="Screen 14, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 15. Staff: The opening is set.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s15" title="Screen 15, 390 wide" width="390" height="3309" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s15" title="Screen 15, 1440 wide" width="1440" height="2199" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 15. Staff: Sign-ups are closed.</b></p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s15" title="Screen 15, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s15" title="Screen 15, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 16. Staff: Sign-ups are closed.</b> Open sign-ups again is the main button while they are closed.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s16" title="Screen 16, 390 wide" width="390" height="5635" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s16" title="Screen 16, 1440 wide" width="1440" height="4733" loading="lazy"></iframe></div>
 
 <h2 class="mock-h2">The grid</h2>
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 16. Staff: The grid.</b> Each square says filled and needed, then Full, 2 short, Not needed or Covered. On a phone, one time block at a time.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s16" title="Screen 16, 390 wide" width="390" height="5523" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s16" title="Screen 16, 1440 wide" width="1440" height="4765" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 17. Staff: The grid.</b> Each square says filled and needed, then Full, 2 short, Not needed or Covered. On a phone, one time block at a time.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s17" title="Screen 17, 390 wide" width="390" height="5667" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s17" title="Screen 17, 1440 wide" width="1440" height="4765" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 17. Staff: A square, opened.</b> Who is on it, and Add someone while a place is free.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s17" title="Screen 17, 390 wide" width="390" height="900" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s17" title="Screen 17, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 18. Staff: A square, opened.</b> Who is on it, and Add someone while a place is free.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s18" title="Screen 18, 390 wide" width="390" height="900" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s18" title="Screen 18, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 18. Staff: A full square, with people waiting.</b> No Add someone here: a free place goes to the next in line.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s18" title="Screen 18, 390 wide" width="390" height="981" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s18" title="Screen 18, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 19. Staff: A full square, with people waiting.</b> No Add someone here: a free place goes to the next in line.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s19" title="Screen 19, 390 wide" width="390" height="981" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s19" title="Screen 19, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 19. Staff: Add someone, from a family.</b> Typing part of a name lists the people it could be, each with their family.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s19" title="Screen 19, 390 wide" width="390" height="1079" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s19" title="Screen 19, 1440 wide" width="1440" height="1011" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 20. Staff: Add someone, from a family.</b> Typing part of a name lists the people it could be, each with their family.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s20" title="Screen 20, 390 wide" width="390" height="1079" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s20" title="Screen 20, 1440 wide" width="1440" height="1011" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 20. Staff: Add someone, a helper.</b></p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s20" title="Screen 20, 390 wide" width="390" height="1107" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s20" title="Screen 20, 1440 wide" width="1440" height="1019" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 21. Staff: Add someone, a helper.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s21" title="Screen 21, 390 wide" width="390" height="1107" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s21" title="Screen 21, 1440 wide" width="1440" height="1019" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 21. Staff: Someone who can't be added.</b> The other two answers: <b>Maya wasn't added.</b> Maya is a student, and Grill is adults only. And: <b>Jamie wasn't added.</b> Nobody in the Fox family can sign in, so we couldn't tell them about the shift.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s21" title="Screen 21, 390 wide" width="390" height="1025" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s21" title="Screen 21, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 22. Staff: Someone who can't be added.</b> The other two answers: <b>Maya wasn't added.</b> Maya is a student, and Grill is adults only. And: <b>Jamie wasn't added.</b> Nobody in the Fox family can sign in, so we couldn't tell them about the shift.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s22" title="Screen 22, 390 wide" width="390" height="1025" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s22" title="Screen 22, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 22. Staff: The helpers.</b> Names and shifts only. A phone number is on the helper's own page.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s22" title="Screen 22, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s22" title="Screen 22, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 23. Staff: The helpers.</b> Names and shifts only. A phone number is on the helper's own page.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s23" title="Screen 23, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s23" title="Screen 23, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 23. Staff: A helper's page.</b></p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s23" title="Screen 23, 390 wide" width="390" height="915" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s23" title="Screen 23, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 24. Staff: A helper's page.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s24" title="Screen 24, 390 wide" width="390" height="915" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s24" title="Screen 24, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 24. Staff: Remove a position.</b></p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s24" title="Screen 24, 390 wide" width="390" height="900" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s24" title="Screen 24, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 25. Staff: Remove a position.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s25" title="Screen 25, 390 wide" width="390" height="900" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s25" title="Screen 25, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
 
 <h2 class="mock-h2">What a parent sees</h2>
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 25. Parent: Volunteer.</b> A large event is one card. A small event is as it is today.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s25" title="Screen 25, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s25" title="Screen 25, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 26. Parent: Volunteer.</b> A large event is one card. A small event is as it is today.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s26" title="Screen 26, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s26" title="Screen 26, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 26. Parent: Find a shift, by time.</b> One time at a time, on a phone and on a desktop. A full shift has the waitlist, as today. A shift with its own hours is listed once, at the time it starts, with its hours: First aid is under Saturday, 7:00 – 9:00 am, as 7:00 am – 2:00 pm.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s26" title="Screen 26, 390 wide" width="390" height="3603" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s26" title="Screen 26, 1440 wide" width="1440" height="2783" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 27. Parent: Find a shift, by time.</b> One time at a time, on a phone and on a desktop. A full shift has the waitlist, as today. A shift with its own hours is listed once, at the time it starts, with its hours: First aid is under Saturday, 7:00 – 9:00 am, as 7:00 am – 2:00 pm.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s27" title="Screen 27, 390 wide" width="390" height="3603" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s27" title="Screen 27, 1440 wide" width="1440" height="2783" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 27. Parent: Find a shift, by position.</b></p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s27" title="Screen 27, 390 wide" width="390" height="1515" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s27" title="Screen 27, 1440 wide" width="1440" height="1147" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 28. Parent: Find a shift, by position.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s28" title="Screen 28, 390 wide" width="390" height="1515" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s28" title="Screen 28, 1440 wide" width="1440" height="1147" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 28. Parent: Choose who.</b></p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s28" title="Screen 28, 390 wide" width="390" height="943" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s28" title="Screen 28, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 29. Parent: Choose who.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s29" title="Screen 29, 390 wide" width="390" height="943" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s29" title="Screen 29, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 29. Parent: Signed up, with one missed.</b> Drinks filled while Jordan was choosing.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s29" title="Screen 29, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s29" title="Screen 29, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 30. Parent: Signed up, with one missed.</b> Drinks filled while Jordan was choosing.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s30" title="Screen 30, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s30" title="Screen 30, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 30. Parent: Two choices that clash.</b> Nothing is taken until it's fixed.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s30" title="Screen 30, 390 wide" width="390" height="1005" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s30" title="Screen 30, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 31. Parent: Two choices that clash.</b> Nothing is taken until it's fixed.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s31" title="Screen 31, 390 wide" width="390" height="1005" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s31" title="Screen 31, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 31. Parent: The parent's own shifts.</b> Today's card, with where to report. The last one was given by staff.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s31" title="Screen 31, 390 wide" width="390" height="1074" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s31" title="Screen 31, 1440 wide" width="1440" height="986" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 32. Parent: The parent's own shifts.</b> Today's card, with where to report. The last one was given by staff.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s32" title="Screen 32, 390 wide" width="390" height="1074" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s32" title="Screen 32, 1440 wide" width="1440" height="986" loading="lazy"></iframe></div>
 
 <h2 class="mock-h2">On the day</h2>
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 32. Staff: An area's check-in sheet.</b> One for each area, in place of one for each shift.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s32" title="Screen 32, 390 wide" width="390" height="1253" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s32" title="Screen 32, 1440 wide" width="1440" height="1053" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 33. Staff: An area's check-in sheet.</b> One for each area, in place of one for each shift.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s33" title="Screen 33, 390 wide" width="390" height="1253" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s33" title="Screen 33, 1440 wide" width="1440" height="1053" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 33. Parent: Check in, with a shift open.</b></p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s33" title="Screen 33, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s33" title="Screen 33, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
-
-
-<hr class="mock-rule">
-<p class="mock-caption"><b>Screen 34. Parent: Checked in, with another shift next.</b></p>
+<p class="mock-caption"><b>Screen 34. Parent: Check in, with a shift open.</b></p>
 <div class="mock-pair"><iframe class="mock-phone" src="screens.html#s34" title="Screen 34, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s34" title="Screen 34, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 35. Parent: Nothing open to check in.</b> Three answers. Nothing is recorded for any of them.</p>
+<p class="mock-caption"><b>Screen 35. Parent: Checked in, with another shift next.</b></p>
 <div class="mock-pair"><iframe class="mock-phone" src="screens.html#s35" title="Screen 35, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s35" title="Screen 35, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 36. Staff: The list for the day.</b> It starts with the time block running now. Once a block is over, Not here yet reads Didn't come. A family's person checks in with the area's code, or staff check them in, as today.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s36" title="Screen 36, 390 wide" width="390" height="1907" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s36" title="Screen 36, 1440 wide" width="1440" height="1293" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 36. Parent: Nothing open to check in.</b> Three answers. Nothing is recorded for any of them.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s36" title="Screen 36, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s36" title="Screen 36, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 37. Staff: The printed list.</b> One area, for its lead. No phone numbers or emails.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s37" title="Screen 37, 390 wide" width="390" height="993" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s37" title="Screen 37, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
+<p class="mock-caption"><b>Screen 37. Staff: The list for the day.</b> It starts with the time block running now. Once a block is over, Not here yet reads Didn't come. A family's person checks in with the area's code, or staff check them in, as today. Removing that check-in asks for a reason, as today: it takes back credit.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s37" title="Screen 37, 390 wide" width="390" height="2093" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s37" title="Screen 37, 1440 wide" width="1440" height="1293" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 38. Staff: The printed list.</b> One area, for its lead. No phone numbers or emails.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s38" title="Screen 38, 390 wide" width="390" height="993" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s38" title="Screen 38, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
 
 <h2 class="mock-h2">The emails</h2>
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 38. Email: Signed up for several shifts.</b> New. One email and one calendar file for the whole press.</p>
-<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s38" title="Screen 38, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s38" title="Screen 38, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
-
-
-<hr class="mock-rule">
-<p class="mock-caption"><b>Screen 39. Email: Shifts changed.</b> New. At most one for each guardian, however many shifts changed.</p>
+<p class="mock-caption"><b>Screen 39. Email: Signed up for several shifts.</b> New. One email and one calendar file for the whole press.</p>
 <div class="mock-pair"><iframe class="mock-phone" src="screens.html#s39" title="Screen 39, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s39" title="Screen 39, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
 
 
 <hr class="mock-rule">
-<p class="mock-caption"><b>Screen 40. Email: The day before.</b> Changed for a large event: one email for all of a guardian's shifts that day.</p>
+<p class="mock-caption"><b>Screen 40. Email: Shifts changed.</b> New. At most one for each guardian, however many shifts changed.</p>
 <div class="mock-pair"><iframe class="mock-phone" src="screens.html#s40" title="Screen 40, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s40" title="Screen 40, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 41. Email: The day before.</b> Changed for a large event: one email for all of a guardian's shifts that day.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s41" title="Screen 41, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s41" title="Screen 41, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
 
 <h2 class="mock-h2" id="words">New words, for the owner's approval</h2>
 <h3>Terms</h3>
@@ -344,6 +350,8 @@
 <li>Hours</li>
 <li>New first day / It will run Friday, October 6 to Saturday, October 7, 2028. / Copy the event</li>
 <li>This counts toward last season's requirements. Change that on the copy.</li>
+<li>Everyone signed up is emailed. Anyone waiting is emailed too, and loses their place in line. (today: Everyone signed up for its shifts is emailed. Anyone waiting is emailed too, and loses their place in line. The event stays here, marked cancelled.)</li>
+<li>Friday has a time block on it: Setup. Move or remove it first. (when a day is left out)</li>
 </ul>
 <h3>Staff: opening sign-ups</h3>
 <ul class="mock-words">
@@ -352,7 +360,7 @@
 <li>Hidden from families. Sign-ups open Monday, September 13 at 7:00 pm.</li>
 <li>Write a message / Change the opening / Cancel the opening / Hide it from families</li>
 <li>Sign-ups are open. If you close them, people keep their places, and nobody on a waitlist gets one. / Close sign-ups</li>
-<li>Sign-ups are closed. People keep their places, and nobody on a waitlist gets one. You can still add someone. / Open sign-ups again</li>
+<li>Sign-ups are closed. People keep their places, and nobody on a waitlist gets one. / Open sign-ups again</li>
 </ul>
 <h3>Staff: the grid and adding someone</h3>
 <ul class="mock-words">
@@ -366,7 +374,7 @@
 <li>Who? / Find a guardian or a student / Who did you mean? / Ortiz family, student</li>
 <li>Which guardian should we email?</li>
 <li>Add Maya to this shift</li>
-<li>Only staff see these, and we delete them 30 days after the event.</li>
+<li>Only staff see the phone and email, and we delete them 30 days after the event.</li>
 <li>Taylor wasn't added. Taylor is on Lot A from 2:00 to 4:30 pm. Choose someone else, or take Taylor off Lot A first.</li>
 <li>Maya wasn't added. Maya is a student, and Grill is adults only.</li>
 <li>Jamie wasn't added. Nobody in the Fox family can sign in, so we couldn't tell them about the shift.</li>
@@ -382,12 +390,13 @@
 <li>Helpers / 2 helpers / No helpers yet / See the helpers / Back to helpers</li>
 <li>People with no family here / On this event / To add a helper, open a shift and press Add someone.</li>
 <li>Helper, Harvest Festival / Contact / Shifts / None</li>
+<li>For screen readers: Positions by time block</li>
 </ul>
 <h3>Staff: on the day</h3>
 <ul class="mock-words">
 <li>See the day's list / The day's list / Print this list / Every area</li>
 <li>Checked in / Not here yet / Didn't come</li>
-<li>Check in Casey (today's button) / Undo Morgan's check-in</li>
+<li>Check in Casey (today's button) / Undo Morgan's check-in / Remove Taylor's check-in (today: Remove this check-in)</li>
 <li>See the check-in code (today: Check-in code to print) / Check in: Food / Print this sheet</li>
 <li>Scan with your phone's camera, sign in, then check in yourself and your students. (today: Each guardian scans for themselves and for their students: use your phone's camera, sign in, then check in. It opens in your browser, so sign in there even if you use the app.)</li>
 <li>Check-in opens half an hour before your shift and closes when it ends.</li>
@@ -395,6 +404,7 @@
 <li>If your phone can't scan the code, tell Dana Lee. (today: If your phone can't scan the code, tell the person running the shift: they can record your check-in for you.)</li>
 <li>If the code has been shared where it shouldn't be, make a new one: the old one stops working at once.</li>
 <li>Here / Name / Notes (on the printed list)</li>
+<li>For screen readers: People due</li>
 </ul>
 <h3>Parents</h3>
 <ul class="mock-words">
@@ -414,6 +424,7 @@
 <li>Your shift here is Grill at 9:00 am. Check in from 8:30 am.</li>
 <li>Your shift is in Parking and gates. Scan the code there.</li>
 <li>Nobody in your family has a shift here today.</li>
+<li>For screen readers: Shifts by time / Shifts by position</li>
 </ul>
 <h3>Emails</h3>
 <ul class="mock-words">

@@ -78,7 +78,13 @@ shifts count toward. It is made hidden.
 hidden its cards are in the order staff set it up: **Time blocks**, **Areas**, **Positions**, **Helpers**, **Copy**
 and **Cancel the event**. Once sign-ups open, the grid comes first, **See the day's list** is the page's main button,
 and the other cards follow: Areas with their check-in codes, Helpers, Time blocks, Copy and Cancel. Nothing goes away.
+**Change the event** is at the top throughout. While sign-ups are closed, **Open sign-ups again** is the main button.
 
+- **Change the event**, today's Drawer with a last day: name, days, place, description, contact and what it counts
+  toward. Changing the first or last day moves no block. A day that a block is on can't be left out: the save is
+  refused and names the block, which staff move or remove first. A new place emails everyone with a shift still to
+  come that has no place of its own, as section 5 says of where to report. A change to what it counts toward reaches
+  every shift whose position doesn't have its own choice.
 - **Add a time block**, a Drawer: name, day, start, end. Its day is one of the event's days. An end at or before the
   start is the next morning, as for a shift today. Blocks may overlap: Setup and Open up can share an hour.
 - **Add an area**, a Drawer: name, lead, where to report. The lead may be left empty; the page then shows the event's
@@ -178,7 +184,8 @@ with the block running now. By area, then position: who is due, each marked **Ch
 - **Check in** is beside each helper; staff press it, since a helper has no sign-in. **Undo Morgan's check-in** takes
   it back.
 - For a family's person, staff with `Volunteer.Credit.ReadWrite` have the same button, **Check in Casey**, as today.
-  It gives credit.
+  It gives credit. **Remove Taylor's check-in** is beside one that is done, today's dialog that asks for a reason,
+  since it takes credit back.
 - **Print this list** prints one area to a page, for its lead: position, time and names, with a box to tick. No phone
   number or email is on it.
 
