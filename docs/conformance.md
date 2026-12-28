@@ -954,7 +954,7 @@ P.18 are in `dues-staff.test.ts`, of P.19 to P.27 in `dues-stripe.test.ts`, and 
 | P.29 | A payment on Square is paid only when read back from it, by a notice from Square or the relay or the worker; refunds count, and a short payment never does (4, 5) | Built | "a notice from Square, or passed on by the relay…", "a refund makes the line owed again…", "a short payment is never paid…" |
 | P.30 | One left unpaid closes after a day, or on Cancel, only once Square closed it; a declined card holds nothing (6) | Built | "one abandoned closes after a day…", "a declined card doesn't hold the family's dues…" |
 | P.31 | The store and dues on one Square: neither answers for the other's, and Square for dues alone brings no store (4) | Built | "the store and dues on one Square"; "Square for dues alone" |
-| P.32 | Against Square's sandbox: dues paid there read paid for the right family only (7) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 19 to 22 |
+| P.32 | Against Square's sandbox: dues paid there read paid for the right family only (7) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 26 to 29 |
 
 ## Groups for messages
 
