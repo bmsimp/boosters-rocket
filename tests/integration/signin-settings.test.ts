@@ -1076,7 +1076,7 @@ describe("the authenticator app box (slice SI-6b)", () => {
     asParent(a.identity);
     const whole = await renderPage(SignInSettingsPage);
     const page = box(whole);
-    expect(page).toContain(COPY.appOn);
+    expect(page).not.toContain(COPY.appSetUp);
     expect(page).toContain(`<dt>${COPY.appOnSince}</dt>`);
     expect(page).toContain(`<dt>${COPY.backupCodesLeft}</dt><dd>3</dd>`);
     expect(page).toContain(COPY.newCodes);

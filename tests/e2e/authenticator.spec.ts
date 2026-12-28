@@ -81,7 +81,7 @@ test("a parent sets an authenticator app up, signs in on new browsers with its c
   await context.addCookies([parentSessionCookie()]);
   await page.goto("/family/sign-in");
   const box = page.getByRole("region", { name: "Authenticator app" });
-  await expect(box).toContainText("An app like Google or Microsoft Authenticator");
+  await expect(box).toContainText("a code from an app like Google or Microsoft Authenticator");
 
   // Shown it's her first: her password, then the code emailed to her (she has no app yet).
   await box.getByLabel("Your password").fill(E2E_SIGNIN.password);

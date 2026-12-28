@@ -560,7 +560,7 @@ describe("Family", () => {
     // The sign-in email is shown once on the page, in Your account beside how it is used; Your details has the name.
     expect(html).toContain(`<dt>Name</dt><dd>Ansgar Alderquist</dd><dt>Phone</dt>`);
     expect(html.match(/<dt>Email<\/dt>/g)).toHaveLength(1);
-    expect(html).toContain(`How you sign in to the portal</p><dl class="details"><dt>Email</dt><dd>${FAMILY_A.parent.email}</dd></dl>`);
+    expect(html).toContain(`<dl class="details"><dt>Email</dt><dd>${FAMILY_A.parent.email}</dd></dl>`);
     expect(html).not.toContain("roster-asof");
     // One family: nothing about switching.
     expect(html).not.toMatch(/Your families|choose-family/);
@@ -582,8 +582,8 @@ describe("Family", () => {
     asParent(all);
     const html = await renderPage(FamilyPage);
     expect(html).toContain("Your families");
-    // The family being viewed, then the others in the chooser's order, as text.
-    expect(html).toMatch(/looking at Alderquist Family now\. You(&#x27;|')re also a guardian in (Cedarholm Family and Birchwood Family|Birchwood Family and Cedarholm Family)\./);
+    // The others in the chooser's order, as text: the frame's Viewing line names the one being viewed.
+    expect(html).toMatch(/You(&#x27;|')re also a guardian in (Cedarholm Family and Birchwood Family|Birchwood Family and Cedarholm Family)\./);
     expect(html).toContain(`<a class="btn btn-outlined" href="/choose-family">Switch family</a>`);
     // Nothing of the other families but their names; nothing of the closed one at all.
     expect(html).not.toMatch(/Cosima|Bertil|CEDAR-|BIRCH-|Dunmore|Dagny|DUNE-/);
@@ -630,9 +630,9 @@ describe("Family", () => {
     expect(frame).toContain(`Viewing ${unknown} (2). `);
     expect(frame).not.toContain(`${unknown} (1)`);
     expect(frame).not.toMatch(/ZZ-UNNAMED/);
-    // The Family page names them with the chooser's words: the one being viewed, then the others.
+    // The Family page names the others with the chooser's words.
     const page = await renderPage(FamilyPage);
-    expect(page).toMatch(new RegExp(`looking at ${unknown} \\(2\\) now\\. You(&#x27;|')re also a guardian in Alderquist Family and ${unknown} \\(1\\)\\.`));
+    expect(page).toMatch(new RegExp(`You(&#x27;|')re also a guardian in Alderquist Family and ${unknown} \\(1\\)\\.`));
   });
 });
 

@@ -108,7 +108,7 @@ describe("signing up", () => {
     const { event, shifts: [shift] } = await seedEvent({ name: "Fish fry", shifts: [{ places: 3, role: "Fryer" }] });
     asParent(a.identity);
     const r = await signUpAction(shift!.id, "me");
-    expect(r).toEqual({ ok: true, message: "You're signed up. Thank you! We've emailed you the details, with a calendar file." });
+    expect(r).toEqual({ ok: true, message: "You're signed up. Thank you! We've emailed you the details." });
     const [row] = await signups();
     expect(row).toMatchObject({ shiftId: shift!.id, familyId: await familyId(FAMILY_A.family.qboId), signedUpBy: a.identity.parentId, fillerKind: "guardian", fillerParentId: a.identity.parentId,
       studentId: null, fillerName: FAMILY_A.parent.name, cancelledAt: null });

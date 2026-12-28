@@ -163,7 +163,7 @@ describe("the Parent sign-ins settings", () => {
     // QuickBooks' other parents were given nothing.
     expect(await db.select().from(guardian)).toHaveLength(1);
     const welcome = await setup("welcome");
-    expect(welcome).toContain("1 person would be emailed now.");
+    expect(welcome).toContain("1 person would be emailed now, a few each minute.");
     expect(welcome).toContain("You can now sign in to");
     // The sample's link is plainly a sample: no token's shape, and no link made, held or read for it.
     expect(welcome).toContain("/sign-in/set-up/(a link made for each person)");
@@ -500,7 +500,7 @@ describe("the Parent sign-ins settings", () => {
       await seedParentSession(ana.authUserId); await seedParentSession(sam.authUserId);
       let page = await drawn();
       expect(page.html).toContain("<dt>Have neither</dt><dd>2</dd>");
-      expect(page.html).toContain("This signs out the 2 guardians with neither");
+      expect(page.html).toContain("This signs out the 2 guardians with no passkey or authenticator app.");
       const toStrict = page.presses.find((p) => p.label === "Switch to Strict");
       expect(toStrict).toBeDefined();
       expect(await toStrict!.act()).toEqual({ ok: true, message: "The club is at Strict. 2 guardians with neither a passkey nor an authenticator app were signed out." });

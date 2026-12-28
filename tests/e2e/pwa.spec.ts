@@ -355,14 +355,17 @@ test.describe("the install hint on the Display page", () => {
   }
 });
 
+/** Waits until React has taken over the page's first `selector`: from then on the page answers what happens to it. */
+const takenOver = (page: Page, selector: string) => page.waitForFunction((sel) => {
+  const el = document.querySelector(sel);
+  return el !== null && Object.keys(el).some((key) => key.startsWith("__reactProps"));
+}, selector);
+
 test.describe("the install hint on the sign-in page", () => {
   const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
   const hint = (page: Page) => page.locator(".install-hint");
   /** Waits until React has taken over the sign-in form: only then has the browser decided what the hint shows. */
-  const awake = (page: Page) => page.waitForFunction(() => {
-    const input = document.querySelector('input[name="email"]');
-    return input !== null && Object.keys(input).some((key) => key.startsWith("__reactProps"));
-  });
+  const awake = (page: Page) => takenOver(page, 'input[name="email"]');
 
   test("on an iPhone it gives the steps under the form, and Not now puts it away on this device", async ({ browser }) => {
     const context = await browser.newContext({ userAgent: IPHONE });
@@ -453,7 +456,7 @@ test("an app brought back to the front after a minute away reads its page again,
   await page.goto("/");
   const owed = page.locator(".money .amt");
   await expect(owed).toHaveText("$185.00");
-  await expect(page.locator(".money .asof time")).not.toContainText("UTC"); // the page is awake: the browser has drawn the time
+  await takenOver(page, 'nav a[href="/calendar"]'); // the page is awake
   try {
     // Meanwhile the family's figures change (an invoice paid from another device, read by another page load).
     await sql`UPDATE family_money SET total_cents = 10000 WHERE family_id = (SELECT family_id FROM accounting_link WHERE customer_id = 'E2E-FAMILY' AND family_id IS NOT NULL)`;

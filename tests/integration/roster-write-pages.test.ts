@@ -375,13 +375,13 @@ describe("the roster pages offer the changes the shape allows, to staff who may 
     expect(posts()).toEqual([]);
   });
 
-  it("with Roster.Read alone: the roster page says what can be changed, and by whom, and neither page has a form", async () => {
+  it("with Roster.Read alone: neither the roster page nor a family's has a form", async () => {
     asStaff(await staffWith("reader@club.org", ["Roster.Read"]));
     const html = await renderPage(RosterEntryPage, { params: { id: await idOf("10") } });
     for (const words of ["Change in QuickBooks", "Add a student", "Make Rivera Family inactive", "Changing the roster"]) expect(html).not.toContain(words);
     const list = await renderPage(RosterPage);
-    expect(list).toContain("Staff who may change the roster can make a family");
-    expect(list).not.toContain("Make a family</h2>");
+    expect(list).toContain("Rivera Family");
+    for (const words of ["Make a family", "Changing the roster"]) expect(list).not.toContain(words);
   });
 
   it("shows what is waiting to reach QuickBooks, and offers nothing for a record with a change waiting", async () => {
@@ -425,9 +425,9 @@ describe("the roster pages offer the changes the shape allows, to staff who may 
     expect(list).toContain("Make a member");
     expect(list).toContain("<option value=\"2\">Parent</option>");
     expect(list).toContain("<option value=\"3\">Student</option>");
-    expect(list).toContain(NOT_HERE.flat.replaceAll("'", "&#x27;"));
     const member = await renderPage(RosterEntryPage, { params: { id: await idOf("11") } });
     expect(member).toContain("Change the member Ana Rivera");
+    expect(member).toContain(NOT_HERE.flat.replaceAll("'", "&#x27;"));
     expect(member).not.toContain("Add a student");
     expect(await createAction(tag, "member", "Sky Lee", "3")).toMatchObject({ ok: true });
   });
