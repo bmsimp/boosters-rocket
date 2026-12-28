@@ -413,7 +413,8 @@ export async function beginStoreCheckout(order: StoreCheckoutOrder): Promise<Sto
       const realmId = await writableCompany(tx);
       if (realmId === null) return null;
       const [o] = await tx.select().from(storeOrder).where(and(eq(storeOrder.id, orderId), eq(storeOrder.state, "waiting"), eq(storeOrder.payPlugin, "quickbooks"), isNull(storeOrder.providerRef))).for("update");
-      if (!o || (await activeFamilyOf(o.familyId, tx)) === null) return null;
+      // A buyer's order in the public shop has no family, and none is ever paid through the books.
+      if (!o || o.familyId === null || o.placedBy === null || (await activeFamilyOf(o.familyId, tx)) === null) return null;
       const customer = await familyCustomer(tx, o.familyId);
       if (customer === null) return null;
       const lines = (await tx.select({ source: storeItem.source, itemSourceId: storeItem.sourceId, optionSourceId: storeOption.sourceId, linked: qboStoreItem.itemQboId, itemName: storeOrderLine.itemName,

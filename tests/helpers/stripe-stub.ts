@@ -214,6 +214,9 @@ export async function startStripeStub(): Promise<StripeStub> {
         return list(Array.from({ length: Math.min(stub.tax.places, Number(query.limit ?? 10)) }, (_, i) => ({ id: `taxreg_${i}`, object: "tax.registration", country: "US", status: "active", livemode: acct.livemode })));
       }
       if (verb === "POST" && path === "/v1/checkout/sessions") {
+        // Stripe takes an expires_at of 30 minutes to 24 hours from the Session's making (docs.stripe.com/api/checkout/sessions/create), or none.
+        const ends = form.expires_at === undefined ? null : Number(form.expires_at) - Math.floor(Date.now() / 1000);
+        if (ends !== null && !(ends >= 30 * 60 && ends <= 24 * 3600)) return send(res, 400, refused("The `expires_at` timestamp must be between 30 minutes and 24 hours from Checkout Session creation."));
         const before = stub.beforeSession;
         stub.beforeSession = null;
         await before?.();

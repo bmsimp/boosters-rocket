@@ -18,9 +18,9 @@ import { stripeKey } from "./keys";
 import { shippingAsAsked, shippingFields, subtotalDue } from "./shipping";
 import { taxSettings } from "./tax-setup";
 
-/** How long the payment page can be used: a little under Stripe's limit of a day, so it closes before the core's day is up. */
+/** How long the payment page can be used, unless the core says (`holdMs`): a little under Stripe's limit of a day, so it closes before the core's day is up. Stripe takes 30 minutes at least. */
 export const PAGE_MS = 23 * 3_600_000;
-/** A family is waiting for its answer, so the second look at the tax setup is a short one. */
+/** Whoever is buying is waiting for the answer, so the second look at the tax setup is a short one. */
 const TAX_WAIT_MS = 5000;
 const SORRY = "Stripe couldn't open a payment page just now. Your bag is as it was: try again in a few minutes.";
 const PRICES_MOVED = "Stripe's prices have changed since this page was drawn. Your bag is as it was: try again in a few minutes.";
@@ -50,7 +50,8 @@ export async function beginStripeCheckout(order: StoreCheckoutOrder, now = Date.
   if (byPrice.size === 0 || byPrice.size > 100) return { ok: false, words: SORRY };
   // The page charges the lines, less the code, and the shipping: an order whose total is anything else has no page here.
   if (order.lines.reduce((n, l) => n + l.priceCents * l.quantity, 0) !== subtotalDue(order)) return { ok: false, words: SORRY };
-  const forNames = [...new Set(order.lines.map((l) => l.forName))].join(", ").slice(0, 450);
+  // Whom it is for, for a family's order; a buyer's in the public shop names nobody.
+  const forNames = [...new Set(order.lines.flatMap((l) => (l.forName === null ? [] : [l.forName])))].join(", ").slice(0, 450);
   let key: string, salesTax: boolean;
   try { ({ key, salesTax } = await stripeKey()); } catch { return { ok: false, words: SORRY }; }
   const coupon = await makeOrderCoupon(key, order);
@@ -61,10 +62,10 @@ export async function beginStripeCheckout(order: StoreCheckoutOrder, now = Date.
       idempotencyKey: `br-order-${order.reference}`,
       form: {
         mode: "payment", client_reference_id: order.reference, success_url: order.returnUrl, cancel_url: order.returnUrl, submit_type: "pay",
-        expires_at: Math.floor((now + PAGE_MS) / 1000),
+        expires_at: Math.floor((now + (order.holdMs ?? PAGE_MS)) / 1000),
         line_items: [...byPrice].map(([price, quantity]) => ({ price, quantity })),
         ...(coupon.id ? { discounts: [{ coupon: coupon.id }] } : {}),
-        metadata: { portal_order: order.reference, for: forNames },
+        metadata: { portal_order: order.reference, ...(forNames ? { for: forNames } : {}) },
         payment_intent_data: { metadata: { portal_order: order.reference } },
         ...shippingFields(order),
         ...(salesTax ? { automatic_tax: { enabled: true } } : {}),

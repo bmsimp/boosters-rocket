@@ -3,7 +3,9 @@ import { revalidatePath } from "next/cache";
 import { staffAction, type StaffCtx } from "@/lib/guards";
 import { isUuid } from "@/lib/seasons/ids";
 import { bulkWords, eachRow, idsFrom, type BulkDone } from "@/lib/bulk";
-import { NO_PUBLIC_SHOP, NO_STORE, markPickedUp, moveItem, setItemPublic, setItemShown, undoPickedUp } from "@/lib/store/staff";
+import { sendReceiptAgain } from "@/lib/store/receipt-mail";
+import { NO_PUBLIC_SHOP } from "@/lib/store/public-shop-staff";
+import { NO_STORE, markPickedUp, moveItem, setItemPublic, setItemShown, undoPickedUp } from "@/lib/store/staff";
 import { NOT_SHIPPING, setItemShips } from "@/lib/store/shipping-staff";
 import { changeAddress, markSent, undoSent } from "@/lib/store/sending";
 import { ADDRESS_FIELDS, ITEM_SHIPS, type AddressErrors, type ItemShips, type ShipAddress } from "@/lib/store/shipping-rules";
@@ -19,8 +21,8 @@ import { MAX_SIZES } from "@/lib/store/rules";
 
 // The club store's staff presses (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 3): which items
 // families see and their order, and adding and changing the portal's own items (Store.Items.ReadWrite); picking orders
-// up, marking orders paid at the booster table, undoing that, or cancelling them, and marking orders sent, undoing that,
-// or correcting where one goes (Store.Orders.ReadWrite). Each argument
+// up, marking orders paid at the booster table, undoing that, or cancelling them, marking orders sent, undoing that, or
+// correcting where one goes, and sending a buyer's receipt again (Store.Orders.ReadWrite). Each argument
 // is checked here, whatever its type says; every id is checked again by the row's own library function, one row at a
 // time, each in its own transaction with its audit row (eachRow()).
 const ITEMS = "Store.Items.ReadWrite" as const;
@@ -95,6 +97,14 @@ export const markPickedUpAction = staffAction(ORDERS, async (ctx, raw: unknown):
 export const undoPickedUpAction = staffAction(ORDERS, async (ctx, id: unknown): Promise<Done> => {
   if (!isUuid(id)) return NOT_FROM_PAGE;
   const r = await undoPickedUp(id, op(ctx, ORDERS));
+  if (r.ok) refreshOrders();
+  return r;
+});
+
+/** Sends the receipt of one order from the public shop again. */
+export const sendReceiptAgainAction = staffAction(ORDERS, async (ctx, id: unknown): Promise<Done> => {
+  if (!isUuid(id)) return NOT_FROM_PAGE;
+  const r = await sendReceiptAgain(id, op(ctx, ORDERS));
   if (r.ok) refreshOrders();
   return r;
 });

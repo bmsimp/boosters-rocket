@@ -13,15 +13,15 @@ import { sizeNamesOf } from "@/lib/store/size-names";
 type Done = { ok: true; message: string; status?: "waiting" | "attention" } | { ok: false; errors: string[] };
 type Row = { id: string; name: string };
 
-/** Show and Hide, the Store items table's bulk presses: each row is shown or hidden by its own press, and says so. */
-export function ShowHideBulk({ rows, show, hide }: { rows: Row[]; show: (ids: string[]) => Promise<BulkAnswer>; hide: (ids: string[]) => Promise<BulkAnswer> }) {
-  const names = (verb: string) => new Map(rows.map((r) => [r.id, { name: r.name, line: `${r.name}: ${verb}` }]));
+/** Show and Hide, the Store items table's bulk presses: each row is shown or hidden by its own press, and says so. `shopOpen`: the public shop is, so an item chosen for it goes in there too. */
+export function ShowHideBulk({ rows, shopOpen, show, hide }: { rows: (Row & { publicShop: boolean })[]; shopOpen: boolean; show: (ids: string[]) => Promise<BulkAnswer>; hide: (ids: string[]) => Promise<BulkAnswer> }) {
+  const names = (verb: string, inShop = "") => new Map(rows.map((r) => [r.id, { name: r.name, line: `${r.name}: ${verb}${shopOpen && r.publicShop ? inShop : ""}` }]));
   const n = (k: number) => `${k} ${k === 1 ? "item" : "items"}`;
   return (
     <>
-      <BulkAction rows={names("families see it in the store")} cap={PRESS_MAX} label={(k) => `Show ${n(k)}`} confirmLabel={(k) => `Show ${n(k)} to families`}
+      <BulkAction rows={names("families see it in the store", ", and anyone sees it in the public shop")} cap={PRESS_MAX} label={(k) => `Show ${n(k)}`} confirmLabel={(k) => `Show ${n(k)} to families`}
         busyLabel="Showing…" done="Shown" description="Families see them in the store at once, after the items already shown." act={show} />
-      <BulkAction rows={names("families no longer see it")} variant="outlined" cap={PRESS_MAX} label={(k) => `Hide ${n(k)}`} confirmLabel={(k) => `Hide ${n(k)} from families`}
+      <BulkAction rows={names("families no longer see it", ", and it leaves the public shop")} variant="outlined" cap={PRESS_MAX} label={(k) => `Hide ${n(k)}`} confirmLabel={(k) => `Hide ${n(k)} from families`}
         busyLabel="Hiding…" done="Hidden" description="Families stop seeing them in the store. What's already in a bag can't be checked out." act={hide} />
     </>
   );
@@ -158,13 +158,13 @@ export function Ungroup({ name, shown, empty, act }: { name: string; shown: bool
   );
 }
 
-/** Mark picked up, the Store orders table's bulk press. */
-export function PickedUpBulk({ rows, act }: { rows: Row[]; act: (ids: string[]) => Promise<BulkAnswer> }) {
+/** Mark picked up, the Store orders table's bulk press. `buyers`: some of the orders were bought in the public shop, by no family. */
+export function PickedUpBulk({ rows, buyers, act }: { rows: Row[]; buyers: boolean; act: (ids: string[]) => Promise<BulkAnswer> }) {
   const n = (k: number) => `${k} ${k === 1 ? "order" : "orders"}`;
   return (
     <BulkAction rows={new Map(rows.map((r) => [r.id, { name: r.name, line: `${r.name}: picked up now` }]))} cap={PRESS_MAX}
       label={(k) => `Mark ${n(k)} picked up`} confirmLabel={(k) => `Mark ${n(k)} picked up`} busyLabel="Marking…" done="Marked"
-      description="Families see them as picked up." act={act} />
+      description={buyers ? "Whoever ordered them sees them as picked up." : "Families see them as picked up."} act={act} />
   );
 }
 

@@ -569,7 +569,7 @@ describe("a family's staff page and Download orders", () => {
     expect(text).toContain("Paid in dimes");
     expect(text).toContain(order.slice(0, 8));
     const [row] = await audits("store.orders.downloaded");
-    expect(row!.after).toEqual({ show: "all", orders: 1, lines: 1 });
+    expect(row!.after).toEqual({ show: "all", soldTo: "everyone", orders: 1, lines: 1 });
     expect((await download("?show=waiting").then((r) => r.text())).split("\r\n").filter(Boolean).length).toBe(1); // the header alone
     expect(await db.select().from(storeOrder).where(and(eq(storeOrder.id, order), eq(storeOrder.state, "paid")))).toHaveLength(1);
   });

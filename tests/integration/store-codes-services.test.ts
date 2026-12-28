@@ -356,7 +356,7 @@ describe("on Stripe alone", () => {
 
   it("makes no page for an order whose total isn't its lines less its code, as one with shipping", async () => {
     const line = { optionSourceId: "price_TeeS", itemName: "Band T-shirt", optionName: "Youth S", quantity: 1, priceCents: 1800, forName: "The family" };
-    const made = await beginStripeCheckout({ reference: "0a0a0a0a-0000-4000-8000-000000000001", lines: [line], totalCents: 2300, shipCents: 500, discount: null, returnUrl: "http://localhost:3000/store" });
+    const made = await beginStripeCheckout({ reference: "0a0a0a0a-0000-4000-8000-000000000001", lines: [line], totalCents: 2300, shipCents: 500, discount: null, holdMs: null, returnUrl: "http://localhost:3000/store" });
     expect(made.ok).toBe(false);
     expect(stripe.sessions.size).toBe(0);
   });

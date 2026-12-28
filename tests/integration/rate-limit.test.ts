@@ -63,7 +63,7 @@ describe("database rate limits", () => {
     // registration night (spec §1 Rate limits). All in 15 minutes.
     const window = { windowMs: 15 * 60 * 1000 };
     const { contact_save_parent, form_open_parent, volunteer_checkin_parent, volunteer_signup_parent, email_request_parent, email_confirm_parent, staff_email_person, email_link_ip, email_link_token, stop_emails_ip, stop_emails_token, buyout_parent,
-      password_reask_parent, password_change_parent, signin_settings_parent, signin_reset_person, calendar_feed_token, calendar_feed_miss_ip, calendar_link_parent, absence_parent, store_check_parent, store_checkout_parent, store_code_parent, staff_passkey_ip, staff_link_ip, staff_link_token, staff_link_person, staff_password_ip, staff_password_email, staff_code_ip, staff_second_step, staff_prove_again, staff_signin_settings, staff_ask_ip, staff_ask_email, staff_reset_person, staff_back_in, guardian_ask_parent, dues_start_parent, dues_check_parent, account_trip_state,
+      password_reask_parent, password_change_parent, signin_settings_parent, signin_reset_person, calendar_feed_token, calendar_feed_miss_ip, calendar_link_parent, absence_parent, store_check_parent, store_checkout_parent, store_code_parent, shop_checkout_ip, shop_check_order, staff_passkey_ip, staff_link_ip, staff_link_token, staff_link_person, staff_password_ip, staff_password_email, staff_code_ip, staff_second_step, staff_prove_again, staff_signin_settings, staff_ask_ip, staff_ask_email, staff_reset_person, staff_back_in, guardian_ask_parent, dues_start_parent, dues_check_parent, account_trip_state,
       register_ask_ip, register_ask_email, register_ask_day, register_send_ip, register_send_token, outside_calendar_read, outside_calendar_reads_club, ...signIn } = RATE_LIMITS;
     // A parent asking for another guardian: five a day per person, never per family.
     expect(guardian_ask_parent).toEqual({ max: 5, windowMs: 24 * 60 * 60 * 1000 });
@@ -116,6 +116,9 @@ describe("database rate limits", () => {
     // in 15 minutes; a checkout may make a payment page there, 10 an hour.
     expect(store_check_parent).toEqual({ max: 30, ...window });
     expect(store_checkout_parent).toEqual({ max: 10, windowMs: 60 * 60 * 1000 });
+    // The public shop (src/lib/store/shop-checkout.ts and shop-order.ts): a buyer's checkouts, 5 an hour per IP address, and
+    // Check again on one order, as a family's.
+    expect({ shop_checkout_ip, shop_check_order }).toEqual({ shop_checkout_ip: { max: 5, windowMs: 60 * 60 * 1000 }, shop_check_order: { max: 30, ...window } });
     // Dues paid online (src/lib/dues/mine.ts), counted per person: a start may make a payment page, 10 an hour; Check
     // again and Cancel ask the payment service, 30 in 15 minutes.
     expect(dues_start_parent).toEqual({ max: 10, windowMs: 60 * 60 * 1000 });

@@ -6,6 +6,7 @@ import { writeAudit } from "@/lib/audit/log";
 import { formatMoney } from "@/lib/cents";
 import { orderWords } from "@/lib/store/rules";
 import { sentOrders } from "@/lib/store/sending";
+import { familyOf } from "@/lib/store/apply";
 import { orderToShip } from "@/lib/store/staff";
 import { PageAnswer } from "@/app/components/page-answer";
 import { Card, KeyValue, LinkButton, LocalTime, Notice, PageHeader, StatusBadge, type Tone } from "@/app/components/ui";
@@ -27,7 +28,7 @@ export default async function StaffStoreOrderPage({ params }: { params: Promise<
   const order = await orderToShip((await params).orderId);
   if (!order) notFound();
   await writeAudit({ actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, action: "store.order.read", permission: "Store.Orders.Read", targetType: "store_order", targetId: order.id,
-    after: { family: String(order.familyId) }, ip: ctx.ip });
+    after: familyOf(order), ip: ctx.ip });
   const sent = (await sentOrders([order.id])).get(order.id) ?? null;
   const w = orderWords(order.state, order.pickedUp, order.ship);
   const mayChange = can(ctx.effective, "Store.Orders.ReadWrite");
@@ -43,7 +44,7 @@ export default async function StaffStoreOrderPage({ params }: { params: Promise<
         : sent?.canUndo ? <UndoSent familyName={order.familyName} what={`${order.items}.`} emailed={sent.emailed} act={undoSentAction.bind(null, order.id)} />
         : order.state === "paid" && !sent ? <LinkButton href="/staff/store/orders?show=ship">See orders to ship</LinkButton> : undefined}>
         <KeyValue items={[
-          { key: "family", label: "Family", value: can(ctx.effective, "Roster.Read") ? <Link className="link-line" href={familyPage(order.familyId)}>{order.familyName}</Link> : order.familyName },
+          { key: "family", label: "Family", value: order.familyId !== null && can(ctx.effective, "Roster.Read") ? <Link className="link-line" href={familyPage(order.familyId)}>{order.familyName}</Link> : order.familyName },
           { key: "items", label: "Items", value: order.items },
           { key: "for", label: "For", value: order.forNames },
           order.discount && { key: "discount", label: "Discount", value: `${order.discount.words}, −${formatMoney(order.discount.cents)}` },

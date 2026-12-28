@@ -23,6 +23,7 @@ import { preparePushKeys } from "@/lib/push/keys";
 import { STORE_JOB, runStoreJob } from "@/lib/store/job";
 import { DUES_JOB, runDuesJob } from "@/lib/dues/job";
 import { DUES_MAIL_JOB, sendDuesPaidMail } from "@/lib/dues/paid-mail";
+import { RECEIPT_MAIL_JOB, sendReceipts } from "@/lib/store/receipt-mail";
 import { STORE_MAIL_JOB, sendOrderSentMail } from "@/lib/store/sent-mail";
 import { HEALTH_JOB, HEALTH_MARK, runHealthJob } from "@/lib/student-health/job";
 
@@ -179,6 +180,14 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
     if (d.sent + d.failed + d.retrying > 0) ran.push({ job: DUES_MAIL_JOB, ok: d.failed + d.retrying === 0 });
   } catch {
     ran.push({ job: DUES_MAIL_JOB, ok: false });
+  }
+  // Receipts for orders bought in the public shop (src/lib/store/receipt-mail.ts): a batch of what a payment queued, at
+  // each wake, while outgoing mail works, whether or not the shop is still open. Guarded the same way.
+  try {
+    const r = await sendReceipts();
+    if (r.sent + r.failed + r.retrying > 0) ran.push({ job: RECEIPT_MAIL_JOB, ok: r.failed + r.retrying === 0 });
+  } catch {
+    ran.push({ job: RECEIPT_MAIL_JOB, ok: false });
   }
   // Web Push (src/lib/push/queue.ts): a batch of the pushes the message posts and the reminders above queued, at each
   // wake, with its own backoff. It needs neither mail nor QuickBooks; in this wake's answer only when it tried something.

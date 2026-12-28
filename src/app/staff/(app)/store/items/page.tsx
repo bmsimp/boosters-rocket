@@ -186,7 +186,7 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
           {onRetired ? await retire.list({ q }) : items.length > 0 && listed.length === 0 ? <Notice tone="info">No item matches that.</Notice> : items.length === 0 ? <EmptyState title="No items yet.">{adds ? `Create one in ${books}, or read the items again.` : w.kind === "provider" ? `Items you add in ${w.plugin.name} show here within 15 minutes, hidden until you show them.` : w.kind === "portal" ? "Add the first one with Add an item." : "Items show here once they are added."}</EmptyState> : (
             <BulkSelect pageIds={listed.map((i) => i.id)} noun={{ one: "item", many: "items" }}
               actions={<>
-                <ShowHideBulk rows={listed.map((i) => ({ id: i.id, name: i.name }))} show={showItemsAction} hide={hideItemsAction} />
+                <ShowHideBulk rows={listed.map((i) => ({ id: i.id, name: i.name, publicShop: i.publicShop }))} shopOpen={shopOpen} show={showItemsAction} hide={hideItemsAction} />
                 {hasShop && <PublicShopBulk rows={listed.map((i) => ({ id: i.id, name: i.name, shown: i.shown }))} open={shopOpen} sell={sellInPublicShopAction} stop={stopPublicShopAction} />}
                 {ships && <ShippingBulk rows={listed.map((i) => ({ id: i.id, name: i.name, ships: i.ships }))} act={changeShippingAction} />}
                 {adds && <GroupBulk rows={listed.filter((i) => i.sizesAre === "source").map((i) => ({ id: i.id, name: i.name, shown: i.shown, photo: i.photoId !== null }))} books={books} act={groupItemsAction} />}

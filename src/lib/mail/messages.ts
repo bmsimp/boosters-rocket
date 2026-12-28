@@ -133,6 +133,9 @@ export const storeOrderSentMail = (b: Brand, to: string, o: { items: string[]; a
 
 /** To the guardian who paid dues online, once the payment is in: what it was for, the fee, the total and what is still left. Nothing about any other family. */
 export const duesPaymentPaidMail = (b: Brand, to: string, o: DuesPaidWords): MailMessage => renderEmail(T.duesPaymentPaid, b, to, o);
+/** To the address a buyer typed in the public shop, once their order is read back paid: its number, items, total, how to pick up and its own link. */
+export const shopReceiptMail = (b: Brand, to: string, o: { number: string; items: string[]; tax: { amount: string; added: boolean } | null; total: string; pickUp: string; link: string }): MailMessage =>
+  renderEmail(T.shopReceipt, b, to, o);
 
 /** Outgoing mail's test: not a template, since it proves the connection. */
 export function testMessage(b: Brand, to: string): MailMessage {
