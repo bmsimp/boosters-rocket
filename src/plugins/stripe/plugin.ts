@@ -40,6 +40,7 @@ export const stripe = {
     },
     "store.checkout": {
       begin: async (order) => (await import("@/plugins/stripe/checkout")).beginStripeCheckout(order),
+      ships: true,
     },
     "store.orders": {
       states: async (refs) => (await import("@/plugins/stripe/orders")).stripeStates(refs),

@@ -3,11 +3,12 @@
 // quantity, and the family's order page as where Stripe sends them back, paid or not. Stripe's hosted page takes the
 // card: no card data ever reaches the portal. Stripe is told the reference, the lines and the students' first names
 // ("For"), never a family's name or an email: the family types its own there. The Session's subtotal must be the
-// order's total, or it is closed again at once and the checkout refused, so a family never pays a price it wasn't shown.
+// order's items, and its shipping the order's (./shipping.ts), or it is closed again at once and the checkout refused, so a family never pays a price it wasn't shown.
 import "server-only";
 import type { StoreCheckoutAnswer, StoreCheckoutOrder } from "@/plugins/types";
 import { int, str, stripeCall, StripeError, STRIPE_ID } from "./api";
 import { stripeKey } from "./keys";
+import { shippingAsAsked, shippingFields, subtotalDue } from "./shipping";
 
 /** How long the payment page can be used: a little under Stripe's limit of a day, so it closes before the core's day is up. */
 const PAGE_MS = 23 * 3_600_000;
@@ -49,6 +50,7 @@ export async function beginStripeCheckout(order: StoreCheckoutOrder, now = Date.
         line_items: [...byPrice].map(([price, quantity]) => ({ price, quantity })),
         metadata: { portal_order: order.reference, for: forNames },
         payment_intent_data: { metadata: { portal_order: order.reference } },
+        ...shippingFields(order),
       },
     });
   } catch (e) {
@@ -56,12 +58,13 @@ export async function beginStripeCheckout(order: StoreCheckoutOrder, now = Date.
   }
   const id = str(s, "id"), url = str(s, "url");
   if (!id || !STRIPE_ID.session.test(id)) return { ok: false, words: SORRY };
-  const right = str(s, "client_reference_id") === order.reference && str(s, "currency") === "usd" && int(s, "amount_subtotal") === order.totalCents
+  const itemsRight = int(s, "amount_subtotal") === subtotalDue(order);
+  const right = str(s, "client_reference_id") === order.reference && str(s, "currency") === "usd" && itemsRight && shippingAsAsked(s, order)
     && str(s, "status") === "open" && isStripePage(url);
   if (!right) {
     // Never left open to be paid: a page that isn't the order's is closed at once.
     await stripeCall(key, "POST", `/v1/checkout/sessions/${id}/expire`).catch(() => {});
-    return { ok: false, words: int(s, "amount_subtotal") !== order.totalCents ? PRICES_MOVED : SORRY };
+    return { ok: false, words: itemsRight ? SORRY : PRICES_MOVED };
   }
   return { ok: true, url, providerRef: id };
 }

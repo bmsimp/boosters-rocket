@@ -28,6 +28,14 @@ export type SquareStub = {
   priceDrift: number;
   /** The tax a club set on an item in Square, by variation: its percent, and whether it is already in the price. Applied only to an order that asks for it. */
   taxes: Map<string, { percent: number; included?: boolean }>;
+  /** Answer a new link's order with these amounts of the shipping asked for, in cents: none, another, or one twice. */
+  shippingOverride: number[] | null;
+  /** Leave the tax asked for off the shipping, as if Square passed over it. */
+  dropShippingTax: boolean;
+  /** Square puts none of the catalog's taxes on the items, though the order asks: what naming a tax beside them might do. */
+  dropItemTax: boolean;
+  /** Refuse the catalog's second page: it can't be read whole. */
+  failSecondPage: boolean;
   /** A status every Square API request answers instead, once. */
   failNext: number | null;
   /** Run once before the seller is read back (/v2/merchants/me): something changing while a connect is under way. */
@@ -53,6 +61,14 @@ const variation = (id: string, itemId: string, name: string, cents: number, o: {
     track_inventory: o.track ?? false, sellable: true, stockable: true, location_overrides: o.overrides ?? [] },
 });
 
+type StubCharge = { uid: string; name?: string; amount_money: { amount: number; currency: string }; calculation_phase?: string; scope?: string; taxable?: boolean; applied_taxes?: { tax_uid: string }[] };
+
+/** A tax the club set up in Square, as its catalog holds one. */
+export const stubTax = (id: string, percentage: string, o: { enabled?: boolean; inclusive?: boolean; elsewhere?: boolean } = {}): Record<string, unknown> => ({
+  type: "TAX", id, version: 1, is_deleted: false, ...(o.elsewhere ? { present_at_all_locations: false, present_at_location_ids: ["LOTHER"] } : { present_at_all_locations: true }),
+  tax_data: { name: `Sales tax ${id}`, calculation_phase: "TAX_SUBTOTAL_PHASE", inclusion_type: o.inclusive ? "INCLUSIVE" : "ADDITIVE", percentage, applies_to_custom_amounts: true, enabled: o.enabled ?? true },
+});
+
 /** A small seller's catalog: a shirt in two sizes (one tracked), a cap Square doesn't count, and items the plugin must pass over. */
 export function stubCatalog(): Record<string, unknown>[] {
   return [
@@ -74,11 +90,12 @@ export function stubCatalog(): Record<string, unknown>[] {
 export async function startSquareStub(): Promise<SquareStub> {
   let n = 0;
   const stub = {
-    calls: [], merchant: {}, locations: [], objects: [], counts: [], orders: new Map(), payments: new Map(), links: new Map(), taxes: new Map(), priceDrift: 0, failNext: null, codes: new Set(),
+    calls: [], merchant: {}, locations: [], objects: [], counts: [], orders: new Map(), payments: new Map(), links: new Map(), taxes: new Map(), priceDrift: 0, failNext: null, shippingOverride: null, dropShippingTax: false, dropItemTax: false, failSecondPage: false, codes: new Set(),
     relay: { publicKey: null, issued: new Map(), started: [] },
   } as unknown as SquareStub;
   const fill = () => {
     stub.taxes = new Map();
+    stub.shippingOverride = null; stub.dropShippingTax = false; stub.dropItemTax = false; stub.failSecondPage = false;
     stub.calls = [];
     stub.merchant = { id: STUB_MERCHANT, business_name: "FZN Band Boosters", country: "US", language_code: "en-US", currency: "USD", status: "ACTIVE", main_location_id: STUB_LOCATION };
     stub.locations = [
@@ -107,6 +124,17 @@ export async function startSquareStub(): Promise<SquareStub> {
       if (v.id === variationId) return v.item_variation_data.price_money?.amount ?? null;
     }
     return null;
+  };
+
+  /** A tax of the catalog, by its id, while it is enabled. */
+  const taxObject = (id: string) => {
+    const t = stub.objects.find((o) => o.type === "TAX" && o.id === id)?.tax_data as { percentage: string; inclusion_type: string; enabled: boolean } | undefined;
+    return t?.enabled ? t : undefined;
+  };
+  /** The enabled taxes on the item a variation is of: what `auto_apply_taxes` puts on its line. */
+  const taxIdsOf = (variationId: string): string[] => {
+    const item = stub.objects.map((o) => o.item_data as { variations?: { id: string }[]; tax_ids?: string[]; is_taxable?: boolean } | undefined).find((d) => d?.variations?.some((v) => v.id === variationId));
+    return item?.is_taxable === false ? [] : (item?.tax_ids ?? []).filter((id) => taxObject(id));
   };
 
   const server: Server = createServer((req, res) => {
@@ -140,8 +168,11 @@ export async function startSquareStub(): Promise<SquareStub> {
       if (p === "/v2/catalog/list") {
         // Two pages, as Square pages a longer catalog.
         const second = url.searchParams.get("cursor") === "page-2";
-        const half = Math.ceil(stub.objects.length / 2);
-        return json(200, second ? { objects: stub.objects.slice(half) } : { objects: stub.objects.slice(0, half), cursor: "page-2" });
+        if (second && stub.failSecondPage) return json(500, { errors: [{ category: "API_ERROR", code: "INTERNAL_SERVER_ERROR" }] });
+        const types = (url.searchParams.get("types") ?? "").split(",");
+        const asked = stub.objects.filter((o) => types.includes(String(o.type)));
+        const half = Math.ceil(asked.length / 2);
+        return json(200, second ? { objects: asked.slice(half) } : { objects: asked.slice(0, half), cursor: "page-2" });
       }
       if (p === "/v2/inventory/counts/batch-retrieve") {
         const ids = (b.catalog_object_ids as string[]) ?? [];
@@ -150,19 +181,55 @@ export async function startSquareStub(): Promise<SquareStub> {
       if (p === "/v2/online-checkout/payment-links" && req.method === "POST") {
         const key = String(b.idempotency_key);
         const again = [...stub.links.values()].find((l) => l.key === key);
-        const o = b.order as { location_id: string; reference_id: string; line_items: { catalog_object_id: string; quantity: string; note?: string }[]; pricing_options?: { auto_apply_taxes?: boolean } };
+        const o = b.order as { location_id: string; reference_id: string; line_items: { catalog_object_id: string; quantity: string; note?: string }[]; pricing_options?: { auto_apply_taxes?: boolean };
+          service_charges?: StubCharge[]; taxes?: { uid: string; catalog_object_id: string; scope: string }[] };
+        const namedTaxes = o.taxes ?? [];
+        // As Square's reference has it: a charge has an amount or a percent, one before tax is at the order's level, and a tax named is one the order lists.
+        const badCharge = (c: StubCharge) => !c.name || !Number.isInteger(c.amount_money?.amount) || !c.calculation_phase || (c.calculation_phase === "SUBTOTAL_PHASE" && c.scope === "LINE_ITEM")
+          || (c.applied_taxes ?? []).some((t) => !namedTaxes.some((x) => x.uid === t.tax_uid));
+        if ((o.service_charges ?? []).some(badCharge) || namedTaxes.some((t) => !taxObject(t.catalog_object_id))) return json(400, { errors: [{ category: "INVALID_REQUEST_ERROR", code: "BAD_REQUEST" }] });
         const orderId = again?.orderId ?? `SQORDER${++n}`;
         if (!again) {
           const lines = o.line_items.map((l, i) => ({ uid: `L${i}`, catalog_object_id: l.catalog_object_id, quantity: l.quantity, note: l.note, base_price_money: { amount: (priceOf(l.catalog_object_id) ?? 0) + stub.priceDrift, currency: "USD" } }));
           // As Square's guide to orders has it: the catalog's taxes, only when the order asks. That a payment link does the
           // same is for a sandbox order to show (docs/runbooks/before-the-first-family.md, part 9): no test here proves it.
           let sum = 0, added = 0, tax = 0;
+          const auto = o.pricing_options?.auto_apply_taxes === true;
+          // The order's own list of taxes: those it named, and the catalog's that Square applied by itself.
+          const taxes: Record<string, unknown>[] = namedTaxes.map((t) => ({ ...t }));
+          const everywhere = namedTaxes.filter((t) => t.scope === "ORDER");
+          /** Taxes one line or charge with the catalog's own, by their uids in the order, and says so on it. */
+          const taxed = (cost: number, uids: string[]) => {
+            let total = 0;
+            const applied_taxes = uids.map((tax_uid) => {
+              const t = taxObject(String(taxes.find((x) => x.uid === tax_uid)!.catalog_object_id))!, percent = Number(t.percentage), included = t.inclusion_type === "INCLUSIVE";
+              const part = included ? Math.round(cost - cost / (1 + percent / 100)) : Math.round((cost * percent) / 100);
+              total += part; if (!included) added += part;
+              return { tax_uid, applied_money: { amount: part, currency: "USD" } };
+            });
+            tax += total;
+            return { total, applied_taxes };
+          };
           for (const l of lines) {
-            const cost = l.base_price_money.amount * Number(l.quantity), t = o.pricing_options?.auto_apply_taxes === true ? stub.taxes.get(l.catalog_object_id) : undefined;
+            const cost = l.base_price_money.amount * Number(l.quantity), t = auto ? stub.taxes.get(l.catalog_object_id) : undefined;
             const part = !t ? 0 : t.included ? Math.round(cost - cost / (1 + t.percent / 100)) : Math.round((cost * t.percent) / 100);
             sum += cost; tax += part; if (!t?.included) added += part;
+            const own = auto && !stub.dropItemTax ? taxIdsOf(l.catalog_object_id) : [];
+            for (const id of own) if (!taxes.some((x) => x.uid === `auto-${id}`)) taxes.push({ uid: `auto-${id}`, catalog_object_id: id, scope: "LINE_ITEM", auto_applied: true });
+            const uids = [...own.map((id) => `auto-${id}`), ...everywhere.map((x) => x.uid)];
+            if (uids.length) Object.assign(l, { applied_taxes: taxed(cost, uids).applied_taxes });
           }
+          // A charge is taxed only by a tax it names, or by one of the whole order's when it may be taxed.
+          const asked = o.service_charges ?? [];
+          const service_charges = (stub.shippingOverride && asked[0] ? stub.shippingOverride.map((amount, i) => ({ ...asked[0]!, uid: `${asked[0]!.uid}${i || ""}`, amount_money: { amount, currency: "USD" } })) : asked).map((c) => {
+            const uids = stub.dropShippingTax ? [] : [...(c.applied_taxes ?? []).map((x) => x.tax_uid), ...(c.taxable ? everywhere.map((x) => x.uid) : [])];
+            const t = taxed(c.amount_money.amount, uids);
+            sum += c.amount_money.amount;
+            return { ...c, type: "CUSTOM", applied_money: c.amount_money, total_tax_money: { amount: t.total, currency: "USD" }, applied_taxes: t.applied_taxes };
+          });
           stub.orders.set(orderId, { id: orderId, location_id: o.location_id, reference_id: o.reference_id, state: "OPEN", line_items: lines, source: { name: "Boosters Rocket" },
+            ...(taxes.length ? { taxes } : {}), ...(service_charges.length ? { service_charges } : {}),
+            total_service_charge_money: { amount: service_charges.reduce((x, c) => x + c.amount_money.amount, 0), currency: "USD" },
             total_tax_money: { amount: tax, currency: "USD" }, total_money: { amount: sum + added, currency: "USD" } });
           stub.links.set(`LINK${n}`, { id: `LINK${n}`, orderId, key });
         }

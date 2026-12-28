@@ -123,7 +123,7 @@ export async function seedTwoFamilyStore(a: { familyId: AppFamilyId; parentId: s
  */
 export type TestStore = {
   plugin: Plugin;
-  /** Whether it can charge for shipping, as no installed plugin says yet. */
+  /** Whether it can charge for shipping. */
   ships: boolean;
   /** Whether its page may add sales tax. */
   taxes: boolean;

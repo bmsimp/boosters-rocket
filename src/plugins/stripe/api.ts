@@ -9,8 +9,8 @@ import { stripeApiBase } from "./api-base";
 export const STRIPE_VERSION = "2024-06-20";
 const TIMEOUT_MS = 15_000;
 
-/** Why a call failed, in a word of ours: the key refused, not allowed, no such thing, refused as asked, busy, no answer, an answer we can't read. */
-export type StripeFail = "unauthorized" | "permission" | "not_found" | "refused" | "busy" | "unreachable" | "unreadable";
+/** Why a call failed, in a word of ours: Stripe not connected, the key refused, not allowed, no such thing, refused as asked, busy, no answer, an answer we can't read. */
+export type StripeFail = "not_connected" | "unauthorized" | "permission" | "not_found" | "refused" | "busy" | "unreachable" | "unreadable";
 export class StripeError extends Error {
   constructor(readonly code: StripeFail) { super(`Stripe: ${code}`); }
 }

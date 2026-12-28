@@ -103,7 +103,8 @@ export async function changeAddress(orderId: string, typed: ShipAddress, op: Sta
     if (!o || !row) return { ok: false as const, errors: [NOT_TO_SEND] };
     const was = asAddress(row), changed = ADDRESS_FIELDS.filter((f) => was[f] !== to[f]);
     if (changed.length === 0) return { ok: true as const, message: "Nothing changed." };
-    await tx.update(storeOrderAddress).set({ ...to, line2: to.line2 || null, updatedAt: new Date() }).where(eq(storeOrderAddress.orderId, o.id));
+    // A failed query's error names its values, and an error reaches the server's log: an address never does.
+    await tx.update(storeOrderAddress).set({ ...to, line2: to.line2 || null, updatedAt: new Date() }).where(eq(storeOrderAddress.orderId, o.id)).catch(() => { throw new Error("A store order's address could not be saved"); });
     await writeAudit({ actor: op.actor, action: "store.order.address_changed", permission: op.permission, targetType: "store_order", targetId: o.id, after: { family: String(o.familyId), changed }, ip: op.ip }, tx);
     return { ok: true as const, message: "Address changed. What the family paid for shipping stays the same." };
   });

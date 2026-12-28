@@ -13,10 +13,11 @@ import { StripeError } from "./api";
 /** The labels the two secrets are sealed under: one may never be opened as the other. */
 export const STRIPE_AAD = { key: "stripe:key", webhook: "stripe:webhook" } as const;
 
-/** The account's key, opened to call Stripe. Throws `unauthorized` while nothing is connected, or the key can't be opened. */
+/** The account's key, opened to call Stripe. Throws `not_connected` while nothing is, and `unauthorized` when the key can't be opened. */
 export async function stripeKey(): Promise<{ key: string; livemode: boolean; accountId: string }> {
   const [c] = await db.select().from(stripeConnection);
-  if (!c?.way || !c.keyCiphertext || !c.keyKeyId || !c.accountId || c.livemode === null) throw new StripeError("unauthorized");
+  if (!c?.way) throw new StripeError("not_connected");
+  if (!c.keyCiphertext || !c.keyKeyId || !c.accountId || c.livemode === null) throw new StripeError("unauthorized");
   try {
     return { key: secretBox().open({ ciphertext: c.keyCiphertext, keyId: c.keyKeyId }, STRIPE_AAD.key), livemode: c.livemode, accountId: c.accountId };
   } catch {
