@@ -1,7 +1,7 @@
 "use client";
 import { ActionOutcome, Notice } from "@/app/components/notice";
 import { startTransition, useActionState, useState, type ReactNode } from "react";
-import { Button, ChoiceGroup, ConfirmDialog, LinkButton, type Confirmed } from "@/app/components/ui";
+import { Button, ChoiceGroup, ConfirmDialog, type Confirmed, LinkButton } from "@/app/components/ui";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import type { MembershipShape, TypeRow } from "@/plugins/quickbooks/books/shape";
 import type { ShapePreview } from "@/plugins/quickbooks/books/queries";
@@ -138,7 +138,7 @@ export function ShapeForm({ types, shape, preview, save }: {
         </div>
       )}
       {saved && !saved.ok && <Errors errors={saved.errors} />}
-      {saved?.ok && <Notice tone="done">Saved. {saved.refreshed ? "The roster was read again with this shape." : "The roster couldn't be read again just now; it will be on the next refresh."} <a href="/staff/settings/quickbooks">Back to QuickBooks settings</a></Notice>}
+      {saved?.ok && <Notice tone="done">Saved. {saved.refreshed ? "The roster was read again with this shape." : "The roster couldn't be read again just now; it will be on the next refresh."} <LinkButton plain variant="outlined" size="sm" href="/staff/settings/quickbooks">Back to QuickBooks settings</LinkButton></Notice>}
       <div className="row-actions">
         <button type="button" className="btn btn-outlined" disabled={previewing || saving} onClick={() => startTransition(() => runPreview(choice))}>{previewing ? "Counting…" : "Preview"}</button>
         <button type="button" className="btn" disabled={previewing || saving} onClick={() => startTransition(() => runSave(choice))}>{saving ? "Saving…" : "Save this shape"}</button>

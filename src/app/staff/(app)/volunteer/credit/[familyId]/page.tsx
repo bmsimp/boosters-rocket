@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { familyRecordAt } from "@/lib/families/address";
 import { requireStaffPage } from "@/lib/guards";
@@ -9,7 +8,7 @@ import { CalendarDate } from "@/app/components/calendar-date";
 import { LocalTime } from "@/app/components/local-time";
 import { DataTable, type Column } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
-import { ConfirmDialog } from "@/app/components/ui";
+import { ConfirmDialog, PageHeader } from "@/app/components/ui";
 import { OutsideCreditForm } from "../../forms";
 import { addOutsideCreditAction, removeCreditAction } from "../actions";
 
@@ -64,8 +63,7 @@ export default async function FamilyCreditPage({ params }: { params: Promise<{ f
     label: `${r.title} (${r.amount === null ? "no amount set" : amountWords(r.unit, r.amount)}, ${r.appliesTo === "family" ? "the family" : "each student"})` }));
   return (
     <main className="wrap single">
-      <h1 className="page-title">{family.name}</h1>
-      <p className="lede">Volunteer credit. <Link href="/staff/volunteer/credit">All families</Link></p>
+      <PageHeader title={family.name} back={{ href: "/staff/volunteer/credit", label: "All families" }} lede="Volunteer credit." />
 
       <section className="box" aria-labelledby="asks-h"><h2 id="asks-h">What the club asks this season</h2>
         {detail.requirements.length === 0 ? <Notice tone="info" live="none">The current season asks no volunteering of this family.</Notice> : (

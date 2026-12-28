@@ -93,7 +93,7 @@ export function TakeBack({ out, justBack, start, takeBack, undo }: {
         {justBack.length === 0 ? <p>Nothing yet.</p> : (
           <List label="Just taken back">
             {justBack.map((r) => <ListRow key={`${r.moment} ${r.loanId}`} meta={[r.student, r.undo ? null : "Changed since, so it can't be undone"]}
-              title={<span className="lent-links">{r.pieces.map((p) => <Link key={p.id} className="link-line" href={`/staff/lent/pieces/${p.id}`}>{p.item} {p.number}</Link>)}</span>}
+              title={<span className="lent-links">{r.pieces.map((p) => <Link key={p.id} href={`/staff/lent/pieces/${p.id}`}>{p.item} {p.number}</Link>)}</span>}
               action={r.undo ? <Button variant="tonal" size="sm" busy={pending && busy === r.moment} onClick={() => pressUndo(r)}>Undo<span className="visually-hidden"> taking back {piecesListed(r.pieces)} from {r.student}</span></Button> : undefined} />)}
           </List>
         )}

@@ -161,7 +161,7 @@ describe("Home: the season ruler and the current step's requirements", () => {
     expect(html).toMatch(/<li aria-current="step"><span class="track" aria-hidden="true"><\/span><span class="n">2<\/span><span class="label">Uniforms<\/span><span class="visually-hidden">, current step<\/span>/);
     // Barnaby still has the fitting to do; Briseis has finished the step. The dots are decoration, hidden from a screen reader.
     expect(html).toContain(`<span class="on-set" aria-hidden="true"><i title="Barnaby has more to do">B</i><i class="done" title="Briseis is done">B</i></span>`);
-    expect(html).toContain(`<a href="/season">See the whole season</a>`);
+    expect(html).toContain(`<a class="btn btn-outlined btn-sm" href="/season">See the whole season</a>`);
     expect(html.indexOf(`class="season"`)).toBeLessThan(html.indexOf("<main"));
 
     // The same facts in words, under each student.

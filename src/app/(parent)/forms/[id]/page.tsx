@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { parentLayoutCtx, requireParentPage } from "@/lib/guards";
 import { CONSENT_TEXT } from "@/lib/forms/consent";
@@ -14,6 +13,7 @@ import { StateWords } from "../../../components/state-words";
 import { LinkButton } from "../../../components/ui/button";
 import { FormChanges, FormWords, SignHere, SignedAnswer } from "./sign-here";
 import { AgreeButton, FinishingNote, SigningFrame, StartAgainButton } from "./signing";
+import { PageHeader } from "@/app/components/ui";
 
 /**
  * The page's title is the form's own name, what a screen reader says on arriving. It is found as the page finds it,
@@ -72,8 +72,8 @@ export default async function FormPage({ params }: { params: Promise<{ id: strin
   const others = view.signers.filter((s) => !s.signed && !s.you).map((s) => s.name);
   return (
     <main className="wrap single forms-page">
-      <h1 className="page-title">{form.line.title}</h1>
-      <p className="lede">{form.subject.who === "student" ? <>For {form.subject.name}</> : <>For your family, {form.subject.name}</>} · {form.stepName} · <Link href="/forms">Back to Forms</Link></p>
+      <PageHeader title={form.line.title} back={{ href: "/forms", label: "Back to Forms" }}
+        lede={<>{form.subject.who === "student" ? <>For {form.subject.name}</> : <>For your family, {form.subject.name}</>} · {form.stepName}</>} />
 
       <FormChanges>
       <section className="box" aria-labelledby="form-h">

@@ -8,6 +8,7 @@ export { StatusIcon } from "./status-icon";
 export { Badge, StatusBadge } from "./badge";
 export { StatusDot } from "./status-dot";
 export { Button, LinkButton, buttonClass, type ButtonVariant, type ButtonSize } from "./button";
+export { BackButton } from "./back-button";
 export { Card } from "./card";
 export { List, ListRow, ListSubRow, ListTotal } from "./list";
 export { PageHeader } from "./page-header";

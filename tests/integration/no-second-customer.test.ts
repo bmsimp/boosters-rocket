@@ -415,7 +415,7 @@ describe("the family's pages after an unlink", () => {
     expect(textOf(lede)).toBe(`${LEDE} Link it again on Accounting links.`);
     expect(lede).toContain('href="/staff/links"');
     // The way back is the page header's, above the title.
-    expect(html).toMatch(/<p class="page-back"><a href="\/staff\/roster">.*Back to the roster<\/a><\/p>/);
+    expect(html).toMatch(/<p class="page-back"><a class="btn btn-text" href="\/staff\/roster">.*Back to the roster<\/a><\/p>/);
     expect(html).not.toContain('id="create-link-h"');
     expect(html).not.toMatch(/<button[^>]*>Create in QuickBooks and link<\/button>/);
     expect(textOf(sectionOf(html, "portal-changes-h"))).toContain("This family isn't linked to QuickBooks, so changes are saved here only");

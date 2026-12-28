@@ -1,12 +1,11 @@
 "use client";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { safely } from "@/app/components/action-error";
 import { offerDevice, type OfferDevice } from "@/app/components/pwa/install-platform";
 import { PASSKEY_OFFER_COPY as WORDS } from "@/lib/parents/passkey-offer-copy";
 import { SIGNIN_SETTINGS_COPY as COPY } from "@/lib/parents/signin-settings-copy";
 import { BackupCodesShown, addPasskeyHere } from "./family/sign-in/passkey-add";
-import { Notice } from "../components/ui";
+import { LinkButton, Notice } from "../components/ui";
 import { passkeysAddIn } from "./family/sign-in/passkey-adding";
 import { declinePasskeyOfferAction } from "./passkey-offer-actions";
 
@@ -70,7 +69,7 @@ export function PasskeyOffer({ portalOrigin }: { portalOrigin: string }) {
     return (
       <div className="passkey-offer passkey-offer-said" data-passkey-offer="said">
         <Notice tone="done" ref={said} tabIndex={-1}>{declined.message}</Notice>
-        {declined.last && <p><Link className="link-line" href="/family/sign-in">{WORDS.signInSettings}</Link></p>}
+        {declined.last && <p><LinkButton variant="outlined" href="/family/sign-in">{WORDS.signInSettings}</LinkButton></p>}
       </div>
     );
   }
@@ -102,7 +101,7 @@ export function PasskeyOffer({ portalOrigin }: { portalOrigin: string }) {
           {errors && (
             <div ref={refused} tabIndex={-1}>
               <Errors errors={errors} />
-              {toSettings && <p><Link className="link-line" href="/family/sign-in">{WORDS.signInSettings}</Link></p>}
+              {toSettings && <p><LinkButton variant="outlined" href="/family/sign-in">{WORDS.signInSettings}</LinkButton></p>}
             </div>
           )}
         </>

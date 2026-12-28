@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { CalendarItem } from "@/lib/calendar/my-calendar";
 import { timeWords } from "@/lib/calendar/rules";
 import { clockWords, daysAfter } from "@/lib/volunteer/clock";
@@ -6,6 +5,7 @@ import { List, ListRow } from "../../components/ui/list";
 import { SectionLabel } from "../../components/ui/section-label";
 import { StatusBadge } from "../../components/ui/badge";
 import { badgeOf, hrefOf, metaOf } from "./items";
+import { LinkButton } from "@/app/components/ui";
 
 /** A day in words for Home: "Today", "Tomorrow", else "Saturday, December 5" (the club's date, the same for every reader). */
 export function dayWords(day: string, today: string): string {
@@ -48,7 +48,7 @@ export function HomeComingUp({ items, today }: { items: CalendarItem[]; today: s
           );
         }) : <ListRow title="Nothing coming up in the next eight weeks." />}
       </List>
-      <p><Link className="link-line" href="/calendar">See the whole calendar</Link></p>
+      <p><LinkButton variant="outlined" href="/calendar">See the whole calendar</LinkButton></p>
     </section>
   );
 }

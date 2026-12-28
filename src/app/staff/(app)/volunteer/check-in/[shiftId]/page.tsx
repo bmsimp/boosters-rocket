@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { env } from "@/env";
 import { requireStaffPage } from "@/lib/guards";
@@ -6,7 +5,7 @@ import { isUuid } from "@/lib/seasons/ids";
 import { checkInAddress } from "@/lib/volunteer/check-in";
 import { checkInSheet } from "@/lib/volunteer/staff-credit";
 import { renewCheckInCodeAction } from "../../actions";
-import { ConfirmDialog } from "@/app/components/ui";
+import { BackButton, ConfirmDialog } from "@/app/components/ui";
 import { QrCode } from "../../qr-code";
 
 export const metadata = { title: "Check-in code" };
@@ -25,6 +24,7 @@ export default async function CheckInSheetPage({ params }: { params: Promise<{ s
   const address = checkInAddress(env.APP_URL, sheet.code);
   return (
     <main className="wrap single checkin-sheet">
+      <BackButton href={`/staff/volunteer/${sheet.eventId}`} label="Back to the event" />
       <section className="box" aria-labelledby="sheet-h">
         <h1 id="sheet-h" className="page-title">Check in: {sheet.event}</h1>
         <p className="lede">{sheet.dateWords}, {sheet.timeWords}{sheet.role ? `, ${sheet.role}` : ""} · {sheet.location}</p>
@@ -38,7 +38,6 @@ export default async function CheckInSheetPage({ params }: { params: Promise<{ s
       <section className="box checkin-tools" aria-labelledby="tools-h"><h2 id="tools-h">This code</h2>
         <p>Print this page, or show it on a screen at the event. If the code has been shared where it shouldn&apos;t be, make a new one: the old one stops working at once, and credit already earned stays.</p>
         <ConfirmDialog label="Make a new code" variant="outlined" busyLabel="Making a new code…" consequence="The code already printed or shown stops working." act={renewCheckInCodeAction.bind(null, sheet.shiftId)} />
-        <p className="help"><Link className="link-line" href={`/staff/volunteer/${sheet.eventId}`}>Back to the event</Link></p>
       </section>
     </main>
   );

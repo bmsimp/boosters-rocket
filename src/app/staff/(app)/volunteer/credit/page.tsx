@@ -5,6 +5,7 @@ import { DataTable } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
 import { ComingSoonLine } from "../../coming-soon-line";
 import { familyCreditPage } from "@/app/staff/(app)/family-pages";
+import { PageHeader } from "@/app/components/ui";
 
 export const metadata = { title: "Volunteer credit" };
 export const dynamic = "force-dynamic";
@@ -19,8 +20,8 @@ export default async function VolunteerCreditPage() {
   const families = await creditFamilies();
   return (
     <main className="wrap single">
-      <h1 className="page-title">Volunteer credit</h1>
-      <p className="lede">Each family&apos;s volunteering credit. Open a family to see how it counts, or to credit help given elsewhere. <Link href="/staff/volunteer">Back to Volunteer</Link></p>
+      <PageHeader title="Volunteer credit"
+        lede={<>Each family&apos;s volunteering credit. Open a family to see how it counts, or to credit help given elsewhere.</>} />
       <ComingSoonLine part="volunteering" />
       <section className="box" aria-labelledby="families-h"><h2 id="families-h">Families</h2>
         {families.length === 0 ? <Notice tone="info" live="none">There are no active families on the roster.</Notice> : (

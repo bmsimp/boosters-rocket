@@ -17,7 +17,7 @@ import { familyPages } from "./family-records";
 // disk (src/app/staff/(app)), so a new one fails here until it has a way in below. Each must fit its width without the
 // page scrolling sideways (a wide table scrolls inside its own region, or stacks), every control on it must have a name
 // a screen reader can say, and every link that stands alone on its line, every table's link and every disclosure's
-// summary must be a 48px tap target (AGENTS.md, UI: .link-line). Pages whose address holds an id the seed doesn't fix
+// summary must be a 48px tap target (AGENTS.md, UI). Pages whose address holds an id the seed doesn't fix
 // are reached by the first link to one, from the page that lists them; a family's pages, addressed by the app's own
 // family record, by that record's id read from the seed (./family-records.ts). Nothing here changes data.
 /**
@@ -141,7 +141,7 @@ function shortTargets(main: Element) {
     return false;
   };
   // A link is in a sentence when the block it sits in has words of its own, beside its links: a line of links
-  // ("Next: welcome emails · Back to Parent sign-ins") is links alone, each a target of its own.
+  // ("One · Another") is links alone, each a target of its own.
   const alone = (a: HTMLElement) => {
     if (getComputedStyle(a).display !== "inline") return true; // a block, flex or inline-flex link is a box of its own
     let block: Element | null = a.parentElement;

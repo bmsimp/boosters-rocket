@@ -82,7 +82,7 @@ test.describe("signed in", () => {
     await expect(page.getByRole("main")).not.toContainText(/Second Family|Wolfgang/);
     await noSidewaysScroll(page);
 
-    const back = edit.getByRole("link", { name: "Back to Family" });
+    const back = page.getByRole("main").getByRole("link", { name: "Back to Family" });
     expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(48);
     await back.click();
     await expect(page).toHaveURL(/\/family$/);

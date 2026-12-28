@@ -59,7 +59,7 @@ describe("the page where a parent changes their phone and address", () => {
     for (const { name, label, max } of CONTACT_FIELDS) { expect(html).toContain(`<label class="field-label" for="contact-${name}">${label}`); expect(html).toContain(`maxLength="${max}"`); }
     expect(html).toContain("Address line 2 (optional)");
     expect(html).toContain(">Save my details</button>");
-    expect(html).toContain(`<a class="btn btn-outlined" href="/family">Back to Family</a>`);
+    expect(html).toMatch(/<p class="page-back"><a class="btn btn-text" href="\/family"><svg.*?<\/svg>Back to Family<\/a><\/p>/);
     expect(html).not.toContain("512-555-0777"); // the cache's number
     // Whose details they are stays on the server: no id is in the page, and nothing of the other family.
     expect([...html.matchAll(/<input [^>]*>/g)].map((m) => /name="([^"]*)"/.exec(m[0])?.[1])).toEqual(CONTACT_FIELDS.map((f) => f.name));

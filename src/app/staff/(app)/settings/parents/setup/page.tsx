@@ -1,4 +1,4 @@
-import { ConfirmDialog, LinkButton } from "@/app/components/ui";
+import { BackButton, ConfirmDialog, LinkButton } from "@/app/components/ui";
 import { Notice } from "@/app/components/notice";
 import { requireStaffPage } from "@/lib/guards";
 import { factorCounts, LEVEL_UNREADABLE, missingForSignins, signinCounts, type FactorCounts } from "@/lib/parents/switches";
@@ -60,7 +60,7 @@ export default async function ParentSetupPage({ searchParams }: { searchParams: 
   const factors = step === "level" ? await factorCounts() : null;
   return (
     <main className="wrap single">
-      <p className="back-to-settings"><a href="/staff/settings/parents">Back to Parent sign-ins</a></p>
+      <BackButton plain href="/staff/settings/parents" label="Back to Parent sign-ins" />
       <h1 className="page-title">Set up parent sign-ins</h1>
       <ol className="setup-progress">{STEPS.map((s) => <li key={s.step} aria-current={s.step === step ? "step" : undefined}><a href={`${SETUP}?step=${s.step}`}>{s.label}</a></li>)}</ol>
 
@@ -81,7 +81,7 @@ export default async function ParentSetupPage({ searchParams }: { searchParams: 
               <SwitchButton label="Switch parent sign-ins on" pendingLabel="Switching on…" act={setSigninsAction.bind(null, true)} />
             </>
           )}
-          <p className="box-foot"><LinkButton href={`${SETUP}?step=welcome`}>Next: welcome emails</LinkButton> <a className="link-line" href="/staff/settings/parents">Back to Parent sign-ins</a></p>
+          <p className="box-foot"><LinkButton href={`${SETUP}?step=welcome`}>Next: welcome emails</LinkButton></p>
         </section>
       )}
 
@@ -98,7 +98,7 @@ export default async function ParentSetupPage({ searchParams }: { searchParams: 
           {settings.welcome ? <SwitchButton quiet label="Switch welcome emails off" pendingLabel="Switching off…" act={setWelcomeAction.bind(null, false)} />
             : !settings.signin ? <Notice tone="info">Switch parent sign-ins on first (step 1).</Notice>
             : <SwitchButton label="Switch welcome emails on" pendingLabel="Switching on…" act={setWelcomeAction.bind(null, true)} />}
-          <p className="box-foot"><LinkButton href={`${SETUP}?step=level`}>Next: sign-in level</LinkButton> <a className="link-line" href="/staff/settings/parents">Back to Parent sign-ins</a></p>
+          <p className="box-foot"><LinkButton href={`${SETUP}?step=level`}>Next: sign-in level</LinkButton></p>
         </section>
       )}
 
@@ -121,7 +121,6 @@ export default async function ParentSetupPage({ searchParams }: { searchParams: 
                 act={setLevelAction.bind(null, "standard", null)} />
             )}
           </div>
-          <p className="box-foot"><a className="link-line" href="/staff/settings/parents">Back to Parent sign-ins</a></p>
         </section>
       )}
     </main>

@@ -5,6 +5,7 @@ import { dueState } from "@/lib/due";
 import { CalendarDate } from "../components/calendar-date";
 import { StateWords } from "../components/state-words";
 import { StepIndicator } from "../components/ui/step-indicator";
+import { LinkButton } from "@/app/components/ui";
 
 /**
  * The season as a parent sees it: the ruler on Home, and each requirement's progress in words. Server components.
@@ -41,7 +42,7 @@ export function SeasonRuler({ season }: { season: MySeason }) {
             ? <>Step {currentIndex! + 1} of {steps.length}<span className="current-name">: {current.name}</span></>
             : nothingAsked ? <>Nothing to do yet</>
             : steps.length === 1 ? <>The one step is done</> : <>All {steps.length} steps done</>}</b></p>
-          <a href="/season">See the whole season</a>
+          <LinkButton plain variant="outlined" size="sm" href="/season">See the whole season</LinkButton>
         </div>
         <StepIndicator steps={steps.map((step, i) => {
           const isCurrent = i === currentIndex;
@@ -136,7 +137,7 @@ export function SeasonNotes({ season }: { season: MySeason }) {
   const step = currentStep(season);
   return (
     <>
-      {season.leftBefore > 0 && <p className="help">{things(season.leftBefore)} from an earlier step {season.leftBefore === 1 ? "is" : "are"} still to do. <a href="/season">See the whole season</a></p>}
+      {season.leftBefore > 0 && <p className="help">{things(season.leftBefore)} from an earlier step {season.leftBefore === 1 ? "is" : "are"} still to do. <LinkButton plain variant="outlined" size="sm" href="/season">See the whole season</LinkButton></p>}
       {!step && season.steps.length > 0 && asksAnything(season) && (
         <p className="paid-up"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M4 12.5l5 5 11-11" /></svg>You&apos;ve finished every step of {season.name}. Thank you!</p>
       )}

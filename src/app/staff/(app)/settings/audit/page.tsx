@@ -7,7 +7,7 @@ import { writeAudit } from "@/lib/audit/log";
 import { auditActions, auditPage, filtersQuery, hasFilters, parseAuditFilters, parseCursor, recordText } from "@/lib/audit/query";
 import { DataTable } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
-import { Drawer } from "@/app/components/ui";
+import { Drawer, LinkButton } from "@/app/components/ui";
 import { AuditFilterForm } from "./filter-form";
 
 import { SettingsHeader } from "../back-to-settings";
@@ -37,7 +37,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
       <section className="box" aria-labelledby="audit-find-h"><h2 id="audit-find-h">Find</h2>
         <AuditFilterForm actions={actions.map((code) => ({ code, name: actionName(code) }))}
           values={{ action: filters.action ?? "", who: filters.who ?? "", record: recordText(filters.record), from: filters.from?.toISOString() ?? null, to: filters.to?.toISOString() ?? null }} />
-        {filtered && <p className="box-foot"><Link href="/staff/settings/audit">Show everything</Link></p>}
+        {filtered && <p className="box-foot"><LinkButton variant="outlined" href="/staff/settings/audit">Show everything</LinkButton></p>}
       </section>
 
       <section className="box" aria-labelledby="audit-h"><h2 id="audit-h">{filtered ? `${rowsWord(page.total)} found` : rowsWord(page.total)}</h2>

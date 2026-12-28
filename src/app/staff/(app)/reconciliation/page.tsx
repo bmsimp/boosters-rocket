@@ -24,6 +24,7 @@ import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { BuyoutsToLook, EarlierCompanyBuyouts } from "./buyouts";
 import { familyPage } from "@/app/staff/(app)/family-pages";
 import { NO_FAMILY_WORDS } from "../links/no-family";
+import { LinkButton } from "@/app/components/ui";
 
 export const metadata = { title: "Reconciliation" };
 export const dynamic = "force-dynamic";
@@ -86,7 +87,7 @@ function Writes({ items, caption, canChange, mayLink }: { items: QueueView[]; ca
       <>{i.tries} {i.tries === 1 ? "time" : "times"}, last <LocalTime iso={i.lastTriedAt} />{i.state === "waiting" && i.nextTryAt ? <span className="when">Next try <LocalTime iso={i.nextTryAt} /></span> : null}</>) },
     { key: "last", header: "Last time", cell: (i) => { const words = codeWords(i.lastCode);
       return <>{words ? `${words} (${i.lastCode})` : "No answer recorded"}{i.intuitTid ? <span className="when">Intuit reference: {i.intuitTid}</span> : null}</>; } },
-    { key: "family", header: "Family", cell: (i) => (i.familyId ? <Link href={familyPage(i.familyId)}>Open the family</Link> : "None") },
+    { key: "family", header: "Family", cell: (i) => (i.familyId ? <LinkButton variant="outlined" size="sm" href={familyPage(i.familyId)}>Open the family</LinkButton> : "None") },
     ...(canChange ? [{ key: "do", header: "What you can do", quiet: true, cell: (i: QueueView) => (
       <div className="row-actions">
         {/* A family's create makes its customer and links it: only for staff who may link families to accounting (tryAgainNow()). */}
@@ -149,7 +150,7 @@ function ContactCell({ i, compared, mayCompare }: { i: QueueView; compared: Cont
     <span className="when">{`The portal has: ${compared.portal}.`}</span>
   </>;
   if (!mayCompare || i.notOffered === "record_gone" || i.notOffered === "email_record_gone") return null;
-  return <Link className="link-line" href={`/staff/reconciliation?compare=${i.id}#writes-h`}>Compare the two</Link>;
+  return <span className="when"><LinkButton variant="outlined" size="sm" href={`/staff/reconciliation?compare=${i.id}#writes-h`}>Compare the two</LinkButton></span>;
 }
 /** Where "Send the portal's value" isn't beside a kept contact change: it is offered only in its compare view. */
 const COMPARE_FIRST = "Compare the two first: the portal's details are sent from there, beside what QuickBooks holds.";
@@ -181,12 +182,12 @@ function Refused({ items, canChange, compared, mayCompare, onLinks, linking }: {
   const columns: Column<QueueView>[] = [
     { key: "what", header: "Change", rowHeader: true, cell: (i) => <>{i.words}<span className="when">{waitingWords(i)}</span>{i.moneyNote ? <span className="when">{i.moneyNote}</span> : null}
       {onLinks.has(i.id) && <span className="when">{alsoOnLinks(onLinks.get(i.id)!)}{" "}{linking
-        ? <Link href={onLinksHref(onLinks.get(i.id)!)}>See it on Accounting links<span className="visually-hidden">: {i.words}</span></Link>
+        ? <LinkButton variant="outlined" size="sm" href={onLinksHref(onLinks.get(i.id)!)}>See it on Accounting links<span className="visually-hidden">: {i.words}</span></LinkButton>
         : "Someone who can link families sees it there."}</span>}</> },
     { key: "why", header: "Why it didn't go through", cell: (i) => <>{keptWordsFor(i.write, i.lastCode, i.holds, i.differs, i.joined)}{isCompared(i)
       ? <ContactCell i={i} compared={compared} mayCompare={isEmail(i) ? emailMayCompare(i, mayCompare) : mayCompare} /> : null}</> },
     { key: "asked", header: "Asked", cell: (i) => <><LocalTime iso={i.askedAt} />{i.askedBy ? <span className="when">by {i.askedBy}</span> : null}</> },
-    { key: "family", header: "Family", cell: (i) => (i.familyId ? <Link href={familyPage(i.familyId)}>Open the family</Link> : "None") },
+    { key: "family", header: "Family", cell: (i) => (i.familyId ? <LinkButton variant="outlined" size="sm" href={familyPage(i.familyId)}>Open the family</LinkButton> : "None") },
     ...(canChange ? [{ key: "do", header: "What you can do", quiet: true, cell: (i: QueueView) => {
       // Offered only where it can go through: a name QuickBooks refused as taken is renamed on the family's page instead
       // (which takes its place, and is sent), a customer QuickBooks has inactive is never made active again by the
@@ -259,7 +260,7 @@ function MadeAfterGivingUp({ items, linking, canChange, rosterTag, aims }: { ite
       : pick && /^\d{1,20}$/.test(m.customerQboId) ? `/staff/links?pick=${encodeURIComponent(String(m.familyId))}&customer=${m.customerQboId}#links-pick-h`
       : "/staff/links?status=suggested";
     return <>A {m.role} customer that no {m.role} in the portal is linked to. It isn&apos;t offered to bring in under Customers with no family: {what}
-      {" "}{linking ? <Link href={at}>{pick ? "Pick it on Accounting links" : "See it on Accounting links"}<span className="visually-hidden">: {m.name}</span></Link>
+      {" "}{linking ? <LinkButton variant="outlined" size="sm" href={at}>{pick ? "Pick it on Accounting links" : "See it on Accounting links"}<span className="visually-hidden">: {m.name}</span></LinkButton>
         : "Someone who can link families does this on Accounting links."}</>;
   };
   const student = (m: GivenUpMadeView) => {
@@ -276,7 +277,7 @@ function MadeAfterGivingUp({ items, linking, canChange, rosterTag, aims }: { ite
         { key: "what", header: "What to do", cell: (m) => (m.role === "student"
           ? student(m)
           : family(m)) },
-        { key: "family", header: "Saved first", cell: (m) => (m.familyPage ? <Link href={familyPage(m.familyPage)}>Open the family</Link> : "None") },
+        { key: "family", header: "Saved first", cell: (m) => (m.familyPage ? <LinkButton variant="outlined" size="sm" href={familyPage(m.familyPage)}>Open the family</LinkButton> : "None") },
       ]} />
     </section>
   );
@@ -355,7 +356,7 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
       <EarlierCompanyBuyouts showAmounts={money} canChange={canChange} />
 
       {noFamily !== null && noFamily.state === "listed" && noFamily.customers.length > 0 && (
-        <Notice tone="info" live="none">{NO_FAMILY_WORDS.elsewhere(noFamily.customers.length)} <Link href="/staff/links#no-family-h">Customers with no family, on Accounting links</Link></Notice>
+        <Notice tone="info" live="none">{NO_FAMILY_WORDS.elsewhere(noFamily.customers.length)} <LinkButton variant="outlined" size="sm" href="/staff/links#no-family-h">Customers with no family, on Accounting links</LinkButton></Notice>
       )}
 
       <section className="box" aria-labelledby="attention-h"><h2 id="attention-h">Needs attention in the roster{roster.attention.length ? ` (${roster.attention.length})` : ""}</h2>

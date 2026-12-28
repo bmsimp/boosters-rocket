@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
 import { cx } from "./cx";
+import { BackButton } from "./back-button";
 
 /**
- * A page's head: the way back (optional), the h1, one quiet line under it, and the page's actions at its end.
+ * A page's head: the way back (optional: BackButton), the h1, one quiet line under it, and the page's actions at its end.
  * `sample` draws the title as an h2 in the same look: for a specimen on a page that already has its h1 (the gallery).
  */
 export function PageHeader({ title, lede, actions, back, className, sample }: {
@@ -13,11 +13,7 @@ export function PageHeader({ title, lede, actions, back, className, sample }: {
   return (
     <div className={cx("page-head", className)}>
       <div>
-        {back && (
-          <p className="page-back">
-            <Link href={back.href}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5" /></svg>{back.label}</Link>
-          </p>
-        )}
+        {back && <BackButton href={back.href} label={back.label} />}
         <Title className="page-title">{title}</Title>
         {lede && <p className="lede">{lede}</p>}
       </div>

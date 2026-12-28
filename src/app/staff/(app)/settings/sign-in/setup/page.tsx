@@ -7,7 +7,7 @@ import { PROVIDER_LABELS, toSummaryView } from "@/app/components/sign-in-setting
 import { MicrosoftAppSteps, GoogleStaffSteps } from "@/app/setup/instructions";
 import { saveSignInProviderAction, removeSignInProviderAction, startCertificateReplacementAction, discardCertificateReplacementAction } from "../actions";
 import { RemoveButton } from "../remove-button";
-import { Drawer } from "@/app/components/ui";
+import { BackButton, Drawer } from "@/app/components/ui";
 
 export const metadata = { title: "Set up staff sign-in" };
 export const dynamic = "force-dynamic";
@@ -25,7 +25,7 @@ export default async function SignInSetupPage() {
   const steps = { "staff-microsoft": <MicrosoftAppSteps appUrl={appUrl} script={script} example={`./${script} -TenantId <tenant>`} />, "staff-google": <GoogleStaffSteps appUrl={appUrl} /> };
   return (
     <main className="wrap single">
-      <p className="back-to-settings"><a href="/staff/settings/sign-in">Back to sign-in settings</a></p>
+      <BackButton plain href="/staff/settings/sign-in" label="Back to sign-in settings" />
       <h1 className="page-title">Set up staff sign-in</h1>
       <p className="lede">Set up one way or both. Microsoft sign-in uses a certificate Boosters Rocket made; Google uses a client secret, which is never shown again once saved.</p>
       {PROVIDER_KEYS.map((key) => {

@@ -1,6 +1,6 @@
 "use client";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { BackButton } from "@/app/components/ui";
 
 /** A group's hub and the pages it lists, as the browser gets them: addresses and the group's name only. */
 export type HubEntry = { hub: string; label: string; pages: string[] };
@@ -14,9 +14,5 @@ export function HubBack({ hubs }: { hubs: HubEntry[] }) {
   const path = usePathname();
   const hub = hubs.find((h) => h.pages.includes(path));
   if (!hub) return null;
-  return (
-    <p className="wrap hub-back">
-      <Link href={hub.hub}><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5" /></svg>{hub.label}</Link>
-    </p>
-  );
+  return <BackButton className="wrap hub-back" href={hub.hub} label={hub.label} />;
 }

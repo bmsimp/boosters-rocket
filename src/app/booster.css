@@ -464,7 +464,7 @@ a.connected-option:focus-visible { outline: var(--ring) solid var(--focus); outl
 dl.details { display: grid; grid-template-columns: minmax(6rem, auto) 1fr; gap: var(--s2) var(--s4); margin-top: var(--s3); font: var(--body-l); }
 dl.details dt { font: var(--body-m); color: var(--on-surface-variant); padding-top: 2px; }
 dl.details dd { min-width: 0; overflow-wrap: anywhere; } /* a long name or email address wraps where it stands */
-dl.details dd > .link-line { margin-block: -12px; } /* 48px to tap, on its label's own line */
+dl.details dd > a:not(.btn) { display: inline-flex; align-items: center; min-height: var(--target); margin-block: -12px; } /* 48px to tap, on its label's own line */
 
 /* --- Sheet (Drawer, ConfirmDialog): the native <dialog>, opened with showModal(). A Drawer is M3's modal side sheet
    from 600px (from the right, the low container, large corners on its leading edge, a headline-small title with a close
@@ -626,10 +626,9 @@ div.checks > .hint { margin-top: -8px; padding-left: calc(var(--target) - 15px);
 .list-row > .status-icon, .list-link > .status-icon { align-self: center; }
 .list-main { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
 .list-title { font: var(--title-m); font-weight: 500; overflow-wrap: anywhere; }
-.list-title a { text-decoration: none; }
+/* A record's name as a row's title, where the row holds something else to press: a link in the club's color, 48px tall. */
 .list-title a:hover { text-decoration: underline; }
-/* A row that is only a way somewhere (a family's other pages): its title is a lone link, in the club's color, 48px tall. */
-.list-title a.link-line { color: var(--primary); margin-block: -12px; }
+.list-title a { text-decoration: none; display: inline-flex; align-items: center; min-height: var(--target); color: var(--primary); margin-block: -12px; }
 .list-meta { font: var(--body-m); color: var(--on-surface-variant); overflow-wrap: anywhere; }
 .list-status { font-weight: 600; }
 .list-status.tone-done { color: var(--done); } .list-status.tone-due { color: var(--due); } .list-status.tone-late { color: var(--late); }
@@ -777,10 +776,11 @@ main.wrap.single > [data-step-focus] { display: grid; gap: var(--s3); margin-top
 .page-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .integration-head .page-actions { column-gap: var(--s4); }
 .page-actions .btn { --btn-press-r: var(--shape-l); min-height: 56px; padding: 0 var(--s5); border-width: 0; margin-inline: 0; outline-offset: 2px; font: var(--title-m); }
-.page-back { margin-bottom: var(--s1); }
-.page-back a, .back-to-settings a { display: inline-flex; align-items: center; gap: 4px; min-height: var(--target); color: var(--on-surface-variant); font: var(--label-l); text-decoration: none; }
-.page-back a:hover, .back-to-settings a:hover { color: var(--on-surface); text-decoration: underline; }
-.page-back svg, .back-to-settings svg { width: 20px; height: 20px; }
+/* The way back (BackButton): a text button above the title, its arrow on the title's own left edge. */
+.page-back { margin: var(--s3) 0 var(--s1); }
+.page-head .page-back { margin-top: 0; }
+.page-back + .page-title { margin-top: var(--s1); }
+.page-back .btn { margin-inline-start: calc(-1 * var(--s3) - 4px); }
 /* A staff page's title stands at the same height with or without its way back: the back line's 48px is kept above
    every title, and the link, when there is one, is drawn in it. */
 html:not(:has(nav.tabs:not(.staff-tabs))) main.wrap.single:has(> .page-head) { padding-top: 0; }
@@ -853,7 +853,6 @@ p.errors, .sign-out .errors { padding-left: 0; }
 .season-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: var(--s4); }
 .season-title { font: var(--body-m); color: var(--on-surface-variant); overflow-wrap: anywhere; }
 .season-title b { color: var(--on-surface); font-weight: 600; }
-.season-head a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--primary); font: var(--label-l); }
 .sets { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count, 5), minmax(0, 1fr)); gap: 4px; margin-top: var(--s1); }
 .season-head + .sets { margin-top: 0; }
 .sets li { position: relative; padding-top: 14px; min-width: 0; container-type: inline-size; }
@@ -916,8 +915,7 @@ p.errors, .sign-out .errors { padding-left: 0; }
 
 /* A group's page below 1200px leads back to its hub (HubBack), above the page's head, which then keeps no second line
    for a way back. Hidden from 1200px, where the rail holds the group. */
-.hub-back a { display: inline-flex; align-items: center; gap: 4px; min-height: var(--target); color: var(--on-surface-variant); font: var(--label-l); text-decoration: none; }
-.hub-back svg { width: 20px; height: 20px; }
+.page-back.hub-back { margin-block: 0; }
 @media (max-width: 1199.98px) {
   html:not(:has(nav.tabs:not(.staff-tabs))) .hub-back + main.wrap.single:has(> .page-head) { padding-top: 0; }
   html:not(:has(nav.tabs:not(.staff-tabs))) .hub-back + main.wrap.single > .page-head > div:first-child { padding-top: 0; }
@@ -941,7 +939,6 @@ p.errors, .sign-out .errors { padding-left: 0; }
 
 /* "Viewing <family>. Switch family", above the page for a person in more than one family. */
 .switch-family { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s2); margin-top: var(--s2); font-size: var(--text-sm); color: var(--on-surface-variant); }
-.switch-family a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--primary); font-weight: 500; }
 .home-head .page-title, .family-page .page-title, .students .who, .money h2 { overflow-wrap: anywhere; }
 .home-head .page-title { margin-top: 0; }
 
@@ -1014,6 +1011,8 @@ ul.backup-codes { list-style: none; padding: var(--s3) var(--s4); display: grid;
 .signin { max-width: 440px; margin: 0 auto; padding-top: var(--s7); }
 .signin .btn { width: 100%; margin-top: var(--s3); }
 .signin .btn:not(.btn-lg) { width: calc(100% + 8px); } /* its 4px clear border on each side, so what is drawn is the column's width */
+.signin .page-back { margin-top: 0; }
+.signin .page-back .btn { width: auto; margin-top: 0; }
 main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-column home grid */
 .signin > h2 { margin-top: var(--s5); } /* the next way to do it, clear of the buttons above */
 .signin [role="status"], .signin > .notice { margin-top: var(--s3); }
@@ -1063,6 +1062,7 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .checkin-all { margin-top: var(--s3); }
 /* A shift's check-in sheet, to print or show at the event. A QR code scans only dark on light, whatever the theme. */
 .checkin-sheet { text-align: center; }
+.checkin-sheet > .page-back { text-align: start; }
 .checkin-qr { display: block; width: min(100%, 20rem); height: auto; margin: var(--s4) auto; background: white; forced-color-adjust: none; }
 .checkin-address { overflow-wrap: anywhere; font-size: var(--text-md); }
 .checkin-sheet .row-actions { justify-content: center; }
@@ -1072,7 +1072,7 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 .register-part > legend { font: var(--title-m); padding: 0; margin-bottom: var(--s2); }
 @media print {
-  .bar, .checkin-tools { display: none; }
+  .bar, .checkin-tools, .checkin-sheet > .page-back { display: none; }
   .checkin-sheet .box { border: 0; box-shadow: none; }
 }
 /* Students' health details, and the registration code (.register-sheet): as typed, and a sheet that prints black on white, whatever the theme, a student never split. */
@@ -1128,7 +1128,7 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 .box > .details + .details { margin-top: var(--s4); padding-top: var(--s4); border-top: 1px solid var(--outline-variant); }
 /* The signed form on paper: the page's words alone. */
 @media print {
-  html:has(.record-page) :is(.tabs, .switch-family, footer, .no-print, .box-foot) { display: none; }
+  html:has(.record-page) :is(.tabs, .switch-family, .page-back, footer, .box-foot) { display: none; }
   .record-page .box { border: 0; box-shadow: none; background: none; padding-inline: 0; }
   /* Dark ink on paper, whatever the display mode. */
   html:root:has(.record-page), html:root:has(.record-page) body { color-scheme: light; background: Canvas; }
@@ -1138,7 +1138,6 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 .matrix-filter { display: grid; gap: var(--s3); margin-top: var(--s3); }
 @media (min-width: 840px) { .matrix-filter { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; } }
 .matrix-filter-go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
-.matrix-filter-go a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--primary); font-weight: 500; }
 .matrix-wrap { position: relative; margin: var(--s4) calc(-1 * var(--box-pad, 0px)) 0; overflow-x: auto; max-width: none; } /* positioned, so the hidden words in its cells are clipped with it */
 .matrix-wrap > .table { width: 100%; margin: 0; }
 .matrix-wrap:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
@@ -1161,9 +1160,6 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 /* ---- End of Forms ---- */
 
 /* ---- Messages: a club message's body as families and staff read it, and the staff editor. Keep new rules for them inside this block. ---- */
-/* A message's earlier versions: one link a line, the one shown in words. */
-.version-list { list-style: none; padding: 0; display: grid; }
-.version-list [aria-current] { display: inline-flex; align-items: center; min-height: var(--target); font-weight: 500; }
 .msg-body { display: grid; gap: var(--s3); max-width: 68ch; overflow-wrap: anywhere; }
 .msg-body h3 { font-size: var(--text-lg); }
 .msg-body h4 { font-size: var(--text-md); }
@@ -1499,7 +1495,7 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 .hand-out-left { margin-top: var(--s4); }
 /* What a press took back: each piece's link is 48px, one beside the next, and one line of them is no taller than a title. */
 .lent-links { display: flex; flex-wrap: wrap; column-gap: var(--s4); margin-block: -12px; }
-.list-title .lent-links a.link-line { margin-block: 0; }
+.list-title .lent-links a { margin-block: 0; }
 /* A family's students with no books: Choose groups and Change stand side by side from 1400px, and the groups' names wrap
    instead. A long name still wraps inside its Change button, so the table never runs past its card. */
 @media (min-width: 1400px) {
@@ -1556,7 +1552,7 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 @media (min-width: 840px) {
   .settings-layout { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: var(--s5); align-items: start; }
   .settings-rail { position: sticky; top: 0; max-height: 100vh; overflow-y: auto; padding-top: calc(var(--target) + var(--s1)); padding-bottom: var(--s5); }
-  .back-to-settings.phone-only { display: none; }
+  .page-back.phone-only { display: none; }
   /* A settings page's way back to Settings is for phones: here its line keeps its room, so every title is level with the rail's. */
   .settings-head .page-back { visibility: hidden; }
 }
@@ -1653,9 +1649,6 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 .box-section > h3 { font-size: var(--text-md); font-weight: 600; }
 .box-section > .details { margin-top: var(--s2); }
 .roles-admin-only > ul { padding-left: 1.25em; display: grid; gap: var(--s1); max-width: 70ch; }
-/* The way back to Settings, above a settings page's title: on a phone only (the rail is beside the page from 840px). */
-.back-to-settings { margin-top: var(--s3); }
-.back-to-settings + .page-title { margin-top: var(--s1); }
 /* The mail steps: each step's name, a link to it, and whether it is done, in words. */
 .mail-steps { display: grid; gap: var(--s1); margin-top: var(--s4); padding-left: 1.4em; max-width: 840px; }
 .mail-steps li { padding-left: var(--s1); }
@@ -1725,9 +1718,6 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 /* ---- Accessibility fixes for parent pages: the parent pages, the pages before sign-in and the parent frame, where no
    block above fits (tests/e2e/parent-a11y.spec.ts; docs/accessibility-checks.md). Keep new ones for them inside this block. ---- */
 
-/* A link that stands alone on its line ("Back to sign in") is a tap target of its own: 48px tall, however short its
-   words. A link inside a sentence keeps the sentence's line, as WCAG 2.5.8 allows. */
-.link-line { display: inline-flex; align-items: center; min-height: var(--target); }
 /* The status line a box keeps for what its buttons did (src/app/(parent)/announce.tsx): no room taken until it speaks.
    It takes the focus when it does, and the ring shows where the keyboard now is. */
 .announce:empty { margin: 0; }

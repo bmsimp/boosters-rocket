@@ -313,7 +313,7 @@ test("a parent's journeys by keyboard alone: sign in, Home to Payments, a form, 
     // By the field's role and exact name: the section's heading ("Phone and mailing address") names the section too.
     await tabTo(page, page.getByRole("main").getByRole("textbox", { name: "Phone", exact: true }));
     await tabTo(page, page.getByRole("button", { name: "Save my details" }));
-    await tabTo(page, page.getByRole("main").getByRole("link", { name: "Back to Family" }));
+    await tabTo(page, page.getByRole("main").getByRole("link", { name: "Back to Family" }), { back: true });
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/family$/);
     ringsShown();

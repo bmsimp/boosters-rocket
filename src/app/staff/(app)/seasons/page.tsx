@@ -5,6 +5,7 @@ import { listSeasons, TEMPLATE_STEPS } from "@/lib/seasons/setup";
 import { DataTable } from "@/app/components/data-table";
 import { NewSeasonForm, SeasonDeleted } from "./forms";
 import { createSeasonAction } from "./actions";
+import { LinkButton, PageHeader } from "@/app/components/ui";
 
 export const metadata = { title: "Seasons" };
 export const dynamic = "force-dynamic";
@@ -16,9 +17,8 @@ export default async function SeasonsPage({ searchParams }: { searchParams?: Pro
   const canChange = can(ctx.effective, "Season.Steps.ReadWrite");
   return (
     <main className="wrap single">
-      <h1 className="page-title">Seasons</h1>
-      <p className="lede">A season is a list of steps, each holding what the club asks of families or students. Parents see the current one on Home.</p>
-      {can(ctx.effective, "Season.Progress.Read") && <p className="lede"><Link className="link-line" href="/staff/seasons/progress">See who has done what</Link></p>}
+      <PageHeader title="Seasons" lede="A season is a list of steps, each holding what the club asks of families or students. Parents see the current one on Home."
+        actions={can(ctx.effective, "Season.Progress.Read") ? <LinkButton variant="outlined" href="/staff/seasons/progress">See who has done what</LinkButton> : undefined} />
       {deleted && <div className="stack"><SeasonDeleted /></div>}
 
       <section className="box" aria-labelledby="seasons-h"><h2 id="seasons-h">Seasons</h2>

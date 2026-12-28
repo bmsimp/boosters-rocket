@@ -32,7 +32,7 @@ export default async function FilesPage() {
           {files.length === 0 ? <EmptyState title="No files yet.">Add the papers families look for all season, such as the handbook.</EmptyState> : (
             <DataTable caption="Club files, in the order families see them" captionHidden rows={files.map((f, at) => ({ ...f, at }))} rowKey={(f) => f.id} columns={[
               // A plain link, never Next's: it opens a file, not a page.
-              { key: "file", header: "File", rowHeader: true, cell: (f) => <a className="link-line" href={`/staff/files/${f.id}`}>{f.name}</a> },
+              { key: "file", header: "File", rowHeader: true, cell: (f) => <a href={`/staff/files/${f.id}`}>{f.name}</a> },
               { key: "for", header: "For", cell: (f) => (f.forGroups ? groupsWords(f.forGroups) : "Everyone") },
               { key: "kind", header: "Kind and size", cell: (f) => <>{FILE_WORDS[f.type]}, {fileSizeWords(f.size)}. {f.replacedAt ? "Updated" : "Added"} <span className="file-when"><LocalTime iso={(f.replacedAt ?? f.addedAt).toISOString()} dateOnly /></span></> },
               { key: "actions", header: "What you can do", quiet: true, cell: (f) => (

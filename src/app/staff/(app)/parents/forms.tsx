@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { startTransition, useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome, Notice } from "@/app/components/notice";
@@ -7,6 +6,7 @@ import { Button } from "@/app/components/ui/button";
 import { ConfirmDialog } from "@/app/components/ui/sheet";
 import { Checkbox, TextArea, TextInput } from "@/app/components/ui/field";
 import { CONTACT_FIELDS, type ContactForm, type ContactValues } from "@/lib/parents/contact-fields";
+import { LinkButton } from "@/app/components/ui";
 
 // No form `action` on the forms with a text field: React resets a form after one, and the note would vanish on a
 // refusal. State is the source of truth; a type="button" calls the action inside startTransition (see
@@ -233,7 +233,7 @@ export function DetailsForm({ initial, sentTo, act }: { initial: ContactForm; se
       ))}
       <Outcome state={state} />
       {state?.ok && state.compare.map((c) => (
-        <Link key={c} className="link-line" href={`/staff/reconciliation?compare=${c}#writes-h`}>Compare the two on the Reconciliation page</Link>
+        <p key={c}><LinkButton variant="outlined" href={`/staff/reconciliation?compare=${c}#writes-h`}>Compare the two on the Reconciliation page</LinkButton></p>
       ))}
       <Button variant="outlined" disabled={pending} onClick={() => startTransition(() => run())}>{pending ? (sentTo ? `Saving, then sending to ${sentTo}…` : "Saving…") : "Save details"}</Button>
     </form>

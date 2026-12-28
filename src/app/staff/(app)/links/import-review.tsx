@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Card, LinkButton, Notice } from "@/app/components/ui";
 import { GUARDIAN_NAMED, IMPORT_MAX, type ImportProposal, type NotProposedGuardian, type ProposedFamily, type ProposedGuardian } from "@/plugins/quickbooks/links/import-proposals";
 import { importKeys } from "@/plugins/quickbooks/links/import-proposals";
@@ -125,7 +124,7 @@ export function ImportReview({ review, mayChangeFamilies, tag }: { review: { pro
   return (
     <Card title={IMPORT_WORDS.heading} titleId={IMPORT_H}>
       {body()}
-      <p className="link-line"><Link href="/staff/links">Close</Link></p>
+      <div className="box-foot"><LinkButton variant="outlined" href="/staff/links">Close</LinkButton></div>
     </Card>
   );
 }

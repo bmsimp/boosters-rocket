@@ -9,7 +9,7 @@ import { LocalTime } from "../../../components/local-time";
 import { StateWords } from "../../../components/state-words";
 import { DataTable } from "../../../components/data-table";
 import { Notice } from "../../../components/notice";
-import { Drawer } from "../../../components/ui";
+import { Drawer, LinkButton } from "../../../components/ui";
 import { ComingSoonLine } from "../coming-soon-line";
 import { remindFamilyAction, remindFormAction, saveScheduleAction } from "./actions";
 import { RemindButton, ScheduleForm } from "./forms";
@@ -109,7 +109,7 @@ export default async function SignedFormsPage({ searchParams }: { searchParams: 
                     {FILTER_STATES.map((s) => <option key={s} value={s}>{CELL_WORDS[s]}</option>)}
                   </select></label>
                 <label className="field"><span>Family or student name</span><input name="q" type="search" maxLength={100} defaultValue={filter.search} /></label>
-                <div className="matrix-filter-go"><button type="submit" className="btn btn-outlined">Show</button>{filtered && <Link href="/staff/forms">Show everyone</Link>}</div>
+                <div className="matrix-filter-go"><button type="submit" className="btn btn-outlined">Show</button>{filtered && <LinkButton variant="text" href="/staff/forms">Show everyone</LinkButton>}</div>
               </form>
 
               {matrix.families.length === 0 ? <Notice tone="info">{filtered ? "Nobody matches that." : "Nobody on the roster is asked for these forms."}</Notice> : (

@@ -10,7 +10,7 @@ import { groupsOfRequirements } from "@/lib/groups/requirements";
 import { NOBODY_SEEN_WORDS, NOBODY_WORDS, groupsWords } from "@/lib/groups/words";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { CalendarDate } from "@/app/components/calendar-date";
-import { Drawer } from "@/app/components/ui";
+import { Drawer, LinkButton, PageHeader } from "@/app/components/ui";
 import { dateWords, shiftTimeWords } from "@/lib/volunteer/clock";
 import { shiftsCountingToward } from "@/lib/volunteer/setup";
 import { CoverageForm, OneButton, RequirementForm } from "../../../forms";
@@ -65,9 +65,8 @@ export default async function RequirementPage({ params }: { params: Promise<{ id
   const back = `/staff/seasons/${season.id}`;
   return (
     <main className="wrap single">
-      <h1 className="page-title">{r.title}</h1>
-      <p className="lede">In {step.name}, {season.name}. <Link className="link-line" href={back}>Back to {season.name}</Link>
-        {can(ctx.effective, "Season.Progress.Read") && <> · <Link className="link-line" href={`/staff/seasons/progress/${r.id}`}>Who has done it</Link></>}</p>
+      <PageHeader title={r.title} back={{ href: back, label: `Back to ${season.name}` }} lede={<>In {step.name}, {season.name}.</>}
+        actions={can(ctx.effective, "Season.Progress.Read") ? <LinkButton variant="outlined" href={`/staff/seasons/progress/${r.id}`}>Who has done it</LinkButton> : undefined} />
 
       <section className="box" aria-labelledby="req-h"><h2 id="req-h">Settings</h2>
         <p>{describeRequirement(r)}{r.dueOn ? <> · Due <CalendarDate iso={r.dueOn} /></> : null}</p>

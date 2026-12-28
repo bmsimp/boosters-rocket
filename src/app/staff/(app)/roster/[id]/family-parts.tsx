@@ -58,10 +58,10 @@ export function Elsewhere({ familyId, money, season, credit, buyouts }: { family
   return (
     <Card title="More about this family" titleId="entry-elsewhere-h">
       <List>
-        {money && <ListRow title={<Link className="link-line" href={familyBalancePage(familyId)}>What it owes</Link>} />}
-        {season && <ListRow title={<Link className="link-line" href={familyProgressPage(familyId)}>Where it stands this season</Link>} />}
-        {credit && <ListRow title={<Link className="link-line" href={familyCreditPage(familyId)}>Its volunteering credit</Link>} />}
-        {buyouts && <ListRow title={<Link className="link-line" href={familyBuyoutsPage(familyId)}>Its volunteer buy-outs</Link>} />}
+        {money && <ListRow href={familyBalancePage(familyId)} title="What it owes" />}
+        {season && <ListRow href={familyProgressPage(familyId)} title="Where it stands this season" />}
+        {credit && <ListRow href={familyCreditPage(familyId)} title="Its volunteering credit" />}
+        {buyouts && <ListRow href={familyBuyoutsPage(familyId)} title="Its volunteer buy-outs" />}
       </List>
     </Card>
   );

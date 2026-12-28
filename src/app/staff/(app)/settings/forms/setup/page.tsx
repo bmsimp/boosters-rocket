@@ -4,6 +4,7 @@ import { apiFailing, formsSummary } from "@/plugins/documenso/settings";
 import { checkFormsConnectionAction, newWebhookSecretAction, saveFormsSettingsAction } from "../actions";
 import { CheckConnection, ConnectionForm, WebhookSetup } from "../forms-settings";
 import { StateWords } from "@/app/components/state-words";
+import { BackButton } from "@/app/components/ui";
 
 export const metadata = { title: "Set up forms" };
 export const dynamic = "force-dynamic";
@@ -16,7 +17,7 @@ export default async function FormsSetupPage() {
   const saved = summary.origin !== null && summary.tokenReadable;
   return (
     <main className="wrap single">
-      <p className="back-to-settings"><a href="/staff/settings/forms">Back to forms settings</a></p>
+      <BackButton plain href="/staff/settings/forms" label="Back to forms settings" />
       <h1 className="page-title">Set up forms</h1>
       <p className="lede">Four steps, in order. The first three say whether they are done.</p>
 

@@ -6,7 +6,7 @@ import { writeAudit } from "@/lib/audit/log";
 import { getPerson, personContact, type PersonFamily } from "@/lib/parents/directory";
 import { whoseDetailsNow } from "@/lib/parents/my-family";
 import { getParentSettings, parentDoorClosed } from "@/lib/parents/settings";
-import { Card, DataTable, EmptyState, KeyValue, List, ListRow, LocalTime, Notice, PageHeader, StatusBadge } from "@/app/components/ui";
+import { Card, DataTable, EmptyState, KeyValue, LinkButton, List, ListRow, LocalTime, Notice, PageHeader, StatusBadge } from "@/app/components/ui";
 import { DetailsForm, NameForm, NoteAction, OneButton, ResetSigninForm, SigninEmailForm } from "../forms";
 import { askSigninEmailAction, blockAction, cancelSigninEmailAction, changeSigninEmailAction, unblockAction, resendWelcomeAction, renamePersonAction, resetSigninAction, savePersonDetailsAction } from "../actions";
 import { GuardianChange } from "../guardian-change";
@@ -101,7 +101,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
                 const said = inBooks.get(f.guardianId) ?? `Nothing in ${books.books} for this membership.`;
                 const item = kept.get(f.guardianId);
                 if (item === undefined) return said;
-                return <>{said}{mayCompare ? <Link className="link-line" href={`/staff/reconciliation?compare=${item}#writes-h`}>Compare the two<span className="visually-hidden"> for {f.familyName}</span></Link>
+                return <>{said}{mayCompare ? <span className="when"><LinkButton variant="outlined" size="sm" href={`/staff/reconciliation?compare=${item}#writes-h`}>Compare the two<span className="visually-hidden"> for {f.familyName}</span></LinkButton></span>
                   : <span className="when">Someone who may see the Reconciliation page can compare the two there.</span>}</>;
               } }] : []),
               ...(changesGuardians ? [{ key: "change", header: "Change", quiet: true, cell: (f: PersonFamily) => <GuardianChange name={f.familyName} removeLabel={`Remove them from ${f.familyName}`} guardianId={f.guardianId} open={f.open} reinstatable={f.reinstatable} /> }] : []),
@@ -136,7 +136,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
             <p>{staffChange ? <>The books have no parents of their own, so each family has one phone and mailing address, shared by its guardians. Change them on the family&apos;s page.</>
               : <>Each family has one phone and mailing address, shared by its guardians. They can change it on their Family page.</>}</p>
             {books && !pagesStand && <Notice tone="info" live="none">Staff can&apos;t see or change a family&apos;s phone and mailing address right now: family pages are closed until the customer types are set again in Settings, {books.books}. The parent can still change them on their Family page.</Notice>}
-            {staffChange && familyPages.length > 0 && <List>{familyPages.map((f) => <ListRow key={f.key} title={<Link className="link-line" href={familyPage(f.id)}>{f.name}</Link>} />)}</List>}
+            {staffChange && familyPages.length > 0 && <List>{familyPages.map((f) => <ListRow key={f.key} title={<Link href={familyPage(f.id)}>{f.name}</Link>} />)}</List>}
           </>
         )}
       </Card>

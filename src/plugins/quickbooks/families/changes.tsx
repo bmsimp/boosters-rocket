@@ -6,7 +6,7 @@ import { NOT_HERE, shapeOperations, type RosterOperation } from "@/plugins/quick
 import { waitingWords, type QueueView } from "@/plugins/quickbooks/writes/queue";
 import { coverStamp, keptWordsFor } from "@/plugins/quickbooks/writes/writes";
 import { LocalTime } from "@/app/components/local-time";
-import { Card, DataTable, Drawer, Notice } from "@/app/components/ui";
+import { Card, DataTable, Drawer, LinkButton, Notice } from "@/app/components/ui";
 import type { Covered } from "@/plugins/quickbooks/writes/writes";
 import { HealthNote } from "@/app/staff/(app)/roster/health-note";
 import { LentNote } from "@/app/staff/(app)/roster/lent-note";
@@ -79,7 +79,7 @@ export function Waiting({ items, compare = new Set<string>() }: { items: QueueVi
           <DataTable caption="Each change that didn't go through, and why" captionHidden rows={refused} rowKey={(i) => i.id} columns={[
             { key: "change", header: "Change", rowHeader: true, cell: (i) => <>{i.words}{i.moneyNote ? <span className="when">{i.moneyNote}</span> : null}</> },
             { key: "why", header: "Why", cell: (i) => <>{keptWordsFor(i.write, i.lastCode, i.holds, i.differs, i.joined)}{i.write.op === "contact" && compare.has(i.id)
-              ? <a className="link-line" href={`/staff/reconciliation?compare=${i.id}#writes-h`}>Compare the two</a> : null}</> },
+              ? <span className="when"><LinkButton plain variant="outlined" size="sm" href={`/staff/reconciliation?compare=${i.id}#writes-h`}>Compare the two</LinkButton></span> : null}</> },
             { key: "asked", header: "Asked", cell: (i) => <><LocalTime iso={i.askedAt} />{i.askedBy ? ` by ${i.askedBy}` : ""}</> },
           ]} />
         </Card>

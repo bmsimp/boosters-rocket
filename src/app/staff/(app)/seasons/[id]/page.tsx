@@ -16,7 +16,7 @@ import { NOBODY_SEEN_WORDS, NOBODY_WORDS, groupsWords } from "@/lib/groups/words
 import { CalendarDate } from "@/app/components/calendar-date";
 import { DataTable } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
-import { Card, Drawer } from "@/app/components/ui";
+import { Card, Drawer, LinkButton, PageHeader } from "@/app/components/ui";
 import { StateWords } from "@/app/components/state-words";
 import { DeleteSeason, OneButton, RequirementForm, StepForm, TextAction, type KindChoice } from "../forms";
 import {
@@ -71,9 +71,9 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
   };
   return (
     <main className="wrap single">
-      <h1 className="page-title">{season.name}</h1>
-      <p className="lede">{season.isCurrent ? "The current season: parents see it on their Home page." : "Not the current season: parents don't see it."} <Link href="/staff/seasons">Back to Seasons</Link>
-        {seesProgress && <> · <Link href={`/staff/seasons/progress?season=${season.id}`}>See who has done what</Link></>}</p>
+      <PageHeader title={season.name} back={{ href: "/staff/seasons", label: "Back to Seasons" }}
+        lede={season.isCurrent ? "The current season: parents see it on their Home page." : "Not the current season: parents don't see it."}
+        actions={seesProgress ? <LinkButton variant="outlined" href={`/staff/seasons/progress?season=${season.id}`}>See who has done what</LinkButton> : undefined} />
 
       {canChange && (
         <section className="box" aria-labelledby="season-h"><h2 id="season-h">This season</h2>
@@ -122,7 +122,7 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
                   <span className="when">{askedOf(r)}</span></>) },
               { key: "due", header: "Due", cell: (r) => (r.dueOn ? <CalendarDate iso={r.dueOn} /> : "No due date") },
               ...(seesProgress ? [{ key: "who", header: "Who has done it", cell: (r: (typeof step.requirements)[number]) => (
-                <Link href={`/staff/seasons/progress/${r.id}`}>See who<span className="visually-hidden"> has done it: {r.title}</span></Link>) }] : []),
+                <LinkButton variant="outlined" size="sm" href={`/staff/seasons/progress/${r.id}`}>See who<span className="visually-hidden"> has done it: {r.title}</span></LinkButton>) }] : []),
             ]} />
           )}
           {canChange && (

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requireParentPage } from "@/lib/guards";
 import { groupsWords } from "@/lib/groups/words";
 import { openMyMessage } from "@/lib/messages/parent";
-import { Card, LocalTime, PageHeader } from "@/app/components/ui";
+import { Card, LinkButton, List, ListRow, LocalTime, PageHeader } from "@/app/components/ui";
 import { CountAgain } from "../count-again";
 import { ParentVersionView, PostedBy } from "../message-parts";
 
@@ -32,7 +32,8 @@ export default async function MessagePage({ params, searchParams }: { params: Pr
       <PageHeader title={current!.title} back={{ href: "/messages", label: "Back to Messages" }}
         lede={<>{m.forGroups.length > 0 && <>For {groupsWords(m.forGroups.map((name) => ({ name, active: true })))} · </>}{m.forFamily && <>For {m.forFamily} · </>}<PostedBy row={m} />{m.editedAt && <> · Edited <LocalTime iso={m.editedAt.toISOString()} dateOnly /></>}</>} />
       {shown ? (
-        <Card title={`Version ${shown.n}`} titleId="version-h" description={<>Saved <LocalTime iso={shown.savedAt.toISOString()} dateOnly />, before it was edited. <a className="link-line" href={`/messages/${id}`}>Read the current version</a></>}>
+        <Card title={`Version ${shown.n}`} titleId="version-h" description={<>Saved <LocalTime iso={shown.savedAt.toISOString()} dateOnly />, before it was edited.</>}
+          actions={<LinkButton plain variant="outlined" href={`/messages/${id}`}>Read the current version</LinkButton>}>
           <h3 className="message-title">{shown.title}</h3>
           <ParentVersionView version={shown} filesLabel={`Files of version ${shown.n}`} />
         </Card>
@@ -43,13 +44,11 @@ export default async function MessagePage({ params, searchParams }: { params: Pr
       )}
       {earlier.length > 0 && (
         <Card title="Earlier versions" titleId="earlier-h" description="What this message said before it was edited.">
-          <ul className="version-list">
-            {earlier.map((v) => (
-              <li key={v.n}>{shown?.n === v.n
-                ? <span aria-current="page">Version {v.n} · <LocalTime iso={v.savedAt.toISOString()} dateOnly /> (shown)</span>
-                : <a className="link-line" href={`/messages/${id}?version=${v.n}`}>Version {v.n} · <LocalTime iso={v.savedAt.toISOString()} dateOnly /></a>}</li>
-            ))}
-          </ul>
+          <List>
+            {earlier.map((v) => shown?.n === v.n
+              ? <ListRow key={v.n} aria-current="page" title={<>Version {v.n} · <LocalTime iso={v.savedAt.toISOString()} dateOnly /> (shown)</>} />
+              : <ListRow key={v.n} href={`/messages/${id}?version=${v.n}`} title={<>Version {v.n} · <LocalTime iso={v.savedAt.toISOString()} dateOnly /></>} />)}
+          </List>
         </Card>
       )}
       <p className="hint">The club can see that you&apos;ve opened this message.</p>

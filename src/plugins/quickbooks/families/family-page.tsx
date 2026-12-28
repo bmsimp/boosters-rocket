@@ -30,7 +30,7 @@ import { offers } from "@/plugins/quickbooks/books/operations";
 import { booksKeepNoStudents } from "@/plugins/quickbooks/writes/writes";
 import { placeWords } from "@/plugins/quickbooks/books/place";
 import type { Cust, Family } from "@/plugins/quickbooks/books/model";
-import { Card, DataTable, EmptyState, KeyValue, LocalTime, Notice, PageHeader, StatusBadge, type Column, type Tone } from "@/app/components/ui";
+import { Card, type Column, DataTable, EmptyState, KeyValue, LinkButton, LocalTime, Notice, PageHeader, StatusBadge, type Tone } from "@/app/components/ui";
 import { Elsewhere, SignIns } from "@/app/staff/(app)/roster/[id]/family-parts";
 import { familyLent } from "@/app/staff/(app)/roster/[id]/family-lent";
 import { familyStoreOrders } from "@/app/staff/(app)/roster/[id]/family-store";
@@ -202,6 +202,8 @@ export async function quickbooksFamilyPage({ ctx, familyId }: { ctx: StaffCtx; f
   const heldFamily = held.families.get(familyId) ?? null;
   const heldOffered = heldFamily !== null && (await heldCustomerOffered(heldFamily.customerId));
   const linker = can(ctx.effective, "Accounting.Link.ReadWrite");
+  const relink = linker && heldOffered ? <LinkButton variant="outlined" href="/staff/links">Link it again on Accounting links</LinkButton> : null;
+  const message = messageFamily({ ctx, familyId, active: fam.active });
   // "Create in QuickBooks and link": for an active family with no link, or with active students with none (where the
   // books have a student type) under a customer QuickBooks holds as an active family, to staff who may change families
   // and link them to accounting (createInQuickBooksAndLink() refuses one under an inactive customer). Never for a family
@@ -245,7 +247,7 @@ export async function quickbooksFamilyPage({ ctx, familyId }: { ctx: StaffCtx; f
         ? `A change to ${s.name} is still on its way to QuickBooks. They can be moved once it goes through or is given up on Reconciliation.` : null })) : [];
   return (
     <main className="wrap single">
-      <PageAnswer head={<PageHeader title={fam.name} back={{ href: "/staff/roster", label: "Back to the roster" }} actions={messageFamily({ ctx, familyId, active: fam.active })} lede={<>{entry.kind === "family" ? "A family" : "A member"}{customer ? <> linked to its QuickBooks customer{customer.active ? "" : ", which is inactive there"}</>
+      <PageAnswer head={<PageHeader title={fam.name} back={{ href: "/staff/roster", label: "Back to the roster" }} actions={relink ? <>{relink}{message}</> : message} lede={<>{entry.kind === "family" ? "A family" : "A member"}{customer ? <> linked to its QuickBooks customer{customer.active ? "" : ", which is inactive there"}</>
         : !fam.linked && !fam.active ? " that is inactive in the portal, not linked to QuickBooks"
         : fam.linked ? ` the portal keeps, linked to a customer QuickBooks doesn't list as a ${entry.kind} now`
         : making ? " the portal keeps, not linked to QuickBooks yet: its customer is being made there"
@@ -255,7 +257,7 @@ export async function quickbooksFamilyPage({ ctx, familyId }: { ctx: StaffCtx; f
           // type: the pool's rule, as the refusal says it, ENDED_HELD()), it is sorted out in QuickBooks first.
           : !heldOffered ? <> Accounting links can&apos;t offer &ldquo;{heldFamily.customerName}&rdquo; for it until it is sorted out in QuickBooks, where it may be inactive, under another customer or of another type. Then {linker
             ? <><Link href="/staff/links">link it again on Accounting links</Link>.</> : "someone who can link families links it again there."}</>
-          : linker ? <> <Link href="/staff/links">Link it again on Accounting links</Link>.</>
+          : linker ? null
           : " Someone who can link families links it again on Accounting links."}</>} />}>
       {returning && familyReturns && <MakeFamilyActive familyId={String(familyId)} name={fam.name} noun={entry.kind} students={gone.map((s) => ({ id: String(s.id), name: s.name }))}
         linked={fam.students.filter((s) => !s.active && s.linked).map((s) => s.name)} signins={returning.family} rosterTag={rosterTag} />}

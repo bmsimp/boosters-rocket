@@ -11,7 +11,7 @@ import type { Holder } from "@/plugins/quickbooks/links/match";
 import type { Proposals } from "@/plugins/quickbooks/links/proposals";
 import { recordNameWords } from "@/lib/families/words";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
-import { Button, BulkResults, BulkSelect, Card, DataTable, Drawer, EmptyState, LinkButton, LocalTime, Notice, PageHeader, Select, StatusBadge, TextInput, Toolbar, type Column, type Tone } from "@/app/components/ui";
+import { BulkResults, BulkSelect, Button, Card, type Column, DataTable, Drawer, EmptyState, LinkButton, LocalTime, Notice, PageHeader, Select, StatusBadge, TextInput, type Tone, Toolbar } from "@/app/components/ui";
 import type { PageSearch } from "@/plugins/types";
 import { HealthNote } from "@/app/staff/(app)/roster/health-note";
 import { LentNote } from "@/app/staff/(app)/roster/lent-note";
@@ -139,8 +139,8 @@ function GuardianLine({ g, row, tag, w }: { g: GuardianShown; row: LinkRow; tag:
           <p>{GUARDIAN_LINK_EFFECT}</p>
         </>
       )}
-      {linkHeldWords(g) !== null && <p>{linkHeldWords(g)} <Link href={RECONCILIATION_CHANGES}>See the changes on Reconciliation<span className="visually-hidden">: {g.name}</span></Link></p>}
-      {g.unlinkHeld > 0 && <p>{unlinkHeldWords(g)} <Link href={RECONCILIATION_CHANGES}>See the changes on Reconciliation<span className="visually-hidden">: {g.name}</span></Link></p>}
+      {linkHeldWords(g) !== null && <p>{linkHeldWords(g)} <LinkButton variant="outlined" size="sm" href={RECONCILIATION_CHANGES}>See the changes on Reconciliation<span className="visually-hidden">: {g.name}</span></LinkButton></p>}
+      {g.unlinkHeld > 0 && <p>{unlinkHeldWords(g)} <LinkButton variant="outlined" size="sm" href={RECONCILIATION_CHANGES}>See the changes on Reconciliation<span className="visually-hidden">: {g.name}</span></LinkButton></p>}
       {g.noOffer !== null && <p>{g.noOffer.why === "elsewhere" ? `Their record in the books is under ${g.noOffer.family}.` : "No free parent record under this family to link."}</p>}
       {g.unlink !== null && (
         <>
@@ -170,7 +170,7 @@ function DifferenceLine({ d, take, note, send, sendNote, kept, tag }: { d: Diffe
     : d.kind === "student_customer" || d.kind === "parent_customers" || d.queue === null ? [] : [noteSentence(d.queue)];
   return (
     <li>{w.what}. In the portal: {w.portal}. In the books: {w.books}.
-      {notes.length > 0 && <> {notes.join(" ")} <Link href={RECONCILIATION_CHANGES}>{notes.length === 1 ? "See the change on Reconciliation" : "See the changes on Reconciliation"}</Link></>}
+      {notes.length > 0 && <> {notes.join(" ")} <LinkButton variant="outlined" size="sm" href={RECONCILIATION_CHANGES}>{notes.length === 1 ? "See the change on Reconciliation" : "See the changes on Reconciliation"}</LinkButton></>}
       {guardianDifferenceNext(d) !== null && <>{notes.length > 0 && "."} {guardianDifferenceNext(d)}</>}
       {kept !== undefined && <> {kept.giveUp ? kept.words : `${kept.words} ${KEPT_ASK}`}</>}
       {note !== undefined && <> {note}</>}
@@ -258,7 +258,7 @@ function ProposalsShown({ proposals }: { proposals: Proposals }) {
         <ul>{guardians.map((g) => <li key={g.guardianId}>{g.who} with {g.customerName}</li>)}</ul></>}
       {guardiansHeld.length > 0 && <><p>Not linked with it, though their parent record holds their sign-in email:</p>
         <ul>{guardiansHeld.map((g) => <li key={g.guardianId}>{g.who} with {g.customerName}: link them once their change on Reconciliation is done.
-          {" "}<Link href={RECONCILIATION_CHANGES}>See the changes on Reconciliation<span className="visually-hidden">: {g.who}</span></Link></li>)}</ul></>}
+          {" "}<LinkButton variant="outlined" size="sm" href={RECONCILIATION_CHANGES}>See the changes on Reconciliation<span className="visually-hidden">: {g.who}</span></LinkButton></li>)}</ul></>}
     </>
   );
 }

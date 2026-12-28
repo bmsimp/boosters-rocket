@@ -22,7 +22,7 @@ export default async function FamilyDetailsPage() {
     : <>These are the details the club uses to reach you.</>;
   return (
     <main className="wrap single family-page">
-      <PageHeader title="Update your details" lede={lede} />
+      <PageHeader title="Update your details" back={{ href: "/family", label: "Back to Family" }} lede={lede} />
       {view.state === "none" ? (
         <NotSetUpBox treasurerEmail={club.treasurerEmail} />
       ) : (

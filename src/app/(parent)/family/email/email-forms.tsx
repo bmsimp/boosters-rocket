@@ -20,7 +20,6 @@ export function NewEmailForm() {
       {/* Busy is aria-disabled, not disabled: a disabled button drops the focus, and the keyboard's place with it. */}
       <div className="row-actions">
         <Button type="submit" busy={pending}>{pending ? "Sending…" : "Send me a link"}</Button>
-        <LinkButton plain variant="outlined" href="/family">Back to Family</LinkButton>
       </div>
     </form>
   );

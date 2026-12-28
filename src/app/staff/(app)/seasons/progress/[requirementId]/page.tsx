@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
@@ -12,7 +11,7 @@ import { LocalTime } from "@/app/components/local-time";
 import { StateWords } from "@/app/components/state-words";
 import { DataTable, type Column } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
-import { BulkResults, BulkSelect, Card, Drawer, Select } from "@/app/components/ui";
+import { BulkResults, BulkSelect, Card, Drawer, LinkButton, PageHeader, Select } from "@/app/components/ui";
 import { formatMoney } from "@/lib/cents";
 import { paidCentsOf } from "@/lib/dues/on-lines";
 import { LENDING_OFF_WORDS } from "@/lib/seasons/kinds";
@@ -141,7 +140,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
             { key: "state", header: "Where it stands", cell: (row) => <Standing row={row} /> },
             ...(answers ? [{ key: "answer", header: "Answer", cell: (row: ProgressRow) => <AnswerWords answer={row.answer} /> }] : []),
             // The family's app record is the address (family-pages.ts); its name is only the link's words.
-            { key: "page", header: "The family's page", cell: (row) => <Link href={familyProgressPage(row.familyId, season.id)}>Everything asked of {row.familyName}</Link> },
+            { key: "page", header: "The family's page", cell: (row) => <LinkButton variant="outlined" size="sm" href={familyProgressPage(row.familyId, season.id)}>Everything asked of {row.familyName}</LinkButton> },
             ...(acts ? [{ key: "do", header: "What you can do", quiet: true, cell: (row: ProgressRow) => (
               <div className="row-actions">
                 {canChange && <>
@@ -167,11 +166,9 @@ export default async function RequirementProgressPage({ params, searchParams }: 
           ]} />;
   return (
     <main className="wrap single"><Wrapped bulk={byHand}>
-      <PageAnswer head={<>
-      <h1 className="page-title">{r.title}</h1>
-      <p className="lede">In {step.name}, {season.name}. {describeRequirement(r)}{r.dueOn ? <> · Due <CalendarDate iso={r.dueOn} /></> : null}. <Link href={`/staff/seasons/progress?season=${season.id}`}>Back to {season.name}</Link>
-        {can(ctx.effective, "Season.Steps.Read") && <> · <Link href={`/staff/seasons/${season.id}/requirements/${r.id}`}>Settings</Link></>}</p>
-      </>}>
+      <PageAnswer head={<PageHeader title={r.title} back={{ href: `/staff/seasons/progress?season=${season.id}`, label: `Back to ${season.name}` }}
+        actions={can(ctx.effective, "Season.Steps.Read") ? <LinkButton variant="outlined" href={`/staff/seasons/${season.id}/requirements/${r.id}`}>Settings</LinkButton> : undefined}
+        lede={<>In {step.name}, {season.name}. {describeRequirement(r)}{r.dueOn ? <> · Due <CalendarDate iso={r.dueOn} /></> : null}.</>} />}>
 
       {answers && counts.asked > 0 && (
         <Card title="Answers" titleId="answers-h">

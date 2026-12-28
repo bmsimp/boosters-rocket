@@ -406,7 +406,7 @@ describe("the Parent sign-ins settings", () => {
       html = await stepThree();
       expect(html).toContain("<dt>Can sign in</dt><dd>2 people</dd><dt>Have a passkey</dt><dd>1</dd><dt>Have an authenticator app</dt><dd>2</dd><dt>Have neither</dt><dd>0</dd>");
       expect(html).toContain("This signs nobody out: every guardian who can sign in has a passkey or an authenticator app.");
-      expect(html).toContain('<a class="link-line" href="/staff/settings/parents">Back to Parent sign-ins</a>');
+      expect(html).toMatch(/<p class="page-back"><a class="btn btn-text" href="\/staff\/settings\/parents"><svg.*?<\/svg>Back to Parent sign-ins<\/a><\/p>/);
     });
 
     it("step 3 with parent sign-ins off counts who could sign in once they are on, and its confirm signs nobody out, for 0, 1 and 2 with neither", async () => {

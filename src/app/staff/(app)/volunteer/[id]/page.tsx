@@ -1,4 +1,4 @@
-import { ConfirmDialog, Drawer, LinkButton } from "@/app/components/ui";
+import { ConfirmDialog, Drawer, LinkButton, PageHeader } from "@/app/components/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
@@ -38,9 +38,9 @@ export default async function VolunteerEventPage({ params }: { params: Promise<{
   const options = choices.map((c) => ({ id: c.id, label: `${c.label} (${c.unit}, ${c.appliesTo === "family" ? "each family" : "each student"})${c.current ? "" : " · not the current season"}` }));
   return (
     <main className="wrap single">
-      <h1 className="page-title">{event.name}</h1>
-      <p className="lede">{event.cancelled ? "Cancelled. Parents don't see it. " : ""}{dateWords(event.onDate)} · {event.location}. <Link href="/staff/volunteer">Back to Volunteer</Link>
-        {event.copiedFrom && <> · Copied from <Link href={`/staff/volunteer/${event.copiedFrom.id}`}>{event.copiedFrom.name}, {dateWords(event.copiedFrom.onDate)}</Link></>}</p>
+      <PageHeader title={event.name} back={{ href: "/staff/volunteer", label: "Back to Volunteer" }}
+        lede={<>{event.cancelled ? "Cancelled. Parents don't see it. " : ""}{dateWords(event.onDate)} · {event.location}.
+          {event.copiedFrom && <> Copied from <Link href={`/staff/volunteer/${event.copiedFrom.id}`}>{event.copiedFrom.name}, {dateWords(event.copiedFrom.onDate)}</Link></>}</>} />
 
       <section className="box" aria-labelledby="about-h"><h2 id="about-h">The event</h2>
         <dl className="details">

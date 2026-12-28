@@ -1,11 +1,10 @@
 "use client";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { safely } from "@/app/components/action-error";
 import { IosInstallSteps } from "@/app/components/pwa/ios-install-steps";
 import type { InstallDevice } from "@/app/components/pwa/install-platform";
 import type { NotificationOfferProps } from "@/lib/push/offer";
-import { ActionOutcome, Button, Card, Notice } from "../components/ui";
+import { ActionOutcome, Button, Card, LinkButton, Notice } from "../components/ui";
 import { FAILED, readDevice, readFacts, turnOnHere, type Result } from "./display/notification-device";
 import { notificationView, offerForm } from "./display/notification-view";
 import { putNotificationOfferAwayAction } from "./notification-offer-actions";
@@ -50,7 +49,7 @@ export function NotificationOffer({ publicKey, volunteering, everythingEmailed }
     return (
       <div>
         <Notice tone={said === "blocked" ? "warning" : "done"} ref={saidRef} tabIndex={-1}>{WORDS[said]}</Notice>
-        <p><Link className="link-line" href="/display">{WORDS.display}</Link></p>
+        <p><LinkButton variant="outlined" href="/display">{WORDS.display}</LinkButton></p>
       </div>
     );
   }

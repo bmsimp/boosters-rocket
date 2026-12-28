@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
@@ -8,7 +7,7 @@ import { lostPiece, type LostPiece } from "@/lib/lent/lost";
 import { pieceMidWords } from "@/lib/lent/rules";
 import { partInUse } from "@/lib/settings/parts";
 import { PageAnswer } from "@/app/components/page-answer";
-import { CalendarDate, Card, DataTable, Drawer, KeyValue, Notice, PageHeader } from "@/app/components/ui";
+import { CalendarDate, Card, DataTable, Drawer, KeyValue, LinkButton, Notice, PageHeader } from "@/app/components/ui";
 import { askToPayAction, changePieceAction, markLostAction, movePieceAction, putBackInUseAction, removePieceAction, takeBackAction } from "../../actions";
 import { AskToPayForm, MarkLost, PieceForm, PiecePress, PutBack, Remove, Retire } from "../../lent-forms";
 import { BackBy, WhereItIs } from "../../where-it-is";
@@ -59,7 +58,7 @@ export default async function LentPiecePage({ params }: { params: Promise<{ piec
         {lost?.asked && lost.payments === "byHand" && can(ctx.effective, "Season.Steps.Read") && (
           <>
             <p>{lost.called}&apos;s family was asked to pay for {p.number}.</p>
-            <Link className="link-line" href={`/staff/seasons/${lost.asked.seasonId}/requirements/${lost.asked.requirementId}`}>See the payment</Link>
+            <p><LinkButton variant="outlined" href={`/staff/seasons/${lost.asked.seasonId}/requirements/${lost.asked.requirementId}`}>See the payment</LinkButton></p>
           </>
         )}
         {!mayChange && <Notice tone="info" live="none">Only staff who may keep the lent items can change them.</Notice>}

@@ -7,6 +7,7 @@ import { moreMenu, parentNav } from "./parent-nav";
 import { myMore } from "@/lib/parents/more";
 import { pluginsOn } from "@/plugins";
 import { PoweredBy } from "./powered-by";
+import { LinkButton } from "@/app/components/ui";
 
 /**
  * What surrounds every parent page: the club bar, the Switch family line for a person in more than one family, the
@@ -26,7 +27,7 @@ export async function ParentFrame({ who, children }: { who: Pick<ParentIdentity,
       <ClubBar name={club.name} shortName={club.shortName} logo={club.logo} nav={nav} more={more}
         account={{ href: "/display", initials: mine, label: `${mine}: Your account and display settings, ${who.name}` }} />
       {names && (
-        <p className="wrap switch-family">Viewing {names.get(who.guardianId)}. <a href="/choose-family">Switch family</a></p>
+        <p className="wrap switch-family">Viewing {names.get(who.guardianId)}. <LinkButton plain variant="outlined" size="sm" href="/choose-family">Switch family</LinkButton></p>
       )}
       <PageStart />
       {children}

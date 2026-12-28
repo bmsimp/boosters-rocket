@@ -8,6 +8,7 @@ import { codeWords, EXPECTATIONS, expectation, notRunWords, OUTCOME_WORDS, stopW
 import { checkPageView, NOT_READY_WORDS, type RunView } from "@/plugins/quickbooks/sandbox-check/view";
 import { runCheckAction } from "./actions";
 import { RunCheckButton } from "./run-button";
+import { BackButton } from "@/app/components/ui";
 
 export const metadata = { title: "Check the portal's requests" };
 export const dynamic = "force-dynamic";
@@ -59,7 +60,7 @@ export default async function CheckRequestsPage() {
   const latest = view.latest;
   return (
     <main className="wrap single">
-      <p className="back-to-settings"><a href="/staff/settings/quickbooks">Back to QuickBooks settings</a></p>
+      <BackButton plain href="/staff/settings/quickbooks" label="Back to QuickBooks settings" />
       <h1 className="page-title">Check the portal&apos;s requests</h1>
       <p className="lede">The portal&apos;s requests to QuickBooks were written from Intuit&apos;s documentation. This check sends each of them to the connected company and says whether QuickBooks answered as the portal expects, and what it learned. It shows no family&apos;s name, amount or address: only counts, codes and the names of web addresses.</p>
 
