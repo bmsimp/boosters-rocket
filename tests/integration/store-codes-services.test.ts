@@ -354,10 +354,12 @@ describe("on Stripe alone", () => {
     expect(await bagOf(a)).toMatchObject({ discount: { words: "BAND5" } });
   });
 
-  it("makes no page for an order whose total isn't its lines less its code, as one with shipping", async () => {
+  it("makes no page for an order whose total isn't its lines less its code with its shipping", async () => {
     const line = { optionSourceId: "price_TeeS", itemName: "Band T-shirt", optionName: "Youth S", quantity: 1, priceCents: 1800, forName: "The family" };
-    const made = await beginStripeCheckout({ reference: "0a0a0a0a-0000-4000-8000-000000000001", lines: [line], totalCents: 2300, shipCents: 500, shipTo: null, discount: null, holdMs: null, returnUrl: "http://localhost:3000/store" });
-    expect(made.ok).toBe(false);
+    const order = { reference: "0a0a0a0a-0000-4000-8000-000000000001", lines: [line], totalCents: 2300, shipCents: null, shipTo: null, discount: null, holdMs: null, returnUrl: "http://localhost:3000/store" };
+    for (const wrong of [order, { ...order, shipCents: 400 }, { ...order, shipCents: 500, discount: { words: "BAND5", cents: 100, on: [{ line: 0, itemSourceId: "prod_Tee", cents: 100 }] } }]) {
+      expect((await beginStripeCheckout(wrong)).ok).toBe(false);
+    }
     expect(stripe.sessions.size).toBe(0);
   });
 

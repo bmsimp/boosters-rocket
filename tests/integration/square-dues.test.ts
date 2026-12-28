@@ -173,9 +173,13 @@ describe("the payment page", () => {
     expect(await press()).toEqual({ ok: false, errors: [NOT_NOW] });
     await db.delete(squareConnection);
     stub.calls = [];
-    expect(await press()).toEqual({ ok: false, errors: ["You can't pay online right now. Please pay the club directly. Nothing was charged."] });
+    expect(await press()).toEqual({ ok: false, errors: ["You can't pay online right now. Please pay the club directly."] });
     expect(stub.calls).toEqual([]);
-    expect((await all()).map((p) => p.state)).toEqual(["closed", "closed"]);
+    // Not connected is known before a payment is started (duesTakenOn()), so there is no second one.
+    expect((await all()).map((p) => p.state)).toEqual(["closed"]);
+    // Disconnected just after: the slot says so itself, and asks Square nothing.
+    expect(await begin((await withFee()).ask)).toEqual({ ok: false, words: "You can't pay online right now. Please pay the club directly." });
+    expect(stub.calls).toEqual([]);
   });
 
   it("is one when two guardians press at once", async () => {

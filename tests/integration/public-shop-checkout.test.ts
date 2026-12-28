@@ -125,7 +125,7 @@ describe("checking out", () => {
     expect(await db.select().from(storeBuyer)).toMatchObject([{ orderId: o.id, ...DANA, removedAt: null }]);
     expect(await db.$count(storeReceiptMail)).toBe(0);
     expect(await db.select().from(storeOrderLine)).toMatchObject([{ orderId: o.id, forName: "", forStudentId: null, quantity: 2, priceCents: 3800 }]);
-    expect(t.begun).toEqual([{ reference: o.id, totalCents: 7600, shipCents: null, holdMs: 35 * 60_000, returnUrl: expect.stringMatching(new RegExp(`${shopOrderPath(o.id).replaceAll(".", "\\.")}$`)),
+    expect(t.begun).toEqual([{ reference: o.id, totalCents: 7600, discount: null, shipCents: null, shipTo: null, holdMs: 35 * 60_000, returnUrl: expect.stringMatching(new RegExp(`${shopOrderPath(o.id).replaceAll(".", "\\.")}$`)),
       lines: [{ optionSourceId: "Band hoodie-Medium", itemName: "Band hoodie", optionName: "Medium", quantity: 2, priceCents: 3800, forName: null }] }]);
     // Neither what was typed nor the order's link is in any audit row or count.
     const kept = JSON.stringify([await db.select().from(auditLog), await db.select().from(rateLimitEvent)]);
