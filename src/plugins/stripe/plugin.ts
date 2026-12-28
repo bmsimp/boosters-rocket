@@ -45,6 +45,8 @@ export const stripe = {
       ships: true,
       // The club's choice of Stripe Tax, as kept: Stripe is asked nothing.
       mayAddTax: async () => (await import("@/plugins/stripe/keys")).stripeAddsTax(),
+      // The same choice: with Stripe Tax on, a shipped order is taxed by the parcel's address.
+      taxesByAddress: async () => (await import("@/plugins/stripe/keys")).stripeAddsTax(),
     },
     "store.orders": {
       states: async (refs) => (await import("@/plugins/stripe/orders")).stripeStates(refs),

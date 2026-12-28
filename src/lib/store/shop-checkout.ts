@@ -127,6 +127,6 @@ export async function checkoutShop(o: { picks: readonly ShopPick[]; seenStamp: s
     return made;
   });
   if ("ok" in placed) return placed;
-  return payingOn(placed, { ownPage: shopOrderPath(placed.orderId), toldWho: false, holdMs: BUYER_PAGE_MS, actor: SHOP_ACTOR, ip,
+  return payingOn(placed, { ownPage: shopOrderPath(placed.orderId), toldWho: false, shipTo: null, holdMs: BUYER_PAGE_MS, actor: SHOP_ACTOR, ip,
     giveBack: () => db.transaction(async (tx) => { await closeWithoutPage(tx, placed.orderId, SHOP_ACTOR, ip); }) });
 }

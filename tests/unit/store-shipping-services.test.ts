@@ -88,6 +88,10 @@ describe("Square", () => {
     const untaxed = { cents: 800, taxIds: [] };
     expect(squareAsAsked(made([charge({ applied_taxes: [] })]), untaxed)).toBe(true);
     expect(squareAsAsked(made([charge()]), untaxed)).toBe(false);
+    // A line a code made free may come back with no tax; the shipping and every other line still may not, nor it with one twice.
+    expect(squareAsAsked(made([charge()], []), asked, new Set([0]))).toBe(true);
+    for (const wrong of [made([charge({ applied_taxes: [] })], []), made([charge()], ["auto", "s"])]) expect(squareAsAsked(wrong, asked, new Set([0]))).toBe(false);
+    expect(squareAsAsked(made([charge()], []), asked, new Set([1]))).toBe(false);
     expect(squareAsAsked({}, null)).toBe(true);
   });
 });

@@ -9,11 +9,14 @@
 // wasn't shown. None of these figures has any tax in it.
 // With the club's choice of Stripe Tax on (the store sales tax spec, section 4), Stripe is asked to add sales tax on that
 // page, and asks there for the address it needs. A Session that wouldn't is closed or never made, and the checkout
-// refused: it is never tried again without tax. With the choice off, nothing of tax is sent.
+// refused: it is never tried again without tax. An order to ship is then taxed by where the parcel goes, never by the
+// card's address: its Session is given a customer with the parcel's name and address (./customer.ts), or there is no
+// Session. With the choice off, nothing of tax is sent, and no address.
 import "server-only";
 import type { StoreCheckoutAnswer, StoreCheckoutOrder } from "@/plugins/types";
 import { field, int, str, stripeCall, StripeError, STRIPE_ID } from "./api";
 import { cameOff, makeOrderCoupon } from "./coupon";
+import { deleteParcelCustomer, makeParcelCustomer } from "./customer";
 import { stripeKey } from "./keys";
 import { shippingAsAsked, shippingFields, subtotalDue } from "./shipping";
 import { taxSettings } from "./tax-setup";
@@ -54,8 +57,22 @@ export async function beginStripeCheckout(order: StoreCheckoutOrder, now = Date.
   const forNames = [...new Set(order.lines.flatMap((l) => (l.forName === null ? [] : [l.forName])))].join(", ").slice(0, 450);
   let key: string, salesTax: boolean;
   try { ({ key, salesTax } = await stripeKey()); } catch { return { ok: false, words: SORRY }; }
+  // Shipped, with tax on, and no address to tax it by (the choice was turned on as this began): never by the card's.
+  if (salesTax && order.shipCents !== null && !order.shipTo) return { ok: false, words: SORRY };
   const coupon = await makeOrderCoupon(key, order);
   if (!coupon.ok) return { ok: false, words: SORRY, because: coupon.because };
+  let customer: string | null = null;
+  if (salesTax && order.shipCents !== null && order.shipTo) {
+    try {
+      customer = await makeParcelCustomer(key, order.reference, order.shipTo);
+      if (!customer) return { ok: false, words: SORRY };
+    } catch (e) {
+      if (e instanceof StripeError && e.code === "permission") return { ok: false, words: SORRY, because: "key_cannot_make_customers" };
+      // Refused for its address, or because the tax setup isn't finished.
+      const setup = e instanceof StripeError && e.code === "refused" ? await taxSettings(key, TAX_WAIT_MS) : "active";
+      return { ok: false, words: setup === "pending" ? NOT_NOW : SORRY };
+    }
+  }
   let s: unknown;
   try {
     s = await stripeCall(key, "POST", "/v1/checkout/sessions", {
@@ -69,9 +86,11 @@ export async function beginStripeCheckout(order: StoreCheckoutOrder, now = Date.
         payment_intent_data: { metadata: { portal_order: order.reference } },
         ...shippingFields(order),
         ...(salesTax ? { automatic_tax: { enabled: true } } : {}),
+        ...(customer ? { customer } : {}),
       },
     });
   } catch (e) {
+    await deleteParcelCustomer(key, customer);
     // A key that made the coupon but may not put it on a Session is one that can't make discounts.
     if (!(e instanceof StripeError && e.code === "refused")) return { ok: false, words: SORRY, ...(coupon.id && e instanceof StripeError && e.code === "permission" ? { because: "key_cannot_make_discounts" as const } : {}) };
     // Stripe also refuses while its tax setup isn't finished, so with tax on that is asked before the prices are blamed.
@@ -80,14 +99,18 @@ export async function beginStripeCheckout(order: StoreCheckoutOrder, now = Date.
     return { ok: false, words: setup === "pending" ? NOT_NOW : setup === "active" && !coupon.id ? PRICES_MOVED : SORRY };
   }
   const id = str(s, "id"), url = str(s, "url");
-  if (!id || !STRIPE_ID.session.test(id)) return { ok: false, words: SORRY };
+  if (!id || !STRIPE_ID.session.test(id)) {
+    await deleteParcelCustomer(key, customer);
+    return { ok: false, words: SORRY };
+  }
   const itemsRight = int(s, "amount_subtotal") === subtotalDue(order);
   const right = str(s, "client_reference_id") === order.reference && str(s, "currency") === "usd" && itemsRight && cameOff(s) === (order.discount?.cents ?? 0)
     && shippingAsAsked(s, order) && str(s, "status") === "open" && isStripePage(url)
-    && (!salesTax || field(field(s, "automatic_tax"), "enabled") === true);
+    && (!salesTax || field(field(s, "automatic_tax"), "enabled") === true) && (!customer || str(s, "customer") === customer);
   if (!right) {
     // Never left open to be paid: a page that isn't the order's is closed at once.
     await stripeCall(key, "POST", `/v1/checkout/sessions/${id}/expire`).catch(() => {});
+    await deleteParcelCustomer(key, customer);
     return { ok: false, words: itemsRight ? SORRY : PRICES_MOVED };
   }
   return { ok: true, url, providerRef: id };

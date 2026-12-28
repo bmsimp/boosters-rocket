@@ -76,6 +76,7 @@ export const int = (o: unknown, k: string): number | null => { const v = field(o
 export const STRIPE_ID = {
   account: /^acct_[A-Za-z0-9]{1,64}$/,
   product: /^prod_[A-Za-z0-9]{1,64}$/,
+  customer: /^cus_[A-Za-z0-9]{1,64}$/,
   price: /^price_[A-Za-z0-9]{1,64}$/,
   session: /^cs_(?:test|live)_[A-Za-z0-9]{1,200}$/,
   paymentIntent: /^pi_[A-Za-z0-9]{1,64}$/,

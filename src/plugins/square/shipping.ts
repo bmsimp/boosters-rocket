@@ -72,19 +72,20 @@ export function shippingFields(asked: AskedShipping) {
 /**
  * Whether the order Square made charges the shipping asked for: one service charge, at that amount before added tax,
  * with the taxes asked for on it and no other. Those taxes are on every item sold there, so every line must have each of
- * them too; and no line has one tax twice, or one the order doesn't say which it is. Square's guide warns of doubled
+ * them too, but for one a code made free (`freeLines`, their places), which owes no tax whether Square lists it there or
+ * not; and no line has one tax twice, or one the order doesn't say which it is. Square's guide warns of doubled
  * taxes where an order names some beside `auto_apply_taxes`, and no page says it never drops one. An order with no
  * shipping to charge is as it was.
  */
-export function shippingAsAsked(made: unknown, asked: AskedShipping): boolean {
+export function shippingAsAsked(made: unknown, asked: AskedShipping, freeLines: ReadonlySet<number> = new Set()): boolean {
   if (!asked) return true;
   const charges = list(field(made, "service_charges"));
   if (charges.length !== 1 || usdCents(field(charges[0], "amount_money")) !== asked.cents) return false;
   // A tax is known by the catalog's id: the order's list says which one each `tax_uid` is.
   const idOf = new Map(list(field(made, "taxes")).map((t) => [field(t, "uid"), field(t, "catalog_object_id")]));
   const on = (x: unknown) => list(field(x, "applied_taxes")).map((t) => idOf.get(field(t, "tax_uid")));
-  return on(charges[0]).length === asked.taxIds.length && [charges[0], ...list(field(made, "line_items"))].every((x) => {
+  return on(charges[0]).length === asked.taxIds.length && [charges[0], ...list(field(made, "line_items"))].every((x, i) => {
     const ids = on(x);
-    return asked.taxIds.every((id) => ids.includes(id)) && ids.every((id) => typeof id === "string") && new Set(ids).size === ids.length;
+    return (freeLines.has(i - 1) || asked.taxIds.every((id) => ids.includes(id))) && ids.every((id) => typeof id === "string") && new Set(ids).size === ids.length;
   });
 }

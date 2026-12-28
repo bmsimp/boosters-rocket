@@ -337,6 +337,11 @@ export type StoreCheckoutOrder = {
   discount: StoreCheckoutDiscount | null;
   /** What shipping it costs, in `totalCents` with the lines; null for an order to pick up. Only a plugin that `ships` is given one. */
   shipCents: number | null;
+  /**
+   * Where the parcel goes, for an order to ship whose sales tax the plugin works out by it (`taxesByAddress`); null for
+   * every other. For the tax alone: never kept by the plugin, logged, or put in an error.
+   */
+  shipTo: { name: string; line1: string; line2: string; city: string; state: string; zip: string } | null;
   returnUrl: string;
   /**
    * How long the payment page may be paid on, in milliseconds, for a buyer in the public shop, whose order holds its
@@ -358,10 +363,10 @@ export type StoreCheckoutDiscount = { words: string; cents: number; on: readonly
  * What the store's plugin answers a checkout with: its payment page and its own id for the order, or why not, in words.
  * `url` null: the page is still being made (QuickBooks' invoice, made through its write queue), so the family goes to
  * the order's own page, which shows the page once the plugin has it. `because`: a fixed word for the audit log, when
- * the club must change something at the source; the family is then told the core's own words for it, not `words`
- * (CODE_CANT_BE_USED, src/lib/store/code-words.ts).
+ * the club must change something at the source; for a code, the family is then told the core's own words for it,
+ * not `words` (CODE_CANT_BE_USED, src/lib/store/code-words.ts).
  */
-export type StoreCheckoutAnswer = { ok: true; url: string | null; providerRef: string } | { ok: false; words: string; because?: "key_cannot_make_discounts" };
+export type StoreCheckoutAnswer = { ok: true; url: string | null; providerRef: string } | { ok: false; words: string; because?: "key_cannot_make_discounts" | "key_cannot_make_customers" };
 
 /** How often a catalog is read by the worker, for a source whose reads are metered. Each is the least time between tries. */
 export type StorePace = {
@@ -803,6 +808,12 @@ export type Slots = {
      * page's own words stand (QuickBooks). Asks the source nothing: a parent's page calls it.
      */
     mayAddTax?(): Promise<boolean>;
+    /**
+     * Whether it works out an order's sales tax by the address it is handed (Stripe, only while the club's Stripe Tax is
+     * on). True: `begin()` is given a shipped order's address (`shipTo`), and must see that the tax goes by it or refuse.
+     * Left out or false: it is never told an address. Asks the source nothing.
+     */
+    taxesByAddress?(): Promise<boolean>;
     /**
      * Whether it can charge an order's shipping (docs/superpowers/specs/2026-12-22-store-shipping-design.md, section 6).
      * Left out: it can't, so a club paid through it is offered no shipping. Square and Stripe say so;

@@ -17,7 +17,7 @@ import { discountOver, moveStock } from "./apply";
 import { cantBeFree, type Discount } from "./codes";
 import { cantBeFreeWords, CODE_CANT_BE_USED } from "./code-words";
 import { bagStamp, leftOf, splitDiscount } from "./rules";
-import type { ItemShips } from "./shipping-rules";
+import type { ItemShips, ShipAddress } from "./shipping-rules";
 import { sourceOf, type PayWay, type StoreWhere } from "./where";
 
 export type Refused = { ok: false; errors: string[] };
@@ -145,20 +145,22 @@ export async function placeOrder(tx: Tx, p: Placing): Promise<Placed | Refused> 
  * After the order's own transaction: asks the plugin for its payment page, and keeps the page's address and the
  * plugin's id for the order. When it can't make one, `giveBack` closes the order (closeWithoutPage(), told the plugin's
  * word for the log), what the plugin made for a code is tidied away, and the buyer reads the plugin's words. `ownPage`: the order's own page, where the payment page sends the browser back. The plugin
- * is told whom a line is for only when the order has a family; `holdMs`, how long the page may be paid on, null for the
+ * is told whom a line is for only when the order has a family; `shipTo`, where the parcel goes, is handed over only to a
+ * plugin that says now that it works out sales tax by it (`taxesByAddress`), and is null for an order to pick up; `holdMs`, how long the page may be paid on, null for the
  * plugin's own day.
  */
-export async function payingOn(placed: Placed, o: { ownPage: string; toldWho: boolean; holdMs: number | null; actor: Actor; ip: string | null; giveBack: (because?: string) => Promise<void> }): Promise<{ ok: true; go: string } | Refused> {
+export async function payingOn(placed: Placed, o: { ownPage: string; toldWho: boolean; shipTo: ShipAddress | null; holdMs: number | null; actor: Actor; ip: string | null; giveBack: (because?: string) => Promise<void> }): Promise<{ ok: true; go: string } | Refused> {
   if (placed.way.kind === "table") return { ok: true, go: o.ownPage };
   const plugin = placed.way.plugin;
   const checkout = plugin.slots["store.checkout"];
-  const order: StoreCheckoutOrder = {
+  const order: Omit<StoreCheckoutOrder, "shipTo"> = {
     reference: placed.orderId, totalCents: placed.totalCents, discount: placed.discount, shipCents: placed.shipCents, returnUrl: new URL(o.ownPage, env.APP_URL).toString(), holdMs: o.holdMs,
     lines: placed.lines.map((l) => ({ optionSourceId: l.optionSourceId, itemName: l.itemName, optionName: l.optionName, quantity: l.quantity, priceCents: l.priceCents, forName: o.toldWho ? l.forName : null })),
   };
   let answer: StoreCheckoutAnswer;
   try {
-    answer = checkout ? await checkout.begin(order) : { ok: false, words: "Paying online isn't set up yet." };
+    const shipTo = o.shipTo && placed.shipCents !== null && (await checkout?.taxesByAddress?.()) ? o.shipTo : null;
+    answer = checkout ? await checkout.begin({ ...order, shipTo }) : { ok: false, words: "Paying online isn't set up yet." };
   } catch {
     answer = { ok: false, words: `We couldn't reach ${plugin.name} just now.` };
   }

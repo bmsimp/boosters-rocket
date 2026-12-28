@@ -638,6 +638,7 @@ const PARENT_CODE_ELSEWHERE = [
   "src/plugins/stripe/checkout.ts",
   // The coupon it makes for an order with a discount code, and deletes once the order is over: it reads no family.
   "src/plugins/stripe/coupon.ts",
+  "src/plugins/stripe/customer.ts",
   "src/plugins/stripe/shipping.ts",
   "src/plugins/stripe/orders.ts",
   "src/plugins/stripe/dues.ts",

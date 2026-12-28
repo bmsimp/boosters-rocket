@@ -1,7 +1,7 @@
 // Charging a store order's shipping on Stripe (docs/superpowers/specs/2026-12-22-store-shipping-design.md, section 6):
 // one shipping option on the order's Checkout Session, a fixed amount named "Shipping", and the check that what Stripe
-// made has exactly that. Stripe is told the amount and the word alone: never the address, the parcel's name, nor to ask
-// for one. The items and the shipping are checked apart, so neither can hide the other. Parent code, as ./checkout.ts is.
+// made has exactly that. Stripe is told the amount and the word alone here, and never to ask for an
+// address; the parcel's own goes there only to work out sales tax (./customer.ts). The items and the shipping are checked apart, so neither can hide the other. Parent code, as ./checkout.ts is.
 import type { StoreCheckoutOrder } from "@/plugins/types";
 import { field, int } from "./api";
 

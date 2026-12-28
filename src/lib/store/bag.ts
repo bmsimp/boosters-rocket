@@ -184,7 +184,8 @@ async function freshCountsFor(who: Shopper, seenStamp: string, toShip: boolean):
  *
  * `shipTo`: the address to ship it to, already checked (checkAddress()), or null to pick it up. Whether the bag can ship
  * and what that costs is worked out here again, in the transaction; the stamp covers both. The address is kept with the
- * order and nowhere else: never the family's details, the audit row or the plugin's.
+ * order and nowhere else: never the family's details or the audit row. The plugin is handed it only to work
+ * out sales tax by it (payingOn()).
  */
 export async function checkoutBag(who: Shopper, seenStamp: string, shipTo: ShipAddress | null = null): Promise<CheckoutDone> {
   const actor = parentActor({ id: who.parentId, email: who.email });
@@ -233,7 +234,7 @@ export async function checkoutBag(who: Shopper, seenStamp: string, shipTo: ShipA
   });
   if ("ok" in placed) return placed;
   const { orderId } = placed;
-  const r = await payingOn(placed, { ownPage: `/store/orders/${orderId}`, toldWho: true, holdMs: null, actor, ip: who.ip, giveBack: (because) => giveBack(orderId, who, actor, because) });
+  const r = await payingOn(placed, { ownPage: `/store/orders/${orderId}`, toldWho: true, shipTo, holdMs: null, actor, ip: who.ip, giveBack: (because) => giveBack(orderId, who, actor, because) });
   return r.ok ? { ...r, orderId } : r;
 }
 

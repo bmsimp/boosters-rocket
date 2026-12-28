@@ -31,12 +31,18 @@ export type StubSession = {
   shipping?: number[];
   form: Record<string, string>;
   /** Stripe was asked for tax on it: how the working out went ("complete" once paid) and the tax, 0 until then. */
-  automaticTax?: boolean; taxStatus?: string | null; amountTax?: number;
+  customer?: string | null; automaticTax?: boolean; taxStatus?: string | null; amountTax?: number;
 };
+/** A customer, with the address it was saved with. */
+export type StubCustomer = { id: string; shipping: { name: string; line1: string; line2: string | null; city: string; state: string; postal_code: string; country: string } | null; form: Record<string, string> };
 export type StubCoupon = { id: string; amount_off: number; name: string | null; max_redemptions: number | null; times_redeemed: number; products: string[] | null; form: Record<string, string> };
 /** The account's Stripe Tax: whether its setup is finished, how many places it is registered in, and what it charges. */
 export type StubTax = {
   status: "active" | "pending"; places: number; percent: number;
+  /** What it charges in some states instead of `percent`, by their codes. */
+  byState: Record<string, number>;
+  /** ZIP codes Stripe can't place. */
+  unplaced: string[];
   /** The prices already hold the tax: it is in the total and not added to it. */
   included: boolean;
   /** How the working out ends when a Session is paid. */
@@ -48,7 +54,7 @@ export type StubTax = {
   /** Done before the tax settings are answered: something changed meanwhile. */
   meanwhile: (() => Promise<void>) | null;
 };
-const NO_TAX: StubTax = { status: "pending", places: 0, percent: 7.5, included: false, outcome: "complete", fail: null, ignored: false, meanwhile: null };
+const NO_TAX: StubTax = { status: "pending", places: 0, percent: 7.5, byState: {}, unplaced: [], included: false, outcome: "complete", fail: null, ignored: false, meanwhile: null };
 export type StripeCall = { verb: string; path: string; key: string | null; form: Record<string, string>; query: Record<string, string> };
 
 export type StripeStub = {
@@ -60,6 +66,9 @@ export type StripeStub = {
   products: StubProduct[]; prices: StubPrice[];
   sessions: Map<string, StubSession>;
   coupons: Map<string, StubCoupon>;
+  customers: Map<string, StubCustomer>;
+  /** The key may not make customers, as a restricted key without the permission: a 403. */
+  refuseCustomers: boolean;
   /** The key may not make coupons, as a restricted key without the permission: a 403. */
   refuseCoupons: boolean;
   /** A Session with a coupon on it is refused, with this status. */
@@ -83,8 +92,8 @@ export type StripeStub = {
   noRefundAmount: boolean;
   /** Every request that reached the relay's old Stripe routes (`/v1/stripe/...`), by path: none is ever made. */
   relayCalls: string[];
-  /** Pays (or refunds) a Session as Stripe would; a bank debit leaves it complete and unpaid while it clears, or when it fails. */
-  pay(id: string, o?: { amountTotal?: number; currency?: string }): void;
+  /** Pays (or refunds) a Session as Stripe would, the card's address being in `cardState`; a bank debit leaves it complete and unpaid while it clears, or when it fails. */
+  pay(id: string, o?: { amountTotal?: number; currency?: string; cardState?: string }): void;
   debit(id: string, outcome: "processing" | "requires_payment_method"): void;
   /** A bank debit still processing, now in, or failed. */
   settle(id: string, outcome: "succeeded" | "requires_payment_method"): void;
@@ -108,7 +117,7 @@ function sessionView(s: StubSession, expand: boolean, noRefundAmount = false) {
   const { id, status, payment_status, amount_subtotal, amount_total, currency, client_reference_id, url, livemode, refunded, amount_refunded = 0, metadata = {}, payment_intent } = s;
   const charge = { id: `ch_${payment_intent?.slice(3)}`, object: "charge", amount: amount_total, ...(noRefundAmount ? {} : { amount_refunded }), refunded };
   return {
-    object: "checkout.session", mode: "payment", id, status, payment_status, amount_subtotal, amount_total, currency, client_reference_id, url, livemode, metadata,
+    object: "checkout.session", mode: "payment", id, status, payment_status, amount_subtotal, amount_total, currency, client_reference_id, url, livemode, metadata, customer: s.customer ?? null,
     shipping_options: (s.shipping ?? []).map((shipping_amount, i) => ({ shipping_amount, shipping_rate: `shr_${id.slice(8)}${i}` })),
     // Stripe sends both on every Session, asked for tax or not. As the Session's page has it, the subtotal is before
     // discounts, and what came off it is in total_details.
@@ -146,7 +155,7 @@ function linesOf(form: Record<string, string>, prices: StubPrice[], coupon: Stub
 
 export async function startStripeStub(): Promise<StripeStub> {
   const stub = {
-    base: "", calls: [], keys: new Map(), products: [], prices: [], sessions: new Map(), webhooks: new Map(), coupons: new Map(), refuseWebhook: false, subtotalOverride: null, shippingOverride: null,
+    base: "", calls: [], keys: new Map(), products: [], prices: [], sessions: new Map(), webhooks: new Map(), coupons: new Map(), customers: new Map(), refuseCustomers: false, refuseWebhook: false, subtotalOverride: null, shippingOverride: null,
     refuseCoupons: false, refuseDiscounts: null, failCouponDelete: false, discountOverride: null, beforeSession: null,
     tamper: null, noRefundAmount: false, relayCalls: [], tax: { ...NO_TAX },
   } as unknown as StripeStub;
@@ -195,6 +204,18 @@ export async function startStripeStub(): Promise<StripeStub> {
         // `applies_to` is given only when asked for with expand, so it is left out here, as Stripe leaves it out.
         return send(res, 200, { id, object: "coupon", amount_off: cents, currency: "usd", duration: form.duration ?? "once", max_redemptions: c.max_redemptions, name: c.name, percent_off: null, times_redeemed: 0, valid: true });
       }
+      if (verb === "POST" && path === "/v1/customers") {
+        if (stub.refuseCustomers) return send(res, 403, refused("The provided key does not have the required permissions for this endpoint. Having the 'customer_write' permission would allow this request to continue."));
+        const of = (k: string) => form[`shipping[address][${k}]`], has = Object.keys(form).some((k) => k.startsWith("shipping["));
+        if (has && (!form["shipping[name]"] || !of("line1"))) return send(res, 400, refused("Missing required param: shipping"));
+        const shipping = has ? { name: form["shipping[name]"]!, line1: of("line1")!, line2: of("line2") ?? null, city: of("city") ?? "", state: of("state") ?? "", postal_code: of("postal_code") ?? "", country: of("country") ?? "" } : null;
+        if (form["tax[validate_location]"] === "immediately" && (stub.tax.status === "pending" || !shipping || stub.tax.unplaced.includes(shipping.postal_code))) return send(res, 400, { error: { type: "invalid_request_error", code: "customer_tax_location_invalid" } });
+        const id = `cus_${randomBytes(7).toString("hex")}`;
+        stub.customers.set(id, { id, shipping, form });
+        return send(res, 200, { id, object: "customer", livemode: acct.livemode, shipping: shipping && { name: shipping.name, address: { ...shipping, name: undefined } } });
+      }
+      const cu = /^\/v1\/customers\/(cus_[A-Za-z0-9]+)$/.exec(path);
+      if (verb === "DELETE" && cu) return stub.customers.delete(cu[1]!) ? send(res, 200, { id: cu[1], object: "customer", deleted: true }) : send(res, 404, refused("No such customer"));
       const co = /^\/v1\/coupons\/([A-Za-z0-9_-]+)$/.exec(path);
       if (verb === "DELETE" && co) {
         if (stub.failCouponDelete) return send(res, 500, { error: { type: "api_error" } });
@@ -227,6 +248,7 @@ export async function startStripeStub(): Promise<StripeStub> {
         if (stub.refuseDiscounts && form["discounts[0][coupon]"]) return send(res, stub.refuseDiscounts, refused("This coupon can't be used here"));
         const coupon = form["discounts[0][coupon]"] === undefined ? null : stub.coupons.get(form["discounts[0][coupon]"]);
         if (coupon === undefined || (coupon?.max_redemptions && coupon.times_redeemed >= coupon.max_redemptions)) return send(res, 400, refused("No such coupon"));
+        if (form.customer !== undefined && !stub.customers.has(form.customer)) return send(res, 400, refused("No such customer"));
         const lines = linesOf(form, stub.prices, coupon);
         if (typeof lines === "string") return send(res, 400, refused(lines));
         const { subtotal, eligible } = lines;
@@ -246,7 +268,7 @@ export async function startStripeStub(): Promise<StripeStub> {
         const off = stub.discountOverride ?? (coupon ? Math.min(coupon.amount_off, eligible) : 0);
         // A coupon comes off the items alone, never the shipping.
         const s: StubSession = { id, status: "open", payment_status: "unpaid", amount_subtotal: amount, amount_total: amount - off + (shipping[0] ?? 0), amount_discount: off, coupon: coupon?.id ?? null, shipping, currency: "usd",
-          client_reference_id: form.client_reference_id ?? null, url: `https://checkout.stripe.com/c/pay/${id}`, livemode: acct.livemode, payment_intent: null, refunded: false,
+          client_reference_id: form.client_reference_id ?? null, url: `https://checkout.stripe.com/c/pay/${id}`, livemode: acct.livemode, payment_intent: null, refunded: false, customer: form.customer ?? null,
           metadata: Object.fromEntries(Object.entries(form).flatMap(([k, v]) => { const m = /^metadata\[(.+)\]$/.exec(k); return m ? [[m[1]!, v]] : []; })), form,
           automaticTax: taxed && !stub.tax.ignored, taxStatus: taxed && !stub.tax.ignored ? "requires_location_inputs" : null, amountTax: 0 };
         stub.tamper?.(s);
@@ -276,9 +298,11 @@ export async function startStripeStub(): Promise<StripeStub> {
   stub.pay = (id, o = {}) => {
     const s = stub.sessions.get(id)!;
     s.status = "complete"; s.payment_status = "paid"; s.payment_intent = `pi_${randomBytes(8).toString("hex")}`;
-    // Tax is worked out only now, from the address typed, and is nothing with no place registered.
+    // Tax is worked out only now, and is nothing with no place registered. It goes by the address its customer ships to,
+    // when it has one, and by the card's otherwise (docs.stripe.com/tax/checkout/page).
     if (s.automaticTax) {
-      const { percent, included, outcome, places } = stub.tax;
+      const { included, outcome, places, byState } = stub.tax;
+      const percent = byState[(s.customer ? stub.customers.get(s.customer)?.shipping?.state : undefined) ?? o.cardState ?? ""] ?? stub.tax.percent;
       s.taxStatus = outcome;
       // What is taxed: the items less what came off them, and the shipping, whose own tax is always added to it.
       const items = s.amount_subtotal - (s.amount_discount ?? 0), ship = s.shipping?.[0] ?? 0;
@@ -311,7 +335,7 @@ export async function startStripeStub(): Promise<StripeStub> {
     made = 0;
     byKey.clear(); stub.tamper = null; stub.noRefundAmount = false;
     stub.calls.length = 0; stub.keys.clear(); stub.products.length = 0; stub.prices.length = 0; stub.sessions.clear(); stub.webhooks.clear();
-    stub.coupons.clear(); stub.refuseCoupons = false; stub.refuseDiscounts = null; stub.failCouponDelete = false; stub.discountOverride = null; stub.beforeSession = null;
+    stub.customers.clear(); stub.refuseCustomers = false; stub.coupons.clear(); stub.refuseCoupons = false; stub.refuseDiscounts = null; stub.failCouponDelete = false; stub.discountOverride = null; stub.beforeSession = null;
     stub.refuseWebhook = false; stub.subtotalOverride = null; stub.shippingOverride = null; stub.relayCalls.length = 0; stub.tax = { ...NO_TAX };
   };
   stub.close = () => new Promise<void>((r) => { server.close(() => r()); server.closeAllConnections(); });

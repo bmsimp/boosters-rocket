@@ -104,7 +104,8 @@ export function madeAsAsked(made: unknown, order: StoreCheckoutOrder, s: { locat
     if (field(got, "catalog_object_id") !== want.optionSourceId || field(got, "quantity") !== String(want.quantity)) return "other";
     if (usdCents(field(got, "base_price_money")) !== want.priceCents) return "price";
   }
-  return shippingAsAsked(made, shipping) && cameOffAsAsked(made, order.discount) ? null : "other";
+  const freeLines = new Set((order.discount?.on ?? []).filter((o) => o.cents === order.lines[o.line]!.priceCents * order.lines[o.line]!.quantity).map((o) => o.line));
+  return shippingAsAsked(made, shipping, freeLines) && cameOffAsAsked(made, order.discount) ? null : "other";
 }
 
 /** Closes a link at Square, best effort: its page then takes no payment. */
