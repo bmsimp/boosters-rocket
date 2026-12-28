@@ -18,7 +18,7 @@ import { LentNote } from "@/app/staff/(app)/roster/lent-note";
 import { familyPage } from "@/app/staff/(app)/family-pages";
 import { IntegrationLogo } from "@/app/staff/(app)/settings/integration-logo";
 import { confirmLinkAction, leaveUnlinkedAction, linkDetailsAction, linkGuardianAction, linkSuggestedManyAction, reviewLinkAction, sendAllAction, sendDifferenceAction, takeDifferenceAction, undoLeaveUnlinkedAction, unlinkAction, unlinkGuardianAction } from "@/app/staff/(app)/links/actions";
-import { GuardianLinkPress, LinkAnswers, LinkAnswersShown, LinkGiveUp, LinkPress, LinkUnlink } from "@/app/staff/(app)/links/link-press";
+import { GuardianLinkPress, LinkAnswers, LinkAnswersShown, LinkGiveUp, LinkMenu, LinkPress, LinkUnlink } from "@/app/staff/(app)/links/link-press";
 import { giveUpAction } from "@/plugins/quickbooks/families/write-actions";
 import { CustomersWithNoFamily } from "@/app/staff/(app)/links/no-family";
 import { ImportOffer, ImportReview } from "@/app/staff/(app)/links/import-review";
@@ -216,24 +216,31 @@ function SendPress({ send, tag }: { send: SendOffer | GuardianSendOffer; tag: st
 /**
  * The inactive families the books have active (slice M4b), after the list, in the Families list's compact style: each
  * family by name (a link to its page while those stand), its match in the books (the books' text, as text) with its
- * inactive students, and Take the books' value making it active again with what it does said beside it, or the one
- * sentence that stands in its place. Drawn only when there is one. Since slice M5c the family's own make-inactive kept
- * in the portal (`kept`) is said first, with its Give up beside the Take and the Send.
+ * inactive students, how that match stands, and what settles it: what taking the books' value or sending the portal's
+ * would do, or the one sentence that stands in its place, with the presses in the row's one menu. Drawn only when there
+ * is one. Since slice M5c the family's own make-inactive kept in the portal (`kept`) is said first, with its Give up last in the menu.
  */
 function InactivePart({ rows, tag, familyPages, maySend }: { rows: InactiveRow[]; tag: string; familyPages: boolean; maySend: boolean }) {
   const columns: Column<InactiveRow>[] = [
     { key: "family", header: "Family", rowHeader: true, cell: (r) => (familyPages ? <Link href={familyPage(r.familyId)}>{r.name}</Link> : r.name) },
-    { key: "match", header: "Match in your books", cell: (r) => <><span className="links-match"><span className="links-who">{r.customer}</span><StatusBadge tone="due">Active there</StatusBadge></span>
+    { key: "match", header: "Match in your books", cell: (r) => <><span className="links-who">{r.customer}</span>
       <span className="when">{r.students.length === 0 ? "No students here" : `Inactive here: ${r.students.join(", ")}`}</span></> },
-    { key: "do", header: "Actions", quiet: true, cell: (r) => {
-      const send = maySend ? r.send : null;
-      const kept = r.kept;
+    { key: "status", header: "Status", cell: () => <StatusBadge tone="due">Active there</StatusBadge> },
+    { key: "settles", header: "What settles it", cell: (r) => {
+      const send = maySend ? r.send : null, kept = r.kept;
       return <>{kept !== null && <p>{kept.giveUp ? kept.words : `${kept.words} ${KEPT_ASK}`}</p>}{r.take === null && <p>{r.note}</p>}{r.take !== null && <p>{r.take.words.join(" ")}</p>}
         {send !== null ? <p>{send.words.join(" ")}</p> : maySend && r.sendNote !== null && <p>{r.sendNote}</p>}
-        {(r.take !== null || send !== null || kept?.giveUp === true) && <div className="row-actions">
-          {r.take !== null && <TakePress take={r.take} tag={tag} />}
-          {send !== null && <SendPress send={send} tag={tag} />}
-          {kept !== null && kept.giveUp && <GiveUpPress kept={kept} about={`${r.name}'s active status`} />}</div>}</>;
+      </>;
+    } },
+    { key: "do", header: "Actions", quiet: true, cell: (r) => {
+      const send = maySend ? r.send : null, kept = r.kept?.giveUp ? r.kept : null, take = r.take;
+      if (take === null && send === null && kept === null) return null;
+      return <LinkMenu label="Settle this family" about={r.name} entries={[
+        take ? { key: "take", label: "Use what's in the books", busy: "Taking it…", onPage: true, act: takeDifferenceAction.bind(null, take.field, take.kind, take.recordId, tag, take.stamp) } : { key: "take", label: "Use what's in the books", off: true },
+        send ? { key: "send", label: "Send the portal's value to the books", busy: "Reading the books, then sending…", onPage: true, act: sendDifferenceAction.bind(null, send.field, send.kind, send.recordId, tag, send.stamp) } : { key: "send", label: "Send the portal's value to the books", off: true },
+        kept ? { key: "give-up", label: "Give up on this change", danger: true, onPage: true, act: giveUpAction.bind(null, kept.itemId), ask: { title: `Give up on this change: ${r.name}'s active status?`, busyLabel: "Giving up…",
+          consequence: "The portal keeps its own value, and the books keep what they have.", reason: { label: "Why? (kept in the audit log)", maxLength: 500 } } } : { key: "give-up", label: "Give up on this change", danger: true, off: true },
+      ]} />;
     } },
   ];
   return (
@@ -290,7 +297,7 @@ function Act({ children, say }: { children: ReactNode; say: ReactNode }) {
   return <div className="links-act">{children}<p className="links-say">{say}</p></div>;
 }
 
-/** The match a row shows: the record's name, then the label whose words say how it matched. */
+/** The match at the top of a row's Review drawer: the record's name, then the label whose words say how it matched. */
 function Match({ row }: { row: LinkRow }) {
   return (
     <span className="links-match">
@@ -555,7 +562,8 @@ export async function quickbooksLinksPage({ ctx, searchParams }: { ctx: StaffCtx
   const importAsked = sp.import === "1";
   const columns: Column<LinkRow>[] = [
     { key: "family", header: "Family", rowHeader: true, sorted: "ascending", cell: (r) => (view.familyPages ? <Link href={familyPage(r.familyId)}>{r.name}</Link> : r.name) },
-    { key: "match", header: "Match in your books", cell: (r) => <Match row={r} /> },
+    { key: "match", header: "Match in your books", cell: (r) => (r.customer === null ? "None" : <span className="links-who">{r.customer.name}</span>) },
+    { key: "status", header: "Status", cell: (r) => <StatusBadge tone={TONE[r.status.key]}>{statusWords(r)}</StatusBadge> },
     { key: "do", header: "Actions", quiet: true, cell: (r) => (
       <span className="links-acts-cell">
         <DetailsToggle familyId={String(r.familyId)} family={r.name} main={onlyContacts(r)} />

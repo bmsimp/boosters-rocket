@@ -8,7 +8,7 @@ import { isUuid } from "@/lib/seasons/ids";
 import { clubToday } from "@/lib/settings/club";
 import { paymentTracking } from "@/lib/settings/payments";
 import { PageAnswer } from "@/app/components/page-answer";
-import { CalendarDate, Card, DataTable, Drawer, KeyValue, LinkButton, Notice, PageHeader, type Column } from "@/app/components/ui";
+import { CalendarDate, Card, DataTable, Drawer, KeyValue, LinkButton, Notice, PageHeader, StatusBadge, type Column } from "@/app/components/ui";
 import { changeFundraiserAction, giveSameShareAction, takeBackAction } from "../actions";
 import { CreditNotice } from "../credit-notice";
 import { FundraiserForm, RowPress } from "../fundraising-forms";
@@ -37,7 +37,9 @@ export default async function FundraiserPage({ params, searchParams }: { params:
   const clubCents = f.raisedCents - f.givenCents, shares = f.given?.way === "equal" ? f.given : null, share = shares?.shareCents ?? 0, students = shares?.kind === "student";
   const byFamily = setting === "family" && byHand && f.given?.way !== "equal", more = byFamily && (!f.given || (f.without.length > 0 && clubCents > 0));
   const giveLabel = !gives ? null : more ? "Give credits" : setting === "equal" && !f.given ? "Give shares" : null;
-  const familyColumn = <R extends { familyName: string; active?: boolean }>(): Column<R> => ({ key: "family", header: "Family", cell: (r) => <>{r.familyName}{r.active === false && <span className="when">Inactive</span>}</> });
+  const familyColumn = <R extends { familyName: string; active?: boolean }>(): Column<R> => ({ key: "family", header: "Family", cell: (r) => r.familyName });
+  // Whether the family is still active, in its own column while one of the list isn't.
+  const standingColumn = <R extends { active?: boolean }>(rows: R[]): Column<R>[] => (rows.some((r) => r.active === false) ? [{ key: "standing", header: "Status", cell: (r) => <StatusBadge tone={r.active === false ? "neutral" : "done"}>{r.active === false ? "Inactive" : "Active"}</StatusBadge> }] : []);
   return (
     <main className="wrap single">
       <PageAnswer first={query?.was === "given" && f.given ? { ok: true, message: shares ? `${f.credits.length} ${f.credits.length === 1 ? "share" : "shares"} given, ${formatMoney(f.givenCents)} in all.` : `Credits given: ${formatMoney(f.givenCents)} to ${counted(f.credits.length, "family")} so far.` } : undefined}
@@ -59,6 +61,7 @@ export default async function FundraiserPage({ params, searchParams }: { params:
             : byFamily ? "To change a credit, put back any of it that was used, take it back, then give it again." : undefined}>
             <DataTable caption={shares ? "Shares given, by family" : "Credits given, by family"} captionHidden rows={f.credits} rowKey={(c) => c.id} columns={[
               ...(students ? [{ key: "name", header: "Student", rowHeader: true, cell: (c: CreditShown) => c.name }, familyColumn<CreditShown>()] : [{ ...familyColumn<CreditShown>(), rowHeader: true }]),
+              ...standingColumn(f.credits),
               { key: "share", header: shares ? "Share" : "Credit", numeric: true, cell: (c) => <>{formatMoney(c.cents)}{c.takenBackCents > 0 && <span className="when">{formatMoney(c.takenBackCents)} taken back</span>}</> },
               { key: "unused", header: "Can be taken back", numeric: true, cell: (c) => formatMoney(c.unusedCents) },
               { key: "do", header: "What you can do", quiet: true, cell: (c) => c.unusedCents > 0 && (

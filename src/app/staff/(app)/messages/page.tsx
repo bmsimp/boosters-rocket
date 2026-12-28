@@ -49,7 +49,8 @@ export default async function MessagesPage({ searchParams }: { searchParams?: Pr
           : <EmptyState title="No messages yet" action={scheduled.length ? undefined : newButton} />)
           : (
             <DataTable caption={pinned ? "Messages, the pinned one first, then the newest" : "Messages, the newest first"} captionHidden rows={rows} rowKey={(r) => r.id} columns={[
-              { key: "title", header: "Message", rowHeader: true, cell: (r) => (r.deleted ? <span className="hint">Deleted message</span> : <><Link href={`/staff/messages/${r.id}`}>{r.title}</Link>{r.pinned && <> <PinnedBadge /></>}</>) },
+              { key: "title", header: "Message", rowHeader: true, cell: (r) => (r.deleted ? <span className="hint">Deleted message</span> : <Link href={`/staff/messages/${r.id}`}>{r.title}</Link>) },
+              ...(pinned ? [{ key: "pinned", header: "Pinned", cell: (r: (typeof rows)[number]) => (r.pinned ? <PinnedBadge /> : "No") }] : []),
               { key: "for", header: "For", cell: (r) => (r.forFamily ? oneFamilyFirst(r.forFamily.name) : r.forGroups ? groupsWords(r.forGroups) : "Everyone") },
               { key: "poster", header: "Posted by", cell: (r) => r.poster },
               { key: "posted", header: "Posted", sorted: pinned ? undefined : "descending", cell: (r) => <LocalTime iso={r.postedAt.toISOString()} dateOnly /> },

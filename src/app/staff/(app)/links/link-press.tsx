@@ -3,6 +3,7 @@ import { createContext, useContext, useRef, useState, useTransition, type ReactN
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome } from "@/app/components/notice";
 import { ChoiceGroup } from "@/app/components/choice-group";
+import { RowMenu, type RowEntry } from "@/app/components/row-menu";
 import { Button, type ButtonSize, type ButtonVariant } from "@/app/components/ui/button";
 import { ConfirmDialog } from "@/app/components/ui/sheet";
 
@@ -43,6 +44,12 @@ export function LinkPress({ label, busy, about, act, variant = "outlined", size 
       {pending ? busy : label}<span className="visually-hidden">: {about}</span>
     </Button>
   );
+}
+
+/** A row's one button with a menu (RowMenu), its answers kept above the list as every other press's: a refusal is said with the family it is about. */
+export function LinkMenu({ label, about, entries }: { label: string; about: string; entries: RowEntry[] }) {
+  const { add } = useContext(Answers);
+  return <RowMenu label={label} context={about} entries={entries} say={(r) => add(r.ok ? r : { ok: false, errors: r.errors.map((e) => `${about}: ${e}`) })} />;
 }
 
 /**
