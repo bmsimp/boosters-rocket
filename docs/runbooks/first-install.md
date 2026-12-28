@@ -207,7 +207,7 @@ APP_COMMIT="$(git rev-parse --short HEAD)" docker compose -f compose.yml -f comp
    (switched on once outgoing mail works), **2. Welcome emails**, and **3. Sign-in level**. A club starts at
    Standard: a password, and on a phone or computer the portal doesn't know yet, a code emailed to the guardian, or
    their own passkey or authenticator app. Strict, which asks every guardian for a passkey or an authenticator app,
-   is for later, once most guardians have one (the counts are on step 3, and on **Parents**). Do this once the
+   is for later, once most guardians have one (the counts are on step 3). Do this once the
    families are in the portal.
 
    With no accounting system: under **Families** in the staff menu, add each family with **Add the family**, then on

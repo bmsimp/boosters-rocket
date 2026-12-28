@@ -58,7 +58,7 @@ What this covers: messages staff post to every family, to chosen groups of stude
 ## Stopping the emails (issue #281)
 
 - **`parent.message_emails`**, on for everyone: a person's own choice, for every family they guard. `recipients()`, `groupAddresses()` and `familyReach()` (`mail.ts`) leave out whoever turned it off, so the queue and every number staff see agree, and the worker asks again just before each send. Where every parent of one family has, the form says so in place of its box (`allStopped`).
-- **It is about club messages' emails alone.** Due dates, shifts, forms, a cancelled or changed event, codes and links go on, and so do pushes; `tests/integration/message-emails.test.ts` fails when any other module reads the column. Where the portal says "Your email still gets everything.", a parent who turned them off isn't told so (`everythingEmailed`).
+- **It is about club messages' emails alone.** Due dates, shifts, forms, a cancelled or changed event, codes and links go on, and so do pushes; `tests/integration/message-emails.test.ts` fails when any other module reads the column.
 - **Two ways to change it**, both in `src/lib/parents/message-emails.ts` (parent code) and audited `parent.message_emails.change` with `from`: the Emails card on Display (`saveMessageEmailsAction`, which takes no id; left out while the club emails no messages), and the link at the end of each email, with no session (`docs/agents/sign-in.md`, "The link that stops club message emails").
 - An older release emails people who had turned them off, and its links from newer emails lead nowhere.
 
