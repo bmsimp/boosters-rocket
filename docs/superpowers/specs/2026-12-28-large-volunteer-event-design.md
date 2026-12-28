@@ -63,8 +63,9 @@ for, so everything that hangs on a shift works as it does now.
   code for each shift. Existing events are all small, and nobody has to do anything to them.
 
 **Two kinds.** Add an event asks "How big is it?": **A few shifts**, or **Many positions through the day**. The kind
-is fixed once the event has a shift. There is no switch between them: a small event's shifts have no position to
-belong to, and guessing one would be wrong. Someone who picked the wrong kind adds the event again.
+is fixed once the event has a shift, and the form says so beside the choice. There is no switch between them: a small
+event's shifts have no position to belong to, and guessing one would be wrong. Someone who picked the wrong kind adds
+the event again.
 
 ## 3. What staff see
 
@@ -73,8 +74,10 @@ belong to, and guessing one would be wrong. Someone who picked the wrong kind ad
 **Add an event** asks for a large event's name, first day, last day, place, description, who to contact, and what its
 shifts count toward. It is made hidden.
 
-**The event's page** (`/staff/volunteer/[id]`) says at the top whether sign-ups are not open, open or closed, then has
-three parts until the numbers are in: **Time blocks**, **Areas**, **Positions**.
+**The event's page** (`/staff/volunteer/[id]`) says at the top whether it is hidden, open or closed. While it is
+hidden its cards are in the order staff set it up: **Time blocks**, **Areas**, **Positions**, **Helpers**, **Copy**
+and **Cancel the event**. Once sign-ups open, the grid comes first, **See the day's list** is the page's main button,
+and the other cards follow: Areas with their check-in codes, Helpers, Time blocks, Copy and Cancel. Nothing goes away.
 
 - **Add a time block**, a Drawer: name, day, start, end. Its day is one of the event's days. An end at or before the
   start is the next morning, as for a shift today. Blocks may overlap: Setup and Open up can share an hour.
@@ -90,7 +93,8 @@ it: the portal doesn't know a helper's age, and staff do.
 
 ### 3.2 The grid
 
-Positions down, grouped by area; time blocks across, grouped by day. Each square is a button and says in words:
+Positions down, grouped by area; time blocks across, grouped by day. A square with a shift is a button. Not needed and
+Covered are plain words; the numbers page changes them. Each says in words:
 
 | Square | Says | When |
 | --- | --- | --- |
@@ -99,8 +103,9 @@ Positions down, grouped by area; time blocks across, grouped by day. Each square
 | Not needed | "Not needed" | There is no shift |
 | Covered | "Covered" | Another shift of the position, with its own hours, spans this block |
 
-Full and short have an icon too. Each block's column ends with its total, and a count at the top says how many places
-are filled and how many shifts are short. **Show** narrows it to what is short.
+Full and short have an icon too. Each block's column ends with its total (a shift with its own hours counts in the
+block it starts in), and a count at the top says how many places are filled and how many shifts are short. **Show**
+narrows it to what is short.
 
 **On a phone** the grid is a list of one block at a time, chosen from a labelled list at the top, its positions
 grouped by area, each with the same words.
@@ -108,7 +113,8 @@ grouped by area, each with the same words.
 **Change the numbers** is a page of its own: the grid with a number box in each square, and one **Save the numbers**.
 An empty box or 0 is not needed. The save is all or nothing. If any square can't be saved the page says which and why,
 and nothing changes. Each number goes with the one the page was drawn with, so when two people change the same square,
-the second is told instead of silently winning. On a phone it is one block at a time.
+the second is told instead of silently winning. On a phone it is one block at a time in one form: what was typed in
+the other blocks is kept, and the one save takes it all.
 
 **A square's own hours.** Opening a square and choosing **Change this shift** sets a start and end of its own: First
 aid from 7:00 am to 2:00 pm. The blocks it reaches past its own say Covered, unless they have a shift too. The day is
@@ -116,12 +122,15 @@ always its block's.
 
 ### 3.3 A square, opened
 
-A Drawer, or a pane beside the grid from 1600px: the position, the time, who is on it, who is waiting, and **Add
-someone**. Each person has **Take off this shift**, as today. The people are read only when the square is opened.
+A Drawer, or a pane beside the grid from 1600px: the position, the time, who is on it, who is waiting, **Add
+someone**, **Change this shift** and **Change Grill**, which opens the position. Each person has **Take Taylor off
+this shift**, as today. The people are read only when the square is opened.
 
 **Add someone** offers two ways:
 
-- **A family**: find a guardian or a student by name. For a student, staff also choose which guardian is emailed.
+- **A family**: type part of a name and choose the person from those it could be, each with their family's name and
+  whether they are a guardian or a student. Nobody is added from typed words alone. For a student, staff also choose
+  which guardian is emailed.
 - **A helper**: choose one already on this event, or give a name, and a phone and email if they want.
 
 The place is theirs at once. A guardian or student needs a guardian who can sign in (not blocked, and still in an
@@ -141,19 +150,20 @@ Staff can add someone until the shift ends, so a person who walks up on the day 
 ### 3.4 Opening sign-ups
 
 **Open sign-ups**, on the event's page, offers two choices: **Now**, or **On a day and time**. The page says when it
-will open, with **Change** and **Don't open**.
+will open, with **Change the opening** and **Cancel the opening**.
 
 It is refused, with the reason, while the event has no shift still to come.
 
 - **Nothing runs at the set time.** The event stores the time it opens, and every page and press asks whether that
   time has passed. So it can't be late, and it can't be missed if the server was off.
-- **Opening emails nobody.** Staff write a club message, which can be set to post at the same time. The page offers a
-  link to it. Two hundred emails should be somebody's decision.
-- **Close sign-ups** stops new sign-ups and new waits. People keep their places and can cancel until the cut-off.
-  Nobody is given a place from the waitlist and nobody waiting is emailed, but they keep their place in line. Staff
-  can still add people. **Open sign-ups again** undoes it.
-- **Hide it again** is offered only while no family has a place or a wait. After that the event is on a family's
-  calendar, and hiding it would take away something they agreed to. Staff close it, or cancel it.
+- **Opening emails nobody.** Staff write a club message, which can be set to post at the same time. **Write a
+  message** is beside it. Two hundred emails should be somebody's decision.
+- **Close sign-ups** says beside it that nobody on a waitlist gets a place while they are closed. It stops new
+  sign-ups and new waits. People keep their places and can cancel until the cut-off. Nobody is given a place from the
+  waitlist and nobody waiting is emailed, but they keep their place in line. Staff can still add people. **Open
+  sign-ups again** undoes it.
+- **Hide it from families** is offered only while no family has a place or a wait. After that the event is on a
+  family's calendar, and hiding it would take away something they agreed to. Staff close it, or cancel it.
 
 A hidden event isn't on a parent's list, and its address, its shifts' and its codes' answer Not found. There is one
 exception. A family that staff put on a shift before opening sees that shift, can cancel it and can check in for it,
@@ -161,12 +171,14 @@ and sees nothing else of the event.
 
 ### 3.5 The list for the day
 
-**The day's list** (`/staff/volunteer/[id]/day`): choose a day, and an area or all of them. By area, then time, then
-position: who is due, each marked **Checked in**, **Not here yet** or **Didn't come**, with empty places as "2 short".
-On a phone it is one time block at a time, starting with the one running now.
+**The day's list** (`/staff/volunteer/[id]/day`): choose a day, an area or all of them, and a time block. It starts
+with the block running now. By area, then position: who is due, each marked **Checked in**, **Not here yet** or
+**Didn't come**, with empty places as "2 short". Not here yet becomes Didn't come when the shift ends.
 
-- **Check in** is beside each helper; staff press it, since a helper has no sign-in. **Undo** takes it back.
-- For a family's person, staff with `Volunteer.Credit.ReadWrite` have **Add a check-in**, as today. It gives credit.
+- **Check in** is beside each helper; staff press it, since a helper has no sign-in. **Undo Morgan's check-in** takes
+  it back.
+- For a family's person, staff with `Volunteer.Credit.ReadWrite` have the same button, **Check in Casey**, as today.
+  It gives credit.
 - **Print this list** prints one area to a page, for its lead: position, time and names, with a box to tick. No phone
   number or email is on it.
 
@@ -188,7 +200,7 @@ help nobody.
 
 Each shift says the position, the time, where, and how many places are filled. Adults only is said where it applies. A
 position's page part has its instructions and who to report to. A full shift says Full, with **Join the waitlist** as
-today.
+today. A shift with its own hours is listed once, at the time it starts, with its own hours on it.
 
 ### 4.2 Taking several at once
 
@@ -198,8 +210,8 @@ their active students. **Sign up for 3 shifts** takes them. Ten at most in one p
 - The choices are checked together first. If one person is on two that overlap, or a student on an adults-only shift,
   nothing is taken and the page says which.
 - Then every shift still free is taken, in one transaction. One that filled meanwhile, or clashes with a shift the
-  person already has, is missed and the rest stand. The answer says both: "You have 2 shifts. You missed 1", naming
-  it, with **Join the waitlist** beside it.
+  person already has, is missed and the rest stand. The answer says both: "You're signed up for 2 shifts. You missed
+  1", naming it, with **Join the waitlist** beside it.
 - It sends one confirmation, listing every shift taken, with one calendar file. If nothing was taken nothing is sent.
 - The limit of 30 sign-ups in 15 minutes for each guardian stays, and each shift counts as one. A press that would go
   over is refused whole.
@@ -217,9 +229,10 @@ event itself isn't added for anyone else. A shift past midnight shows as issue #
 
 ### 4.4 Checking in
 
-Each area has one code, on a sheet with the area's name and lead. A parent scans it, signed in, and sees only their
-own family's places in that area that are open for check-in: from 30 minutes before the start until the end, as today.
-A guardian checks in themselves and their students, never another guardian.
+Each area has one code, on a sheet with the area's name and lead, **Print this sheet** and today's **Make a new
+code**. A parent scans it, signed in, and sees only their own family's places in that area that are open for check-in:
+from 30 minutes before the start until the end, as today. A guardian checks in themselves and their students, never
+another guardian.
 
 | What they scan | What they read |
 | --- | --- |
@@ -256,9 +269,10 @@ Back-to-back shifts are two check-ins. One for both would credit a shift the per
 
 **How many emails one change sends: at most one to each guardian for changed shifts, however many shifts changed.** A
 press writes down which places it changed. The worker sends about five minutes later, one email for each guardian and
-event, listing every changed and cancelled shift with old and new. A change put back within that time sends nothing.
-Someone also on a waitlist may get today's Off the waitlist email as well, one for each line they were in. For a small
-event, emails go as they do today, at once and for each place.
+event, listing every changed and cancelled shift with old and new. It says until when a changed shift can be
+cancelled, and whom to contact after; past the cut-off it gives only the contact. A change put back within that time
+sends nothing. Someone also on a waitlist may get today's Off the waitlist email as well, one for each line they were
+in. For a small event, emails go as they do today, at once and for each place.
 
 ## 6. Helpers
 
@@ -275,8 +289,8 @@ once.
 - The phone and email are deleted **30 days after the event's last day**, or after it was cancelled if that is sooner.
   The daily clean-up (`cleanup.daily`) does it and records how many. Thirty days covers a thank-you and a lost jacket.
   The name stays, with what they did. If the clean-up misses a day, the next run catches up.
-- A backup made before then still holds them until that backup is deleted. The staff page says "Deleted from the
-  portal on November 8, 2027."
+- A backup made before then still holds them until that backup is deleted. The helper's page says "We'll delete the
+  phone and email on November 8, 2027."
 
 ## 7. Privacy
 
