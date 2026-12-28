@@ -4,7 +4,7 @@
 // download, the worker's read-back and the server's check of each press all ask here, so they can't disagree. What is
 // extra has one rule, extraOn() (src/lib/seasons/by-hand.ts), and what a refund took off the dues one, offTheDues().
 import "server-only";
-import { and, asc, eq, gt, inArray, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, or } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { duesPayment, duesPaymentLine, requirement, requirementProgress } from "@/lib/db/schema";
 import { creditUsed } from "@/lib/fundraising/standings";
@@ -36,8 +36,8 @@ export type DuesStanding = {
 /** The service's own name; one no longer installed has none to give. */
 export const serviceNameOf = (plugin: string): string => installedPlugin(plugin)?.name ?? "the payment service";
 
-/** Money that came in below what was asked: a person's to settle, and never closed as if nothing was paid (applyDues()). */
-export const cameInShort = (p: Pick<PaymentRow, "state" | "takenCents">): boolean => (p.state === "open" || p.state === "clearing") && (p.takenCents ?? 0) > 0;
+/** Money that came in below what was asked, or in another currency (none of it dollars, so 0): a person's to settle. A payment nothing was taken on holds null. */
+export const cameInShort = (p: Pick<PaymentRow, "state" | "takenCents">): boolean => (p.state === "open" || p.state === "clearing") && p.takenCents !== null;
 /** Whether staff say which lines a refund was for: a paid payment for several, with some of its dues given back. */
 export const splitsRefund = (s: Pick<DuesStanding, "payment" | "lines" | "offCents">): boolean => s.payment.state === "paid" && s.lines.length > 1 && s.offCents > 0;
 
@@ -105,7 +105,7 @@ async function standingsOf(payments: readonly PaymentRow[], tx?: Tx): Promise<Du
 
 /** Every payment that needs a person, the newest first. */
 export async function duesToLookAt(): Promise<DuesStanding[]> {
-  const rows = await db.select().from(duesPayment).where(or(eq(duesPayment.state, "paid"), and(inArray(duesPayment.state, ["open", "clearing"]), gt(duesPayment.takenCents, 0))));
+  const rows = await db.select().from(duesPayment).where(or(eq(duesPayment.state, "paid"), and(inArray(duesPayment.state, ["open", "clearing"]), isNotNull(duesPayment.takenCents))));
   return (await standingsOf(rows)).filter((s) => s.needs !== null).sort((x, y) => whenOf(y.payment).getTime() - whenOf(x.payment).getTime());
 }
 

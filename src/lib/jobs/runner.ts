@@ -22,6 +22,7 @@ import { PUSH_JOB, sendPushes } from "@/lib/push/queue";
 import { preparePushKeys } from "@/lib/push/keys";
 import { STORE_JOB, runStoreJob } from "@/lib/store/job";
 import { DUES_JOB, runDuesJob } from "@/lib/dues/job";
+import { DUES_MAIL_JOB, sendDuesPaidMail } from "@/lib/dues/paid-mail";
 import { STORE_MAIL_JOB, sendOrderSentMail } from "@/lib/store/sent-mail";
 import { HEALTH_JOB, HEALTH_MARK, runHealthJob } from "@/lib/student-health/job";
 
@@ -169,6 +170,15 @@ export async function runDueJobs(now: Date = new Date()): Promise<{ ran: { job: 
     if (o.sent + o.failed + o.retrying > 0) ran.push({ job: STORE_MAIL_JOB, ok: o.failed + o.retrying === 0 });
   } catch {
     ran.push({ job: STORE_MAIL_JOB, ok: false });
+  }
+  // The emails that a dues payment is in (src/lib/dues/paid-mail.ts): a batch of what the payments' move to paid queued,
+  // at each wake, while outgoing mail works, whatever takes dues now. Guarded the same way; in this wake's answer only
+  // when it sent or tried something.
+  try {
+    const d = await sendDuesPaidMail();
+    if (d.sent + d.failed + d.retrying > 0) ran.push({ job: DUES_MAIL_JOB, ok: d.failed + d.retrying === 0 });
+  } catch {
+    ran.push({ job: DUES_MAIL_JOB, ok: false });
   }
   // Web Push (src/lib/push/queue.ts): a batch of the pushes the message posts and the reminders above queued, at each
   // wake, with its own backoff. It needs neither mail nor QuickBooks; in this wake's answer only when it tried something.

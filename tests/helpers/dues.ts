@@ -64,12 +64,12 @@ export async function duesOnTestService(): Promise<void> {
 
 /** A family's dues payment in the state given (paid unless said), with its lines. */
 export async function seedDuesPayment(o: {
-  familyId: AppFamilyId; startedBy: string; state?: DuesPaymentState; plugin?: string; providerRef?: string | null; payUrl?: string | null; createdAt?: Date;
+  familyId: AppFamilyId; startedBy: string; state?: DuesPaymentState; plugin?: string; providerRef?: string | null; payUrl?: string | null; createdAt?: Date; feeCents?: number;
   lines: { requirementId: string; studentId?: AppStudentId | null; title: string; forName?: string | null; cents: number }[];
 }): Promise<string> {
-  const state = o.state ?? "paid", total = o.lines.reduce((n, l) => n + l.cents, 0);
+  const state = o.state ?? "paid", dues = o.lines.reduce((n, l) => n + l.cents, 0), fee = o.feeCents ?? 0, total = dues + fee;
   const paid = state === "paid" || state === "refunded";
-  const [p] = await db.insert(duesPayment).values({ familyId: o.familyId, startedBy: o.startedBy, duesCents: total, totalCents: total, plugin: o.plugin ?? TEST_DUES, providerRef: o.providerRef ?? null, payUrl: o.payUrl ?? null, state,
+  const [p] = await db.insert(duesPayment).values({ familyId: o.familyId, startedBy: o.startedBy, duesCents: dues, feeCents: fee, totalCents: total, plugin: o.plugin ?? TEST_DUES, providerRef: o.providerRef ?? null, payUrl: o.payUrl ?? null, state,
     takenCents: paid ? total : null, refundedCents: state === "refunded" ? total : 0, paidAt: paid ? new Date() : null, closedAt: state === "closed" || state === "refunded" ? new Date() : null, ...(o.createdAt ? { createdAt: o.createdAt } : {}) })
     .returning({ id: duesPayment.id });
   await db.insert(duesPaymentLine).values(o.lines.map((l, position) => ({ paymentId: p!.id, requirementId: l.requirementId, ...(l.studentId ? { studentId: l.studentId } : { familyId: o.familyId }), title: l.title, forName: l.forName ?? null,

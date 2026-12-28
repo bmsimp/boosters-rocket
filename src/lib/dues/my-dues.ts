@@ -97,13 +97,13 @@ export async function duesToPay(familyId: AppFamilyId): Promise<DuesToPay> {
   return { lines, button };
 }
 
-/** What the page showed, as one short word: the service and each line with what is left on it. A payment for anything else is refused. */
-export const duesStamp = (service: string, lines: readonly DuesLine[]): string =>
-  createHash("sha256").update(JSON.stringify([service, lines.map((l) => [l.key, l.title, l.leftCents, l.startedId !== null || l.held])])).digest("base64url").slice(0, 24);
+/** What the page showed, as one short word: the service, the online fee, and each line with what is left on it. A payment for anything else is refused. */
+export const duesStamp = (service: string, lines: readonly DuesLine[], feeCents = 0): string =>
+  createHash("sha256").update(JSON.stringify([service, feeCents, lines.map((l) => [l.key, l.title, l.leftCents, l.startedId !== null || l.held])])).digest("base64url").slice(0, 24);
 
 /** One of the family's payments as its page draws it: only what it shows. */
 export type MyDuesPayment = {
-  id: string; state: DuesPaymentState; totalCents: number; plugin: string; payUrl: string | null;
+  id: string; state: DuesPaymentState; feeCents: number; totalCents: number; plugin: string; payUrl: string | null;
   /** `leftCents`: what this family still owes on the line now; null when nothing, or when it isn't theirs to pay any more. */
   lines: { id: string; title: string; forName: string | null; cents: number; leftCents: number | null }[];
 };
@@ -118,7 +118,7 @@ export async function myDuesPayment(familyId: AppFamilyId, paymentId: string): P
   const left = new Map(owed.map((l) => [l.key, l.leftCents]));
   const lines = await db.select().from(duesPaymentLine).where(eq(duesPaymentLine.paymentId, p.id)).orderBy(asc(duesPaymentLine.position));
   return {
-    id: p.id, state: p.state, totalCents: p.totalCents, plugin: p.plugin, payUrl: p.state === "open" ? p.payUrl : null,
+    id: p.id, state: p.state, feeCents: p.feeCents, totalCents: p.totalCents, plugin: p.plugin, payUrl: p.state === "open" ? p.payUrl : null,
     lines: lines.map((l) => ({ id: l.id, title: l.title, forName: l.forName, cents: l.cents,
       leftCents: left.get(`${l.requirementId}|${l.studentId ? String(l.studentId) : "family"}`) ?? null })),
   };

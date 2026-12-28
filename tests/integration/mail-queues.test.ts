@@ -18,26 +18,29 @@ vi.mock("@/lib/mail/senders", async () => {
 import { asc, eq } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { db } from "@/lib/db/client";
-import { absenceMail, calendarMail, clubMessage, messageMail, messageVersion, setting, storeOrder, storeOrderMail } from "@/lib/db/schema";
+import { absenceMail, calendarMail, clubMessage, duesPaymentMail, messageMail, messageVersion, setting, storeOrder, storeOrderMail } from "@/lib/db/schema";
 import { sendAbsenceMail } from "@/lib/calendar/absence-mail";
 import { sendCalendarMail } from "@/lib/calendar/mail";
+import { sendDuesPaidMail } from "@/lib/dues/paid-mail";
 import type { AppStudentId } from "@/lib/families/ids";
 import type { MailQueue } from "@/lib/mail/queue";
 import { sendMessageMail } from "@/lib/messages/mail";
 import { MESSAGES_SETTING } from "@/lib/settings/messages";
 import { sendOrderSentMail } from "@/lib/store/sent-mail";
 import { seedClubEvent } from "../helpers/calendar";
+import { seedDuesPayment } from "../helpers/dues";
 import { resetDb, seedStaff, seedWorkingMail } from "../helpers/db";
 import { FAMILY_A, FAMILY_B, seedSignedInParent, type SeededParent } from "../helpers/parent";
+import { seedSeason } from "../helpers/season";
 import { seedStoreItem, seedStoreOrder } from "../helpers/store";
 import { studentRecord } from "../helpers/volunteer";
 
 /**
- * What the four mail queues share (src/lib/mail/queue.ts, issue #472): an email the mail always rejects goes behind the
+ * What the five mail queues share (src/lib/mail/queue.ts, issue #472): an email the mail always rejects goes behind the
  * others and ends failed while other mail goes, and an outage spends no try. No real mail: the sender is replaced above.
  */
 let a: SeededParent, b: SeededParent, badStaff: { id: string; email: string }, goodStaff: { id: string; email: string };
-let student: AppStudentId, size: string;
+let student: AppStudentId, size: string, fee: string;
 const bodyOf = (text: string) => ({ type: "doc" as const, content: [{ type: "paragraph" as const, content: [{ type: "text" as const, text }] }] });
 
 type Queue = { table: MailQueue; send: (now: Date) => Promise<{ sent: number; failed: number; retrying: number }>; add: (bad: boolean) => Promise<void>; to: (bad: boolean) => string };
@@ -77,6 +80,14 @@ const QUEUES: Record<string, Queue> = {
       await db.insert(storeOrderMail).values({ orderId: id, toParentId: who.parentId });
     },
   },
+  "dues payments in": {
+    table: duesPaymentMail, send: sendDuesPaidMail, to: parentAddress,
+    add: async (bad) => {
+      const who = parentOf(bad).identity;
+      const paymentId = await seedDuesPayment({ familyId: who.familyId, startedBy: who.parentId, lines: [{ requirementId: fee, title: "Membership", cents: 1000 }] });
+      await db.insert(duesPaymentMail).values({ paymentId, toParentId: who.parentId });
+    },
+  },
 };
 const rowsOf = (q: Queue) => { const t = q.table as typeof messageMail; return db.select({ status: t.status, tries: t.tries, reason: t.reason }).from(t).orderBy(asc(t.createdAt)); };
 
@@ -89,6 +100,7 @@ beforeEach(async () => {
   goodStaff = await seedStaff({ email: "good.box@club.example", name: "Gale Box", admin: true });
   student = await studentRecord(FAMILY_A.students[0]!.qboId) as AppStudentId;
   size = (await seedStoreItem({ name: "Sticker", options: [{ name: "One size", priceCents: 400, stock: 50 }] })).optionIds[0]!;
+  fee = (await seedSeason({ name: "Fall 2026", steps: [{ name: "Fees", requirements: [{ title: "Membership", kind: "payment", appliesTo: "family", owedCents: 9000 }] }] })).requirementIds["Membership"]!;
   await db.insert(setting).values({ key: MESSAGES_SETTING, value: { emailAllowed: true } });
   await seedWorkingMail();
 });
@@ -183,7 +195,7 @@ describe("the queues together", () => {
   });
 
   it("gives every sender a lock of its own", () => {
-    const locks = ["src/lib/messages/mail.ts", "src/lib/calendar/mail.ts", "src/lib/calendar/absence-mail.ts", "src/lib/store/sent-mail.ts", "src/lib/push/queue.ts"]
+    const locks = ["src/lib/messages/mail.ts", "src/lib/calendar/mail.ts", "src/lib/calendar/absence-mail.ts", "src/lib/store/sent-mail.ts", "src/lib/dues/paid-mail.ts", "src/lib/push/queue.ts"]
       .map((f) => /const SEND_LOCK = (\d+);/.exec(readFileSync(f, "utf8"))?.[1]);
     expect(locks.every(Boolean)).toBe(true);
     expect(new Set(locks).size).toBe(locks.length);

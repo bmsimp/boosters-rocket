@@ -3,8 +3,8 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { formatMoney } from "@/lib/cents";
-import { amountWrong, lineWords, typedCents } from "@/lib/dues/rules";
-import { ActionOutcome, Button, Card, Checkbox, ListTotal, TextInput } from "../../../components/ui";
+import { amountWrong, FEE_WORDS, lineWords, typedCents } from "@/lib/dues/rules";
+import { ActionOutcome, Button, Card, Checkbox, List, ListRow, ListTotal, TextInput } from "../../../components/ui";
 import { startDuesAction } from "./actions";
 
 type PayLine = { key: string; title: string; forName: string | null; required: boolean; leftCents: number };
@@ -13,11 +13,12 @@ type Pick = { on: boolean; amount: string };
 const startOf = (lines: PayLine[]): Record<string, Pick> => Object.fromEntries(lines.map((l) => [l.key, { on: l.required, amount: formatMoney(l.leftCents) }]));
 
 /**
- * What the family owes, each line with a tick and how much to pay on it now, and one button that carries the total.
+ * What the family owes, each line with a tick and how much to pay on it now, the club's online fee as a line of its own
+ * once anything is ticked, and one button that carries the total.
  * An amount is checked here by the rule the server checks it by again; the press sends the page's stamp, so anything
  * changed since is refused and the lines are drawn again as they are. It then goes to the service's page (a full load).
  */
-export function PayForm({ service, stamp, lines }: { service: string; stamp: string; lines: PayLine[] }) {
+export function PayForm({ service, stamp, feeCents, lines }: { service: string; stamp: string; feeCents: number; lines: PayLine[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [picks, setPicks] = useState(() => startOf(lines));
@@ -29,7 +30,7 @@ export function PayForm({ service, stamp, lines }: { service: string; stamp: str
   if (seen !== stamp) { setSeen(stamp); setPicks(startOf(lines)); setWrong({}); }
   const pickOf = (l: PayLine): Pick => picks[l.key] ?? { on: false, amount: "" };
   const ticked = lines.filter((l) => pickOf(l).on);
-  const total = ticked.reduce((n, l) => n + (typedCents(pickOf(l).amount) ?? 0), 0);
+  const dues = ticked.reduce((n, l) => n + (typedCents(pickOf(l).amount) ?? 0), 0), fee = dues > 0 ? feeCents : 0, total = dues + fee;
   const set = (key: string, p: Partial<Pick>) => {
     setPicks((old) => ({ ...old, [key]: { ...old[key]!, ...p } }));
     setWrong((old) => Object.fromEntries(Object.entries(old).filter(([k]) => k !== key)));
@@ -66,11 +67,12 @@ export function PayForm({ service, stamp, lines }: { service: string; stamp: str
             );
           })}
         </div>
+        {fee > 0 && <List label={FEE_WORDS}><ListRow title={FEE_WORDS} amount={formatMoney(fee)} /></List>}
         <ListTotal label="Total" amount={formatMoney(total)} />
         {errors && <ActionOutcome state={{ ok: false, errors }} ref={answer} />}
         <div className="stack">
           <Button type="submit" size="lg" busy={pending}>{pending ? "One moment…" : total > 0 ? `Pay ${formatMoney(total)} on ${service}` : `Pay on ${service}`}</Button>
-          <p className="hint">You&apos;ll pay on {service}&apos;s secure page, then come back here.</p>
+          <p className="hint">You&apos;ll pay on {service}&apos;s secure page, then come back here.{feeCents > 0 && ` The ${formatMoney(feeCents)} fee is for paying online. Paying the club by check or cash has no fee.`}</p>
         </div>
       </Card>
     </form>

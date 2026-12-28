@@ -1,6 +1,10 @@
 // A fake Stripe: one HTTP server on a free port. It answers the calls the Stripe store plugin makes
 // (src/plugins/stripe/), in Stripe's shapes, for the keys it knows: the account, webhook endpoints, Products and Prices,
-// and Checkout Sessions (made, read with their payment expanded, expired, listed by payment), the tax settings and registrations. It stands at Boosters
+// and Checkout Sessions (made, read with their payment expanded, expired, listed by payment), the tax settings and
+// registrations. It keeps to what Stripe's documentation says of each (docs.stripe.com/api/checkout/sessions/create,
+// /api/charges/object, /api/idempotent_requests): a line names a Price or gives its `price_data` whole, 100 lines and
+// $0.50 are the limits, a part refund leaves `refunded` false, and a key used again answers the same Session, or an
+// error when what is asked differs. It stands at Boosters
 // Rocket Connect's address too, only to record any call to the relay's old Stripe routes (`/v1/stripe/...`): since
 // issue #236 the plugin makes none, and the tests check `relayCalls` stays empty. Set both by replacing the modules
 // that name them:
@@ -16,7 +20,9 @@ export type StubPrice = { id: string; product: string; nickname: string | null; 
 export type StubProduct = { id: string; name: string; description: string | null; active?: boolean };
 export type StubSession = {
   id: string; status: "open" | "complete" | "expired"; payment_status: "paid" | "unpaid" | "no_payment_required"; amount_subtotal: number; amount_total: number;
-  currency: string; client_reference_id: string | null; url: string | null; livemode: boolean; payment_intent: string | null; refunded: boolean;
+  currency: string; client_reference_id: string | null; url: string | null; livemode: boolean; payment_intent: string | null;
+  /** Its charge is `refunded` once all of it is given back; `amount_refunded` is the cents given back so far. */
+  refunded: boolean; amount_refunded?: number; metadata?: Record<string, string>;
   /** The payment's own status, once there is one: "succeeded", "processing" (a bank debit clearing), "requires_payment_method" (it failed). */
   piStatus?: string;
   /** What came off it, in cents, and the coupon that took it. */
@@ -71,12 +77,19 @@ export type StripeStub = {
   subtotalOverride: number | null;
   /** Answer a Session's create with these shipping options instead of the ones asked for: none, another amount, or one twice. */
   shippingOverride: number[] | null;
+  /** Changes a Session as it is made, for an answer that isn't what was asked for. */
+  tamper: ((s: StubSession) => void) | null;
+  /** Answers a charge with no `amount_refunded`. */
+  noRefundAmount: boolean;
   /** Every request that reached the relay's old Stripe routes (`/v1/stripe/...`), by path: none is ever made. */
   relayCalls: string[];
   /** Pays (or refunds) a Session as Stripe would; a bank debit leaves it complete and unpaid while it clears, or when it fails. */
   pay(id: string, o?: { amountTotal?: number; currency?: string }): void;
   debit(id: string, outcome: "processing" | "requires_payment_method"): void;
-  refund(id: string): void;
+  /** A bank debit still processing, now in, or failed. */
+  settle(id: string, outcome: "succeeded" | "requires_payment_method"): void;
+  /** All of it given back, or this many cents more. */
+  refund(id: string, cents?: number): void;
   /** A notice as Stripe signs it, with this secret at this time. */
   signed(body: string, secret: string, atMs?: number): string;
   reset(): void; close(): Promise<void>;
@@ -91,26 +104,54 @@ const refused = (message: string) => ({ error: { type: "invalid_request_error", 
 /** Stripe's form, as the plugin sent it: every key as written (`line_items[0][price]`). */
 const formOf = (raw: string) => Object.fromEntries(new URLSearchParams(raw));
 
-function sessionView(s: StubSession, expand: boolean) {
-  const { id, status, payment_status, amount_subtotal, amount_total, currency, client_reference_id, url, livemode, refunded, payment_intent } = s;
+function sessionView(s: StubSession, expand: boolean, noRefundAmount = false) {
+  const { id, status, payment_status, amount_subtotal, amount_total, currency, client_reference_id, url, livemode, refunded, amount_refunded = 0, metadata = {}, payment_intent } = s;
+  const charge = { id: `ch_${payment_intent?.slice(3)}`, object: "charge", amount: amount_total, ...(noRefundAmount ? {} : { amount_refunded }), refunded };
   return {
-    object: "checkout.session", id, status, payment_status, amount_subtotal, amount_total, currency, client_reference_id, url, livemode,
+    object: "checkout.session", mode: "payment", id, status, payment_status, amount_subtotal, amount_total, currency, client_reference_id, url, livemode, metadata,
     shipping_options: (s.shipping ?? []).map((shipping_amount, i) => ({ shipping_amount, shipping_rate: `shr_${id.slice(8)}${i}` })),
     // Stripe sends both on every Session, asked for tax or not. As the Session's page has it, the subtotal is before
     // discounts, and what came off it is in total_details.
     automatic_tax: { enabled: s.automaticTax ?? false, liability: null, provider: null, status: s.taxStatus ?? null },
     total_details: { amount_discount: s.amount_discount ?? 0, amount_shipping: s.shipping?.[0] ?? 0, amount_tax: s.amountTax ?? 0 },
-    payment_intent: expand && payment_intent ? { id: payment_intent, object: "payment_intent", status: s.piStatus ?? "succeeded", latest_charge: { id: `ch_${payment_intent.slice(3)}`, object: "charge", refunded } } : payment_intent,
+    payment_intent: expand && payment_intent ? { id: payment_intent, object: "payment_intent", status: s.piStatus ?? "succeeded", latest_charge: charge } : payment_intent,
   };
+}
+
+/** What a Session's lines come to, with how much of it a coupon may come off, or why Stripe refuses them: each names a Price of the account's, or gives `price_data` with every field it requires. */
+function linesOf(form: Record<string, string>, prices: StubPrice[], coupon: StubCoupon | null): { subtotal: number; eligible: number } | string {
+  const at = [...new Set(Object.keys(form).flatMap((k) => /^line_items\[(\d+)\]/.exec(k)?.[1] ?? []))];
+  if (at.length === 0) return "You must provide line_items";
+  if (at.length > 100) return "Too many line_items: at most 100";
+  let subtotal = 0, eligible = 0;
+  for (const i of at) {
+    const of = (k: string) => form[`line_items[${i}]${k}`], quantity = Number(of("[quantity]"));
+    if (!Number.isInteger(quantity) || quantity < 1) return "quantity is required";
+    let each: number, product: string | null = null;
+    if (of("[price]") !== undefined) {
+      const price = prices.find((p) => p.id === of("[price]") && p.active !== false);
+      if (!price || price.unit_amount === null) return "No such price";
+      each = price.unit_amount; product = price.product;
+    } else {
+      if (of("[price_data][currency]") !== "usd") return "Missing required param: price_data[currency]";
+      if (!of("[price_data][product_data][name]")) return "Missing required param: price_data[product_data][name]";
+      if (!/^\d+$/.test(of("[price_data][unit_amount]") ?? "")) return "Missing required param: price_data[unit_amount]";
+      each = Number(of("[price_data][unit_amount]"));
+    }
+    subtotal += each * quantity;
+    if (!coupon?.products || (product && coupon.products.includes(product))) eligible += each * quantity;
+  }
+  return { subtotal, eligible };
 }
 
 export async function startStripeStub(): Promise<StripeStub> {
   const stub = {
     base: "", calls: [], keys: new Map(), products: [], prices: [], sessions: new Map(), webhooks: new Map(), coupons: new Map(), refuseWebhook: false, subtotalOverride: null, shippingOverride: null,
     refuseCoupons: false, refuseDiscounts: null, failCouponDelete: false, discountOverride: null, beforeSession: null,
-    relayCalls: [], tax: { ...NO_TAX },
+    tamper: null, noRefundAmount: false, relayCalls: [], tax: { ...NO_TAX },
   } as unknown as StripeStub;
   let made = 0;
+  const byKey = new Map<string, { asked: string; id: string }>();
 
   const server: Server = createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -176,19 +217,16 @@ export async function startStripeStub(): Promise<StripeStub> {
         const before = stub.beforeSession;
         stub.beforeSession = null;
         await before?.();
+        const idem = req.headers["idempotency-key"] ? `${acct.accountId}|${String(req.headers["idempotency-key"])}` : null, was = idem ? byKey.get(idem) : undefined;
+        if (was) return was.asked === raw ? send(res, 200, sessionView(stub.sessions.get(was.id)!, false)) : send(res, 400, { error: { type: "idempotency_error" } });
         const taxed = form["automatic_tax[enabled]"] === "true";
         if (taxed && stub.tax.status === "pending") return send(res, 400, { error: { type: "invalid_request_error", code: "stripe_tax_inactive", message: "Stripe Tax hasn't been activated on your account." } });
         if (stub.refuseDiscounts && form["discounts[0][coupon]"]) return send(res, stub.refuseDiscounts, refused("This coupon can't be used here"));
         const coupon = form["discounts[0][coupon]"] === undefined ? null : stub.coupons.get(form["discounts[0][coupon]"]);
         if (coupon === undefined || (coupon?.max_redemptions && coupon.times_redeemed >= coupon.max_redemptions)) return send(res, 400, refused("No such coupon"));
-        let subtotal = 0, eligible = 0;
-        for (let i = 0; form[`line_items[${i}][price]`] !== undefined; i++) {
-          const price = stub.prices.find((p) => p.id === form[`line_items[${i}][price]`] && p.active !== false);
-          if (!price || price.unit_amount === null) return send(res, 400, refused("No such price"));
-          const cost = price.unit_amount * Number(form[`line_items[${i}][quantity]`]);
-          subtotal += cost;
-          if (coupon && (coupon.products === null || coupon.products.includes(price.product))) eligible += cost;
-        }
+        const lines = linesOf(form, stub.prices, coupon);
+        if (typeof lines === "string") return send(res, 400, refused(lines));
+        const { subtotal, eligible } = lines;
         // A rate made with the Session needs its name and its amount, as Stripe's reference for this version has it.
         const asked: number[] = [];
         for (let i = 0; Object.keys(form).some((k) => k.startsWith(`shipping_options[${i}]`)); i++) {
@@ -197,15 +235,20 @@ export async function startStripeStub(): Promise<StripeStub> {
           asked.push(Number(cents));
         }
         const shipping = stub.shippingOverride ?? asked;
+        const due = subtotal - (coupon ? Math.min(coupon.amount_off, eligible) : 0) + (asked[0] ?? 0);
+        if (due > 0 && due < 50) return send(res, 400, refused("The Checkout Session's total amount must convert to at least 50 cents."));
         made++;
         const id = `cs_test_${made}${randomBytes(6).toString("hex")}`;
         const amount = stub.subtotalOverride ?? subtotal;
         const off = stub.discountOverride ?? (coupon ? Math.min(coupon.amount_off, eligible) : 0);
         // A coupon comes off the items alone, never the shipping.
         const s: StubSession = { id, status: "open", payment_status: "unpaid", amount_subtotal: amount, amount_total: amount - off + (shipping[0] ?? 0), amount_discount: off, coupon: coupon?.id ?? null, shipping, currency: "usd",
-          client_reference_id: form.client_reference_id ?? null, url: `https://checkout.stripe.com/c/pay/${id}`, livemode: acct.livemode, payment_intent: null, refunded: false, form,
+          client_reference_id: form.client_reference_id ?? null, url: `https://checkout.stripe.com/c/pay/${id}`, livemode: acct.livemode, payment_intent: null, refunded: false,
+          metadata: Object.fromEntries(Object.entries(form).flatMap(([k, v]) => { const m = /^metadata\[(.+)\]$/.exec(k); return m ? [[m[1]!, v]] : []; })), form,
           automaticTax: taxed && !stub.tax.ignored, taxStatus: taxed && !stub.tax.ignored ? "requires_location_inputs" : null, amountTax: 0 };
+        stub.tamper?.(s);
         stub.sessions.set(id, s);
+        if (idem) byKey.set(idem, { asked: raw, id });
         return send(res, 200, sessionView(s, false));
       }
       if (verb === "GET" && path === "/v1/checkout/sessions") {
@@ -220,7 +263,7 @@ export async function startStripeStub(): Promise<StripeStub> {
           s.status = "expired"; s.url = null;
           return send(res, 200, sessionView(s, false));
         }
-        if (verb === "GET" && !cs[2]) return send(res, 200, sessionView(s, Object.values(query).includes("payment_intent.latest_charge")));
+        if (verb === "GET" && !cs[2]) return send(res, 200, sessionView(s, Object.values(query).includes("payment_intent.latest_charge"), stub.noRefundAmount));
       }
       return send(res, 404, refused("Unrecognized request URL"));
     })().catch(() => { if (!res.headersSent) send(res, 500, { error: { type: "api_error" } }); }));
@@ -251,13 +294,19 @@ export async function startStripeStub(): Promise<StripeStub> {
     const s = stub.sessions.get(id)!;
     s.status = "complete"; s.payment_status = "unpaid"; s.payment_intent = `pi_${randomBytes(8).toString("hex")}`; s.piStatus = outcome;
   };
-  stub.refund = (id) => { stub.sessions.get(id)!.refunded = true; };
+  stub.settle = (id, outcome) => {
+    const s = stub.sessions.get(id)!;
+    s.piStatus = outcome;
+    if (outcome === "succeeded") s.payment_status = "paid";
+  };
+  stub.refund = (id, cents) => { const s = stub.sessions.get(id)!; s.amount_refunded = cents === undefined ? s.amount_total : (s.amount_refunded ?? 0) + cents; s.refunded = s.amount_refunded >= s.amount_total; };
   stub.signed = (body, secret, atMs = Date.now()) => {
     const t = Math.floor(atMs / 1000);
     return `t=${t},v1=${createHmac("sha256", secret).update(`${t}.${body}`, "utf8").digest("hex")}`;
   };
   stub.reset = () => {
     made = 0;
+    byKey.clear(); stub.tamper = null; stub.noRefundAmount = false;
     stub.calls.length = 0; stub.keys.clear(); stub.products.length = 0; stub.prices.length = 0; stub.sessions.clear(); stub.webhooks.clear();
     stub.coupons.clear(); stub.refuseCoupons = false; stub.refuseDiscounts = null; stub.failCouponDelete = false; stub.discountOverride = null; stub.beforeSession = null;
     stub.refuseWebhook = false; stub.subtotalOverride = null; stub.shippingOverride = null; stub.relayCalls.length = 0; stub.tax = { ...NO_TAX };

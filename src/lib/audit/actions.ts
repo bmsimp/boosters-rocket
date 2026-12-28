@@ -62,6 +62,8 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "certificate.discard": "Unused sign-in certificate discarded",
   "certificate.retire": "Sign-in certificate retired",
   "cleanup.run": "Daily clean-up removed expired records",
+  "dues.fee.changed": "The fee on dues paid online changed, or was taken off",
+  "dues.mail.sent": "Emails to guardians that their dues payment is in",
   "dues.check.limited": "Checking dues payments paused for a while: too many tries",
   "dues.payment.clearing": "A dues payment made by bank transfer, on its way",
   "dues.payment.closed": "A dues payment closed with nothing paid: cancelled, left for a day, its payment page not made, or closed so staff could mark a line paid",

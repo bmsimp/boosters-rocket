@@ -11,6 +11,7 @@ vi.mock("@/plugins/quickbooks/connection/endpoints", async (original) => {
 const outside = vi.hoisted(() => ({ asked: [] as string[] }));
 vi.mock("@/plugins/outside-calendars/fetch", () => ({ fetchCalendar: async (a: string) => { outside.asked.push(a); return { ok: false, code: "unreachable" }; } }));
 
+import { createHmac } from "node:crypto";
 /** The Stripe store's one way out: counted, and leading nowhere. */
 const stripeAsked = vi.hoisted(() => ({ times: 0 }));
 vi.mock("@/plugins/stripe/api-base", () => ({ stripeApiBase: () => { stripeAsked.times++; return "http://127.0.0.1:9"; } }));
@@ -18,7 +19,12 @@ vi.mock("@/plugins/stripe/api-base", () => ({ stripeApiBase: () => { stripeAsked
 import { asParent, asStaff, pageOutcome, renderPage, type Page } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
 import { eq } from "drizzle-orm";
-import { formWithdrawal, jobRun, outsideCalendar, qboConnection, setting, stripeConnection } from "@/lib/db/schema";
+import { formWithdrawal, jobRun, outsideCalendar, qboConnection, requirement, setting, stripeConnection } from "@/lib/db/schema";
+import { DUES_SERVICE_KEY } from "@/lib/dues/rules";
+import { duesTakenOn } from "@/lib/dues/service";
+import { STRIPE_AAD } from "@/plugins/stripe/keys";
+import PayPage from "@/app/(parent)/season/pay/page";
+import { POST as storeWebhook } from "@/app/api/store/webhook/[key]/route";
 import { BUYOUT_CHECK_MARK } from "@/lib/jobs/marks";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { runEvidenceJob } from "@/lib/signed-forms/evidence-job";
@@ -214,6 +220,32 @@ describe("Documenso", () => {
       await runEvidenceJob();
       expect(documenso.calls.length).toBeGreaterThan(0);
     } finally { await documenso.close(); }
+  });
+});
+
+describe("dues on Stripe", () => {
+  it("are there while Stripe is on and connected, and nowhere while it is off, though the choice and the key are kept, asking nothing", async () => {
+    await accountingOff();
+    const [camp] = await db.select().from(requirement).where(eq(requirement.kind, "payment"));
+    await db.update(requirement).set({ owedCents: 15000 }).where(eq(requirement.id, camp!.id));
+    await db.insert(setting).values({ key: DUES_SERVICE_KEY, value: { service: "stripe" } });
+    const key = secretBox().seal("not-a-key", STRIPE_AAD.key), hook = secretBox().seal("whsec_off", STRIPE_AAD.webhook);
+    const row = { way: "own", accountId: "acct_1Off", accountName: "Club", livemode: true, keyCiphertext: key.ciphertext, keyKeyId: key.keyId, webhookEndpointId: "we_1Off", webhookSecretCiphertext: hook.ciphertext, webhookSecretKeyId: hook.keyId };
+    await db.insert(stripeConnection).values(row).onConflictDoUpdate({ target: stripeConnection.id, set: row });
+    const out = vi.spyOn(globalThis, "fetch");
+    // Signed as Stripe signs, about a page the portal never made.
+    const body = JSON.stringify({ type: "checkout.session.completed", livemode: true, data: { object: { id: "cs_test_unknown" } } }), t = Math.floor(Date.now() / 1000);
+    const signature = `t=${t},v1=${createHmac("sha256", "whsec_off").update(`${t}.${body}`).digest("hex")}`;
+    const notice = () => storeWebhook(new Request("http://localhost/api/store/webhook/stripe", { method: "POST", body, headers: { "stripe-signature": signature } }), { params: Promise.resolve({ key: "stripe" }) });
+    for (const on of [true, false]) {
+      await pluginsAre(...(on ? ["stripe"] : []));
+      asParent(parentIdentity);
+      expect("notFound" in (await pageOutcome(PayPage as Page))).toBe(!on);
+      expect((await notice()).status).toBe(on ? 200 : 404);
+      expect((await duesTakenOn())?.key ?? null).toBe(on ? "stripe" : null);
+    }
+    expect(out).not.toHaveBeenCalled();
+    out.mockRestore();
   });
 });
 

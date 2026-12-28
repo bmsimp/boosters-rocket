@@ -19,9 +19,9 @@ import { shippingAsAsked, shippingFields, subtotalDue } from "./shipping";
 import { taxSettings } from "./tax-setup";
 
 /** How long the payment page can be used: a little under Stripe's limit of a day, so it closes before the core's day is up. */
+export const PAGE_MS = 23 * 3_600_000;
 /** A family is waiting for its answer, so the second look at the tax setup is a short one. */
 const TAX_WAIT_MS = 5000;
-const PAGE_MS = 23 * 3_600_000;
 const SORRY = "Stripe couldn't open a payment page just now. Your bag is as it was: try again in a few minutes.";
 const PRICES_MOVED = "Stripe's prices have changed since this page was drawn. Your bag is as it was: try again in a few minutes.";
 const NOT_NOW = "The club's store can't take payments right now. Please check back later.";
@@ -30,7 +30,7 @@ const NOT_NOW = "The club's store can't take payments right now. Please check ba
  * The hosted page's address as Stripe answered it, over its own API: https with no credentials in it. Its host is
  * checkout.stripe.com, or the club's own custom domain for Checkout if it set one up at Stripe.
  */
-const isStripePage = (url: string | null): url is string => {
+export const isStripePage = (url: string | null): url is string => {
   if (!url || url.length > 2000) return false;
   try {
     const u = new URL(url);
