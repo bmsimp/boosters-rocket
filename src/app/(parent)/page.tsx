@@ -1,6 +1,5 @@
 import { requireParentPage } from "@/lib/guards";
 import { loadMyFamily } from "@/lib/parents/my-family";
-import { canChangeMyEmail } from "@/lib/parents/email-change";
 import { firstName } from "@/lib/parents/first-name";
 import { clubToday, getClubSettings } from "@/lib/settings/club";
 import { loadMySeason } from "@/lib/seasons/my-season";
@@ -50,7 +49,7 @@ export const metadata = { title: "Home" };
  */
 export default async function ParentHome() {
   const ctx = await requireParentPage();
-  const [family, club, ownEmail, offer] = await Promise.all([loadMyFamily(ctx), getClubSettings(), canChangeMyEmail(ctx), passkeyOfferFor(ctx)]);
+  const [family, club, offer] = await Promise.all([loadMyFamily(ctx), getClubSettings(), passkeyOfferFor(ctx)]);
   // The family's money first, from the accounting plugin that is on, handed the session's family alone: a read that
   // brings stale figures up to date is made before the season's payment lines are worked out from the same row, so the
   // money and those lines never disagree on one page.
@@ -103,7 +102,7 @@ export default async function ParentHome() {
         </div>
         <div className="home-side">
           {money?.side}
-          <DetailsBox who={family.me} treasurerEmail={club.treasurerEmail} ownEmail={ownEmail && "family"} />
+          <DetailsBox who={family.me} treasurerEmail={club.treasurerEmail} />
         </div>
       </main>
     </>

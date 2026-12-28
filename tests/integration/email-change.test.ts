@@ -48,7 +48,6 @@ import { factorCounts, setLevel } from "@/lib/parents/switches";
 import { askAgainCode, askAgainPassword } from "@/lib/parents/asking-again";
 import { confirmMyAuthenticator, startMyAuthenticator } from "@/lib/parents/authenticator-settings";
 import { confirmEmailChangeAction, requestEmailChangeAction } from "@/app/(parent)/family/email/actions";
-import HomePage from "@/app/(parent)/page";
 import FamilyPage from "@/app/(parent)/family/page";
 import FamilyDetailsPage from "@/app/(parent)/family/details/page";
 import FamilyEmailPage from "@/app/(parent)/family/email/page";
@@ -356,7 +355,7 @@ describe("the link's page, and who is offered the change", () => {
     }
   });
 
-  it("Home, Family and the details page offer it to a parent with no QuickBooks record, one whose record lost their address, and one in two families", async () => {
+  it("Family and the details page offer it to a parent with no QuickBooks record, one whose record lost their address, and one in two families", async () => {
     const { r } = await seedContactFamilies(stub);
     const hand = await seedParentIn({ familyQboId: R_FAMILY, name: "Hand Made", email: "hand.made@family-r.example" });
     await db.update(qboCustomer).set({ email: "someone.else@family-r.example" }).where(eq(qboCustomer.qboId, R_PARENT));
@@ -367,7 +366,6 @@ describe("the link's page, and who is offered the change", () => {
       await proveRecently(who);
       expect(await renderPage(FamilyPage), who.name).toContain(OFFER);
       expect(await renderPage(FamilyDetailsPage), who.name).toContain(OFFER);
-      expect(await renderPage(HomePage), who.name).toContain("mailing address and sign-in email on your Family page");
       expect(await renderPage(FamilyEmailPage), who.name).toContain("Send me a link");
     }
   });
@@ -391,7 +389,6 @@ describe("the link's page, and who is offered the change", () => {
     asParent(home.identity);
     expect(await renderPage(FamilyPage)).toContain(OFFER);
     expect(await renderPage(FamilyDetailsPage)).toContain(OFFER);
-    expect(await renderPage(HomePage)).toContain("and your sign-in email on your Family page");
   });
 
   it("offers it to nobody while sign-ins are off, or from a closed row, and the email page tells them to ask the club", async () => {

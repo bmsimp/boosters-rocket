@@ -22,6 +22,7 @@ import { loadRosterPage } from "@/plugins/quickbooks/books/queries";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import ParentHome from "@/app/(parent)/page";
 import FamilyPage from "@/app/(parent)/family/page";
+import { DetailsBox } from "@/app/(parent)/family-boxes";
 import ParentLayout from "@/app/(parent)/layout";
 import NotFound from "@/app/not-found";
 import ChooseFamily from "@/app/choose-family/page";
@@ -272,7 +273,7 @@ describe("Home", () => {
     for (const name of A_STUDENTS) expect(html).toContain(`<span class="list-title">${name}</span>`);
     expect(html).toContain("Your details");
     expect(html).toContain(`<dt>Name</dt><dd>Ansgar Alderquist</dd><dt>Email</dt><dd>${FAMILY_A.parent.email}</dd><dt>Phone</dt><dd class="num">${FAMILY_A.parent.phone}</dd>`);
-    expect(html).toContain("ask the club.");
+    expect(html).toContain("Update my details");
     for (const name of B_STUDENTS) expect(html).not.toContain(name);
     for (const marker of b.markers) expect(html).not.toContain(marker);
     // No placeholder, and nothing that has no data yet: no forms counts, no part or grade. (The season is
@@ -362,13 +363,12 @@ describe("Home", () => {
     expect(await pageOutcome(FamilyPage)).toEqual({ redirect: "/sign-in?next=%2Ffamily" });
   });
 
-  it("says how to change the details: the treasurer's address when the club has set one", async () => {
-    const a = await seedSignedInParent();
-    await setTreasurer("treasurer@club.example");
-    asParent(a.identity);
-    const html = await renderPage(ParentHome);
-    expect(html).toContain(`ask the treasurer at <a href="mailto:treasurer@club.example">treasurer@club.example</a>`);
-    expect(html).not.toContain("ask the club");
+  it("tells someone who can change nothing who to ask, the treasurer's address when the club has set one, and says no more to anyone else", async () => {
+    const who = { name: "Ansgar Alderquist", email: "a@family-a.example", phone: null };
+    const box = (p: Parameters<typeof DetailsBox>[0]) => renderPage(() => createElement(DetailsBox, p));
+    expect(await box({ who, treasurerEmail: "treasurer@club.example" })).toContain(`For now, ask the treasurer at <a href="mailto:treasurer@club.example">treasurer@club.example</a> to make any changes.`);
+    expect(await box({ who, treasurerEmail: null })).toContain("For now, ask the club to make any changes.");
+    expect(await box({ who: { ...who, edits: "own" }, treasurerEmail: null })).not.toContain(`class="help"`);
   });
 
   it("says nothing of QuickBooks about the details once the roster has been read either: they are the portal's own", async () => {

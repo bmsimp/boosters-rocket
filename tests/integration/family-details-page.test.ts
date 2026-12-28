@@ -154,13 +154,12 @@ describe("Your details, on Family and on Home", () => {
   it("links to the edit page, with no id in the link, and shows the portal's own phone", async () => {
     const { r } = await seedContactFamilies(stub);
     asParent(r.identity);
-    // Both say the sign-in email is theirs to change too: Family offers it in the box below, Home sends them to Family.
-    const words = new Map([[FamilyPage, "You can change your phone, mailing address and sign-in email below. To change your name,"],
-      [ParentHome, "You can change your phone, mailing address and sign-in email on your Family page. To change your name,"]]);
-    for (const [page, said] of words) {
+    // The button says what it is for: no sentence beside it (the owner's word of 2026-12-28).
+    for (const page of [FamilyPage, ParentHome]) {
       const html = await renderPage(page);
       expect(html).toContain(`<dt>Phone</dt><dd class="num">${RIVERA.parent.phone}</dd>`);
-      expect(html).toContain(`<p class="help">${said} ask the club.</p><div class="box-foot">${LINK}</div></section>`);
+      expect(html).toContain(`</dl><div class="box-foot">${LINK}</div></section>`);
+      expect(html).not.toMatch(/You can change (your|and)|To change your name/);
       expect(html).not.toContain("roster-asof");
     }
   });
@@ -179,13 +178,12 @@ describe("Your details, on Family and on Home", () => {
     }
   });
 
-  it("says the family's phone and address are the parent's to change in books with no parent type", async () => {
+  it("names the family's phone as the family's, theirs to change, in books with no parent type", async () => {
     const { r } = await seedContactFamilies(stub);
     await storeShape({ kind: "layered", familyTypeId: "F", studentTypeId: "S", parentTypeId: null });
     await setFamilyDetails(r.identity.familyId, { phone: "512-555-0199" });
     asParent(r.identity);
     const html = await renderPage(FamilyPage);
-    expect(html).toContain("You can change your family&#x27;s phone and mailing address, and your sign-in email below.");
     // The phone is the family's, beside the person's own name and email: said so.
     expect(html).toContain(`<dt>Family phone</dt><dd class="num">512-555-0199</dd>`);
     expect(html).not.toContain("<dt>Phone</dt>");

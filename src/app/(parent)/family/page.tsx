@@ -42,7 +42,7 @@ export default async function FamilyPage() {
         <>
           {health?.length ? <StudentHealthBoxes rows={health} /> : family.students && <StudentsBox students={family.students} />}
           <LentBoxes rows={lent} />
-          <DetailsBox who={family.me} treasurerEmail={club.treasurerEmail} ownEmail={ownEmail && "below"} showEmail={false} />
+          <DetailsBox who={family.me} treasurerEmail={club.treasurerEmail} showEmail={false} />
           {/* This person's own asks alone: never the family's other guardians, nor that another of them asked. */}
           <Card className="guardian-asks" title="Add another guardian" titleId="ask-h" description="Another parent or guardian can have their own sign-in. The club checks each request first.">
             <GuardianAsks familyName={family.name} clubEmail={club.treasurerEmail}

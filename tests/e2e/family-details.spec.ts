@@ -53,7 +53,7 @@ test.describe("signed in", () => {
   test("Update my details leads from Family to the edit page, whose form holds the portal's own details", async ({ page }) => {
     await page.goto("/family");
     const details = page.getByRole("region", { name: "Your details" });
-    await expect(details).toContainText("You can change your phone, mailing address and sign-in email below. To change your name, ask the club.");
+    await expect(details).not.toContainText("You can change");
     await expect(details.locator("dd")).toHaveText(["Zelda Quetzalcoatl", E2E_DETAILS.phone]);
     const link = details.getByRole("link", { name: "Update my details" });
     expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(48);
