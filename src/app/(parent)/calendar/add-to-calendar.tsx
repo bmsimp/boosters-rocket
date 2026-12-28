@@ -23,7 +23,7 @@ export function subscribeAddresses(address: string, clubName: string) {
 export function AddToCalendar({ address, allowed, clubName, others }: { address: string | null; allowed: boolean; clubName: string; others: boolean }) {
   return (
     <Drawer param="add" value="calendar" label="Add to my calendar" variant="filled" size="lg" trigger={allowed}
-      title="Add the family's calendar to your phone" description={`Your calendar app keeps it up to date by itself, every few hours.${others ? " Events from other calendars, like a school's, aren't included." : ""}`}>
+      title="Add the family's calendar to your phone" description={`Your calendar app updates it every few hours.${others ? " Events from other calendars, like a school's, aren't included." : ""}`}>
       {allowed
         ? <FeedBody link={address === null ? null : { address, ...subscribeAddresses(address, clubName) }} make={makeCalendarLinkAction} remove={removeCalendarLinkAction} />
         : <Notice tone="info">Your club has turned calendar links off for now.</Notice>}

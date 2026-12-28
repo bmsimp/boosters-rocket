@@ -47,10 +47,10 @@ export default async function SeasonPage() {
     <main className="wrap single season-page">
       <h1 className="page-title">{season ? season.name : "Season"}</h1>
       {!family ? <NotSetUpBox treasurerEmail={club.treasurerEmail} />
-        : !season ? <><p className="lede">The club hasn&apos;t set up a season here yet. There&apos;s nothing you need to do.</p>{credit}</>
+        : !season ? <><p className="lede">The club hasn&apos;t set up a season here yet.</p>{credit}</>
         : (
           <>
-            <p className="lede">Every step of the season for {family.name}, and what&apos;s done so far. <Link href="/">Back to Home</Link></p>
+            <p className="lede"><Link className="link-line" href="/">Back to Home</Link></p>
             {canAnswer ? <p><LinkButton href="/season/questions">Answer the club&apos;s questions</LinkButton></p>
               : questions.length > 0 && <p><Link className="link-line" href="/season/questions">See your answers to the club&apos;s questions</Link></p>}
             {credit}

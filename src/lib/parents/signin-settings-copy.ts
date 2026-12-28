@@ -13,7 +13,6 @@ const APP_LEFTOVERS = "Only the entry from the set-up you finished works, so you
 
 export const SIGNIN_SETTINGS_COPY = {
   title: "Sign-in settings",
-  lede: "How you sign in to the portal, and what you can change about it.",
   howTitle: "How you sign in",
   email: "Email",
   password: "Password",
@@ -21,31 +20,28 @@ export const SIGNIN_SETTINGS_COPY = {
   passwordNotChosen: "Not chosen yet",
   how: "You sign in with this address and your password. On a new device, we also email a code to this address.",
   /** For a person with no password yet (a session from before passwords): they stay signed in, and need one to sign in again. */
-  howNoPassword: "You're signed in here, but you haven't chosen a password yet. To sign in again on any device, you'll need one.",
+  howNoPassword: "To sign in again on any device, you'll need a password.",
   changeEmail: "Change my sign-in email",
   passwordTitle: "Your password",
-  noPassword: "You haven't chosen a password yet. We can email a link to choose one to the address you sign in with.",
+  noPassword: "We'll email the link to the address you sign in with.",
   setupButton: "Email me a link to choose a password",
   setupBusy: "Sending…",
   askAgainForPassword: "First, show it's you: enter your password, then the code we email you.",
   askAgainForEmail: "First, show it's you: enter your password, then the code we email you.",
   choosePasswordForEmail: "Before you can change your sign-in email here, please choose a password.",
-  signsOutEverywhere: "This signs you out everywhere, this device too. Then sign in with your new password, and the code we email you on each device.",
+  signsOutEverywhere: "This signs you out everywhere, this device too.",
   newPassword: "New password",
   newPasswordAgain: "New password again",
   changeButton: "Change my password",
   changeBusy: "Changing…",
   changed: "Your password is changed, and you're signed out everywhere, this device too.",
-  changedNext: "Sign in again with your new password. On each device you'll also enter a code we email you.",
   signIn: "Sign in",
   everywhereTitle: "Sign out everywhere",
-  everywhereLede: "Lost a phone, or used a computer that isn't yours? This signs you out on every device, this one too, and forgets them all.",
-  everywhereThen: "Then you sign in again with your email and password, and on each device you enter the code we email you.",
+  everywhereLede: "This signs you out on every device, this one too, and forgets them all.",
   everywhereButton: "Sign out everywhere",
   everywhereBusy: "Signing out…",
   everywhereDone: "You're signed out everywhere, this device too.",
-  everywhereNext: "Sign in again with your email and password. On each device you'll also enter a code we email you.",
-  /** The same, for a person with no password yet: they choose one first, from "Set up or reset my password". */
+  /** What comes next, for a person with no password yet: they choose one first, from "Set up or reset my password". */
   everywhereThenNoPassword: "You haven't chosen a password yet, so to sign in again, you'll first choose one from a link we email you.",
   everywhereNextNoPassword: "To sign in again, first choose a password: we'll email you a link to choose one.",
   choosePassword: "Choose a password",
@@ -55,8 +51,7 @@ export const SIGNIN_SETTINGS_COPY = {
   devicesTitle: "Remembered devices",
   // The device list (slice SI-5b): what the portal remembers, and forgetting.
   devicesLede: "Phones and computers we remember for you. On these, your password is enough, with no code from us.",
-  devicesNoNames: "We don't keep a device's name, its browser or where it is, so each one is shown by when we first remembered it and when it was last used.",
-  devicesNone: "We don't remember any device for you right now. The next time you sign in, we'll also email you a code, and then remember that device.",
+  devicesNone: "We don't remember any device for you right now.",
   thisDevice: "This device",
   firstRemembered: "First remembered",
   lastUsed: "Last used",
@@ -74,22 +69,20 @@ export const SIGNIN_SETTINGS_COPY = {
   forgetOthers: "Forget every other device",
   /** The same button when the session names none of the listed devices: it forgets them all, whichever is in use. */
   forgetAll: "Forget every device",
-  forgetHere: "Forgetting the device you're using now doesn't sign you out here. The next time you sign in on it, we'll email you a code again.",
+  forgetHere: "Forgetting this device doesn't sign you out here.",
   askAgainForDevices: "First, show it's you: enter your password, then the code we email you.",
   choosePasswordForDevices: "To forget a device here, please choose a password first. Signing out everywhere forgets every device too.",
-  deviceForgotten: "That device is forgotten. The next time you sign in on it, we'll email you a code.",
-  otherDevicesForgotten: "Every other device is forgotten. The next time you sign in on one of them, we'll email you a code.",
+  deviceForgotten: "That device is forgotten.",
+  otherDevicesForgotten: "Every other device is forgotten.",
   /** The same press when the session kept no device of the person's: every one is gone, the one in use too, if it was one. */
-  everyDeviceForgotten: "Every device is forgotten. The next time you sign in on any device, this one included, we'll email you a code.",
+  everyDeviceForgotten: "Every device is forgotten.",
   /** One answer for a device that isn't one of the parent's to forget, whatever the reason. */
   deviceNotFound: "That device isn't one we remember for you now. Please reload this page.",
   // The authenticator app (slice SI-6b, in place of SI-5a's words that more ways to sign in would come here): setting it up, its backup codes, making new ones, and turning it off.
   appTitle: "Authenticator app",
-  appWhat: "An app like Google or Microsoft Authenticator shows a new 6-digit code every 30 seconds. Once it's set up, on a new device we ask for its code instead of emailing you one.",
+  appWhat: "On a new device, we'll ask for a code from an app like Google or Microsoft Authenticator instead of emailing you one.",
   /** The same at Strict (slice SI-10b), where the app is asked for every time: in place of a passkey, not of an emailed code. */
-  appWhatStrict: "An app like Google or Microsoft Authenticator shows a new 6-digit code every 30 seconds. Once it's set up, you can enter its code after your password instead of using your passkey.",
-  /** Setting one up keeps the remembered devices (open question 26 lists what forgets them): said beside the device list. */
-  appKeepsDevices: "Setting up an app doesn't forget the devices we remember for you.",
+  appWhatStrict: "You can enter a code from an app like Google or Microsoft Authenticator after your password, instead of using your passkey.",
   appNeedsPassword: "To set up an authenticator app, please choose a password first.",
   askAgainForApp: "First, show it's you: enter your password, then the code we email you.",
   askAgainForPasskeys: "First, show it's you: enter your password, then the code we email you.",
@@ -108,7 +101,7 @@ export const SIGNIN_SETTINGS_COPY = {
    * The set-up lives only in this page, and is finished only within the asking-again window (10 minutes from the proof,
    * not from the press): a reload, or running out of time, starts again with a new key, and the app's first entry is dead.
    */
-  appSetupLost: "Please finish within 10 minutes of showing it's you. You can switch to your app and back. If you reload or run out of time, you'll start over with a new QR code, so delete the entry your app just saved.",
+  appSetupLost: "Please finish within 10 minutes of showing it's you, without reloading this page. If you start over, delete the entry your app just saved.",
   appSetupWrong: "That code didn't work. Check that it's the newest code the app shows for this portal, and try again.",
   /** The set-up ran out (or there is none): the box goes back to its set-up press. */
   appSetupGone: `That set-up has run out, so nothing was kept. Press "Set up an authenticator app" to start again. ${APP_LEFTOVERS}`,
@@ -123,7 +116,7 @@ export const SIGNIN_SETTINGS_COPY = {
   appOn: "Your authenticator app is set up.",
   appOnSince: "Set up",
   backupCodesTitle: "Your backup codes",
-  backupCodesKeep: "Each code works once, in place of a code from your app. If you lose your phone, they're how you get in, so keep them safe somewhere else, like on paper. We won't show them again.",
+  backupCodesKeep: "Each code works once, if you don't have your phone. Keep them safe somewhere else, like on paper. We won't show them again.",
   copyCodes: "Copy the backup codes",
   backupCodesLeft: "Backup codes left",
   backupCodesNone: "You've used all your backup codes. Make new ones now, while your app still works.",
@@ -142,15 +135,15 @@ export const SIGNIN_SETTINGS_COPY = {
   turnedOffBesidePasskey: "Your authenticator app is off. Your passkey is still your second step, and your backup codes still work in its place.",
   // Passkeys (slice SI-7b): adding, naming, listing and removing them, and their backup codes.
   passkeysTitle: "Passkeys",
-  passkeysWhat: "A passkey signs you in with your face, fingerprint or PIN instead of a password. You can add one on each phone, computer, password manager or security key you use.",
+  passkeysWhat: "A passkey signs you in with your face, fingerprint or PIN instead of a password.",
   passkeysNone: "You haven't added a passkey yet.",
   passkeyNeedsPassword: "To add a passkey, please choose a password first.",
   passkeysUnsupported: "This browser can't add a passkey. Try another browser, or another phone or computer.",
   passkeyName: "A name for it (optional)",
-  passkeyNameHelp: "Something to tell it apart later, like “Sam's iPhone” or “Bitwarden”. Up to 50 characters.",
+  passkeyNameHelp: "Like “Sam's iPhone”.",
   passkeyAdd: "Add a passkey",
   passkeyAddBusy: "Adding…",
-  passkeyAdded: "Your passkey is added. You can sign in with it now.",
+  passkeyAdded: "Your passkey is added.",
   passkeyCancelled: "The passkey wasn't added. You can try again whenever you like.",
   passkeyRejected: "That passkey couldn't be added. Please try again.",
   passkeyAlready: "That passkey is already added here.",
@@ -195,7 +188,7 @@ export const SIGNIN_SETTINGS_COPY = {
    * sign-in page's passkey step (its backup-code field, offered while the person holds unspent ones) and when this page
    * asks again, so they are the way in when the passkey's device is lost.
    */
-  backupCodesKeepPasskey: "Each code works once, in place of your passkey, when you sign in or when this page checks it's you. If you lose the device with your passkey, they're how you get in, so keep them safe somewhere else, like on paper. We won't show them again.",
+  backupCodesKeepPasskey: "Each code works once, if you don't have your passkey. Keep them safe somewhere else, like on paper. We won't show them again.",
   /**
    * Under Strict, wherever this page shows new backup codes (open question 25; slice SI-10b): a press under the box's
    * "I've saved my backup codes somewhere safe" (ENROLMENT_COPY.saved) that puts them away, and what the box says then.
@@ -205,7 +198,7 @@ export const SIGNIN_SETTINGS_COPY = {
   // Asking again with a passkey (slice SI-7b): the passkey alone, or the password and then the second step.
   usePasskey: "Use your passkey",
   orPassword: "Or enter your password",
-  passkeyAsked: "Now use your passkey to go on. Your phone or computer will ask for your face, fingerprint or PIN.",
+  passkeyAsked: "Now use your passkey to go on.",
   passkeyOrAppAsked: "Now use your passkey to go on. Or enter the 6-digit code from your authenticator app, or one of your backup codes.",
   /** Beside a passkey with no app, for a parent who holds unspent backup codes (slice SI-7b). */
   passkeyOrBackupAsked: "Now use your passkey to go on. If you don't have it with you, enter one of your backup codes instead.",
@@ -308,16 +301,7 @@ const WITH_APP = {
   askAgainForPassword: "First, show it's you: enter your password, then the code from your authenticator app.",
   askAgainForEmail: "First, show it's you: enter your password, then the code from your authenticator app.",
   askAgainForDevices: "First, show it's you: enter your password, then the code from your authenticator app.",
-  signsOutEverywhere: "This signs you out everywhere, this device too. Then sign in with your new password, and the code from your authenticator app on each device.",
-  changedNext: "Sign in again with your new password. On each device you'll also enter the code from your authenticator app.",
-  everywhereThen: "Then you sign in again with your email and password, and on each device you enter the code from your authenticator app.",
-  everywhereNext: "Sign in again with your email and password. On each device you'll also enter the code from your authenticator app.",
   devicesLede: "Phones and computers we remember for you. On these, your password is enough, with no code from your authenticator app.",
-  devicesNone: "We don't remember any device for you right now. The next time you sign in, we'll also ask for the code from your authenticator app, and then remember that device.",
-  forgetHere: "Forgetting the device you're using now doesn't sign you out here. The next time you sign in on it, we'll ask for the code from your authenticator app again.",
-  deviceForgotten: "That device is forgotten. The next time you sign in on it, we'll ask for the code from your authenticator app.",
-  otherDevicesForgotten: "Every other device is forgotten. The next time you sign in on one of them, we'll ask for the code from your authenticator app.",
-  everyDeviceForgotten: "Every device is forgotten. The next time you sign in on any device, this one included, we'll ask for the code from your authenticator app.",
   askAgainForApp: SIGNIN_SETTINGS_COPY.askAgainForApp,
   askAgainForAppChange: SIGNIN_SETTINGS_COPY.askAgainForAppChange,
   askAgainForPasskeys: "First, show it's you: enter your password, then the code from your authenticator app.",
@@ -336,16 +320,7 @@ function withPasskey(app: boolean): HowWords {
     askAgainForPassword: `First, show it's you ${prove}.`,
     askAgainForEmail: `First, show it's you ${prove}.`,
     askAgainForDevices: `First, show it's you ${prove}.`,
-    signsOutEverywhere: `This signs you out everywhere, this device too. Then sign in again with your passkey, or with your new password and then ${second}.`,
-    changedNext: `Sign in again with your passkey, or with your new password and then ${second}.`,
-    everywhereThen: `Then you sign in again with your passkey, or with your email and password and then ${second}.`,
-    everywhereNext: `Sign in again with your passkey, or with your email and password and then ${second}.`,
     devicesLede: `Phones and computers we remember for you. On these, your password is enough, without ${second}.`,
-    devicesNone: `We don't remember any device for you right now. The next time you sign in with your password, we'll also ask for ${second}, and then remember that device.`,
-    forgetHere: `Forgetting the device you're using now doesn't sign you out here. The next time you sign in on it with your password, we'll ask for ${second} again.`,
-    deviceForgotten: `That device is forgotten. The next time you sign in on it with your password, we'll ask for ${second}.`,
-    otherDevicesForgotten: `Every other device is forgotten. The next time you sign in on one of them with your password, we'll ask for ${second}.`,
-    everyDeviceForgotten: `Every device is forgotten. The next time you sign in with your password on any device, this one included, we'll ask for ${second}.`,
     askAgainForApp: `First, show it's you ${prove}.`,
     askAgainForAppChange: `First, show it's you ${prove}.`,
     askAgainForPasskeys: `First, show it's you ${prove}.`,
@@ -366,7 +341,7 @@ export type HowWords = { [K in keyof typeof WITH_APP]: string };
 export type Factors = { app: boolean; passkey: boolean; strict: boolean; accounts?: readonly string[] };
 
 /**
- * The keys that say what a remembered device spares, at Strict, where it spares nothing (slice SI-10b). `second` names
+ * The keys that say how they sign in and what a remembered device spares, at Strict, where it spares nothing (slice SI-10b). `second` names
  * what follows the password, as withPasskey() names it, or, with the app alone, the app's code.
  */
 function strictWords(f: Factors, words: HowWords): HowWords {
@@ -376,11 +351,6 @@ function strictWords(f: Factors, words: HowWords): HowWords {
     how: f.passkey ? `You can sign in with just your passkey. If you use your email and password, we also ask for ${second} every time, on every phone or computer.`
       : "You sign in with this address and your password, and then the code from your authenticator app or one of your backup codes, every time, on every phone or computer.",
     devicesLede: `Phones and computers we remember for you. The club asks for a second step every time, so here too we ask for ${second} after your password.`,
-    devicesNone: `We don't remember any device for you right now. Wherever you sign in with your password, we ask for ${second} too.`,
-    forgetHere: "Forgetting the device you're using now doesn't sign you out here, and doesn't change how you sign in on it.",
-    deviceForgotten: "That device is forgotten. You sign in on it the same way as before.",
-    otherDevicesForgotten: "Every other device is forgotten. You sign in on them the same way as before.",
-    everyDeviceForgotten: "Every device is forgotten, this one included. You sign in on each of them the same way as before.",
   };
 }
 
@@ -401,9 +371,7 @@ export function howYouSignIn(f: Factors): HowWords {
   if (f.app) return WITH_APP;
   const c = SIGNIN_SETTINGS_COPY;
   return { how: c.how, askAgainForPassword: c.askAgainForPassword, askAgainForEmail: c.askAgainForEmail, askAgainForDevices: c.askAgainForDevices,
-    signsOutEverywhere: c.signsOutEverywhere, changedNext: c.changedNext, everywhereThen: c.everywhereThen, everywhereNext: c.everywhereNext,
-    devicesLede: c.devicesLede, devicesNone: c.devicesNone, forgetHere: c.forgetHere, deviceForgotten: c.deviceForgotten,
-    otherDevicesForgotten: c.otherDevicesForgotten, everyDeviceForgotten: c.everyDeviceForgotten,
+    devicesLede: c.devicesLede,
     askAgainForApp: c.askAgainForApp, askAgainForAppChange: c.askAgainForAppChange, askAgainForPasskeys: c.askAgainForPasskeys };
 }
 /** The app's own sentences, for tests and pages that name one. */

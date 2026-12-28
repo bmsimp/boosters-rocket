@@ -4,7 +4,6 @@ import { myFeedAddress } from "@/lib/calendar/feed";
 import { myCalendar } from "@/lib/calendar/my-calendar";
 import { CANT_SHOW, outsideEvents } from "@/lib/calendar/outside";
 import { sessionFamily } from "@/lib/families/session-family";
-import { recordNameWords } from "@/lib/families/words";
 import { calendarFeedsAllowed } from "@/lib/settings/calendar";
 import { clubToday, getClubSettings } from "@/lib/settings/club";
 import { daysAfter } from "@/lib/volunteer/clock";
@@ -60,7 +59,6 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     return <main className="wrap single"><PageHeader title="Calendar" /><NotSetUpBox treasurerEmail={club.treasurerEmail} /></main>;
   }
   const who = { familyId: ctx.familyId, parentId: ctx.parentId };
-  const name = recordNameWords(family.name, "family");
   // Add to my calendar, the page's main button in either view: the guardian's own link, while the club allows links.
   const [feeds, address] = await Promise.all([calendarFeedsAllowed(), myFeedAddress(who)]);
   const add = (others: boolean) => <AddToCalendar address={feeds ? address : null} allowed={feeds} clubName={club.name} others={others} />;
@@ -69,7 +67,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     const [items, others] = await Promise.all([myCalendar(who, from, daysAfter(until, -1)), outsideEvents(ctx.familyId, from, daysAfter(until, -1))]);
     return (
       <main className="wrap single calendar-page">
-        <PageHeader title="Calendar" lede={`Dates for ${name} and the club's events.`} actions={add(others.events.length > 0)} />
+        <PageHeader title="Calendar" actions={add(others.events.length > 0)} />
         <ViewSwitch view="month" />
         {others.failed && CantShow}
         <Month items={[...items.map(monthItem), ...others.events.map(outsideMonthItem)]} today={today} from={from} until={until} />
@@ -80,7 +78,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const [items, others] = await Promise.all([myCalendar(who, today, daysAfter(until, -1)), outsideEvents(ctx.familyId, today, daysAfter(until, -1))]);
   return (
     <main className="wrap single calendar-page">
-      <PageHeader title="Calendar" lede={`Dates for ${name} and the club's events, for the next eight weeks.`} actions={add(others.events.length > 0)} />
+      <PageHeader title="Calendar" lede="The next eight weeks." actions={add(others.events.length > 0)} />
       <ViewSwitch view="agenda" />
       {others.failed && CantShow}
       <Agenda items={[...items.map(agendaItem), ...others.events.map(outsideAgendaItem)]} today={today} until={until} />

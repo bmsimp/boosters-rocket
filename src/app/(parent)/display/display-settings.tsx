@@ -19,18 +19,18 @@ export function DisplaySettings({ title }: { title?: { text: string; id: string 
   return (
     <form className="box" aria-label={title ? undefined : "Display settings"} aria-labelledby={title?.id} onSubmit={(e) => e.preventDefault()}>
       {title && <h2 id={title.id}>{title.text}</h2>}
-      <ChoiceGroup name="theme" legend="Appearance" hint="Light or dark background." value={prefs.theme} onChange={set("theme")} options={[
-        { value: "device", label: "Match my device", hint: "Follows your phone or computer" },
-        { value: "light", label: "Light", hint: "Dark text on white" },
-        { value: "dark", label: "Dark", hint: "Light text on near-black" }]} />
-      <ChoiceGroup name="contrast" legend="Contrast" hint="High contrast gives stronger text and borders, and a thicker focus ring." value={prefs.contrast} onChange={set("contrast")} options={[
-        { value: "device", label: "Match my device", hint: "Uses your contrast setting" },
-        { value: "standard", label: "Standard" }, { value: "more", label: "High contrast" }]} />
-      <ChoiceGroup name="text" legend="Text size" hint="Your browser's own zoom works too." value={prefs.text} onChange={set("text")} options={[
+      <ChoiceGroup name="theme" legend="Appearance" value={prefs.theme} onChange={set("theme")} options={[
+        { value: "device", label: "Match my device" },
+        { value: "light", label: "Light" },
+        { value: "dark", label: "Dark" }]} />
+      <ChoiceGroup name="contrast" legend="Contrast" value={prefs.contrast} onChange={set("contrast")} options={[
+        { value: "device", label: "Match my device" },
+        { value: "standard", label: "Standard" }, { value: "more", label: "High contrast", hint: "Stronger text and borders." }]} />
+      <ChoiceGroup name="text" legend="Text size" value={prefs.text} onChange={set("text")} options={[
         { value: "standard", label: "Standard" }, { value: "large", label: "Large", size: "1.1875rem" }, { value: "larger", label: "Larger", size: "1.3125rem" }]} />
-      <ChoiceGroup name="motion" legend="Motion" hint="Turn off movement and fades." value={prefs.motion} onChange={set("motion")} cols={2} options={[
+      <ChoiceGroup name="motion" legend="Motion" value={prefs.motion} onChange={set("motion")} cols={2} options={[
         { value: "device", label: "Match my device" }, { value: "reduce", label: "Reduce motion" }]} />
-      <p className="saved-note">Changes apply right away and are saved on this device. Sign in somewhere else and you can choose again there.</p>
+      <p className="saved-note">Saved on this device.</p>
     </form>
   );
 }

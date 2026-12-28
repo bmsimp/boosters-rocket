@@ -9,12 +9,13 @@ import { PASSWORD_MAX, PASSWORD_MIN } from "./password-rule";
  */
 export const PASSWORD_COPY = {
   linkNoGood: "This link can't be used. A link works once, and only for a while.",
+  /** The same on the page, whose title (linkNoGoodTitle) says the first sentence. */
+  linkNoGoodWhy: "A link works once, and only for a while.",
   linkNoGoodTitle: "This link can't be used",
   setupTitle: "Choose a password",
   resetTitle: "Choose a new password",
   // A set-up link's page while the club has Google or Microsoft on: the accounts first, then the password's own heading.
   setupWaysTitle: "Set up your sign-in",
-  setupWaysLede: "Use an account you already have, or choose a password.",
   orPassword: "Or choose a password",
   accountRefused: "We couldn't connect that account. Try again, or choose a password below.",
   accountCancelled: "Nothing was connected. You can try again, or choose a password below.",
@@ -31,9 +32,9 @@ export const PASSWORD_COPY = {
   // The page "Set up or reset my password" (src/app/sign-in/password; slice SI-3a). Its answer is one sentence for
   // every address and every outcome: it never says whether an address is known, has a password, or was mailed.
   askTitle: "Set up or reset my password",
-  askLede: "Enter the email you sign in with, and we'll send you a link to set up or reset your password.",
+  askLede: "Enter the email you sign in with.",
   askButton: "Email me a link",
-  askAnswer: "If that address can sign in here, we've emailed it a link. It can take a minute, and the link works once. Check your spam folder too.",
+  askAnswer: "If that address can sign in here, we've emailed it a link. Check your spam folder too.",
   /**
    * Under Strict, to everyone, before and after asking: a guardian with no passkey or app, or who lost theirs, asks the
    * club (slice SI-10b's words).
@@ -45,7 +46,7 @@ export const PASSWORD_COPY = {
    * set of words for every address: the level is the club's, the same for every visitor.
    */
   askLedeStrict: "Enter the email you sign in with. If you have a passkey or an authenticator app, we'll email you a link to choose a new password.",
-  askAnswerStrict: "If that address can reset its password here, we've emailed it a link. It can take a minute, and the link works once. Check your spam folder too. If no email comes, please ask the club.",
+  askAnswerStrict: "If that address can reset its password here, we've emailed it a link. Check your spam folder too. If no email comes, please ask the club.",
   /** What the form says when the action itself couldn't be reached or threw: try again, nothing about why. */
   failed: "That didn't go through. Please try again in a moment.",
 } as const;

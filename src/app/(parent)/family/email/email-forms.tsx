@@ -52,7 +52,7 @@ function Changed({ message }: { message: string }) {
   return (
     <>
       <Notice tone="done" ref={line} tabIndex={-1}>{message}</Notice>
-      <p className="help">You&apos;re signed out everywhere now. Sign in again with your new address.</p>
+      <p className="help">You&apos;re signed out everywhere now.</p>
       <div className="box-foot"><LinkButton plain href="/sign-in">Sign in</LinkButton></div>
     </>
   );

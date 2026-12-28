@@ -17,9 +17,9 @@ export const metadata = { title: "Update your details" };
 export default async function FamilyDetailsPage() {
   const ctx = await requireParentPage("/family/details");
   const [view, club, ownEmail] = await Promise.all([loadMyContact(ctx), getClubSettings(), canChangeMyEmail(ctx)]);
-  const lede = view.state === "none" ? undefined : view.me.edits === "family"
+  const lede = view.state !== "none" && view.me.edits === "family"
     ? <>Every parent in your family shares these details, so a change here changes them for all of you.</>
-    : <>These are the details the club uses to reach you.</>;
+    : undefined;
   return (
     <main className="wrap single family-page">
       <PageHeader title="Update your details" lede={lede} />
@@ -31,13 +31,12 @@ export default async function FamilyDetailsPage() {
           <Card title="You" titleId="who-h" actions={ownEmail && <LinkButton variant="outlined" href="/family/email">Change my sign-in email</LinkButton>}>
             <KeyValue items={[{ key: "name", label: "Name", value: view.me.name }, { key: "email", label: "Email", value: view.me.email }]} />
             {ownEmail ? (
-              <p className="help">You can change your sign-in email below. To change your name, <AskTheClub treasurerEmail={club.treasurerEmail} />.</p>
+              <p className="help">To change your name, <AskTheClub treasurerEmail={club.treasurerEmail} />.</p>
             ) : (
               <p className="help">To change your name or email, <AskTheClub treasurerEmail={club.treasurerEmail} />.</p>
             )}
           </Card>
-          <Card title={view.me.edits === "family" ? "Your family's phone and mailing address" : "Phone and mailing address"} titleId="edit-h"
-            description={<>How the club reaches {view.me.edits === "family" ? "your family" : "you"}</>}>
+          <Card title={view.me.edits === "family" ? "Your family's phone and mailing address" : "Phone and mailing address"} titleId="edit-h">
             {/* It is sent the values and their version only. */}
             <DetailsEditor initial={view.form} />
           </Card>
