@@ -562,7 +562,7 @@ export async function quickbooksLinksPage({ ctx, searchParams }: { ctx: StaffCtx
   const importAsked = sp.import === "1";
   const columns: Column<LinkRow>[] = [
     { key: "family", header: "Family", rowHeader: true, sorted: "ascending", cell: (r) => (view.familyPages ? <Link href={familyPage(r.familyId)}>{r.name}</Link> : r.name) },
-    { key: "match", header: "Match in your books", cell: (r) => (r.customer === null ? "None" : <span className="links-who">{r.customer.name}</span>) },
+    { key: "match", header: "Match in your books", cell: (r) => (r.customer === null ? (r.status.key === "not_checked" ? "Not known" : "None") : <span className="links-who">{r.customer.name}</span>) },
     { key: "status", header: "Status", cell: (r) => <StatusBadge tone={TONE[r.status.key]}>{statusWords(r)}</StatusBadge> },
     { key: "do", header: "Actions", quiet: true, cell: (r) => (
       <span className="links-acts-cell">

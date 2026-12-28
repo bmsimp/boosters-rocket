@@ -1,3 +1,4 @@
+import { rowNamed } from "../helpers/table";
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
 import { asStaff, renderPage } from "../helpers/signed-in";
 
@@ -198,12 +199,12 @@ describe("the list", () => {
     expect(mainOf("Rivera Family")).toEqual(["Show details"]);
     expect(mainOf("Pine Family")).toEqual(["Show details", "Confirm this link"]);
     expect(mainOf("Chen Family")).toEqual(["Show details", "Settle 2 differences"]);
-    // The status label says how each matched.
-    for (const [name, words] of [["The Patels", "Patel FamilySuggested by email"], ["The Nobodies", "No match"], ["The Twins", "2 possible"], ["The Lefts", "Left unlinked"],
-      ["Rivera Family", "Rivera FamilyLinked"], ["Pine Family", "Pine FamilyCarried over"], ["Chen Family", "Chen HouseholdLinked, 2 differ"]] as const) {
-      const row = [...html.matchAll(/<tr role="row">([\s\S]*?)<\/tr>/g)].map((m) => m[1]!).find((r) => r.includes(`>${name}</a></th>`))!;
-      const match = row.match(/<span class="links-match">([\s\S]*?)<\/span><\/div>/)![1]!.replace(/<[^>]+>/g, "");
-      expect(match, name).toBe(words);
+    // The match and the status, each in its own column, say what and how each matched.
+    const at = html.indexOf('id="links-list-h"');
+    const list = html.slice(at, html.indexOf("</section>", at));
+    for (const [name, match, status] of [["The Patels", "Patel Family", "Suggested by email"], ["The Nobodies", "None", "No match"], ["The Twins", "None", "2 possible"], ["The Lefts", "None", "Left unlinked"],
+      ["Rivera Family", "Rivera Family", "Linked"], ["Pine Family", "Pine Family", "Carried over"], ["Chen Family", "Chen Household", "Linked, 2 differ"]] as const) {
+      expect(rowNamed(list, name)!.slice(1, 3), name).toEqual([match, status]);
     }
   });
 });

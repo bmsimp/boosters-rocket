@@ -152,7 +152,7 @@ describe("the statuses of linked families", () => {
     await asStaff(await seedStaff({ email: "admin@club.org", name: "Ada Admin", admin: true }));
     const html = await renderPage(AccountingLinksPage);
     const at = html.indexOf('id="links-list-h"');
-    expect(rowNamed(html.slice(at, html.indexOf("</section>", at)), "Oak Family")![2]).toMatch(/Made in the books from the portal by linker, on .+?\./);
+    expect(rowNamed(html.slice(at, html.indexOf("</section>", at)), "Oak Family")![3]).toMatch(/Made in the books from the portal by linker, on .+?\./);
   });
 
   it("tells a customer gone from the books, and keeps the link as it is", async () => {
@@ -183,7 +183,7 @@ describe("the statuses of linked families", () => {
     await asStaff(await seedStaff({ email: "admin@club.org", name: "Ada Admin", admin: true }));
     const html = await renderPage(AccountingLinksPage);
     const at = html.indexOf('id="links-list-h"');
-    expect(rowNamed(html.slice(at, html.indexOf("</section>", at)), "Chen Family")![2])
+    expect(rowNamed(html.slice(at, html.indexOf("</section>", at)), "Chen Family")![3])
       .toContain("The linked customer is still in the books, but isn't a family there now: it has another customer type there. The link is kept as it is.");
   });
 
@@ -442,13 +442,13 @@ describe("the page", () => {
     const html = list(await renderPage(AccountingLinksPage));
     expect(tableRows(html)).toHaveLength(3);
     const rivera = rowNamed(html, "Rivera Family")!;
-    // The match cell is the record's name and the label saying how it matched; the row's one main press, then its Review
+    // The match cell is the record's name, and the status beside it says how it matched; the row's one main press, then its Review
     // drawer, drawn closed: why in one sentence, the rule, its guardians' presses, then its own actions.
-    expect(rivera.slice(0, 2)).toEqual(["Rivera Family", "Rivera FamilyCarried over"]);
-    expect(rivera[2]).toMatch(/^Show details: Rivera FamilyConfirm this link: Rivera FamilyReview Rivera FamilyCloseRivera FamilyCarried overCarried over from the roster by the portal, on .+?\. Nobody has confirmed it since\./);
-    expect(rivera[2]!.replace(CARRIED, "")).toBe(SAFETY + "GuardiansAna Rivera (ana@example.com): linked to Ana Rivera" + ANA_OWN + riveraPresses());
+    expect(rivera.slice(0, 3)).toEqual(["Rivera Family", "Rivera Family", "Carried over"]);
+    expect(rivera[3]).toMatch(/^Show details: Rivera FamilyConfirm this link: Rivera FamilyReview Rivera FamilyCloseRivera FamilyCarried overCarried over from the roster by the portal, on .+?\. Nobody has confirmed it since\./);
+    expect(rivera[3]!.replace(CARRIED, "")).toBe(SAFETY + "GuardiansAna Rivera (ana@example.com): linked to Ana Rivera" + ANA_OWN + riveraPresses());
     const patel = rowNamed(html, "The Patels")!;
-    expect(patel.slice(1)).toEqual(["Patel FamilySuggested by email",
+    expect(patel.slice(1)).toEqual(["Patel Family", "Suggested by email",
       // Since slice M3a a Suggested row offers Confirm link, and its drawer says what it links, and offers it and Leave unlinked.
       "Show details: The PatelsConfirm link: The PatelsReview The PatelsClosePatel FamilySuggested by email"
         + "A guardian's sign-in email is on it: asha@example.com, on this record." + SAFETY + "No student would be linked with it."
@@ -485,7 +485,7 @@ describe("the page", () => {
     const patel = rowNamed(list(await renderPage(AccountingLinksPage)), "The Patels")!;
     // The list shows no address at all (Show details lists the guardians, a blocked one as one who can't sign in); the
     // drawer says why nothing matches.
-    expect(patel.slice(1)).toEqual(["No match",
+    expect(patel.slice(1)).toEqual(["None", "No match",
       "Show details: The PatelsPick a customer: The PatelsReview The PatelsCloseNo match"
         + "None of this family's guardians can sign in, so there is no email to match." + SAFETY
         + "Leave unlinked: The PatelsNothing is suggested for it again until someone undoes this or links it."]);
@@ -535,19 +535,19 @@ describe("the page", () => {
     let html = await renderPage(AccountingLinksPage);
     expect(html).toContain("QuickBooks is connected to a different company from the roster&#x27;s, so links, suggestions and differences can&#x27;t be checked.");
     // A linked family's customer isn't named: it isn't checked now.
-    expect(tableRows(list(html)).map((r) => r[1])).toEqual(["Not checked", "Not checked"]);
+    expect(tableRows(list(html)).map((r) => r.slice(1, 3))).toEqual([["Not known", "Not checked"], ["Not known", "Not checked"]]);
     expect(list(html)).not.toContain('href="/staff/roster/');
     // No shape: links shown as they are, a family with no link not checked, and the shape's own words.
     await db.update(qboConnection).set({ realmId: REALM });
     await db.delete(setting).where(eq(setting.key, SHAPE_KEY));
     html = await renderPage(AccountingLinksPage);
     expect(html).toContain("The membership shape isn&#x27;t chosen, or names a customer type the books no longer have, so the portal can&#x27;t tell which customers are families.");
-    expect(tableRows(list(html)).map((r) => r[1]!.endsWith("Carried over"))).toEqual([true, true]);
+    expect(tableRows(list(html)).map((r) => r[2])).toEqual(["Carried over", "Carried over"]);
     // No company named: the portal hasn't read the books.
     await db.delete(setting).where(eq(setting.key, SOURCE_KEY));
     html = await renderPage(AccountingLinksPage);
     expect(html).toContain("The portal hasn&#x27;t read the books yet, so links, suggestions and differences can&#x27;t be checked.");
-    expect(tableRows(list(html)).map((r) => r[1])).toEqual(["Not checked", "Not checked"]);
+    expect(tableRows(list(html)).map((r) => r.slice(1, 3))).toEqual([["Not known", "Not checked"], ["Not known", "Not checked"]]);
   });
 });
 
@@ -651,10 +651,10 @@ describe("differences, for a link that stands (slice M2)", () => {
     expect(rowOf(view, "The Patels").differences).toEqual([]); // no link: nothing compared there
     await asAdmin();
     const html = list(await renderPage(AccountingLinksPage));
-    expect(rowNamed(html, "Rivera Family")![1]).toBe("Rivera FamilyLinked, 1 differs");
-    expect(rowNamed(html, "Rivera Family")![2]).toContain("Settle 1 difference: Rivera Family");
-    expect(rowNamed(html, "Rivera Family")![2]).toContain("The portal and the books differ in 1 place, each listed here with what settles it.");
-    expect(rowNamed(html, "Rivera Family")![2]).toContain(
+    expect(rowNamed(html, "Rivera Family")!.slice(1, 3)).toEqual(["Rivera Family", "Linked, 1 differs"]);
+    expect(rowNamed(html, "Rivera Family")![3]).toContain("Settle 1 difference: Rivera Family");
+    expect(rowNamed(html, "Rivera Family")![3]).toContain("The portal and the books differ in 1 place, each listed here with what settles it.");
+    expect(rowNamed(html, "Rivera Family")![3]).toContain(
       `A student the books have under this family. In the portal: Their record is in The Patels. In the books: “Leo Rivera”, a student customer under this family. ${words} See the change on Reconciliation`);
   });
 
@@ -686,7 +686,7 @@ describe("differences, for a link that stands (slice M2)", () => {
     expect(row.differences).toEqual([{ kind: "student_unlinked", who: "Ivy Rivera", studentId: ivy!.id, queue: null }, { kind: "student_customer", books: "Zoe Rivera" }]);
     expect(row.inactiveUnrecorded).toBe(1);
     await asAdmin();
-    const cell = rowNamed(list(await renderPage(AccountingLinksPage)), "Rivera Family")![2]!;
+    const cell = rowNamed(list(await renderPage(AccountingLinksPage)), "Rivera Family")![3]!;
     expect(cell).toContain("A student in the books only. In the portal: No student record. In the books: “Zoe Rivera”, a student customer under this family.");
     expect(cell).toContain("A student in the portal only. In the portal: Ivy Rivera. In the books: No customer of their own.");
     expect(cell).toContain("The books also have 1 inactive student under this family with no student record in the portal.");
@@ -701,7 +701,7 @@ describe("differences, for a link that stands (slice M2)", () => {
     expect(await diffsOf("Rivera Family")).toEqual([{ kind: "parent_customers", count: 1 },
       { kind: "guardians_unlinked", count: 2, queue: [{ note: { state: "waiting", words: "Waiting to reach QuickBooks" }, count: 1 }] }]);
     await asAdmin();
-    const cell = rowNamed(list(await renderPage(AccountingLinksPage)), "Rivera Family")![2]!;
+    const cell = rowNamed(list(await renderPage(AccountingLinksPage)), "Rivera Family")![3]!;
     expect(cell).toContain("Parent customers in the books only. In the portal: No guardian linked to them. In the books: 1 active Parent customer under this family.");
     expect(cell).toContain("Guardians in the portal only. In the portal: 2 guardians with no Parent customer of their own. In the books: No Parent customer linked to them. For 1 of them: Waiting to reach QuickBooks. See the change on Reconciliation");
     // Nothing per guardian among the differences: no name of theirs there (the drawer's guardians, after them, name each).
@@ -723,9 +723,9 @@ describe("differences, for a link that stands (slice M2)", () => {
     expect((await diffsOf("Rivera Family")).map((d) => d.kind)).toEqual(["name", "place", "parent_customers"]);
     await asAdmin();
     const row = rowNamed(list(await renderPage(AccountingLinksPage)), "Rivera Family")!;
-    expect(row[1]).toBe("Rivera HouseholdLinked, 3 differ");
-    expect(row[2]).toContain("Settle 3 differences: Rivera Family");
-    expect(row[2]).toMatch(/Carried over from the roster by the portal, on .+?\. Nobody has confirmed it since\. The portal and the books differ in 3 places, each listed here with what settles it\./);
+    expect(row.slice(1, 3)).toEqual(["Rivera Household", "Linked, 3 differ"]);
+    expect(row[3]).toContain("Settle 3 differences: Rivera Family");
+    expect(row[3]).toMatch(/Carried over from the roster by the portal, on .+?\. Nobody has confirmed it since\. The portal and the books differ in 3 places, each listed here with what settles it\./);
   });
 
   it("in flat books: the member's name and whether it is active, and nothing of students or guardians", async () => {
@@ -774,10 +774,10 @@ describe("differences, for a link that stands (slice M2)", () => {
     expect(html).toContain('<option value="linked">Linked (0)</option>');
     expect(html).toContain('<option value="with_differences">Linked, with differences (2)</option>');
     // Each row's label says how many differences; its drawer says how its link was made, beside them.
-    expect(rowNamed(html, "Patel Family")![1]).toMatch(/Linked, 1 differs$/);
-    expect(rowNamed(html, "Patel Family")![2]).toMatch(/Confirmed by treasurer, on this page or with “Create a family”, on .+?\. The portal and the books differ in 1 place, each listed here with what settles it\./);
-    expect(rowNamed(html, "Chen Family")![1]).toBe("Chen FamilyLinked, 1 differs");
-    expect(rowNamed(html, "Chen Family")![2]).toMatch(/Carried over from the roster by the portal, on .+?\. Nobody has confirmed it since\. The portal and the books differ in 1 place, each listed here with what settles it\./);
+    expect(rowNamed(html, "Patel Family")![2]).toBe("Linked, 1 differs");
+    expect(rowNamed(html, "Patel Family")![3]).toMatch(/Confirmed by treasurer, on this page or with “Create a family”, on .+?\. The portal and the books differ in 1 place, each listed here with what settles it\./);
+    expect(rowNamed(html, "Chen Family")!.slice(1, 3)).toEqual(["Chen Family", "Linked, 1 differs"]);
+    expect(rowNamed(html, "Chen Family")![3]).toMatch(/Carried over from the roster by the portal, on .+?\. Nobody has confirmed it since\. The portal and the books differ in 1 place, each listed here with what settles it\./);
     const filtered = list(await renderPage(AccountingLinksPage, { searchParams: { status: "carried_over" } }));
     expect(tableRows(filtered).map((r) => r[0])).toEqual(["Chen Family", "Rivera Family"]);
   });
@@ -803,8 +803,8 @@ describe("differences, for a link that stands (slice M2)", () => {
     await asAdmin();
     const html = list(await renderPage(AccountingLinksPage));
     expect(html.split(kept).length - 1).toBe(1);
-    expect(rowNamed(html, "Riveras")![2]).toContain(`The family's name. In the portal: “Riveras”. In the books: “Rivera Family”. ${kept} See the change on Reconciliation`);
-    expect(rowNamed(html, "Chen Family")![2]).toContain("Where Leo Rivera is. In the portal: In this family. In the books: Under Rivera Family in QuickBooks. Waiting to reach QuickBooks. See the change on Reconciliation");
+    expect(rowNamed(html, "Riveras")![3]).toContain(`The family's name. In the portal: “Riveras”. In the books: “Rivera Family”. ${kept} See the change on Reconciliation`);
+    expect(rowNamed(html, "Chen Family")![3]).toContain("Where Leo Rivera is. In the portal: In this family. In the books: Under Rivera Family in QuickBooks. Waiting to reach QuickBooks. See the change on Reconciliation");
     expect(html.split('href="/staff/reconciliation#writes-h"').length - 1).toBe(3);
     // No button but the filter's own, each row's Show details (the redesign of 2026-11-27), since slice M3a2 each
     // carried-over row's Confirm this link (in its Review drawer, as both rows differ: each row's own button is Settle, a
@@ -853,9 +853,9 @@ describe("differences, for a link that stands (slice M2)", () => {
       queue: { state: "waiting", words: "Done in QuickBooks: the portal finishes it on its side after its next read of QuickBooks" } });
     await asAdmin();
     const html = list(await renderPage(AccountingLinksPage));
-    expect(rowNamed(html, "Riveras")![2]).toContain("Stuck: it needs someone to look at it. See the change on Reconciliation");
-    expect(rowNamed(html, "Riveras")![2]).toContain(`For 1 of them: ${kept} See the change on Reconciliation`);
-    expect(rowNamed(html, "Chen Family")![2]).toContain("Done in QuickBooks: the portal finishes it on its side after its next read of QuickBooks. See the change on Reconciliation");
+    expect(rowNamed(html, "Riveras")![3]).toContain("Stuck: it needs someone to look at it. See the change on Reconciliation");
+    expect(rowNamed(html, "Riveras")![3]).toContain(`For 1 of them: ${kept} See the change on Reconciliation`);
+    expect(rowNamed(html, "Chen Family")![3]).toContain("Done in QuickBooks: the portal finishes it on its side after its next read of QuickBooks. See the change on Reconciliation");
     // With no successful read of the books on record, the page says so rather than a time.
     await db.delete(jobRun);
     expect(await renderPage(AccountingLinksPage)).toContain("Books not read yet");
@@ -911,7 +911,7 @@ describe("differences, for a link that stands (slice M2)", () => {
     const html = list(whole);
     expect(html).not.toContain("<b>Bold</b>");
     expect(html).toContain("In the books: “&lt;b&gt;Bold&lt;/b&gt; Rivera”.");
-    expect(rowNamed(html, "Rivera Family")![2]!.replace(CARRIED, "")).toBe(" The portal and the books differ in 1 place, each listed here with what settles it." + SAFETY
+    expect(rowNamed(html, "Rivera Family")![3]!.replace(CARRIED, "")).toBe(" The portal and the books differ in 1 place, each listed here with what settles it." + SAFETY
       + "Where the portal and the books differThe family's name. In the portal: “Rivera Family”. In the books: “<b>Bold</b> Rivera”."
       // Since slice M4a, the press that takes the books' name, with what it does, the books' name as text.
       + "Takes “<b>Bold</b> Rivera” as this family's name in the portal, as the books have it. Nothing is sent to the books."
@@ -997,7 +997,7 @@ describe("guardians' own links in a row's opening (slice M3c)", () => {
     // A link is ended alone whatever the family's own link stands as, and its warning doesn't say they can be linked again here.
     expect(guardianOf(view, "Chen Family", "Kai Chen")).toMatchObject({ standing: "elsewhere", unlink: { linkId: expect.any(String) }, relink: false });
     asStaff(await seedStaff({ email: "admin@club.org", name: "Ada Admin", admin: true }));
-    const notStanding = rowNamed(list(await renderPage(AccountingLinksPage)), "Chen Family")![2]!;
+    const notStanding = rowNamed(list(await renderPage(AccountingLinksPage)), "Chen Family")![3]!;
     expect(notStanding).not.toContain("They can be linked again here.");
     await db.delete(setting).where(eq(setting.key, SHAPE_KEY));
     view = await loadAccountingLinks();
@@ -1010,7 +1010,7 @@ describe("guardians' own links in a row's opening (slice M3c)", () => {
     asStaff(await seedStaff({ email: "admin@club.org", name: "Ada Admin", admin: true }));
     const audits = (await db.select().from(auditLog)).length;
     const html = list(await renderPage(AccountingLinksPage));
-    const chenOpening = rowNamed(html, "Chen Family")![2]!;
+    const chenOpening = rowNamed(html, "Chen Family")![3]!;
     expect(chenOpening).toContain("Mei C. (mei@example.com): no link of its own"
       + "The likely match for Mei C. is filled in."
       + "Which parent record is Mei C.'sMay Chenmei@example.comLink Mei C. to this parent record: Chen Family"
@@ -1018,11 +1018,11 @@ describe("guardians' own links in a row's opening (slice M3c)", () => {
     expect(html).toMatch(/<input type="radio" name="guardian-[0-9a-f-]{36}" checked="" value="22"/);
     expect(chenOpening).toContain("Kai Chen (kai@example.com): linked to Ana Rivera, not under this family's record, so nothing is sent for them"
       + "Needs attention Nothing more is sent for Kai Chen");
-    expect(rowNamed(html, "Rivera Family")![2]).toContain("Ana Rivera (ana@example.com): linked to Ana Rivera, shared with a guardian of Chen Family, so nothing is sent for them");
+    expect(rowNamed(html, "Rivera Family")![3]).toContain("Ana Rivera (ana@example.com): linked to Ana Rivera, shared with a guardian of Chen Family, so nothing is sent for them");
     expect(chenOpening).toContain("Unlink Kai Chen from this parent record: Chen Family");
     expect(chenOpening).toContain("Gus Chen (gus@example.com): linked to a customer that isn't in the books' copy any more, so nothing is sent for them");
     expect(chenOpening).toContain("Eli Chen (eli@example.com): linked to Leo Rivera, not under this family's record, so nothing is sent for them");
-    const riveraOpening = rowNamed(html, "Rivera Family")![2]!;
+    const riveraOpening = rowNamed(html, "Rivera Family")![3]!;
     expect(riveraOpening).toContain("Luz Rivera (luz@example.com): no link of its own"
       + "No free parent record under this family to link.");
     expect(riveraOpening).toContain("Removed guardians:Bea Rivera: linked to Bea Rivera, active in the books");
@@ -1057,12 +1057,12 @@ describe("guardians' own links in a row's opening (slice M3c)", () => {
     expect(guardianOf(view, "Chen Family", "Gus Chen")).toMatchObject({ unlinkHeld: 0, unlink: { linkId: expect.any(String) } });
     asStaff(await seedStaff({ email: "admin@club.org", name: "Ada Admin", admin: true }));
     const html = list(await renderPage(AccountingLinksPage));
-    const riveraOpening = rowNamed(html, "Rivera Family")![2]!;
+    const riveraOpening = rowNamed(html, "Rivera Family")![3]!;
     expect(riveraOpening).toContain("Unlink Ana Rivera once their parent record's change on Reconciliation is done."
       + " See the changes on Reconciliation: Ana Rivera");
     expect(riveraOpening).not.toContain("Unlink Ana Rivera from this parent record");
-    expect(rowNamed(html, "Chen Family")![2]).not.toContain("Unlink Kai Chen from this parent record");
-    expect(rowNamed(html, "Chen Family")![2]).toContain("Unlink Gus Chen from this parent record");
+    expect(rowNamed(html, "Chen Family")![3]).not.toContain("Unlink Kai Chen from this parent record");
+    expect(rowNamed(html, "Chen Family")![3]).toContain("Unlink Gus Chen from this parent record");
   });
 
   it("offers no Parent customer a family record's link names (slice M3c's review)", async () => {

@@ -26,6 +26,7 @@ import { clearRosterOfOtherCompany } from "@/plugins/quickbooks/books/source";
 import { FAMILY_BEING_CHANGED, FAMILY_BUSY, familySendStudentsWords, MOVE_PENDING, SEND_CHANGED, SEND_FAMILY_NOT_LINKED, SENDING_LOCK, sendNameQueuedWords, sendNameTakenWords, sendToBooks, STALE_TWICE, WRITE_COPY } from "@/plugins/quickbooks/writes/writes";
 import { sendDifferenceAction } from "@/app/staff/(app)/links/actions";
 import AccountingLinksPage from "@/app/staff/(app)/links/page";
+import { menuIn } from "../helpers/menu";
 import { resetDb, seedWorkingMail } from "../helpers/db";
 import { formSetting, requestNow, seedFormRequirement, seedRequest } from "../helpers/forms";
 import { seedSeason } from "../helpers/season";
@@ -729,8 +730,8 @@ describe("the page", () => {
     // since slice M5b its Send, beside it.
     const part = partOf(whole);
     const OAK_SENT = "Makes “Oak Family” inactive in the books, as the portal has it, in place of active there.";
-    expect(pressed(part, "Use what's in the books")).toEqual(["Oak Family's active status"]);
-    expect(pressed(part, "Send the portal's value to the books")).toEqual(["Oak Family's active status"]);
+    expect(part).toContain('Settle this family<span class="visually-hidden">: Oak Family</span>');
+    expect(menuIn(part)).toEqual(["Use what's in the books", "Send the portal's value to the books", "Give up on this change (not now)"]);
     expect(part).toContain(OAK_SENT);
     // The props are only words and bound actions: no stamp is drawn into the page.
     for (const s of [...view.rows.flatMap((r) => [...r.sends, ...r.takes]), ...view.inactive.flatMap((r) => (r.take ? [r.take] : []))]) expect(whole).not.toContain(s.stamp);

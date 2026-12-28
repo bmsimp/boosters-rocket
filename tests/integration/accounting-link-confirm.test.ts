@@ -313,9 +313,9 @@ describe("Leave unlinked, and Undo", () => {
     const html = await renderPage(AccountingLinksPage);
     expect(html).toContain('<option value="left_unlinked">Left unlinked (3)</option>');
     const list = html.slice(html.indexOf('id="links-list-h"'));
-    // The match cell: the label alone (no record); the row has no main press, and its Review drawer says who and when, with Pick and Undo.
-    expect(rowNamed(list, "The Quiets")![1]).toBe("Left unlinked");
-    expect(rowNamed(list, "The Quiets")![2]).toMatch(/^Show details: The QuietsReview The QuietsCloseLeft unlinkedLeft unlinked by linker, on .+\.Note Confirming sends nothing to the books\.Pick a customer: The QuietsLink it to a customer no family has\.Undo Left unlinked: The QuietsSuggestions come back for it\.$/);
+    // The match cell says None and the status how that came to be; the row has no main press, and its Review drawer says who and when, with Pick and Undo.
+    expect(rowNamed(list, "The Quiets")!.slice(1, 3)).toEqual(["None", "Left unlinked"]);
+    expect(rowNamed(list, "The Quiets")![3]).toMatch(/^Show details: The QuietsReview The QuietsCloseLeft unlinkedLeft unlinked by linker, on .+\.Note Confirming sends nothing to the books\.Pick a customer: The QuietsLink it to a customer no family has\.Undo Left unlinked: The QuietsSuggestions come back for it\.$/);
     const filtered = await renderPage(AccountingLinksPage, { searchParams: { status: "left_unlinked" } });
     const at = filtered.indexOf('id="links-list-h"');
     expect(tableRows(filtered.slice(at, filtered.indexOf("</section>", at))).map((r) => r[0])).toEqual(["Ada's Family", "The Patels", "The Quiets"]);
@@ -630,15 +630,15 @@ describe("who may press, and the page", () => {
     const pick = pickDrawer;
     let html = await renderPage(AccountingLinksPage);
     // The row: its match, then Show details, Confirm link, and its Review drawer: why, the rule, the proposals, Confirm link and Leave unlinked, each with its sentence.
-    expect(rowNamed(list(html), "The Patels")![1]).toBe("Patel FamilySuggested by email");
-    expect(rowNamed(list(html), "The Patels")![2]).toBe("Show details: The PatelsConfirm link: The PatelsReview The PatelsClosePatel FamilySuggested by email"
+    expect(rowNamed(list(html), "The Patels")!.slice(1, 3)).toEqual(["Patel Family", "Suggested by email"]);
+    expect(rowNamed(list(html), "The Patels")![3]).toBe("Show details: The PatelsConfirm link: The PatelsReview The PatelsClosePatel FamilySuggested by email"
       + "A guardian's sign-in email is on it: asha@example.com, on this record."
       + "Note Confirming sends nothing to the books."
       + "Students linked with it, by name:Asha Patel with Asha Patelravi patel with Ravi Patel (inactive in the books)"
       + "Left with no link, of the portal's students:Mia PatelLeft with no record in the portal, of the students under it in the books:Dev Patel"
       + "Confirm link: The Patels" + LINK_EFFECT("Patel Family") + "Leave unlinked: The PatelsNothing is suggested for it again until someone undoes this or links it.");
     // A Suggested row offers no Pick, and no Pick drawer is drawn without its address.
-    expect(rowNamed(list(html), "The Patels")![2]).not.toContain("Pick a customer");
+    expect(rowNamed(list(html), "The Patels")![3]).not.toContain("Pick a customer");
     expect(withoutIds(list(html))).toContain('href="/staff/links?pick=<id>"');
     expect(pick(html)).toBeNull();
 
@@ -698,8 +698,8 @@ describe("who may press, and the page", () => {
     const list = (html: string) => { const at = html.indexOf('id="links-list-h"'); return html.slice(at, html.indexOf("</section>", at)); };
     const pick = pickDrawer;
     const html = await renderPage(AccountingLinksPage);
-    expect(rowNamed(list(html), "The Patels")![1]).toBe("2 possible");
-    const opening = rowNamed(list(html), "The Patels")![2]!;
+    expect(rowNamed(list(html), "The Patels")!.slice(1, 3)).toEqual(["None", "2 possible"]);
+    const opening = rowNamed(list(html), "The Patels")![3]!;
     expect(opening).toMatch(/^Show details: The PatelsPick a customer: The Patels/);
     expect(opening).toContain("Possible customers:Patel Family (asha@example.com)Review this match: Patel FamilyPatel Household (ravi@example.com)Review this match: Patel Household");
     expect(opening).not.toContain("Confirm link: The Patels");
