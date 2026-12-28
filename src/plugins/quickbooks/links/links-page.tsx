@@ -171,7 +171,7 @@ function DifferenceLine({ d, take, note, send, sendNote, kept, tag }: { d: Diffe
   return (
     <li>{w.what}. In the portal: {w.portal}. In the books: {w.books}.
       {notes.length > 0 && <> {notes.join(" ")} <LinkButton variant="outlined" size="sm" href={RECONCILIATION_CHANGES}>{notes.length === 1 ? "See the change on Reconciliation" : "See the changes on Reconciliation"}</LinkButton></>}
-      {guardianDifferenceNext(d) !== null && <>{notes.length > 0 && "."} {guardianDifferenceNext(d)}</>}
+      {guardianDifferenceNext(d) !== null && <> {guardianDifferenceNext(d)}</>}
       {kept !== undefined && <> {kept.giveUp ? kept.words : `${kept.words} ${KEPT_ASK}`}</>}
       {note !== undefined && <> {note}</>}
       {sendNote !== undefined && <> {sendNote}</>}

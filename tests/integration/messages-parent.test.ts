@@ -75,11 +75,11 @@ describe("read and new, per parent", () => {
     const second = await seedMessage({ postedBy: coach.id, titles: ["Banquet tickets"] });
     home = await renderPage(ParentHome);
     expect(home).toContain("2 new messages from the club");
-    expect(home).toContain(`href="/messages/${second}">Banquet tickets</a>`);
+    expect(home).toMatch(new RegExp(`href="/messages/${second}"><div class="list-main"><span class="list-title">Banquet tickets</span>`));
     await open(second);
     home = await renderPage(ParentHome);
     expect(home).toContain("1 new message from the club");
-    expect(home).toContain(`href="/messages/${first}">Car wash Saturday</a>`);
+    expect(home).toMatch(new RegExp(`href="/messages/${first}"><div class="list-main"><span class="list-title">Car wash Saturday</span>`));
     await open(first);
     home = await renderPage(ParentHome);
     expect(home).not.toContain("new message");

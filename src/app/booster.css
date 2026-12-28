@@ -777,7 +777,7 @@ main.wrap.single > [data-step-focus] { display: grid; gap: var(--s3); margin-top
 .integration-head .page-actions { column-gap: var(--s4); }
 .page-actions .btn { --btn-press-r: var(--shape-l); min-height: 56px; padding: 0 var(--s5); border-width: 0; margin-inline: 0; outline-offset: 2px; font: var(--title-m); }
 /* The way back (BackButton): a text button above the title, its arrow on the title's own left edge. */
-.page-back { margin: var(--s3) 0 var(--s1); }
+.page-back { margin-block: var(--s3) var(--s1); }
 .page-head .page-back { margin-top: 0; }
 .page-back + .page-title { margin-top: var(--s1); }
 .page-back .btn { margin-inline-start: calc(-1 * var(--s3) - 4px); }
@@ -1770,7 +1770,7 @@ main:has(.signed-out) .box:not(:has(.signed-out)) { display: none; }
   .powered-by-color .pb-mark { forced-color-adjust: none; } /* the product's mark keeps its own colors, its disc its own ground */
   .powered-by .pb-words, .powered-by .pb-boosters, .powered-by .pb-rocket { fill: currentColor; } /* the badge's words in the link's system color */
   .monogram, .account, .avatar { border: 1px solid CanvasText; }
-  .top-nav a[aria-current="page"], .staff-rail a[aria-current="page"], .tabs a[aria-current="page"], .settings-rail a[aria-current="page"] { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+  .top-nav :is(a, .more-button)[aria-current="page"], .staff-rail a[aria-current="page"], .tabs a[aria-current="page"], .settings-rail a[aria-current="page"] { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
   .logo-ink { forced-color-adjust: none; background: CanvasText; } /* the mask's fill, which the system palette would otherwise drop */
   .sets .track { forced-color-adjust: none; background: GrayText; }
   .sets li.done .track { background: CanvasText; }
