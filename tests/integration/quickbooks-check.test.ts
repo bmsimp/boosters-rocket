@@ -20,7 +20,7 @@ import { EXPECTATIONS, notRunWords } from "@/plugins/quickbooks/sandbox-check/ex
 import { lastCheck, lastCheckWords } from "@/plugins/quickbooks/sandbox-check/view";
 import { runSandboxCheck } from "@/plugins/quickbooks/sandbox-check/run";
 import {
-  checkCreateCustomer, checkCreateInvoice, checkMove, checkRename, checkSetActive, checkUpdateContact, checkUpdateEmail, checkVoidInvoice, type CheckRun,
+  checkCreateBillInvoice, checkCreateCustomer, checkCreateInvoice, checkCreateStoreInvoice, checkMove, checkRename, checkSetActive, checkUpdateContact, checkUpdateEmail, checkVoidInvoice, type CheckRun,
 } from "@/plugins/quickbooks/sandbox-check/writes";
 import { healthReport } from "@/lib/health/report";
 import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
@@ -48,6 +48,8 @@ const run = (writes = true) => runSandboxCheck({ staffUserId: admin.id, label: a
 /** The ids of the customers the stub holds that the check made: every one named "Boosters Rocket check". */
 const checkCustomers = () => stub.customers.filter((c) => String(c.DisplayName).startsWith("Boosters Rocket check"));
 const WRITE_KEYS = EXPECTATIONS.filter((x) => x.group === "writes").map((x) => x.key);
+/** The three invoices of a code, shipping and a bill, by the names the page lists them under. */
+const THREE = ["A discount code on a store order's invoice", "Making a shipped store order's invoice", "Making a bill's invoice"];
 const READ_KEYS = EXPECTATIONS.filter((x) => x.group === "reads").map((x) => x.key);
 
 describe("the check of the portal's requests against an Intuit sandbox company (roadmap step 7)", () => {
@@ -73,20 +75,32 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     // The third is the store order's invoice (slice P3): two lines, the check's own address as its bill-to.
     const own = { Address: expect.stringMatching(/^check-parent-[a-z0-9-]+@example\.com$/) };
     // The last two are the check of a repeated request ID: one invoice create sent twice, exactly as it was.
-    expect(invoicePosts.map((b) => b.BillEmail ?? null)).toEqual([null, own, own, null, null]);
-    expect(invoicePosts[4]).toEqual(invoicePosts[3]);
+    expect(invoicePosts.map((b) => b.BillEmail ?? null)).toEqual([null, own, own, own, own, own, null, null]);
+    expect(invoicePosts[7]).toEqual(invoicePosts[6]);
+    // The fifth is a shipped order's (slice H4 of the shipping spec): shipping last, and the check's made-up address.
+    expect((invoicePosts[4]!.Line as { Description: string }[]).at(-1)!.Description).toBe("Shipping");
+    expect(invoicePosts.map((b) => b.ShipAddr !== undefined)).toEqual([false, false, false, false, true, false, false, false]);
+    expect(byKey.store_invoice_shipped).toMatchObject({ outcome: "as_expected", learned: { wrong: [], found: true, lines: 2, linked: true, beforeTax: 300, tax: 0 } });
+    // The sixth is a bill's (the billing spec, slice B2): due 45 days after the day it is dated, no card payment.
+    const bill = invoicePosts[5]!;
+    expect((Date.parse(String(bill.DueDate)) - Date.parse(String(bill.TxnDate))) / 86_400_000).toBe(45);
+    expect(bill).toMatchObject({ AllowOnlineACHPayment: true, AllowOnlineCreditCardPayment: false, PrivateNote: expect.stringMatching(/^Boosters Rocket bill [0-9a-f-]{36}$/) });
+    expect(byKey.bill_invoice_create).toMatchObject({ outcome: "as_expected", learned: { wrong: [], found: true, linked: true, emailStatus: "NotSet" } });
     expect((invoicePosts[2]!.Line as unknown[]).length).toBe(2);
     expect(byKey.store_invoice_create).toMatchObject({ outcome: "as_expected", learned: { wrong: [], found: true, linked: true, emailStatus: "NotSet" } });
+    // The fourth is the same with a discount code's line, last (issue #467): QuickBooks takes it off, and it is voided with the rest.
+    expect((invoicePosts[3]!.Line as { DetailType: string }[]).map((l) => l.DetailType)).toEqual(["SalesItemLineDetail", "SalesItemLineDetail", "DiscountLineDetail"]);
+    expect(byKey.store_invoice_discount).toMatchObject({ outcome: "as_expected", learned: { allowed: "yes", code: "accepted", found: true, line: true, total: "right", taxed: false, linked: true, emailStatus: "NotSet" } });
     expect(invoicePosts.every((b) => b.EmailStatus === "NotSet")).toBe(true);
     expect(r).toMatchObject({ environment: "sandbox", writes: true, realmId: REALM, outcome: "passed", stopCode: null });
-    // Two families, a student and a parent, all named for the check, and three invoices (the buy-out, the Pay link probe and the store order): every one closed.
+    // Two families, a student and a parent, all named for the check, and six invoices (the buy-out, the Pay link probe, the store order, one with a discount, one shipped and the bill): every one closed.
     // The name already in use made nothing: its row is closed with no id. So did the parent of the same name under the
     // second family, which this stub (as QuickBooks is understood to) refuses as a name in use (stage 3's slice 9h).
     const all = await recordsOf(r.id), made = all.filter((m) => m.qboId !== null);
     expect(all.filter((m) => m.qboId === null).map((m) => [m.kind, m.lastCode, m.closedAt !== null]).sort()).toEqual([["family", "fault_6240", true], ["parent", "fault_6240", true]]);
     expect(byKey.duplicate_name_other_parent).toMatchObject({ outcome: "learned", learned: { code: "fault_6240" } });
     // This stub, as QuickBooks may, makes a second invoice for the repeat: the check voids both (repeat_request_id).
-    expect(made.map((m) => m.kind).sort()).toEqual(["family", "family", "invoice", "invoice", "invoice", "invoice", "invoice", "parent", "student"]);
+    expect(made.map((m) => m.kind).sort()).toEqual(["family", "family", "invoice", "invoice", "invoice", "invoice", "invoice", "invoice", "invoice", "invoice", "parent", "student"]);
     expect(byKey.repeat_request_id).toMatchObject({ outcome: "learned", code: null, learned: { second: "accepted", sameRecord: false, made: 2 } });
     expect(made.every((m) => m.closedAt !== null)).toBe(true);
     expect(checkCustomers()).toHaveLength(4);
@@ -106,7 +120,19 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     // Audited when it starts and ends, with counts.
     expect(await audits("quickbooks.check.start")).toHaveLength(1);
     const [end] = await audits("quickbooks.check.end");
-    expect(end!.after).toMatchObject({ outcome: "passed", notAsExpected: 0, made: 9, open: 0 });
+    expect(end!.after).toMatchObject({ outcome: "passed", notAsExpected: 0, made: 12, open: 0 });
+  });
+
+  it("shows a discount code's invoice, a shipped order's and a bill's as rows of their own, each answered in a sandbox", async () => {
+    await checkCompany(stub);
+    await run();
+    const { byKey } = await lastRun();
+    asStaff(admin);
+    const html = await renderPage(CheckRequestsPage);
+    for (const title of THREE) {
+      expect(html).toContain(title.replaceAll("'", "&#x27;"));
+      expect(byKey[EXPECTATIONS.find((x) => x.title === title)!.key]!.outcome, title).toBe("as_expected");
+    }
   });
 
   it("sends every write with a request ID, the same one only for the repeat of one request, and learns what QuickBooks does with it", async () => {
@@ -128,18 +154,18 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     // The second answer named the first invoice: its row is closed with no id, and that invoice is voided once.
     const rows = (await recordsOf(r.id)).filter((m) => m.kind === "invoice");
     expect(rows.filter((m) => m.qboId === null).map((m) => m.lastCode)).toEqual(["same_record"]);
-    expect(rows.filter((m) => m.qboId !== null)).toHaveLength(4);
+    expect(rows.filter((m) => m.qboId !== null)).toHaveLength(7);
     expect(rows.every((m) => m.closedAt !== null)).toBe(true);
   });
 
   it("voids a second invoice of the repeat whose answer was lost, giving its open row the invoice's id first, then stops as for any lost answer", async () => {
     await checkCompany(stub);
-    // The fifth invoice create is the repeat's second: QuickBooks makes it and its answer is lost.
+    // The eighth invoice create is the repeat's second: QuickBooks makes it and its answer is lost.
     let creates = 0;
     stub.onApiRequest = (c) => {
       const create = c.method === "POST" && c.path.endsWith("/invoice") && c.query.get("operation") === null;
       if (create) creates++;
-      stub.loseInvoiceAnswer = create && creates === 5;
+      stub.loseInvoiceAnswer = create && creates === 8;
     };
     expect(await run()).toMatchObject({ ok: true, outcome: "stopped" });
     stub.onApiRequest = null;
@@ -148,7 +174,7 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     expect(byKey.repeat_request_id).toMatchObject({ outcome: "not_run", code: "stopped" });
     // Both of the repeat's invoices were made, and both are voided and closed, the second by the id read back.
     const rows = (await recordsOf(r.id)).filter((m) => m.kind === "invoice");
-    expect(rows).toHaveLength(5);
+    expect(rows).toHaveLength(8);
     expect(rows.every((m) => m.qboId !== null && m.closedAt !== null)).toBe(true);
     for (const m of rows) expect(stub.invoices.find((i) => i.Id === m.qboId)).toMatchObject({ TotalAmt: 0, Balance: 0 });
   });
@@ -216,6 +242,7 @@ const CASES: Case[] = [
   { name: "an empty answer has another shape", set: (s) => { s.oddInvoiceAnswer = { body: { QueryResponse: { Invoice: {} } } }; }, fails: ["empty_answer", "all_inactive"] },
   { name: "an invoice has no due date", set: (s) => { s.invoices.push(readInvoice("903", "10", { DueDate: undefined })); }, fails: ["invoice_fields"] },
   { name: "an invoice line names a product that isn't on the list", set: (s) => { s.invoices.push(readInvoice("903", "10", { Line: [{ DetailType: "SalesItemLineDetail", Amount: 5, SalesItemLineDetail: { ItemRef: { value: "99" } } }] })); }, fails: ["invoice_items"] },
+  { name: "a bill's due date gives way to the customer's terms", set: (s) => { s.quirks.keepDueDate = false; }, fails: ["bill_invoice_create"] },
   { name: "pay links are on another host", set: (s) => { s.invoices.push(readInvoice("903", "10", { InvoiceLink: "https://pay.example.net/t/903" })); }, fails: ["pay_links"] },
   { name: "no balance comes with a customer", set: (s) => { s.quirks.balances = false; }, fails: ["balance_with_jobs", "own_balance"] },
   { name: "a create leaves out the customer type", set: (s) => { s.quirks.createDrops = ["CustomerTypeRef"]; }, fails: ["create_family"] },
@@ -236,6 +263,9 @@ const CASES: Case[] = [
   { name: "an email field of 100 characters is refused", set: (s) => { s.quirks.limits["PrimaryEmailAddr.Address"] = 80; }, fails: ["email_length"] },
   { name: "an email field that isn't an address is taken", set: (s) => { s.quirks.checkEmail = false; }, fails: ["email_invalid"] },
   { name: "an invoice create is refused", set: (s) => { s.invoiceFault = "6000"; }, fails: ["invoice_create"] },
+  { name: "a discount's line is ignored", set: (s) => { s.quirks.discountLine = "drops"; }, fails: ["store_invoice_discount"] },
+  { name: "a discount is refused though the company allows them", set: (s) => { s.quirks.discountLine = "6000"; }, fails: ["store_invoice_discount"] },
+  { name: "a discounted invoice comes to another total", set: (s) => { s.onApiRequest = (c) => { s.quirks.invoiceTotalCents = c.body.includes("DiscountLineDetail") ? 1 : null; }; }, fails: ["store_invoice_discount"] },
   { name: "the private note isn't kept", set: (s) => { s.quirks.keepPrivateNote = false; }, fails: ["invoice_note"] },
   { name: "the invoice is emailed", set: (s) => { s.quirks.invoiceEmailStatus = "EmailSent"; }, fails: ["invoice_no_email"] },
   { name: "a void is refused", set: (s) => { s.onApiRequest = (c) => { s.invoiceFault = c.query.get("operation") === "void" ? "6000" : null; }; }, fails: ["invoice_void", "all_inactive"] },
@@ -303,6 +333,20 @@ describe("each request read as not answering as the portal expects", () => {
     if (!fails.includes("all_inactive")) expect(checkCustomers().filter((c) => c.Active !== false)).toEqual([]);
   });
 
+  it.each([["refuses the line", "6000", "It answered the invoice with"], ["leaves the line out", "drops", "without the discount line, and the total before tax was the full price"]])(
+    "notes, and doesn't fail, that a company that allows no discounts %s", async (_n, does, words) => {
+      await checkCompany(stub);
+      stub.preferences = { SalesFormsPrefs: { AllowDiscount: false } };
+      stub.quirks.discountLine = does;
+      expect(await run()).toMatchObject({ ok: true, outcome: "passed" });
+      const { run: r, byKey } = await lastRun();
+      expect(byKey.store_invoice_discount).toMatchObject({ outcome: "learned", learned: { allowed: "no" } });
+      const said = EXPECTATIONS.find((x) => x.key === "store_invoice_discount")!.learned(byKey.store_invoice_discount!.learned);
+      expect(said).toContain("QuickBooks isn't set to allow discounts.");
+      expect(said).toContain(words);
+      expect((await recordsOf(r.id)).every((m) => m.closedAt !== null)).toBe(true);
+    });
+
   it("says what a refused list form means: the portal asks one customer at a time, which works", async () => {
     await checkCompany(stub);
     stub.refuseInQuery = true;
@@ -359,6 +403,10 @@ describe("the writes are only for an Intuit sandbox company", () => {
     for (const k of WRITE_KEYS) expect(byKey[k], k).toMatchObject({ outcome: "not_run", code: "production" });
     expect(await recordsOf(last.id)).toEqual([]);
     const html = await renderPage(CheckRequestsPage);
+    for (const title of THREE) {
+      expect(byKey[EXPECTATIONS.find((x) => x.title === title)!.key], title).toMatchObject({ outcome: "not_run", code: "production" });
+      expect(html).toContain(title.replaceAll("'", "&#x27;"));
+    }
     expect(html).toContain("This is the club&#x27;s real books, so the check only reads.");
     expect(html).toContain("The club&#x27;s real books (reads only)");
   });
@@ -619,6 +667,10 @@ function everyWrite(r: CheckRun, family: string, student: string, invoice: strin
     () => checkSetActive(r, t("family", family), "0", false),
     () => checkCreateInvoice(r, { studentQboId: student, itemQboId: "7", units: 1, unitCents: 100, marker: "00000000-0000-4000-8000-000000000000" }),
     () => checkVoidInvoice(r, { qboId: invoice }, "0"),
+    ...[{}, { discountCents: 100 }, { shipped: true }].map((more) => () => checkCreateStoreInvoice(r, { familyQboId: family, itemQboId: "7", unitCents: 100,
+      marker: "00000000-0000-4000-8000-000000000001", billEmail: "check-parent-t@example.com", ...more })),
+    () => checkCreateBillInvoice(r, { familyQboId: family, itemQboId: "7", amountCents: 100, billedOn: "2026-01-01", dueOn: "2026-02-15",
+      marker: "00000000-0000-4000-8000-000000000002", billEmail: "check-parent-t@example.com" }),
   ];
 }
 

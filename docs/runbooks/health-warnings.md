@@ -85,7 +85,8 @@ installation with. `docker compose ps` shows what is running, and `docker compos
     8 times or for 24 hours, or QuickBooks may already have it. Open **Reconciliation** (the line's link). For each,
     look at the customer in QuickBooks, then **Try again now** if it isn't there, or **Give up** if it is (or isn't
     wanted any more). A stuck buy-out invoice: look in QuickBooks for an invoice whose private note reads "Booster
-    Rocket buy-out" on that family or student. The **Volunteer buy-outs** list on the same page shows each buy-out
+    Rocket buy-out" on that family or student. A stuck bill for a payment: the note reads "Boosters Rocket bill"; after
+    **Give up**, the next **Check who to bill** finds its invoice if QuickBooks made it. The **Volunteer buy-outs** list on the same page shows each buy-out
     that needs a look (an invoice QuickBooks no longer shows, one on another customer, a student who moved, one
     QuickBooks refused); the treasurer sorts those out in QuickBooks.
   - "N changes are kept in the portal that QuickBooks didn't take": a rename, or a student added to a family, was saved

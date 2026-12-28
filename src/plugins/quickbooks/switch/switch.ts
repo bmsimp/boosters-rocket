@@ -4,8 +4,9 @@
 import "server-only";
 import { and, count, eq, inArray, isNotNull, notExists, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { accountingLink, buyout, family, guardian, student, writeQueue, type QboEnvironment, type QboMode } from "@/lib/db/schema";
+import { accountingLink, buyout, family, guardian, student, qboBill, writeQueue, type QboEnvironment, type QboMode } from "@/lib/db/schema";
 import { LIVE_STATES } from "@/plugins/quickbooks/buyouts/rules";
+import { halfDoneBills } from "@/plugins/quickbooks/bills/company-change";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { connectionView } from "../connection/connection";
 
@@ -27,6 +28,10 @@ export type SwitchPreview = {
   unpaidBuyouts: number;
   /** Paid buy-outs, which keep counting. */
   paidBuyouts: number;
+  /** Bills the portal made, ended by a switch with their invoices left in the earlier company's books. */
+  madeBills: number;
+  /** Bills still being made or stuck: a switch waits for them. */
+  halfDoneBills: number;
   /** Kept: the app's own records. */
   kept: { families: number; students: number; guardians: number };
 };
@@ -36,20 +41,21 @@ const n = (rows: { n: number }[]) => Number(rows[0]?.n ?? 0);
 
 /** What a change of company would end and keep, as it stands now (open question 16 of the app-owned families spec). */
 export async function switchPreview(): Promise<SwitchPreview> {
-  const [source, conn, links, queued, unpaid, paid, families, students, guardians] = await Promise.all([
+  const [source, conn, links, queued, unpaid, paid, madeBills, halfDone, families, students, guardians] = await Promise.all([
     getRosterSource(), connectionView(),
     db.select({ families: sql<number>`count(${accountingLink.familyId})::int`, students: sql<number>`count(${accountingLink.studentId})::int`,
       guardians: sql<number>`count(${accountingLink.guardianId})::int` }).from(accountingLink),
     db.select({ n: count() }).from(writeQueue).where(inArray(writeQueue.state, ["waiting", "stuck", "refused"])),
     db.select({ n: count() }).from(buyout).where(inArray(buyout.state, [...UNPAID_LIVE])),
     db.select({ n: count() }).from(buyout).where(eq(buyout.state, "paid")),
+    db.select({ n: count() }).from(qboBill).where(eq(qboBill.state, "made")), halfDoneBills(),
     db.select({ n: count() }).from(family), db.select({ n: count() }).from(student), db.select({ n: count() }).from(guardian),
   ]);
   const l = links[0];
   return {
     rosterNamesCompany: source !== null, connected: conn.connected, connectMode: conn.connectMode, environment: conn.environment,
     links: { families: Number(l?.families ?? 0), students: Number(l?.students ?? 0), guardians: Number(l?.guardians ?? 0) },
-    waitingRequests: n(queued), unpaidBuyouts: n(unpaid), paidBuyouts: n(paid),
+    waitingRequests: n(queued), unpaidBuyouts: n(unpaid), paidBuyouts: n(paid), madeBills: n(madeBills), halfDoneBills: halfDone,
     kept: { families: n(families), students: n(students), guardians: n(guardians) },
   };
 }

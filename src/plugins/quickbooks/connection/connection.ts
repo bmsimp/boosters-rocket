@@ -11,6 +11,7 @@ import { environmentOf, ownAppOf, QBO_AAD, qboGet, sealTokens, tokenRequest, typ
 import { relayForget, relayRedeem, relayRevoke, relayStart, type SignedAs } from "./relay";
 import { registrationStageOf as relayStageOf, type RegistrationStage as RelayStage } from "@/lib/connect/stage";
 import type { ConnectHeld } from "@/plugins/types";
+import { halfDoneBills } from "@/plugins/quickbooks/bills/company-change";
 import { clearRosterOfOtherCompany, dropSwitchAsk, getRosterSource, getSwitchRecord, setSwitchRecord, storedSwitchOf, SWITCH_KEY, type SwitchRecord } from "@/plugins/quickbooks/books/source";
 
 export type QboOp = { actor: Actor; ip: string | null; permission?: string };
@@ -201,7 +202,7 @@ async function revokeAtIntuit(refreshToken: string, app: { clientId: string; cli
  * Why a connect couldn't start: not set up (own-app keys, or the relay registration), no QuickBooks chosen, the other
  * one chosen while connected (`environment_locked`), or the relay's three (spec §5, Connect, 3), which are audited.
  */
-export type StartRefusal = "not_configured" | "environment" | "environment_locked" | "relay_refused" | "relay_busy" | "relay_unreachable";
+export type StartRefusal = "not_configured" | "environment" | "environment_locked" | "relay_refused" | "relay_busy" | "relay_unreachable" | "bills_under_way";
 type Begun = { ok: true; url: string } | { ok: false; reason: StartRefusal };
 type StateSet = { stateHash: string; stateStaffUserId: string; stateExpiresAt: Date; updatedAt: Date };
 const newState = (staffUserId: string): { state: string; set: StateSet } => {
@@ -291,9 +292,12 @@ export async function beginConnect(staffUserId: string, o: { environment?: QboEn
  * (real or sandbox) the Admin chose on the switch page, checked and saved to `relay_environment` for this connect as
  * step 2's press does (the owner's finding of 2026-11-25: a switch is often from a sandbox to the real books, so it
  * never silently reuses the saved one); with none sent, the saved one. In own-app mode it is ignored: the environment
- * is the one the club's Intuit app's keys were saved for.
+ * is the one the club's Intuit app's keys were saved for. Refused while a bill is being made or is stuck: its invoice may
+ * be in the old company's books, and nobody could look for it there afterwards.
  */
 export async function beginSwitchConnect(staffUserId: string, o: QboOp, environment?: QboEnvironment): Promise<Begun> {
+  // Nothing is billed while QuickBooks isn't connected, so none can start between this and the clear.
+  if ((await halfDoneBills()) > 0) return { ok: false, reason: "bills_under_way" };
   return startConnect(staffUserId, { environment, op: o }, async (tx, set) => {
     const fromRealmId = await getRosterSource(tx);
     if (fromRealmId === null) { await dropSwitchAsk(tx); return; }

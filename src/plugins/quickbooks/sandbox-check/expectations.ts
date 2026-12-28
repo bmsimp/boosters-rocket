@@ -1,4 +1,5 @@
 import type { CheckLearned, CheckOutcome, CheckResult } from "@/lib/db/schema";
+import { formatMoney } from "@/lib/cents";
 
 /**
  * Every request the portal sends QuickBooks, as the check of the portal's requests tries it, with what the portal
@@ -39,7 +40,7 @@ export const FIELD_WORDS: Record<string, string> = {
   BillAddr: "the billing address", ParentRef: "the family it is under", CustomerTypeRef: "the customer type", Active: "whether it is active",
   Job: "whether it is a sub-customer", BillWithParent: "whether it is billed with its family", SubCustomers: "the customers under it",
   DocNumber: "the number", TxnDate: "the date", DueDate: "the due date", TotalAmt: "the total", Balance: "the balance", CustomerRef: "the customer",
-  ItemRef: "the product or service", Qty: "the quantity", Id: "its ID and version",
+  ItemRef: "the product or service", Qty: "the quantity", Id: "its ID and version", PrivateNote: "the private note",
   Line1: "address line 1", Line2: "address line 2", City: "city", CountrySubDivisionCode: "state or region", PostalCode: "postal code", Country: "country",
 };
 const fields = (v: unknown): string => words(list(v).map((f) => FIELD_WORDS[f] ?? f));
@@ -291,6 +292,30 @@ export const EXPECTATIONS = [
     learned: (l) => !yes(l.found) ? "The invoice didn't come back when the family's invoices were read."
       : `${list(l.wrong).length ? `The invoice was made, but these weren't as sent: ${fields(l.wrong)}.` : "The invoice was made with both lines as sent."} It came back ${yes(l.linked) ? "with" : "without"} ${LINK}, and its email status ${l.emailStatus === "NotSet" ? "not set" : `as ${typeof l.emailStatus === "string" && l.emailStatus ? l.emailStatus : "nothing"}`}.`,
     ifNot: "A family checking out the portal's store couldn't pay online through QuickBooks.", codeChange: true, where: "INVOICE_WRITES.storeCreate in src/plugins/quickbooks/connection/client.ts",
+  },
+  {
+    key: "store_invoice_discount", group: "writes", title: "A discount code on a store order's invoice",
+    expects: "When the company allows discounts, QuickBooks makes one invoice on the family with two lines and a discount line, a total that is lower by the discount before any sales tax, and its email status still not set. The check voids it at once. When it doesn't allow them, the check notes what QuickBooks does.",
+    learned: (l) => `${l.allowed === "yes" ? "QuickBooks is set to allow discounts." : l.allowed === "no" ? "QuickBooks isn't set to allow discounts." : "QuickBooks didn't say whether it allows discounts."} ${
+      l.code !== "accepted" ? `It answered the invoice with ${codeWords(l.code)}.`
+        : `It made the invoice, ${yes(l.line) ? "with" : "without"} the discount line, and the total before tax was ${l.total === "right" ? "the lower one, as sent" : l.total === "full" ? "the full price, with nothing taken off" : l.total === "unread" ? "one the portal couldn't read" : "neither the lower one nor the full price"}.${
+          yes(l.taxed) ? " It added sales tax." : ""} It came back ${yes(l.linked) ? "with" : "without"} ${LINK}, and its email status ${l.emailStatus === "NotSet" ? "not set" : `as ${typeof l.emailStatus === "string" && l.emailStatus ? l.emailStatus : "nothing"}`}.`}`,
+    ifNot: "A family couldn't use a discount code on an order paid through QuickBooks. The portal voids any invoice whose total isn't the order's.", codeChange: true, where: "INVOICE_WRITES.storeCreate in src/plugins/quickbooks/connection/client.ts",
+  },
+  {
+    key: "store_invoice_shipped", group: "writes", title: "Making a shipped store order's invoice",
+    expects: "QuickBooks makes one invoice on the family with one line and shipping as the last, keeps the made-up address it ships to, and its total, less any sales tax it added, is the sum of the lines. The check notes the tax and voids the invoice at once.",
+    learned: (l) => !yes(l.found) ? "The invoice didn't come back when the family's invoices were read."
+      : `${list(l.wrong).length ? `The invoice was made, but these weren't as sent: ${fields(l.wrong)}.` : "The invoice was made as sent."} It has ${plural(num(l.lines), "line", "lines")}. ${
+        num(l.tax) < 0 ? "Its sales tax couldn't be read." : `Its total before tax is ${formatMoney(num(l.beforeTax))}, and QuickBooks added ${formatMoney(num(l.tax))} in sales tax.`} It came back ${yes(l.linked) ? "with" : "without"} ${LINK}.`,
+    ifNot: "The portal would void a shipped order's invoice as wrong, so no family could have an order shipped.", codeChange: true, where: "INVOICE_WRITES.storeCreate in src/plugins/quickbooks/connection/client.ts",
+  },
+  {
+    key: "bill_invoice_create", group: "writes", title: "Making a bill's invoice",
+    expects: "QuickBooks makes one invoice on the family, dated today and due in 45 days, and gives back both dates, the total and the private note as sent, with a Pay link and its email status still not set. The check voids it at once.",
+    learned: (l) => !yes(l.found) ? "The invoice didn't come back when the family's invoices were read."
+      : `${list(l.wrong).length ? `The invoice was made, but these weren't as sent: ${fields(l.wrong)}.` : "The invoice was made with its dates, its total and its note as sent."} It came back ${yes(l.linked) ? "with" : "without"} ${LINK}, and its email status ${l.emailStatus === "NotSet" ? "not set" : `as ${typeof l.emailStatus === "string" && l.emailStatus ? l.emailStatus : "nothing"}`}.`,
+    ifNot: "Bills could show families the wrong due date, come without a way to pay online, or be emailed by QuickBooks. Don't bill families until it is put right.", codeChange: true, where: "INVOICE_WRITES.billCreate in src/plugins/quickbooks/connection/client.ts",
   },
   {
     key: "repeat_request_id", group: "writes", title: "The same change sent twice with one request ID",

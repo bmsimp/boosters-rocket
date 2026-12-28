@@ -12,6 +12,7 @@ import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import type { ReactNode } from "react";
 import type { Viewing } from "@/lib/seasons/kinds";
 import type { Requirement, RequirementFields, Standing, SubjectId, SubjectsAsked } from "@/lib/seasons/progress";
+import type { ShippingProduct } from "@/lib/store/shipping-rules";
 
 /** The setting that says which installed plugins are on: a list of their keys (read through ./index.ts). */
 export const PLUGINS_ON_KEY = "plugins.on";
@@ -261,7 +262,9 @@ export type SettingsStatus = { status: { tone: "done" | "due" | "neutral"; words
  * requirement's id and who it is asked of, its unit, the tag of the books' company the page was drawn with, and whether
  * the person may change the season.
  */
-export type RequirementBoxAsk = { requirementId: string; appliesTo: "family" | "student"; unit: "shifts" | "hours" | null; rosterTag: string; canChange: boolean };
+export type RequirementBoxAsk = { requirementId: string; appliesTo: "family" | "student"; unit: "shifts" | "hours" | null; rosterTag: string; canChange: boolean;
+  /** Whether the person may bill families in the books (Finance.Invoices.ReadWrite). */
+  mayBill: boolean };
 
 /**
  * A date a plugin puts on a family's calendar (slot `calendar.items`, the calendar spec's slice C6): a day, words and
@@ -625,6 +628,12 @@ export type Slots = {
     volunteer(ask: RequirementBoxAsk): Promise<ReactNode>;
   };
   /**
+   * What waiving a payment leaves behind in the books (the billing spec, section 7), for staff: one plain sentence for
+   * each family or student it is so for, by the app's own id, said in the waiver's Drawer before the press. For the
+   * progress page alone, which shows it to staff who may see amounts owed.
+   */
+  "seasons.waiveNotes": (requirementId: string) => Promise<ReadonlyMap<string, string>>;
+  /**
    * Volunteering's counts (slice P5): what an outside source says of volunteer requirements, keyed by `key`. Read from
    * every installed plugin that fills it, on or not (section 5: a paid buy-out is a settled fact in the plugin's own
    * table, still counted while it is off); `on` says whether this plugin is on, and while it isn't it answers only what
@@ -815,19 +824,30 @@ export type Slots = {
      */
     taxesByAddress?(): Promise<boolean>;
     /**
+     * Whether it can charge an order that a discount code makes cheaper (docs/superpowers/specs/2026-12-22-store-discount-codes-design.md,
+     * section 6). Left out: it can't, so a store paid through it takes no codes. One that says so takes `discount` off what
+     * it makes, checks there that what came off is the order's, and never lets the order be paid for another total than its own.
+     */
+    takesCodes?: true;
+    /**
+     * With `takesCodes`: whether it takes them now, where the source may say no (QuickBooks, whose company may not
+     * allow discounts). `unknown`: the source hasn't been asked. Only `yes` lets a family use one. Left out: always
+     * `yes`. Asks the source nothing: a parent's page calls it.
+     */
+    codesNow?(tx?: Tx): Promise<"yes" | "off" | "unknown">;
+    /**
      * Whether it can charge an order's shipping (docs/superpowers/specs/2026-12-22-store-shipping-design.md, section 6).
-     * Left out: it can't, so a club paid through it is offered no shipping. Square and Stripe say so;
-     * QuickBooks doesn't (slice H4). One that says so checks, in `begin()`, that the shipping on what the source
+     * Left out: it can't, so a club paid through it is offered no shipping. Square, Stripe and QuickBooks say so. One that
+     * says so checks, in `begin()`, that the shipping on what the source
      * made is the portal's, and closes the page when it isn't: added sales tax can hide a missing amount from the check of
      * what was paid.
      */
     ships?: true;
     /**
-     * Whether it can take a discount code's money off an order (docs/superpowers/specs/2026-12-22-store-discount-codes-design.md,
-     * section 6). Left out: it can't, so a club paid through it is offered no codes. One that says so checks, in `begin()`,
-     * that what came off on the page it made is the order's `discount`, and closes the page when it isn't.
+     * Whether it can charge for shipping just now, for one that `ships` but needs something chosen first (QuickBooks: the
+     * product shipping is billed as, still in its list). Left out: always. Asks the source nothing: a parent's page calls it.
      */
-    takesCodes?: true;
+    shipsNow?(tx?: Tx): Promise<boolean>;
     /** One sentence or two an Admin should know before shipping through it, drawn on Store settings' Shipping card. Left out: none. */
     shipsNote?: string;
   };
@@ -846,6 +866,12 @@ export type Slots = {
      * Asked once, after an order with a code is saved as paid, expired or cancelled. It may fail, and changes nothing here.
      */
     discountOver?(reference: string): Promise<void>;
+    /**
+     * Whether what this waiting order would be paid on came out wrong, so its family must not pay it (QuickBooks: an
+     * order's invoice being voided, or the treasurer's). Given the order's own id, one of the session family's; it asks the
+     * source nothing: the order's page calls it, and says so in place of its Pay button. Left out: never.
+     */
+    wrong?(orderId: string): Promise<boolean>;
   };
   /**
    * Waiting orders that can never close by themselves, for Store orders (QuickBooks: nothing there is left to pay or
@@ -864,6 +890,23 @@ export type Slots = {
     choices(): Promise<StoreItemProduct[]>;
     chosen(itemIds: readonly string[], tx?: Tx): Promise<Map<string, StoreItemProduct>>;
     save(tx: Tx, itemId: string, value: string | null): Promise<{ ok: true; before: string | null; after: string | null } | { ok: false; error: string }>;
+  };
+  /**
+   * The product of the books shipping is billed as (the shipping spec, slice H4: QuickBooks'), drawn as one more field of
+   * Store settings' Shipping card while the accounting plugin that fills it pays for the store, and needed before Ship
+   * orders is turned on. The core keeps the choice in `store.shipping`. `choices` offers only what an invoice line may be;
+   * `chosen` names the one kept, `active` false once it can't be billed any more, null for one of another company's;
+   * `check` looks a choice from the page up again and answers it as the core keeps it, or a refusal in words. `empty` is
+   * said when there is nothing to choose. `note`: what staff should know of where a shipping address goes, or null.
+   */
+  "store.shippingProduct": {
+    label: string;
+    hint: string;
+    empty: string;
+    choices(): Promise<StoreItemProduct[]>;
+    chosen(product: ShippingProduct, tx?: Tx): Promise<StoreItemProduct | null>;
+    check(value: string, tx: Tx): Promise<{ ok: true; product: ShippingProduct; name: string } | { ok: false; error: string }>;
+    note(): Promise<string | null>;
   };
   /**
    * The source's notice that orders changed (the store spec, section 5), served by the core's one route,

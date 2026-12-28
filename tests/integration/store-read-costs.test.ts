@@ -33,13 +33,13 @@ import { askItemCreate } from "@/plugins/quickbooks/store/item-create";
 import { runWriteQueue } from "@/plugins/quickbooks/writes/queue";
 import { clearRosterOfOtherCompany, setRosterSource } from "@/plugins/quickbooks/books/source";
 import { readItemsAction, showItemsAction } from "@/app/staff/(app)/store/actions";
-import { addToBagAction, checkoutAction } from "@/app/(parent)/store/actions";
+import { addToBagAction, checkoutAction, putCodeInBagAction } from "@/app/(parent)/store/actions";
 import StoreItemsPage from "@/app/staff/(app)/store/items/page";
 import { resetDb } from "../helpers/db";
 import { CHENOWETH, RIVERA, connectCompany } from "../helpers/money";
 import { MONEY_REALM, seedSignedInParent, type SeededParent } from "../helpers/parent";
 import { startQboStub, type QboStub } from "../helpers/qbo-stub";
-import { seedStoreWhere } from "../helpers/store";
+import { seedShipping, seedStoreCode, seedStoreWhere } from "../helpers/store";
 import { staffWith } from "../helpers/roster-writes";
 
 /**
@@ -166,7 +166,7 @@ describe("reads of QuickBooks over 24 hours", { timeout: DAY_TEST_MS }, () => {
     expect(reads()).toEqual({ ...NONE, items: 1, accounts: 1, preferences: 1 });
     expect(await db.select().from(storeItem)).toHaveLength(3);
     asStaff(keeper);
-    expect(await readItemsAction()).toEqual({ ok: true, status: "attention", message: "Read 3 items from QuickBooks. Whether QuickBooks counts stock and taxes sales couldn't be read, so what it last said is used." });
+    expect(await readItemsAction()).toEqual({ ok: true, status: "attention", message: "Read 3 items from QuickBooks. Whether QuickBooks counts stock, taxes sales and allows discounts couldn't be read, so what it last said is used." });
   });
 
   it("failing accounts keep the copy there was, tried once a day", async () => {
@@ -427,6 +427,85 @@ describe("the count of calls", () => {
     const after = await rows();
     expect(after).toEqual(expect.arrayContaining(["preferences store_items 1", "query store_items 4", "write store_items 1", "write store_orders 1"])); // the bag's count, and the invoice
     expect(after.every((r) => / store_(items|orders) /.test(r))).toBe(true);
+  });
+
+  it("a shipped checkout costs what one to pick up does, all of it store_orders; only a wrong total adds its void's", async () => {
+    await syncCatalog(quickbooks);
+    await db.update(storeItem).set({ shown: true, ships: "yes" });
+    await seedShipping({ on: true, flatCents: 800, heavyCents: 0, product: { id: "12", scope: MONEY_REALM } });
+    const a = await seedSignedInParent(RIVERA), size = await optionOf("11");
+    asParent(a.identity);
+    const cost = async (shipped: boolean) => {
+      expect((await addToBagAction(size.itemId, [{ optionId: size.id, quantity: 1 }], "family")).ok).toBe(true);
+      const bag = await myBag(a.identity.familyId, await storeWhere());
+      await saveCallCounts();
+      await db.delete(qboCallCount);
+      const r = await checkoutAction(shipped ? bag.stampToShip(800) : bag.stamp, shipped ? { name: "Pat Parcel", line1: "12 Example Street", line2: "", city: "Springfield", state: "IL", zip: "62701" } : null);
+      await saveCallCounts();
+      return { ok: r.ok, calls: (await db.select().from(qboCallCount)).map((c) => `${c.kind} ${c.reason} ${c.count}`).sort() };
+    };
+    const pickup = await cost(false);
+    expect(pickup).toEqual({ ok: true, calls: ["write store_orders 1"] }); // the invoice, its Pay link in this stub's answer
+    expect(await cost(true)).toEqual(pickup);
+    // The create, then the void's own read and write.
+    stub.afterInvoiceMade = (i) => { i.TotalAmt = 1; i.Balance = 1; };
+    expect(await cost(true)).toEqual({ ok: false, calls: ["query store_orders 1", "write store_orders 2"] });
+  });
+});
+
+describe("a discount code (issue #467)", () => {
+  const add = async (words: string | null) => {
+    const size = await optionOf("13");
+    expect((await addToBagAction(size.itemId, [{ optionId: size.id, quantity: 1 }], "family")).ok).toBe(true);
+    if (words) expect((await putCodeInBagAction(words)).ok).toBe(true);
+  };
+  /** Every request a checkout makes, by its method and what it asks. */
+  const asked = async () => {
+    const from = stub.apiCalls().length;
+    const ok = (await checkoutAction((await myBag(a.identity.familyId, await storeWhere())).stamp)).ok;
+    return { ok, calls: stub.apiCalls().slice(from).map((c) => `${c.method} ${/from (\w+)/.exec(c.query.get("query") ?? "")?.[1] ?? c.path.split("/").pop()}${c.query.get("operation") ?? ""}`) };
+  };
+  let a: SeededParent;
+  beforeEach(async () => {
+    stub.preferences = { ...stub.preferences, SalesFormsPrefs: { AllowDiscount: true } };
+    await syncCatalog(quickbooks);
+    await db.update(storeItem).set({ shown: true });
+    await seedStoreCode({ words: "SAVE5" });
+    a = await seedSignedInParent(RIVERA);
+    asParent(a.identity);
+  });
+
+  it("reads whether discounts are allowed with the day's one read of the preferences, and typing a code asks nothing", async () => {
+    expect((await storeBooks())!).toMatchObject({ allowsDiscounts: true });
+    expect(reads()).toMatchObject({ items: 1, accounts: 1, preferences: 1 });
+    const from = stub.apiCalls().length;
+    await add("SAVE5");
+    expect(stub.apiCalls()).toHaveLength(from);
+  });
+
+  it("costs a checkout nothing more, and only a wrong total adds its void's, all counted for the store", async () => {
+    await add(null);
+    const plain = await asked();
+    await add("SAVE5");
+    const coded = await asked();
+    expect(coded).toEqual(plain);
+    expect(plain.ok).toBe(true);
+    await saveCallCounts();
+    await db.delete(qboCallCount);
+    stub.quirks.discountLine = "drops";
+    await add("SAVE5");
+    const wrong = await asked();
+    expect(wrong).toEqual({ ok: false, calls: [...plain.calls, "GET Invoice", "POST invoicevoid"] });
+    await saveCallCounts();
+    const counted = await db.select().from(qboCallCount);
+    expect(counted.length).toBeGreaterThan(0);
+    expect(counted.every((r) => r.reason === "store_items" || r.reason === "store_orders")).toBe(true);
+  });
+
+  it("a failed read of the preferences keeps what was said last", async () => {
+    stub.preferences = null;
+    await syncCatalog(quickbooks);
+    expect((await storeBooks())!).toMatchObject({ allowsDiscounts: true });
   });
 });
 

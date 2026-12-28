@@ -151,7 +151,7 @@ export const switchConnectAction = pluginAction("quickbooks", P, async (ctx, for
     environment = chosen;
   }
   const r = await beginSwitchConnect(ctx.staffUserId, { actor: actor(ctx), ip: ctx.ip, permission: P }, environment);
-  redirect(r.ok ? r.url : r.reason === "environment" ? `${SWITCH_PAGE}?error=environment` : notStarted(r.reason));
+  redirect(r.ok ? r.url : r.reason === "environment" ? `${SWITCH_PAGE}?error=environment` : r.reason === "bills_under_way" ? SWITCH_PAGE : notStarted(r.reason));
 });
 
 /**

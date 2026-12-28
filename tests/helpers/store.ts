@@ -88,7 +88,7 @@ export type FamilyStore = { itemId: string; orderId: string; markers: string[]; 
  * shipping and $3.72 tax) and has 5 scarves in its bag ($50.55), each on its line. No checkout makes an order with both a code
  * and shipping yet: it is here for what its pages show. Each order is shipped to an address of the family's own
  * (markers too). Each family also has a discount code of its own on its order and in its
- * bag (a word each, a marker; codes don't work with QuickBooks on, so a bag shows its code in one of the two). Each order carries a note for staff (`staffOnly`), which no parent page may show, not even
+ * bag (a word each, a marker; no code is taken while QuickBooks hasn't said it allows discounts, so a bag shows its code with the books off alone). Each order carries a note for staff (`staffOnly`), which no parent page may show, not even
  * to its own family (tests/integration/parent-isolation.test.ts). Each family's item param is the item it ordered: the catalog is shared, so its page is
  * the same for both, and shows neither family's order. A stranger bought seven caps in the public shop too: what they typed,
  * their order's id and its total are for staff (`staffOnly` of both), and no parent page of either family shows them.

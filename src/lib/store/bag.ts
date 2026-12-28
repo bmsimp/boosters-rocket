@@ -16,9 +16,9 @@ import { activeFamilyOf, studentsStillIn } from "@/lib/families/session-family";
 import { parentActor } from "@/lib/parents/sessions";
 import { isUuid } from "@/lib/seasons/ids";
 import { formatMoney } from "@/lib/cents";
-import { codeInBag, codesOffered, codeTyped, discountFor } from "./codes";
+import { codeInBag, codesTaken, codeTyped, discountFor } from "./codes";
 import { NO_CODE } from "./code-words";
-import { forChoices, myBag } from "./my-store";
+import { bagToPay, forChoices, myBag } from "./my-store";
 import { closeWithoutPage, NO_COUNT, payingOn, placeOrder, type Fresh, type Placed } from "./place";
 import { leftOf, MAX_BAG_LINES, MAX_QUANTITY, STORE_WHERE_KEY } from "./rules";
 import { bagShipping, removeAddressOf } from "./shipping";
@@ -126,10 +126,11 @@ export async function putCodeInBag(who: Shopper, typed: string): Promise<Done> {
   return db.transaction(async (tx): Promise<Done> => {
     if (!(await activeFamilyOf(who.familyId, tx))) return NOT_NOW;
     const w = await storeWhere(tx);
-    if (!(await codesOffered(w, tx))) return NOT_NOW;
+    if (!(await codesTaken(w, tx))) return NOT_NOW;
     await lockBag(tx, who.familyId);
     const codeId = await codeTyped(typed, tx);
-    const going = (await myBag(who.familyId, w, tx)).lines.filter((l) => l.problem === null);
+    // The lines that can go as this family pays.
+    const going = ((await bagToPay(who.familyId, w, tx))?.bag.lines ?? []).filter((l) => l.problem === null);
     const discount = codeId && await discountFor(who.familyId, codeId, going.map((l) => ({ itemId: l.itemId, itemName: l.itemName, cents: l.priceCents * l.quantity })), { tx });
     if (!discount) return { ok: false, errors: [NO_CODE] };
     const code = { codeId: discount.codeId, addedBy: who.parentId };
@@ -166,6 +167,8 @@ async function freshCountsFor(who: Shopper, seenStamp: string, toShip: boolean):
   const offer = toShip ? await bagShipping(bag.lines, way) : null;
   if (offer !== null && offer.kind !== "offered") return undefined;
   if ((offer ? bag.stampToShip(offer.cents) : bag.stamp) !== seenStamp) return undefined;
+  // A code leaves nothing to pay, shipping included: such an order is refused, never sent there.
+  if (bag.cantBeFree !== null && !offer?.cents) return undefined;
   const counted = await db.select({ sourceId: storeOption.sourceId }).from(storeBagLine).innerJoin(storeOption, eq(storeOption.id, storeBagLine.optionId))
     .where(and(eq(storeBagLine.familyId, who.familyId), eq(storeOption.stockAtSource, true)));
   const ids = [...new Set(counted.flatMap((c) => (c.sourceId ? [c.sourceId] : [])))];
@@ -216,7 +219,7 @@ export async function checkoutBag(who: Shopper, seenStamp: string, shipTo: ShipA
       extras: async (priced, way) => {
         // The bag's code, worked out again with its row locked, so its last use is taken once. One that stopped working is no
         // discount, and the stamp then refuses the total the family was shown.
-        const kept = (await codesOffered(w, tx)) ? await codeInBag(who.familyId, tx) : null;
+        const kept = (await codesTaken(w, tx)) ? await codeInBag(who.familyId, tx) : null;
         const discount = kept && await discountFor(who.familyId, kept.codeId, priced.map((l) => ({ itemId: l.itemId, itemName: l.itemName, cents: l.priceCents * l.quantity })), { tx, lock: true });
         if (!shipTo) return { discount, shipCents: null };
         const offer = await bagShipping(priced, way, tx);
@@ -254,6 +257,7 @@ async function giveBack(orderId: string, who: Shopper, actor: ReturnType<typeof 
       if (had) await tx.update(storeBagLine).set({ quantity: Math.min(MAX_QUANTITY, had.quantity + l.quantity), updatedAt: new Date() }).where(eq(storeBagLine.id, had.id));
       else await tx.insert(storeBagLine).values({ familyId: who.familyId, optionId: l.optionId, forStudentId: l.forStudentId, quantity: l.quantity, addedBy: who.parentId });
     }
+    // Its code goes back too, unless the family put another in meanwhile. The cancelled order is no use of it any more.
     if (mine.codeId !== null) await tx.insert(storeBagCode).values({ familyId: who.familyId, codeId: mine.codeId, addedBy: who.parentId }).onConflictDoNothing();
     await removeAddressOf(tx, orderId, actor);
   });

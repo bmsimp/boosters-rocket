@@ -16,8 +16,8 @@ import { leftOf, orderNumber, shipOf, STORE_WHERE_KEY, taxOf, type OrderShip, ty
 import { canSellPublicly, openShop } from "./public-shop";
 import { closeShopIn, NO_PUBLIC_SHOP } from "./public-shop-staff";
 import { receiptStanding, type ReceiptStanding } from "./receipt-mail";
-import { shippingSetting } from "./shipping";
-import { STORE_SHIPPING_KEY, type ItemShips } from "./shipping-rules";
+import { turnShippingOff } from "./shipping-off";
+import type { ItemShips } from "./shipping-rules";
 import { booksCatalog, holdStoreWhere, sourceOf, storedWhere, storeWhere } from "./where";
 import { GROUP_PREFIX } from "./sync";
 
@@ -70,16 +70,11 @@ export async function setStoreWhere(where: string, op: StaffOp): Promise<Done> {
     await tx.insert(setting).values({ key: STORE_WHERE_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
     await writeAudit({ actor: op.actor, action: "store.where.changed", permission: op.permission, before: { where: before }, after: { where }, ip: op.ip }, tx);
     // Shipping was chosen for the store the club had: another store starts with it off, its amounts kept to start from.
-    const shipping = await shippingSetting(tx);
-    if (shipping.on) {
-      const off = { ...shipping, on: false };
-      await tx.update(setting).set({ value: off, updatedAt: new Date() }).where(eq(setting.key, STORE_SHIPPING_KEY));
-      await writeAudit({ actor: op.actor, action: "store.shipping.changed", permission: op.permission, before: shipping, after: off, ip: op.ip }, tx);
-    }
+    const shipped = await turnShippingOff(tx, op);
     const said = where === "none" ? "The store is off. Families don't see it." : plugin ? `The club's store is in ${plugin.name}.` : inBooks ? `The club's store is in ${books.name}.` : "The club's store is the portal's own.";
     // So was the public shop: it is opened again by an Admin, for the items chosen in the new one.
     const shopClosed = await closeShopIn(tx, op);
-    return { ok: true as const, message: `${said}${shipping.on ? " Shipping is off." : ""}${shopClosed ? " The public shop is closed." : ""}` };
+    return { ok: true as const, message: `${said}${shipped ? " Shipping is off." : ""}${shopClosed ? " The public shop is closed." : ""}` };
   });
 }
 

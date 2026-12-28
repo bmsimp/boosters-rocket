@@ -5,6 +5,7 @@ import { publicShopForStaff } from "@/lib/store/public-shop-staff";
 import { shippingSetting, wayShips } from "@/lib/store/shipping";
 import { booksCatalog, payWayOf, storedWhere, storeWhere } from "@/lib/store/where";
 import { storePlugins } from "@/lib/store/staff";
+import { shippingProductField } from "@/lib/store/shipping-staff";
 import { Card, LinkButton } from "@/app/components/ui";
 import { SettingsHeader } from "../back-to-settings";
 import { WhereForm } from "./where-form";
@@ -54,6 +55,7 @@ export default async function StoreSettingsPage() {
   const way = await payWayOf(w);
   const shipping = wayShips(way) ? await shippingSetting() : null;
   const shipsNote = way && way.kind !== "table" ? way.plugin.slots["store.checkout"]?.shipsNote : undefined;
+  const product = shipping ? await shippingProductField(way, shipping) : null;
   const shop = await publicShopForStaff();
   return (
     <main className="wrap single">
@@ -81,7 +83,7 @@ export default async function StoreSettingsPage() {
       )}
       {shipping && (
         <Card title="Shipping" titleId="store-shipping-h">
-          <ShippingForm key={current} on={shipping.on} flatCents={shipping.flatCents} heavyCents={shipping.heavyCents} note={shipsNote} save={saveShippingAction} />
+          <ShippingForm key={current} on={shipping.on} flatCents={shipping.flatCents} heavyCents={shipping.heavyCents} product={product} note={shipsNote} save={saveShippingAction} />
         </Card>
       )}
     </main>

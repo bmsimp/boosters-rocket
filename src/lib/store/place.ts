@@ -104,8 +104,6 @@ export async function placeOrder(tx: Tx, p: Placing): Promise<Placed | Refused> 
     const counted = options.filter((r) => r.o.stockAtSource);
     if (counted.length) return { ok: false, errors: [...new Set(counted.map((r) => `${r.item.name}, ${r.o.name} can't be paid for at the booster table. Remove it to check out, or ask the club.`))] };
   }
-  // The bag, or how it is paid, changed since the counts were asked for: never an order on an old count.
-  if (countsOf && options.some((r) => r.o.stockAtSource && (!p.fresh || !p.fresh.answer.counts.has(r.o.sourceId ?? "")))) return { ok: false, errors: ["Your bag changed since you opened it. Check it, then check out again."] };
   const priced: PricedLine[] = lines.map((l) => {
     const r = options.find((x) => x.o.id === l.optionId)!;
     return { ...l, forName: l.forName!, itemSourceId: r.item.sourceId, optionSourceId: r.o.sourceId, itemId: r.item.id, itemName: r.item.name, optionName: r.o.name, ships: r.item.ships, priceCents: r.o.priceCents };
@@ -122,6 +120,8 @@ export async function placeOrder(tx: Tx, p: Placing): Promise<Placed | Refused> 
   // The bag says so first (myBag()); a count can start being kept in between.
   const notFree = free ? options.filter((r) => cantBeFree(w, r.o)) : [];
   if (notFree.length) return { ok: false, errors: [cantBeFreeWords(notFree.map((r) => `${r.item.name}, ${r.o.name}`))] };
+  // The bag, or how it is paid, changed since the counts were asked for: never an order on an old count.
+  if (countsOf && options.some((r) => r.o.stockAtSource && (!p.fresh || !p.fresh.answer.counts.has(r.o.sourceId ?? "")))) return { ok: false, errors: ["Your bag changed since you opened it. Check it, then check out again."] };
   const split = discount && splitDiscount(discount.cents, priced.map((l) => ({ cents: l.priceCents * l.quantity, on: discount.itemIds === null || discount.itemIds.includes(l.itemId) })));
   const [order] = await tx.insert(storeOrder).values({
     familyId: p.family?.id ?? null, placedBy: p.family?.parentId ?? null, source, state: free ? "paid" : way.kind === "table" ? "table" : "waiting", totalCents, shipCents,

@@ -14,6 +14,7 @@ import { seedTwoFamilyFundraising, type FamilyCredit } from "./fundraising";
 import { seedTwoFamilyVolunteering, type FamilyVolunteer } from "./volunteer";
 import { seedTwoFamilyForms, type FamilyForms } from "./forms";
 import { seedTwoFamilyEmailChanges, type FamilyEmailChange } from "./email-change";
+import { seedTwoFamilyBills, type FamilyBill } from "./bills";
 import { seedTwoFamilyBuyouts, type FamilyBuyout } from "./buyouts";
 import { recordOfCustomer, syncAppRecords } from "./app-records";
 import { seedDevice, seedPassword } from "./signin-links";
@@ -91,6 +92,8 @@ export type SeededParent = {
   /** With seedTwoFamilies(): this family's own fee, part of it paid online, and that payment (tests/helpers/dues.ts). */
   dues?: FamilyDues;
   credit?: FamilyCredit;
+  /** With seedTwoFamilies(): a payment of this family's own, whose invoice the portal made (tests/helpers/bills.ts). */
+  bill?: FamilyBill;
   /** With seedTwoFamilies(): this parent's requests for another guardian, one waiting and one declined with a note for staff (tests/helpers/guardian-requests.ts). */
   requests?: FamilyGuardianRequests;
   /** With seedTwoFamilies(): the club keeps health details, and this family has added every student's: the first one's id and what its page shows, and every string of the family's, which no other page may show. */
@@ -358,6 +361,10 @@ export async function seedTwoFamilies(): Promise<{ a: SeededParent; b: SeededPar
   const credit = await seedTwoFamilyFundraising(seasons.season.stepIds["Wrap-up"]!, messages.staffId, creditOf(a), creditOf(b));
   a.credit = credit.a; a.markers.push(...credit.a.markers); a.season.page.push(credit.a.title); a.season.staffOnly.push(...credit.a.staffOnly);
   b.credit = credit.b; b.markers.push(...credit.b.markers); b.season.page.push(credit.b.title); b.season.staffOnly.push(...credit.b.staffOnly);
+  // A payment of each family's own, billed through QuickBooks: only its title is for the family to see.
+  const bills = await seedTwoFamilyBills(seasons.season.stepIds["Wrap-up"]!, FAMILY_A, FAMILY_B);
+  a.bill = bills.a; a.markers.push(...bills.a.markers); a.season.page.push(bills.a.title);
+  b.bill = bills.b; b.markers.push(...bills.b.markers); b.season.page.push(bills.b.title);
   // Each parent has asked the club to add another guardian: one ask waits, one was declined with a note for staff.
   const requests = await seedTwoFamilyGuardianRequests(a.identity, b.identity, messages.staffId);
   a.requests = requests.a; a.markers.push(...requests.a.markers); a.season.staffOnly.push(...requests.a.staffOnly);

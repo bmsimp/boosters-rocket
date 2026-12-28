@@ -891,8 +891,9 @@ assessment, and that can take weeks. Start it as early as you like; it doesn't w
 
 Only for a club that wants a store, or whose families will pay their dues online, and before its families see it. For a
 store, do the checks for the place it will be. For dues, do the checks for the service that takes them, which need no
-store. Skip the others. The portal's tests answer for Square, Stripe and QuickBooks from stand-ins, so none of this has been
-seen at the real ones. Use a test host, a test family with a student, and two test guardians in two families.
+store. Billing families (checks 22 and 23) is for any club whose books are in QuickBooks. Skip the others. The portal's
+tests answer for Square, Stripe and QuickBooks from stand-ins, so none of this has been seen at the real ones. Use a test
+host, a test family with a student, and two test guardians in two families.
 
 The store is chosen in **Settings, Store**, by an Admin, under "Where is the club's store?". It can't be moved while an
 order waits for payment. New items start hidden: families see one only after **Store items** shows it. Families open the
@@ -1079,15 +1080,71 @@ Then, for every club with its store in Stripe:
     **Cancel this order** on it. **Pass:** the button wasn't there before the invoice was deleted; the order is
     cancelled, and its pieces are back in the store. **If not:** note the words shown.
 
+17. **Use a discount code.** Run check 1 of part 2 again: its row "A discount code on a store order's invoice" must be as
+    expected. In QuickBooks, Settings, Account and settings, Sales, turn on **Discount**; press **Read items from
+    QuickBooks** on Store items; on **Discount codes** make one code for the whole bag and one for chosen items. As a
+    guardian of a linked family, order with the first, then with the second, and receive each payment in full.
+    **Pass:** each invoice has its lines at full price, one discount line, and the order's lower total; the order's page
+    gets its Pay button; and each order reads **Paid** at the lower total. **If not:** note the words shown, the invoice's
+    lines and total, and Reconciliation.
+    Then order a taxable item with a code (if the company charges sales tax).
+    **Pass:** the total before tax is the order's, and it reads **Paid** once paid. Write down the tax, and whether it is
+    on the price before or after the discount. **If not:** note the invoice's total and its tax.
+    Then put a code in a bag, turn **Discount** off in QuickBooks, and check out without reading the items again.
+    **Pass:** the family reads that nothing was charged, its bag is back with its code, and no invoice stands unpaid.
+    Write down what QuickBooks answered (the order's rows in the audit log). Read the items again: **Discount codes** says
+    codes don't work, and the bag has no field for one. **If not:** note the invoice's total and the words shown.
+
+**Shipping through QuickBooks**, still in the sandbox, for a club that will ship orders. In part 2's check, the row
+"Making a shipped store order's invoice" must be as expected first; it says the total before tax and the tax.
+
+18. **Ship an order and pay for it.** In QuickBooks, add a service named Shipping and set up sales tax for the company's
+    state. On Store items press **Read items from QuickBooks**. On Store settings, under Shipping, choose it as the
+    **QuickBooks product**, set 8.00 and 3.00, tick **Families can have orders shipped** and **Save shipping**. Mark a
+    taxable item **Can ship**. As a guardian of a linked family, choose **Ship it**, type an address in the same state,
+    and pay; then receive the payment in full on that invoice.
+    **Pass:** the invoice has the item, then a last line "Shipping" at $8.00; its total before tax is the order's; its
+    ship-to is the address typed, with no name; the customer's own shipping address in QuickBooks is as it was; the
+    order's page got its Pay button; and the order reads **Paid** and is in **To ship** within 15 minutes. **If not:**
+    if the bag came back instead, look for `quickbooks.store_invoice.wrong_total` in the audit log: it has both totals.
+19. **Ship the same order to two addresses with different tax rates**, one in another city of the same state and one out
+    of state.
+    **Pass:** note each invoice's sales tax. If they differ as the rates do, the address is doing its work. If they are
+    the same, or both $0.00 with sales tax on, **note it**: the address may not be needed, or QuickBooks may want each
+    line marked taxable.
+20. **Set the Shipping product taxable, then not**, in QuickBooks, and ship an order each way to the same address.
+    **Pass:** the tax on the first includes the shipping, and on the second it doesn't. **If not:** note both amounts.
+21. **Ship an order with a discount code**, to an address with sales tax: put the code of check 17 in the bag, then
+    **Ship it**, and pay. **Pass:** one invoice, with the items at full price, "Shipping" and one discount line; its
+    total before tax is the order's; and it reads **Paid** once paid. Write down the tax, and which of the three it is
+    on. **If not:** note the invoice's lines, its total and its tax.
+
+**Billing families**, for any club whose books are in QuickBooks, whether it has a store or not. Connected to an Intuit
+sandbox company, before anyone is billed in the club's own books:
+
+22. **Run the check.** Run check 1 of [part 2](#2-check-the-portals-requests-in-the-intuit-sandbox).
+    **Pass:** its row "Making a bill's invoice" is as expected: the invoice came back with the customer, both dates, the
+    amount and the note the portal sent, it isn't marked to be emailed, and it has a Pay link if the check's other
+    invoice with an address had one. **If not:** send a picture of the row to whoever maintains the portal, and bill
+    nobody. A due date that came back changed usually means the customer's own terms replaced it.
+23. **Bill one family whose email you read.** In QuickBooks, open Account Settings, Sales, and look for "Automatically
+    send imported invoices": while it is on, QuickBooks emails every invoice the portal makes, whatever the portal asks.
+    Turn it off unless the club wants those emails. Then give a test family's customer an address you read, and on a
+    payment asked of that family press **Bill families**, **Check who to bill**, tick that family alone and bill it.
+    **Pass:** within a few minutes QuickBooks has one invoice on that customer, with the amount and due date you gave;
+    the family's Payments shows it with **Pay**, which offers a bank payment; and by the next day no email about it has
+    come. Check who to bill again: the family has its invoice and can't be ticked. **If not:** note which part, and keep
+    any email that came.
+
 **The booster table**, for the portal's own store with no accounting:
 
-17. **Sell one by hand.** Choose **The portal's store** and **Use the portal's store**, then on Store items **Add an
+24. **Sell one by hand.** Choose **The portal's store** and **Use the portal's store**, then on Store items **Add an
     item** with a photo from a phone and a count of 2, and show it. As a test guardian, **Order now, pay at the booster
     table**, twice. On Store orders, under **Waiting for payment**, **Mark paid** the first with a note for staff, and
     **Cancel this order** on the second.
     **Pass:** the photo is the right way up; the first order reads ready to pick up and the second that nothing was
     charged; the note is nowhere in the family's pages; and one is left. **If not:** note which part was wrong.
-18. **Hand it out from a phone.** At the table, mark the paid order picked up from Store orders on a phone, then **Undo
+25. **Hand it out from a phone.** At the table, mark the paid order picked up from Store orders on a phone, then **Undo
     picked up**.
     **Pass:** both take a press or two, and the family's page follows. **If not:** write where it was awkward in
     `docs/ui-backlog.md`.
@@ -1095,59 +1152,59 @@ Then, for every club with its store in Stripe:
 **Dues on Square**, in Square's sandbox, with no accounting system on and payments tracked by hand. Ask two test families
 for two payments with amounts:
 
-19. **Connect it and pay two at once.** In **Settings, Integrations**, under "Can families pay online?", choose
+26. **Connect it and pay two at once.** In **Settings, Integrations**, under "Can families pay online?", choose
     **Square**. On Square settings choose **Square's sandbox**, save, and **Connect Square** through Boosters Rocket. In
     Square, add a sales tax set to apply to custom amounts too. As a test guardian, open **Pay your dues**, tick both
     lines and pay with a Square test card.
     **Pass:** Square's page has a line for each, with a first name and no family name; its total is the portal's, with no
     tax, tip, coupon or reward asked for; it brings you back, and the payment reads as in within 15 minutes. The other
     family's Pay your dues hasn't changed. **If not:** press **Check again**, and note the words and Health's Square line.
-20. **Pay a part, and refund.** As the other family, pay part of one line, then two lines in one payment. In Square,
-    refund the payment of check 19 in full, exactly half of the part payment, and part of the payment of two lines.
+27. **Pay a part, and refund.** As the other family, pay part of one line, then two lines in one payment. In Square,
+    refund the payment of check 26 in full, exactly half of the part payment, and part of the payment of two lines.
     **Pass:** the part leaves the rest owed; within 15 minutes the full refund makes both its lines owed again, half the part
     payment is owed again and no more, and the refund on two lines is on **Dues payments** under what needs a look,
     asking what it was for, with the right two amounts.
     **If not:** note the amounts on Dues payments and in Square. Half refunded must never read as all of it.
-21. **Cancel one, decline one, and leave one.** Start a payment, copy Square's page address, and press **Cancel this
+28. **Cancel one, decline one, and leave one.** Start a payment, copy Square's page address, and press **Cancel this
     payment**. Start another, try a test card that is declined three times, then cancel it too. Start a third and leave it.
     **Pass:** the first two close with nothing charged and their old pages take no payment; the third closes after a
     day. **If not:** note which stayed open, and what its Square page says.
-22. **Pay with a fee.** Set an **Online payment fee**, and pay one line.
+29. **Pay with a fee.** Set an **Online payment fee**, and pay one line.
     **Pass:** Square's page and the portal both show the fee as its own line, and the line reads paid for its own amount.
     Then take the fee off, and disconnect the sandbox before families pay. **If not:** note both totals.
 
 **Dues on Stripe**, in test mode, only for a club with no accounting system whose families will pay their dues online.
-Checks 23 to 30 are needed whether or not the club has a store. In Stripe's Dashboard, stay in the same test mode all the
+Checks 30 to 37 are needed whether or not the club has a store. In Stripe's Dashboard, stay in the same test mode all the
 way. Give a test season one payment requirement for each student, of $150.00, and one for the family, of $100.00.
 
-23. **Choose Stripe.** In **Settings, Integrations**, choose **Track payments by hand**, **Stripe** and a fee of 4.00,
+30. **Choose Stripe.** In **Settings, Integrations**, choose **Track payments by hand**, **Stripe** and a fee of 4.00,
     tick the box and press **Save how families pay**. Then connect a test key, as in check 5.
     **Pass:** the page says Stripe is connected and **Test mode**. With the store elsewhere, Store items gains nothing.
     **If not:** note the words shown.
-24. **Pay for two things.** As a test guardian, press **Pay your dues** on Home, tick both, and pay with the card
+31. **Pay for two things.** As a test guardian, press **Pay your dues** on Home, tick both, and pay with the card
     4242 4242 4242 4242.
     **Pass:** Stripe's page shows three lines, the third **Online payment fee**, in US dollars, with the portal's total.
     It brings you back to "Your payment of $254.00 is in." One email comes, to that guardian alone. In Stripe, no family
     name or email the portal sent is on the payment, and the product catalog has nothing new. **If not:** press **Check
     again**, and note what each page says.
-25. **Look for your currency choice.** In Stripe's settings, see whether Adaptive Pricing is on, and leave it as it is.
-    **Pass:** the payment of check 24 reads $254.00 USD in Stripe. **If not:** note the currency and amount.
-26. **Pay from a bank.** Turn on bank debits (ACH) in Stripe's payment methods, and as the other family's guardian tick
+32. **Look for your currency choice.** In Stripe's settings, see whether Adaptive Pricing is on, and leave it as it is.
+    **Pass:** the payment of check 31 reads $254.00 USD in Stripe. **If not:** note the currency and amount.
+33. **Pay from a bank.** Turn on bank debits (ACH) in Stripe's payment methods, and as the other family's guardian tick
     the $150.00 one alone and pay with Stripe's test bank that succeeds.
     **Pass:** the payment reads "on its way" and can't be cancelled, then reads that it is in. **If not:** note what
     Stripe shows for it.
-27. **Have a bank payment fail.** The same guardian ticks the $100.00 one and pays with Stripe's test bank that
+34. **Have a bank payment fail.** The same guardian ticks the $100.00 one and pays with Stripe's test bank that
     fails.
     **Pass:** the payment says nothing was charged, and the same thing can be paid again. **If not:** note both.
-28. **Refund a part.** In Stripe, refund $50.00 of check 24's payment.
+35. **Refund a part.** In Stripe, refund $50.00 of check 31's payment.
     **Pass:** within 15 minutes, **Dues payments** lists it under **Needs a look**, asking what it was for. **If not:**
     note the payment's words there.
-29. **Refund the rest.** In Stripe, refund what is left of it.
+36. **Refund the rest.** In Stripe, refund what is left of it.
     **Pass:** its page says the club refunded it, and both amounts are owed again. **If not:** note which isn't.
-30. **Cancel one.** Start another payment, keep Stripe's page open in a tab, come back and press **Cancel this payment**.
+37. **Cancel one.** Start another payment, keep Stripe's page open in a tab, come back and press **Cancel this payment**.
     **Pass:** the portal says nothing was charged, and Stripe's old tab takes no payment. Leave one
     more alone for a day: it closes by itself, with nothing charged. **If not:** note which.
-    With a restricted key (`rk_test_`), do checks 23, 24, 28 and 30 again: note any permission Stripe says is missing.
+    With a restricted key (`rk_test_`), do checks 30, 31, 35 and 37 again: note any permission Stripe says is missing.
     Then disconnect, and connect the club's live key before families pay.
 
 ## Results

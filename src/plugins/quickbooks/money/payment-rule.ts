@@ -17,10 +17,11 @@ export { NO_INVOICE_YET };
 
 /**
  * The invoices that count toward a payment met by `itemQboId`: those carrying it, and with `countFrom` (YYYY-MM-DD)
- * only those dated that day or later. An invoice with no date counts: nothing says it is an old one.
+ * only those dated that day or later. An invoice with no date counts: nothing says it is an old one. One the portal made
+ * for this payment (`made`, by its id: ../bills/made-invoices.ts) always counts, whatever its date or its lines say.
  */
-export const countingInvoices = (itemQboId: string, countFrom: string | null, invoices: readonly StoredInvoice[]): StoredInvoice[] =>
-  invoices.filter((i) => i.itemQboIds?.includes(itemQboId) && (countFrom === null || i.date === null || i.date >= countFrom));
+export const countingInvoices = (itemQboId: string, countFrom: string | null, invoices: readonly StoredInvoice[], made?: ReadonlySet<string>): StoredInvoice[] =>
+  invoices.filter((i) => made?.has(i.qboId) || (i.itemQboIds?.includes(itemQboId) && (countFrom === null || i.date === null || i.date >= countFrom)));
 
 /**
  * How a payment requirement for `itemQboId` stands, given the invoices that are this family's or this student's.
@@ -29,9 +30,9 @@ export const countingInvoices = (itemQboId: string, countFrom: string | null, in
  * paid. A credit the family holds that hasn't been applied pays nothing: the invoice is still open in QuickBooks.
  * With `amount` false the words leave out how much is left to pay.
  */
-export function paymentStanding(itemQboId: string | null, invoices: readonly StoredInvoice[] | undefined, { amount = true, countFrom = null }: { amount?: boolean; countFrom?: string | null } = {}): Standing {
+export function paymentStanding(itemQboId: string | null, invoices: readonly StoredInvoice[] | undefined, { amount = true, countFrom = null, made }: { amount?: boolean; countFrom?: string | null; made?: ReadonlySet<string> } = {}): Standing {
   if (itemQboId === null || invoices === undefined) return NO_INVOICE_YET;
-  const carrying = countingInvoices(itemQboId, countFrom, invoices);
+  const carrying = countingInvoices(itemQboId, countFrom, invoices, made);
   if (carrying.length === 0) return NO_INVOICE_YET;
   const open = carrying.filter((i) => i.balanceCents > 0);
   if (open.length === 0) return PAID;

@@ -19,7 +19,7 @@ in", as the sign-in release built them; and, for how the portal connects to Quic
 for accounting as a plugin, `docs/superpowers/specs/2026-11-28-accounting-plugin-design.md` (rows A.1 to A.30); and,
 for the club store, `docs/superpowers/specs/2026-11-29-store-plugin-design.md` (the S rows), with its sales tax as
 `docs/superpowers/specs/2026-12-22-store-sales-tax-design.md` has it and its shipping as
-`docs/superpowers/specs/2026-12-22-store-shipping-design.md` has it (slices H1 to H3); for forms signed in
+`docs/superpowers/specs/2026-12-22-store-shipping-design.md` has it (slices H1 to H4); for forms signed in
 the portal, `docs/superpowers/specs/2026-12-21-signing-design.md` (rows F.1 to F.10); and, for students' health details,
 `docs/superpowers/specs/2026-12-21-health-details-design.md` (the H rows); and, for staff who sign in with a passkey or a
 password the portal keeps, `docs/superpowers/specs/2026-12-21-staff-portal-sign-in-design.md` (the SP rows).
@@ -50,7 +50,7 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: signing in | 40 | 0 | 0 | 0 | 4 |
 | Staff sign in with a passkey, or a password and an app | 16 | 0 | 0 | 1 | 2 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
-| The club store | 87 | 3 | 0 | 3 | 5 |
+| The club store | 94 | 3 | 0 | 3 | 5 |
 | Students' health details | 9 | 0 | 0 | 0 | 0 |
 | Outside calendars | 26 | 0 | 0 | 0 | 0 |
 | Signing in the portal | 10 | 0 | 0 | 0 | 0 |
@@ -65,13 +65,14 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Scheduled messages | 10 | 0 | 0 | 0 | 0 |
 | Finding, pinning and stopping messages | 10 | 0 | 0 | 0 | 0 |
 | Fundraising credit | 19 | 0 | 0 | 0 | 0 |
-| **All** | **535** | **6** | **1** | **23** | **14** |
+| Billing families in QuickBooks | 14 | 0 | 2 | 0 | 1 |
+| **All** | **556** | **6** | **3** | **23** | **15** |
 
-Nothing the v1 spec asks for is missing outright. One of lending's rows is, which waits for Bill this family (LI.36). The four owner checks of
+Nothing the v1 spec asks for is missing outright. One of lending's rows is, which waits for Bill this family (LI.36), and two of billing's, its slices B3 and B4 (BF.16 and BF.17). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; staff portal sign-in's two, only on
 real devices and in a real mailbox; the store's five and the one of online dues, only at Square,
 Stripe and Intuit; the one of notifications, only on real phones;
-and the one of lending, by a person at a door with a phone and a list. The partly built rows, and what each lacks, are listed at the foot
+the one of lending, by a person at a door with a phone and a list; and the one of billing, only in an Intuit sandbox company. The partly built rows, and what each lacks, are listed at the foot
 of this page with a rough size; the changes the step made are under "Fixed in this step", and the roadmap's Known gaps
 are checked one by one after that.
 
@@ -637,7 +638,7 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.56 | Against the Intuit sandbox: an invoice with a Pay link, paid there and read paid; voided after 7 days; an item made there with its account and tax (6, P3 and Q1) | Owner check | The check of the portal's requests makes a store order's invoice ("Making a store order's invoice"), but no item; `docs/runbooks/before-the-first-family.md`, part 9, checks 13 to 16 |
 | S.57 | Staff cancel an order QuickBooks holds no invoice for, asked first, and its stock returns (issue #188) | Built | `src/plugins/quickbooks/store/close.ts`; `store-quickbooks-close.test.ts` "is cancelled with its stock given back, audited…", "is kept when QuickBooks holds the invoice again…", "is kept while QuickBooks can't be asked…", "is kept when QuickBooks made it after all…", and never closed on a guess once the clean-up has run (issue #477), "still waits after the clean-up, 31 days on…" |
 | S.60 | Change an item's name, price, description or sales tax in QuickBooks, never over a change made there since; the store follows QuickBooks' answer (`2026-12-22-quickbooks-item-changes-design.md`, slice I1) | Built, not yet tried on a real QuickBooks company | `src/plugins/quickbooks/store/item-change.ts`; `store-item-change.test.ts`; the owner check is `docs/runbooks/before-the-first-family.md`, part 9, check 14 |
-| S.61 | Retire QuickBooks items from Store items, never one on an unpaid order, in a group, or still counted; list them under Retired items; bring one back as the same row, hidden (the same spec, slice I2) | Built, not yet tried on a real QuickBooks company | `src/plugins/quickbooks/store/item-retire.ts`; `store-item-retire.test.ts`; the owner check is `docs/runbooks/before-the-first-family.md`, part 9, check 14 |
+| S.67 | Retire QuickBooks items from Store items, never one on an unpaid order, in a group, or still counted; list them under Retired items; bring one back as the same row, hidden (the same spec, slice I2) | Built, not yet tried on a real QuickBooks company | `src/plugins/quickbooks/store/item-retire.ts`; `store-item-retire.test.ts`; the owner check is `docs/runbooks/before-the-first-family.md`, part 9, check 14 |
 
 ### Its move into QuickBooks
 
@@ -655,8 +656,8 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 
 ### Discount codes
 
-`docs/superpowers/specs/2026-12-22-store-discount-codes-design.md`, its slices C1 and C2. Slices C3 (QuickBooks) and C4
-(the public shop) have no rows yet.
+`docs/superpowers/specs/2026-12-22-store-discount-codes-design.md`, its slices C1, C2 and C3. Slice C4 (the public shop) has no
+rows yet.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
@@ -664,17 +665,22 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.63 | A family's code comes off its bag, its order and what staff take at the table; one left with nothing to pay is ready at once (2, 4, 6) | Built | `discountOf()`; `tests/unit/store-rules.test.ts`; `store-codes.test.ts` "takes its money off the bag…", "makes an order with nothing left to pay…" |
 | S.64 | Uses are counted from the orders: two families can't both take the last, and an order closed unpaid gives its use back (4) | Built | `discountFor()`; `store-codes.test.ts` "two families can't both take the last one…", "an order closed unpaid gives its use back…" |
 | S.65 | Nobody pays a total they weren't shown; one answer for every code that doesn't work, with tries limited; no family sees another's code (7) | Built | `store-codes.test.ts` "is refused at checkout when it ended…", "gives every code that doesn't work the one answer…", "limits a person's tries…", "is never seen by a family…"; `parent-isolation.test.ts` |
-| S.66 | A store in QuickBooks, or the portal's with QuickBooks on, shows no field and no Discount codes page until C3 (9) | Built | `codesOffered()`; `store-codes.test.ts` "shows no code anywhere with the store in QuickBooks", "has no Discount codes page or menu entry…" |
+| S.66 | A store that can't take codes shows no field and no Discount codes page (9) | Built | `codesStanding()`; `store-codes.test.ts` "one that can't take codes…" |
 | S.88 | With the store in Stripe or Square a family's code comes off its payment page, for everything or for chosen items, to the cent, and the order reads paid at the lower total (6, C2) | Built, not yet tried at either | `splitDiscount()`, `src/plugins/stripe/coupon.ts`, `src/plugins/square/discount.ts`; `store-codes-services.test.ts` "takes a code for everything…", "takes an uneven percentage…" |
 | S.89 | A payment page that didn't take off just the code's cents is closed and never used, nor is one made at full price; the bag, its code and its use come back (6) | Built | `store-codes-services.test.ts` "refuses a page that took off…", "makes no page, never one at full price…", "holds a code's last use…" |
 | S.90 | The service is told the code's word, its items and its cents alone; its own coupons, promotion codes and rewards stay off (1, 6) | Built | `store-codes-services.test.ts` "tells the service the code's word…", "puts the code's cents on the lines…"; `square.test.ts` "makes one payment link…" |
 | S.91 | A free order asks the service nothing; one of a size Square counts is refused, as Square would never hear of the pieces (4, 6) | Built | `store-codes-services.test.ts` "places a free order…", "refuses a free order of a size Square counts…" |
 | S.92 | Against Square's sandbox and Stripe's test mode: a code for everything and one for a chosen item, each paid at the lower total (6, C2) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 3 and 7; the slice merges only once both are recorded |
+| S.68 | A code comes off an order paid through QuickBooks: its lines at full price and one discount line, the same at every try, one invoice (5, slice C3) | Built, not yet tried on a real QuickBooks company | `INVOICE_WRITES.storeCreate`; `store-quickbooks-codes.test.ts` "has its lines at full price…", "sends the same discount with the same ID…"; the owner check is `docs/runbooks/before-the-first-family.md`, part 9, checks 17 and 21 |
+| S.69 | A family is never given a Pay button for an invoice whose total before tax isn't its order's: it is voided and the bag given back with its code, or flagged if paid (5) | Built | `billsTheOrder()` (`src/plugins/quickbooks/store/total.ts`); `store-quickbooks-codes.test.ts` "an invoice that comes to another total"; `store-quickbooks-totals.test.ts` |
+| S.101 | While QuickBooks doesn't allow discounts, or hasn't said, no code is taken and Discount codes says why (5, 9) | Built | `discountsNow()`; `store-quickbooks-codes.test.ts` "while QuickBooks doesn't allow discounts…" |
+| S.102 | A free order through QuickBooks has no invoice, and is refused for a size QuickBooks counts (6) | Built | `checkoutBag()`; `store-quickbooks-codes.test.ts` "a code that covers everything" |
 
 ### Shipping
 
-`docs/superpowers/specs/2026-12-22-store-shipping-design.md`, its slices H1 (issue #354), H2 (issue #407) and H3
-(issue #465). In S.70 to S.87 a test plugin pays; S.93 to S.97, S.99 and S.100 are Stripe and Square, against stand-ins. QuickBooks (H4) has no rows yet.
+`docs/superpowers/specs/2026-12-22-store-shipping-design.md`, its slices H1 (issue #354), H2 (issue #407), H3 (issue #465) and
+H4 (issue #469). In S.70 to S.87 a test plugin pays; S.93 to S.97, S.99 and S.100 are Stripe and Square, against stand-ins, and
+S.103 to S.105 QuickBooks.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
@@ -698,6 +704,9 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.97 | Disconnecting works while paid orders wait to be sent, and a refund is seen once the same account is connected again; a refused key is still a failure | Built | `stripeStates()`, `squareOrderStates()`; `store-stripe.test.ts` "lets Stripe be disconnected while a paid order waits…", "still fails when Stripe refuses the key…"; `square.test.ts` "lets Square be disconnected…" |
 | S.99 | With Stripe Tax on, a shipped order is taxed by the parcel's address: Stripe is given a customer with its name and address, for that order alone, or there is no payment page; Square and every other order give none (6) | Built; owner check: a taxed order shipped in Stripe's test mode (part 9, checks 9 to 11) | `makeParcelCustomer()` (`src/plugins/stripe/customer.ts`), `taxesByAddress` (`src/plugins/types.ts`), `payingOn()`; `store-codes-shipping-tax.test.ts` "makes one customer with the parcel's name…", "makes none to pick up…", "makes no page, never one taxed by the card's address…", "only Stripe asks for a shipped order's address…" |
 | S.100 | A code, shipping and sales tax on one order, in every pairing: charged to the cent, paid only in full, and refused when any part is wrong though the total is right (6; the discount codes spec, 6; the sales tax spec, 4) | Built; owner check: part 9, checks 3, 7 and 9 | `subtotalDue()`, `cameOff()`, `shippingAsAsked()`, `cameOffAsAsked()`; `store-codes-shipping-tax.test.ts` "charges $code, $how, tax $tax…", "closes a page with %s…", "ships on Square an order whose items a code made free…" |
+| S.103 | With a store paid through QuickBooks, staff choose the product shipping is billed as, and shipping can't be on without it (3) | Built | `store.shippingProduct`, `shipping-product.ts`, `saveShipping()`; `store-quickbooks-shipping.test.ts` "is needed to turn shipping on…", "gone from the list…", "is named among what the product is used for…" |
+| S.104 | A shipped order's QuickBooks invoice has shipping as its last line and where it goes; an order to pick up is billed as before (6) | Built, not yet tried in a real company (#181) | `beginStoreCheckout()`, `INVOICE_WRITES.storeCreate`; `store-quickbooks-shipping.test.ts` "has the bag's lines, then shipping…", "of an order to pick up is what it was…" |
+| S.105 | A shipped order's invoice whose total before tax isn't the order's is never payable: it is voided, or the treasurer's once anything is paid on it (6) | Built, not yet tried in a real company (#181) | The same check as S.69, `askVoid()`, `unpayableStoreInvoices()`; `store-quickbooks-shipping.test.ts` "made without its shipping line…", "wrong and paid meanwhile…"; `store-quickbooks-totals.test.ts` |
 
 ## Students' health details
 
@@ -1046,6 +1055,31 @@ credit memos in QuickBooks, is not built. Tests are in `tests/integration/fundra
 | FC.18 | Which way a fundraiser was given is kept with it, and the setting changes nothing already given (4) | Built | `givenAs()`; B "the two ways, on one fundraiser", "changes nothing already given" |
 | FC.19 | Parents read the same words in both settings (3) | Built | B "is the same in both settings for the same balance…" |
 
+## Billing families in QuickBooks
+
+`docs/superpowers/specs/2026-12-21-bill-families-design.md`, its slice B2 (issue #468); slice B1 is row 10.2.2. Tests are in
+`tests/integration/bills.test.ts` (B) or `tests/integration/bills-queue.test.ts` (Q).
+
+| # | Requirement | State | Proof |
+|---|---|---|---|
+| BF.1 | Paid by's Bill families opens two steps, for `Finance.Invoices.ReadWrite` alone, while QuickBooks is on (2, 6) | Built | `src/app/staff/(app)/bills/[requirementId]/page.tsx`; B "open only for someone who may bill families…"; `plugin-off.test.ts` |
+| BF.2 | The check reads QuickBooks then, several customers a request, and bills nobody when any of it fails (4) | Built | `bills/check.ts`; B "reads several customers a request…", "bills nobody when any part of the read fails…" |
+| BF.3 | Anyone with an invoice that counts isn't billed: made by hand or by the portal, open or paid, however long ago (4) | Built | `stopping()`; B "doesn't bill a family that paid 13 months ago…", "is stopped by an invoice staff made…", "is stopped by the portal's own invoice…" |
+| BF.4 | A payment with no Count invoices from is asked for one first; only someone who may change the season sets it (4) | Built | B "saves a new day to count from only for someone…", "refuses an amount, a due date…" |
+| BF.5 | The press takes ids alone, judges everything again, and saves every bill, its queued write and its audit row together, or none (5, 6) | Built | `bills/press.ts`; B "saves a bill, its queued invoice and an audit row…", "refuses a forged id…", "refuses in words when the payment has changed…" |
+| BF.6 | A check over 15 minutes old is made again before anyone is billed (4) | Built | B "reads QuickBooks again before it saves…" |
+| BF.7 | Two presses at once make one invoice (4) | Built | `qbo_bill_family_live_uq`, `qbo_bill_student_live_uq`; B "leaves one bill and one queue item a family…" |
+| BF.8 | A lost answer makes one invoice (4) | Built | `sendBill()`; Q "makes one invoice when the answer is lost…", "makes one invoice when the worker stopped after the mark…", "makes one invoice from Try again now…" |
+| BF.9 | The invoice: one line, the due date, the bill's note, an address for the Pay link, nothing emailed (5) | Owner check | `qboCreateBillInvoice()`; Q "sends one line of the product…"; `quickbooks-check.test.ts`; the owner's runbook, part 9, checks 16 and 17 |
+| BF.10 | Bills take only the places other writes leave (5) | Built | `dueNow()`; Q "lets every other change go first…" |
+| BF.11 | One refused says why and the others go on; while QuickBooks is down they wait; one that no longer fits isn't sent (7) | Built | Q "marks only the row QuickBooks refuses…", "sends nothing for a bill that no longer fits…" |
+| BF.12 | A stuck bill is on Reconciliation with its presses for who may bill (7) | Built | Q "shows on Reconciliation with its presses…", "gives a treasurer's press nothing but bills" |
+| BF.13 | The product can't change, nor QuickBooks be turned off or switched, under a bill; a change of company ends them (5, 7) | Built | Q "keeps the payment's product while a bill stands…", "refuses to turn QuickBooks off…", "ends every live bill at a change of company…" |
+| BF.14 | Waiving someone billed says the invoice stays in QuickBooks (7) | Built | `bills/waive-notes.ts`; Q "says on the waive form…" |
+| BF.15 | Parents read the invoice as any other, and nothing of the bill (3, 6) | Built | Q "shows the family what it owes…"; `parent-isolation.test.ts` |
+| BF.16 | Void this bill, a bill's own lines on Reconciliation, and the staff home's line (2, 7) | Missing | Slice B3 |
+| BF.17 | Bill this family (2) | Missing | Slice B4 |
+
 ## What is partly built or missing, and what it would take
 
 | Row | What is missing | Rough size | It would touch |
@@ -1054,6 +1088,7 @@ credit memos in QuickBooks, is not built. Tests are in `tests/integration/fundra
 | 14.6 | Both databases of a full installation restored once (one backup has been restored into a scratch database) | An hour of the owner's | The owner's runbook, part 4 item 18, and its Results table |
 | S.13 | A photo from Stripe, copied into the portal as Square's is | An hour or two, once a test-mode answer shows the host Stripe serves an uploaded product image from | `src/plugins/stripe/catalog.ts`, `plugin.ts` |
 | S.15, S.18 | A test for Move up and Move down, and for the staff home's line | An hour or two | `tests/integration/store.test.ts`, `staff-home.test.ts` |
+| BF.16, BF.17 | Void this bill, with its lines on Reconciliation and the staff home, and Bill this family | Two slices, B3 and B4 | `src/plugins/quickbooks/bills/` |
 
 ## Fixed in this step
 

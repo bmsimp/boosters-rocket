@@ -252,6 +252,8 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/store/receipt-mail", names: "all", why: "a buyer's receipt: the name and address of anyone who bought in the public shop, and staff's Send the receipt again (the public shop spec, slice S3)" },
   { module: "@/lib/store/buyers", names: "all", why: "the clean-up's removal of buyers' details, for any order of the public shop" },
   { module: "@/lib/store/public-shop-staff", names: "all", why: "opening and closing the public shop, an Admin's alone (the public shop spec, slice S3)" },
+  { module: "@/lib/store/shipping-off", names: "all", why: "shipping turned off as the store or its books change (the shipping spec, slice H4)" },
+  { module: "@/plugins/quickbooks/store/shipping-product", names: "all", why: "staff choose the QuickBooks product shipping is billed as (the shipping spec, slice H4)" },
   { module: "@/lib/store/shipping-staff", names: "all", why: "whether the club ships store orders, what it charges, and which items can go (the shipping spec, slice H1)" },
   { module: "@/lib/store/sync", names: "all", why: "the copy of a store plugin's whole catalog into the core's tables, for the worker and staff" },
   { module: "@/lib/store/photo-copy", names: "all", why: "the copy of a store plugin's item photos, hidden items' too, for the worker (issue #334)" },
@@ -345,6 +347,13 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/quickbooks/buyouts/daily-check", names: "all", why: "the worker's check of every family's buy-out invoices" },
   { module: "@/plugins/quickbooks/buyouts/setup", names: "all", why: "the staff choice of a requirement's buy-out price and item" },
   { module: "@/plugins/quickbooks/buyouts/moved", names: "all", why: "it is a roster write's: a moved student's buy-outs" },
+  { module: "@/plugins/quickbooks/bills/who", names: "all", why: "everyone a payment is asked of, with their customers and the addresses their invoices would carry (issue #468)" },
+  { module: "@/plugins/quickbooks/bills/check", names: "all", why: "staff's check who to bill: it reads every family's invoices from QuickBooks" },
+  { module: "@/plugins/quickbooks/bills/press", names: "all", why: "staff's Bill: it queues an invoice for any family or student a payment is asked of" },
+  { module: "@/plugins/quickbooks/bills/view", names: "all", why: "the Bill families page: every family's bills and links" },
+  { module: "@/plugins/quickbooks/bills/writes", names: "all", why: "the worker's sends of any family's bill, and what staff do about a stuck one" },
+  { module: "@/plugins/quickbooks/bills/waive-notes", names: "all", why: "the progress page's words on every billed family's invoice" },
+  { module: "@/plugins/quickbooks/bills/company-change", names: "all", why: "the change of company ends every family's bills" },
   { module: "@/lib/staff-home/today", names: "all", why: "the staff home's counts read every family's forms and every shift's sign-ups" },
   { module: "@/plugins/quickbooks/sandbox-check/run", names: "all", why: "the Admin's check of the portal's requests reads every customer and some families' invoices" },
   { module: "@/plugins/quickbooks/sandbox-check/writes", names: "all", why: "the check's writes to QuickBooks, for an Intuit sandbox company only" },
@@ -740,8 +749,17 @@ const PARENT_CODE_ELSEWHERE = [
   "src/plugins/quickbooks/buyouts/standing.ts",
   "src/plugins/quickbooks/buyouts/my-buyouts.ts",
   "src/plugins/quickbooks/buyouts/writes.ts",
+  // Which invoices the portal made for a payment (issue #468): asked about the session's family, it answers ids alone.
+  "src/plugins/quickbooks/bills/made-invoices.ts",
+  "src/plugins/quickbooks/bills/rules.ts",
   // The portal store's QuickBooks checkout (the store spec, slice P3): reached by the parent's checkout and Check again.
   "src/plugins/quickbooks/store/writes.ts",
+  // Whether QuickBooks allows discounts, as last read, for the discount code in a family's bag (issue #467): one setting, no family.
+  "src/plugins/quickbooks/store/discounts.ts",
+  // The product shipping is billed as and an order's ship-to, for its invoice (the shipping spec, slice H4).
+  "src/plugins/quickbooks/store/shipping.ts",
+  // Whether a store invoice comes to its order's total, and which of one family's Payments offers no way to pay (issues #467 and #469).
+  "src/plugins/quickbooks/store/total.ts",
   "src/plugins/quickbooks/store/counts.ts",
   "src/app/components/parent-frame.tsx",
   "src/app/not-found.tsx",

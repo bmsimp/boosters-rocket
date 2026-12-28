@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, onTestFinished } from "vitest";
 import { asc, eq } from "drizzle-orm";
 import { asParent, asStaff, pageOutcome, renderPage, signedOut } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
+import { INSTALLED } from "@/plugins/index";
 import { AccessDenied } from "@/lib/guards";
 import { auditLog, role, roleAssignment, roleRule, setting, storeBagCode, storeCode, storeItem, storeOption, storeOrder } from "@/lib/db/schema";
 import { NO_CODE } from "@/lib/store/code-words";
@@ -381,27 +382,29 @@ describe("staff's codes", () => {
 });
 
 describe("a store paid another way", () => {
-  it("shows no code anywhere with the store in QuickBooks", async () => {
-    await seedStoreCode({ words: "HOODIE5" });
-    await db.update(setting).set({ value: ["quickbooks"] }).where(eq(setting.key, "plugins.on"));
-    await seedStoreWhere("quickbooks");
-    const mug = await seedStoreItem({ name: "Band mug", source: "quickbooks", options: [{ name: "One size", priceCents: 1200 }] });
-    await inBag(a, mug);
-    expect((await type(a, "HOODIE5")).ok).toBe(false);
-    expect(await bagOf(a)).toMatchObject({ discount: null, takesCode: false, stopped: null, totalCents: 1200 });
-    asStaff(keeper);
-    expect((await renderPage(StaffLayout)).includes("/staff/store/codes")).toBe(false);
-    expect(await pageOutcome(DiscountCodesPage)).toEqual({ notFound: true });
-  });
-
-  it("has no Discount codes page or menu entry, no field, and no discount, and a code can't be made", async () => {
+  /** Every installed store takes codes, so one that can't is a real one with the word taken from it. */
+  const noCodes = (key: string) => {
+    const checkout = INSTALLED.find((p) => p.key === key)!.slots["store.checkout"]! as { takesCodes?: true };
+    const had = checkout.takesCodes;
+    delete checkout.takesCodes;
+    onTestFinished(() => { checkout.takesCodes = had; });
+  };
+  it.each(["square", "stripe"])("one that can't take codes (%s without its word for it): no Discount codes page or menu entry, no field, and no discount, and a code can't be made", async (where) => {
+    noCodes(where);
     const entry = async () => (await renderPage(StaffLayout)).includes("/staff/store/codes");
     await seedStoreCode({ words: "HOODIE5" });
     await inBag(a, hoodie);
     await type(a, "HOODIE5");
     asStaff(keeper);
     expect(await entry()).toBe(true);
-    await db.insert(setting).values({ key: "plugins.on", value: ["quickbooks"] }).onConflictDoUpdate({ target: setting.key, set: { value: ["quickbooks"] } });
+    // The store there, or the portal's again. Its catalog has the same item, so the bag's line stands and only the code is in question.
+    const store = async (at: string) => {
+      const on = at === "portal" ? [] : [at];
+      await db.insert(setting).values({ key: "plugins.on", value: on }).onConflictDoUpdate({ target: setting.key, set: { value: on } });
+      await seedStoreWhere(at);
+      await db.update(storeItem).set({ source: at, sourceId: at === "portal" ? null : "ITEM1" }).where(eq(storeItem.id, hoodie.itemId));
+    };
+    await store(where);
     expect(await entry()).toBe(false);
     expect(await pageOutcome(DiscountCodesPage)).toEqual({ notFound: true });
     expect(await makeCodeAction(fields({ words: "NEW" }))).toEqual({ ok: false, errors: ["The club's store doesn't take discount codes now. Reload the page."] });
@@ -409,9 +412,9 @@ describe("a store paid another way", () => {
     expect(await bagOf(a)).toMatchObject({ discount: null, takesCode: false, stopped: null, totalCents: 3800 });
     expect((await putCodeInBagAction("HOODIE5")).ok).toBe(false);
     // The code still lies with the bag, and a checkout takes nothing off for it.
-    await db.update(setting).set({ value: [] }).where(eq(setting.key, "plugins.on"));
+    await store("portal");
     const seen = (await bagOf(a)).stamp;
-    await db.update(setting).set({ value: ["quickbooks"] }).where(eq(setting.key, "plugins.on"));
+    await store(where);
     expect(await checkoutAction(seen)).toMatchObject({ ok: false });
     expect(await db.select().from(storeOrder)).toEqual([]);
   });

@@ -350,8 +350,8 @@ describe("staff", () => {
     expect(page.html).toContain("Flat amount an order");
   });
 
-  it("can't turn it on, nor see its settings, with QuickBooks or the booster table; Stripe and Square can", async () => {
-    expect(INSTALLED.filter((p) => p.key !== "teststore" && p.slots["store.checkout"]?.ships).map((p) => p.key).sort()).toEqual(["square", "stripe"]);
+  it("can't turn it on, nor see its settings, with a store that can't charge for it, nor with the booster table; the three installed can", async () => {
+    expect(INSTALLED.filter((p) => p.key !== "teststore" && p.slots["store.checkout"]?.ships).map((p) => p.key).sort()).toEqual(["quickbooks", "square", "stripe"]);
     await seedShipping({ on: false, flatCents: 0, heavyCents: 0 });
     held.store!.ships = false;
     const admin = await seedStaff({ email: "admin@club.org", admin: true });
@@ -391,13 +391,14 @@ describe("shipping beside sales tax", () => {
     expect(taxed.shipping!.line).toBe(taxed.line);
   });
 
-  it("is never offered or checked out with a store that can't charge for it: QuickBooks and the booster table; Stripe and Square can", async () => {
+  it("is never offered or checked out with a store that can't charge for it: the booster table, and QuickBooks with no product to bill it as; Stripe and Square can", async () => {
     await add(a, sticker, 1);
     asParent(a.identity);
     held.store!.ships = false;
     expect((await propsNow()).shipping).toBeNull();
     held.on = false;
-    // The real plugins, as installed.
+    // The real plugins, as installed. QuickBooks can (slice H4), but not with no product chosen to bill it as
+    // (tests/integration/store-quickbooks-shipping.test.ts).
     const offered: Record<string, string> = {};
     const line = [{ itemName: "Window sticker", ships: "yes" as const, quantity: 1 }];
     for (const p of INSTALLED.filter((x) => x.key !== "teststore" && x.slots["store.checkout"])) {
