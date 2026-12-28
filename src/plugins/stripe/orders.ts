@@ -32,11 +32,17 @@ export function standingOf(s: unknown): StoreOrderStanding {
   return { state: refunded ? "refunded" : "paid", paidCents: cents };
 }
 
+/**
+ * Where these Sessions stand. With Stripe not connected it answers nothing, as Square does: a paid order still to be sent
+ * is asked about however old it is, and Disconnect doesn't wait for it. A key Stripe refuses, or one that can't be
+ * opened, throws, so Health says so.
+ */
 export async function stripeStates(refs: readonly string[]): Promise<Map<string, StoreOrderStanding>> {
   const out = new Map<string, StoreOrderStanding>();
   const ids = refs.filter((r) => STRIPE_ID.session.test(r));
   if (ids.length === 0) return out;
-  const { key } = await stripeKey();
+  let key: string;
+  try { key = (await stripeKey()).key; } catch (e) { if (e instanceof StripeError && e.code === "not_connected") return out; throw e; }
   for (let i = 0; i < ids.length; i += AT_ONCE) {
     await Promise.all(ids.slice(i, i + AT_ONCE).map(async (id) => {
       let s: unknown;

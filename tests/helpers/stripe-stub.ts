@@ -21,6 +21,8 @@ export type StubSession = {
   piStatus?: string;
   /** What came off it, in cents, and the coupon that took it. */
   amount_discount?: number; coupon?: string | null;
+  /** Its shipping options, each at its amount in cents; the first is the one chosen, as Stripe's page starts. */
+  shipping?: number[];
   form: Record<string, string>;
 };
 export type StubCoupon = { id: string; amount_off: number; name: string | null; max_redemptions: number | null; times_redeemed: number; products: string[] | null; form: Record<string, string> };
@@ -49,6 +51,8 @@ export type StripeStub = {
   refuseWebhook: boolean;
   /** Answer a Session's create with this subtotal instead of the prices' (a price changed at Stripe meanwhile). */
   subtotalOverride: number | null;
+  /** Answer a Session's create with these shipping options instead of the ones asked for: none, another amount, or one twice. */
+  shippingOverride: number[] | null;
   /** Every request that reached the relay's old Stripe routes (`/v1/stripe/...`), by path: none is ever made. */
   relayCalls: string[];
   /** Pays (or refunds) a Session as Stripe would; a bank debit leaves it complete and unpaid while it clears, or when it fails. */
@@ -73,15 +77,16 @@ function sessionView(s: StubSession, expand: boolean) {
   const { id, status, payment_status, amount_subtotal, amount_total, currency, client_reference_id, url, livemode, refunded, payment_intent } = s;
   return {
     object: "checkout.session", id, status, payment_status, amount_subtotal, amount_total, currency, client_reference_id, url, livemode,
+    shipping_options: (s.shipping ?? []).map((shipping_amount, i) => ({ shipping_amount, shipping_rate: `shr_${id.slice(8)}${i}` })),
     // As the Session's page has it: the subtotal is before discounts, and what came off it is in total_details.
-    total_details: { amount_discount: s.amount_discount ?? 0, amount_shipping: 0, amount_tax: 0 },
+    total_details: { amount_discount: s.amount_discount ?? 0, amount_shipping: s.shipping?.[0] ?? 0, amount_tax: 0 },
     payment_intent: expand && payment_intent ? { id: payment_intent, object: "payment_intent", status: s.piStatus ?? "succeeded", latest_charge: { id: `ch_${payment_intent.slice(3)}`, object: "charge", refunded } } : payment_intent,
   };
 }
 
 export async function startStripeStub(): Promise<StripeStub> {
   const stub = {
-    base: "", calls: [], keys: new Map(), products: [], prices: [], sessions: new Map(), webhooks: new Map(), coupons: new Map(), refuseWebhook: false, subtotalOverride: null,
+    base: "", calls: [], keys: new Map(), products: [], prices: [], sessions: new Map(), webhooks: new Map(), coupons: new Map(), refuseWebhook: false, subtotalOverride: null, shippingOverride: null,
     refuseCoupons: false, refuseDiscounts: null, failCouponDelete: false, discountOverride: null, beforeSession: null,
     relayCalls: [],
   } as unknown as StripeStub;
@@ -149,11 +154,20 @@ export async function startStripeStub(): Promise<StripeStub> {
           subtotal += cost;
           if (coupon && (coupon.products === null || coupon.products.includes(price.product))) eligible += cost;
         }
+        // A rate made with the Session needs its name and its amount, as Stripe's reference for this version has it.
+        const asked: number[] = [];
+        for (let i = 0; Object.keys(form).some((k) => k.startsWith(`shipping_options[${i}]`)); i++) {
+          const at = `shipping_options[${i}][shipping_rate_data]`, cents = form[`${at}[fixed_amount][amount]`];
+          if (!form[`${at}[display_name]`] || !/^\d+$/.test(cents ?? "") || !form[`${at}[fixed_amount][currency]`]) return send(res, 400, refused("Missing required param: shipping_options"));
+          asked.push(Number(cents));
+        }
+        const shipping = stub.shippingOverride ?? asked;
         made++;
         const id = `cs_test_${made}${randomBytes(6).toString("hex")}`;
         const amount = stub.subtotalOverride ?? subtotal;
         const off = stub.discountOverride ?? (coupon ? Math.min(coupon.amount_off, eligible) : 0);
-        const s: StubSession = { id, status: "open", payment_status: "unpaid", amount_subtotal: amount, amount_total: amount - off, amount_discount: off, coupon: coupon?.id ?? null, currency: "usd",
+        // A coupon comes off the items alone, never the shipping.
+        const s: StubSession = { id, status: "open", payment_status: "unpaid", amount_subtotal: amount, amount_total: amount - off + (shipping[0] ?? 0), amount_discount: off, coupon: coupon?.id ?? null, shipping, currency: "usd",
           client_reference_id: form.client_reference_id ?? null, url: `https://checkout.stripe.com/c/pay/${id}`, livemode: acct.livemode, payment_intent: null, refunded: false, form };
         stub.sessions.set(id, s);
         return send(res, 200, sessionView(s, false));
@@ -199,7 +213,7 @@ export async function startStripeStub(): Promise<StripeStub> {
     made = 0;
     stub.calls.length = 0; stub.keys.clear(); stub.products.length = 0; stub.prices.length = 0; stub.sessions.clear(); stub.webhooks.clear();
     stub.coupons.clear(); stub.refuseCoupons = false; stub.refuseDiscounts = null; stub.failCouponDelete = false; stub.discountOverride = null; stub.beforeSession = null;
-    stub.refuseWebhook = false; stub.subtotalOverride = null; stub.relayCalls.length = 0;
+    stub.refuseWebhook = false; stub.subtotalOverride = null; stub.shippingOverride = null; stub.relayCalls.length = 0;
   };
   stub.close = () => new Promise<void>((r) => server.close(() => r()));
   return stub;

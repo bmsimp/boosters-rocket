@@ -12,9 +12,12 @@ vi.mock("@/lib/connect/address", () => ({ connectRelayUrl: () => stubBase.url })
 
 import { asParent, asStaff, pageOutcome, redirectOf, renderPage, signedOut, type Page } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
-import { auditLog, setting, squareConnection, squarePaymentLink, storeItem, storeOption, storeOrder, student } from "@/lib/db/schema";
+import { auditLog, setting, squareConnection, squarePaymentLink, storeItem, storeOption, storeOrder, storeOrderAddress, student } from "@/lib/db/schema";
 import { checkoutBag, addToBag, type Shopper } from "@/lib/store/bag";
-import { myBag } from "@/lib/store/my-store";
+import { myBag, myOrder, myOrderAddress } from "@/lib/store/my-store";
+import { storeOrdersForStaff } from "@/lib/store/staff";
+import { saveShipping } from "@/lib/store/shipping-staff";
+import type { ShipAddress } from "@/lib/store/shipping-rules";
 import { storeWhere } from "@/lib/store/where";
 import { syncCatalog } from "@/lib/store/sync";
 import { readBackOrders } from "@/lib/store/read-back";
@@ -36,8 +39,8 @@ import { resetDb, seedStaff } from "../helpers/db";
 import { seedDuesPayment } from "../helpers/dues";
 import { FAMILY_A, FAMILY_B, seedSignedInParent, type SeededParent } from "../helpers/parent";
 import { seedSeason } from "../helpers/season";
-import { seedBagLine, seedStoreItem } from "../helpers/store";
-import { relayForwardHeaders, seedRelayRegistered, seedSquareConnected, startSquareStub, STUB_MERCHANT, type SquareStub } from "../helpers/square-stub";
+import { seedBagLine, seedShipping, seedStoreItem } from "../helpers/store";
+import { relayForwardHeaders, seedRelayRegistered, seedSquareConnected, startSquareStub, STUB_MERCHANT, stubTax, type SquareStub } from "../helpers/square-stub";
 
 let stub: SquareStub;
 beforeAll(async () => { stub = await startSquareStub(); stubBase.url = stub.base; });
@@ -513,6 +516,197 @@ describe("sales tax (docs/superpowers/specs/2026-12-22-store-sales-tax-design.md
     const html = await orderPage(o.id);
     expect(html).toContain("$53.70");
     expect(html).toContain("Includes $3.75 sales tax.");
+  });
+});
+
+describe("shipping (docs/superpowers/specs/2026-12-22-store-shipping-design.md, slice H3)", () => {
+  const TO: ShipAddress = { name: "Parcel Person", line1: "12 Example Street", line2: "", city: "Springfield", state: "IL", zip: "62701" };
+  const NOT_NOW = { ok: false, errors: ["Square isn't taking orders just now. Try again in a few minutes. Nothing was charged; your bag is as it was."] };
+  const row = async (id: string) => (await db.select().from(storeOrder).where(eq(storeOrder.id, id)))[0]!;
+  const optionOf = async (id: string) => (await db.select().from(storeOption).where(eq(storeOption.sourceId, id)))[0]!.id;
+  const add = async (p: SeededParent, id: string, quantity: number) => seedBagLine({ familyId: p.identity.familyId, optionId: await optionOf(id), quantity, addedBy: p.identity.parentId });
+  const ship = async (p: SeededParent, cents: number, to = TO) => checkoutBag(who(p), (await myBag(p.identity.familyId, await storeWhere())).stampToShip(cents), to);
+  const linkCalls = () => stub.calls.filter((c) => c.path === "/v2/online-checkout/payment-links");
+  const sentOrder = () => (linkCalls().at(-1)!.body as { order: Record<string, unknown> }).order;
+  /** Shipping on at $8.00 and $3.00 a heavy piece: the cap ($15.00) can ship and the shirt ($18.00) is heavy. */
+  async function shipping() {
+    await seedSquareConnected();
+    await syncCatalog(square);
+    await db.update(storeItem).set({ shown: true, ships: "yes" }).where(eq(storeItem.source, "square"));
+    await db.update(storeItem).set({ ships: "heavy" }).where(eq(storeItem.sourceId, "ITEMSHIRT"));
+    await seedShipping({ on: true, flatCents: 800, heavyCents: 300 });
+  }
+  /** One tax of 10% in Square, on every item but those named. */
+  function taxed(percent = "10", ...but: string[]) {
+    stub.objects.push(stubTax("TAXSTATE", percent));
+    for (const o of stub.objects) if (o.type === "ITEM" && !but.includes(String(o.id))) (o.item_data as { tax_ids?: string[] }).tax_ids = ["TAXSTATE"];
+  }
+  async function shipped(p = a, to = TO) {
+    await add(p, "VARCAP", 1);
+    const r = await ship(p, 800, to);
+    if (!r.ok) throw new Error(r.errors.join(" "));
+    return { id: r.orderId, ref: (await row(r.orderId)).providerRef! };
+  }
+  const refusedWhole = async (orders = 1) => {
+    expect((await db.select().from(storeOrder)).map((o) => o.state)).toEqual(Array(orders).fill("cancelled"));
+    expect(await db.select().from(storeOrderAddress)).toEqual([]);
+    expect(await db.select().from(squarePaymentLink)).toEqual([]);
+    expect(stub.links.size).toBe(0);
+    expect((await myBag(a.identity.familyId, await storeWhere())).lines).toHaveLength(1);
+  };
+
+  it("can be turned on, and Store settings says what Square doesn't do, on or off", async () => {
+    await seedSquareConnected();
+    const words = "Square doesn&#x27;t change tax by address. Check with Square before shipping to other states.";
+    asStaff(admin);
+    expect(await renderPage(StoreSettingsPage as Page)).toContain(words);
+    expect(await saveShipping({ on: true, flat: "8", heavy: "3" }, op())).toMatchObject({ ok: true });
+    expect(await renderPage(StoreSettingsPage as Page)).toContain(words);
+  });
+
+  it.each([["light", [["VARCAP", 2]], 3000, 800], ["heavy", [["VARYM", 2]], 3600, 1400], ["mixed", [["VARCAP", 1], ["VARYM", 1]], 3300, 1100]] as const)(
+    "asks Square for the shipping of a %s bag as one charge, and tells it no address", async (_name, pieces, items, cents) => {
+      await shipping();
+      for (const [id, n] of pieces) await add(a, id, n);
+      const r = await ship(a, cents);
+      if (!r.ok) return expect.fail(r.errors.join(" "));
+      expect(sentOrder().service_charges).toEqual([{ uid: "shipping", name: "Shipping", amount_money: { amount: cents, currency: "USD" }, calculation_phase: "SUBTOTAL_PHASE", treatment_type: "LINE_ITEM_TREATMENT", scope: "ORDER", taxable: false }]);
+      expect(sentOrder()).not.toHaveProperty("taxes");
+      expect(linkCalls().at(-1)!.body).toMatchObject({ checkout_options: { ask_for_shipping_address: false } });
+      const sent = JSON.stringify(stub.calls.map((c) => c.body));
+      for (const part of [TO.name, TO.line1, TO.city, TO.zip]) expect(sent).not.toContain(part);
+      const o = await row(r.orderId);
+      expect(o).toMatchObject({ state: "waiting", totalCents: items + cents, shipCents: cents });
+      expect(stub.dueOn(o.providerRef!)).toBe(items + cents);
+    });
+
+  it("sends a pickup order as before, reading no catalog, and a free shipping as no shipping at all", async () => {
+    await shipping();
+    taxed();
+    stub.calls.length = 0;
+    await add(a, "VARCAP", 1);
+    expect((await checkoutBag(who(a), (await myBag(a.identity.familyId, await storeWhere())).stamp)).ok).toBe(true);
+    await seedShipping({ on: true, flatCents: 0, heavyCents: 300 });
+    await add(a, "VARCAP", 1);
+    expect((await ship(a, 0)).ok).toBe(true);
+    expect(linkCalls()).toHaveLength(2);
+    for (const c of linkCalls()) expect(Object.keys((c.body as { order: object }).order)).toEqual(["location_id", "reference_id", "line_items", "pricing_options"]);
+    expect(stub.calls.filter((c) => c.path.startsWith("/v2/catalog"))).toEqual([]);
+  });
+
+  it("puts a tax that is on every item on the shipping too, no item taxed twice, and the order's page shows it all once paid", async () => {
+    await shipping();
+    taxed();
+    const o = await shipped();
+    expect(sentOrder()).toMatchObject({ taxes: [{ catalog_object_id: "TAXSTATE", scope: "LINE_ITEM" }], service_charges: [{ taxable: true, applied_taxes: [{ tax_uid: "shipping-tax-1" }] }] });
+    // $15.00 and $1.50, $8.00 and $0.80.
+    expect(stub.dueOn(o.ref)).toBe(2530);
+    stub.pay(o.ref, 2530);
+    await readBackOrders();
+    expect(await row(o.id)).toMatchObject({ state: "paid", totalCents: 2300, takenCents: 2530, taxCents: 230 });
+    asParent(a.identity);
+    const page = await renderPage(StoreOrderPage as Page, { params: { orderId: o.id } });
+    for (const words of ["$15.00", "$8.00", "Sales tax", "$2.30", "$25.30"]) expect(page).toContain(words);
+    asStaff(admin);
+    expect(await renderPage(StoreOrdersPage as Page, { searchParams: { show: "all" } })).toContain("$2.30 sales tax");
+  });
+
+  it("leaves a tax only some items have off the shipping", async () => {
+    await shipping();
+    taxed("10", "ITEMSHIRT");
+    const o = await shipped();
+    expect(sentOrder()).not.toHaveProperty("taxes");
+    expect(stub.dueOn(o.ref)).toBe(2450);
+  });
+
+  it.each([["missing", []], ["different", [700]], ["there twice", [800, 800]]] as const)("closes a page whose shipping is %s, even when the tax added covers it, and gives the bag back with no address kept", async (_name, made) => {
+    await shipping();
+    taxed("60"); // $9.00 on the cap: more than the $8.00 of shipping, so the total alone would look paid
+    await add(a, "VARCAP", 1);
+    stub.shippingOverride = [...made];
+    expect(await ship(a, 800)).toEqual(NOT_NOW);
+    await refusedWhole();
+  });
+
+  it("closes a page whose shipping or items lack the tax asked for, and still says when a price changed", async () => {
+    await shipping();
+    taxed();
+    await add(a, "VARCAP", 1);
+    stub.dropShippingTax = true;
+    expect(await ship(a, 800)).toEqual(NOT_NOW);
+    await refusedWhole();
+    stub.dropShippingTax = false; stub.dropItemTax = true;
+    expect(await ship(a, 800)).toEqual(NOT_NOW);
+    await refusedWhole(2);
+    stub.dropItemTax = false; stub.priceDrift = 800; stub.shippingOverride = [];
+    expect(await ship(a, 800)).toMatchObject({ ok: false, errors: [expect.stringContaining("A price just changed in Square.")] });
+  });
+
+  it.each([["at all", () => { stub.failNext = 500; }], ["whole", () => { stub.failSecondPage = true; }]] as const)("isn't sold when the catalog can't be read %s", async (_name, breakIt) => {
+    await shipping();
+    taxed();
+    await add(a, "VARCAP", 1);
+    breakIt();
+    expect(await ship(a, 800)).toEqual(NOT_NOW);
+    expect(linkCalls()).toEqual([]);
+    await refusedWhole();
+  });
+
+  it("reads Paid and is in To ship once paid in full, never when short by the shipping, and leaves it when refunded", async () => {
+    await shipping();
+    const o = await shipped();
+    const toShip = async () => (await storeOrdersForStaff("ship")).map((x) => x.id);
+    const body = notice({ orderId: o.ref });
+    const first = stub.pay(o.ref, 1500);
+    await post(body, { "x-square-hmacsha256-signature": signSquare(body) });
+    expect(await stateOf(o.id)).toBe("waiting");
+    expect(await toShip()).toEqual([]);
+    const second = stub.pay(o.ref, 800);
+    // A forged notice changes nothing, though Square would now say paid.
+    expect((await post(body, { "x-square-hmacsha256-signature": signSquare(body, "another-key") })).status).toBe(404);
+    expect(await stateOf(o.id)).toBe("waiting");
+    await post(body, { "x-square-hmacsha256-signature": signSquare(body) });
+    expect(await row(o.id)).toMatchObject({ state: "paid", takenCents: 2300 });
+    expect(await toShip()).toEqual([o.id]);
+    stub.refund(first, 1500); stub.refund(second, 800);
+    await readBackOrders();
+    expect(await stateOf(o.id)).toBe("refunded");
+    expect(await toShip()).toEqual([]);
+  });
+
+  it("makes one order and one page for two presses at once", async () => {
+    await shipping();
+    await add(a, "VARCAP", 1);
+    const stamp = (await myBag(a.identity.familyId, await storeWhere())).stampToShip(800);
+    const r = await Promise.all([checkoutBag(who(a), stamp, TO), checkoutBag(who(a), stamp, TO)]);
+    expect(r.filter((x) => x.ok)).toHaveLength(1);
+    expect(await db.select().from(storeOrder)).toHaveLength(1);
+    expect(stub.links.size).toBe(1);
+  });
+
+  it("shows each family its own order and address alone", async () => {
+    await shipping();
+    const mine = await shipped(), theirs = await shipped(b, { ...TO, line1: "9 Other Road" });
+    expect(await myOrderAddress(a.identity.familyId, mine.id)).toEqual(TO);
+    expect(await myOrderAddress(a.identity.familyId, theirs.id)).toBeNull();
+    expect(await myOrder(a.identity.familyId, theirs.id)).toBeNull();
+  });
+
+  it("lets Square be disconnected while a paid order waits to be sent, and sees a refund once the same seller is connected again", async () => {
+    await shipping();
+    const o = await shipped();
+    const payment = stub.pay(o.ref, 2300);
+    await readBackOrders();
+    asStaff(admin);
+    const before = await conn();
+    expect((await disconnectSquareAction()).ok).toBe(true);
+    stub.refund(payment, 2300);
+    await db.update(storeOrder).set({ paidAt: new Date(Date.now() - 200 * 86_400_000) }).where(eq(storeOrder.id, o.id));
+    expect(await readBackOrders()).toEqual({ asked: 1, changed: 0, failed: 0 });
+    expect((await storeOrdersForStaff("ship")).map((x) => x.id)).toEqual([o.id]);
+    await db.update(squareConnection).set(before);
+    expect(await readBackOrders()).toEqual({ asked: 1, changed: 1, failed: 0 });
+    expect(await stateOf(o.id)).toBe("refunded");
   });
 });
 

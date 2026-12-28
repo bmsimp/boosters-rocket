@@ -78,8 +78,8 @@ export function BagLines({ lines, totalCents, stamp, ready, totalLabel, button, 
     });
   };
   const blocked = lines.filter((l) => l.problem !== null);
-  // Shipping leaves something to pay, so the store service hears of the order after all.
-  const notFree = ship ? null : cantBeFree;
+  // Shipping that costs something leaves something to pay, so the store service hears of the order after all.
+  const notFree = ship && ship.cents > 0 ? null : cantBeFree;
   const canPay = ready && notFree === null;
   return (
     <>

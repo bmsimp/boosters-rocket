@@ -1,6 +1,6 @@
 import { requireStaffPage } from "@/lib/guards";
 import { booksToMoveInto, movePlan } from "@/lib/store/books-move";
-import { shippingSetting, storeCanShip } from "@/lib/store/shipping";
+import { shippingSetting, wayShips } from "@/lib/store/shipping";
 import { booksCatalog, payWayOf, storedWhere, storeWhere } from "@/lib/store/where";
 import { storePlugins } from "@/lib/store/staff";
 import { Card, LinkButton } from "@/app/components/ui";
@@ -47,7 +47,10 @@ export default async function StoreSettingsPage() {
     warnLink: canBring && o.value !== "portal" ? { href: "/staff/store/items", label: "Open Store items" } : undefined }));
   const known = options.some((o) => o.value === current) ? current : "none";
   const step = w.kind === "provider" ? await w.plugin.slots["store.connect"]?.step({ canChange: true }) : null;
-  const shipping = (await storeCanShip(w)) ? await shippingSetting() : null;
+  // How families pay decides whether the club can ship, and that plugin may have a word to say about it.
+  const way = await payWayOf(w);
+  const shipping = wayShips(way) ? await shippingSetting() : null;
+  const shipsNote = way && way.kind !== "table" ? way.plugin.slots["store.checkout"]?.shipsNote : undefined;
   return (
     <main className="wrap single">
       <SettingsHeader effective={ctx.effective} title="Store" lede="Sell spirit wear, tickets and fundraiser items to your families, from wherever the club already sells them."
@@ -68,7 +71,7 @@ export default async function StoreSettingsPage() {
       )}
       {shipping && (
         <Card title="Shipping" titleId="store-shipping-h">
-          <ShippingForm key={current} on={shipping.on} flatCents={shipping.flatCents} heavyCents={shipping.heavyCents} save={saveShippingAction} />
+          <ShippingForm key={current} on={shipping.on} flatCents={shipping.flatCents} heavyCents={shipping.heavyCents} note={shipsNote} save={saveShippingAction} />
         </Card>
       )}
     </main>

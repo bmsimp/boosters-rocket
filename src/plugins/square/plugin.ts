@@ -44,6 +44,8 @@ export const square = {
       // Each item's own taxes are set in Square, and any item may have one.
       mayAddTax: async () => true,
       takesCodes: true,
+      ships: true,
+      shipsNote: "Square doesn't change tax by address. Check with Square before shipping to other states.",
     },
     "store.orders": {
       states: async (refs) => (await import("@/plugins/square/orders")).squareOrderStates(refs),
