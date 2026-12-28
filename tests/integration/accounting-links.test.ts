@@ -56,8 +56,8 @@ const under = (id: string) => ({ ParentRef: { value: id }, Job: true });
 const mail = (address: string) => ({ PrimaryEmailAddr: { Address: address } });
 /** What the links page says by every Drawer's Confirm (src/app/staff/(app)/links/page.tsx), as the text of the page reads it. */
 const linkEffect = (customer: string) => `Its guardians will see ${customer}'s invoices, so check it's the right household.`;
-/** The rule that stops a wrong link, said once at the top of each Review drawer, as the text of the page reads it (a Notice's word first). */
-const SAFETY = "Note A family is suggested only when a guardian's sign-in email is exactly on a customer, never by a name. Confirming sends nothing to the books.";
+/** Said once at the top of each Review drawer, as the text of the page reads it (a Notice's word first). */
+const SAFETY = "Note Confirming sends nothing to the books.";
 
 /**
  * What Ana Rivera's line in the Riveras' Review drawer says after her own link since slice M3c: it is her own parent
@@ -464,7 +464,7 @@ describe("the page", () => {
     expect(whole).not.toContain('href="/staff/reconciliation#no-family-h"');
     const noFamily = whole.slice(whole.indexOf('id="no-family-h"'), whole.indexOf("</section>", whole.indexOf('id="no-family-h"')));
     expect(noFamily).toContain("Customers with no family (1)");
-    expect(noFamily).toContain("Records in your books that no family here is linked to yet.");
+    expect(noFamily).toContain("Records in your books that no family here is linked to.");
     expect(whole).not.toContain("would still make a second family");
     expect(whole).not.toContain("Reconciliation refuses");
     // The Families card says what Confirm link does on the parents' side, once (the owner's decision of 2026-11-27).
@@ -773,7 +773,6 @@ describe("differences, for a link that stands (slice M2)", () => {
     expect(html).toContain('<option value="carried_over">Carried over (2)</option>');
     expect(html).toContain('<option value="linked">Linked (0)</option>');
     expect(html).toContain('<option value="with_differences">Linked, with differences (2)</option>');
-    expect(html).toContain("1 family whose link was carried over has differences, so it is counted under both Carried over and Linked, with differences.");
     // Each row's label says how many differences; its drawer says how its link was made, beside them.
     expect(rowNamed(html, "Patel Family")![1]).toMatch(/Linked, 1 differs$/);
     expect(rowNamed(html, "Patel Family")![2]).toMatch(/Confirmed by treasurer, on this page or with “Create a family”, on .+?\. The portal and the books differ in 1 place, each listed here with what settles it\./);

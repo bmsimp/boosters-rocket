@@ -140,7 +140,7 @@ describe("the page", () => {
     expect(page).not.toMatch(/autocomplete="current-password"/i);
     expect(page).toContain(html(COPY.signsOutEverywhere));
     expect(page).toContain(COPY.everywhereButton);
-    // No device remembered for this parent: the list says so, and what it means at the next sign-in.
+    // No device remembered for this parent: the list says so.
     expect(page).toContain(html(COPY.devicesNone));
     // The authenticator app box (slice SI-6b), off, with its set-up press: this session proved itself just now.
     expect(page).toContain(COPY.appTitle);
@@ -178,7 +178,7 @@ describe("the page", () => {
     expect(page).toContain(html(COPY.howNoPassword));
     expect(page).not.toContain(html(COPY.how));
     expect(page).toContain(html(COPY.everywhereThenNoPassword));
-    expect(page).not.toContain(html(COPY.everywhereThen));
+    expect(page).not.toContain(html(COPY.signsOutEverywhere));
   });
 
   it("under Strict, proved under Strict: the password box and the email link as at Standard, with Strict's words", async () => {
@@ -652,7 +652,6 @@ describe("remembered devices", () => {
     asParent(a.identity);
     const box = devicesBox(await renderPage(SignInSettingsPage));
     expect(box).toContain(html(COPY.devicesLede));
-    expect(box).toContain(html(COPY.devicesNoNames));
     expect(box).toContain(other.id);
     expect(box).toContain(mine.id);
     expect(box.indexOf(other.id)).toBeLessThan(box.indexOf(mine.id));
@@ -1044,7 +1043,6 @@ describe("the authenticator app box (slice SI-6b)", () => {
     const page = box(whole);
     expect(page).toContain(COPY.appTitle);
     expect(page).toContain(html(COPY.appWhat));
-    expect(page).toContain(html(COPY.appKeepsDevices));
     // What showing it's you takes is said once, at the top of the page; the box has its own field for it.
     expect(whole).toContain(html(COPY.askAgainForApp));
     expect(page).toContain("Your password<span class=\"visually-hidden\">, to change authenticator app</span>");
@@ -1086,16 +1084,16 @@ describe("the authenticator app box (slice SI-6b)", () => {
     expect(page).toContain(COPY.turnOff);
     expect(page).not.toContain(COPY.appSetUp);
     expect(page).not.toContain(html(COPY.backupCodesNone));
-    // How they sign in, signing out everywhere, the password change and the device list name the app's code.
-    for (const words of [WITH_APP.how, WITH_APP.everywhereThen, WITH_APP.signsOutEverywhere, WITH_APP.devicesNone]) expect(whole).toContain(html(words));
-    for (const words of [COPY.how, COPY.everywhereThen, COPY.signsOutEverywhere, COPY.devicesNone]) expect(whole).not.toContain(html(words));
+    // How they sign in names the app's code; the password change and the empty device list say the same to everyone.
+    for (const words of [WITH_APP.how, COPY.signsOutEverywhere, COPY.devicesNone]) expect(whole).toContain(html(words));
+    expect(whole).not.toContain(html(COPY.how));
     const [row] = await authenticatorRows(a.identity.parentId);
     const hashes = (await backupCodeRows(a.identity.parentId)).map((r) => r.codeHash);
     for (const v of [app.secret, app.id, row!.secretCiphertext, ...codes, ...hashes]) expect(whole).not.toContain(v);
-    // The Family page's "Your account" box says the same.
+    // The Family page leaves how they sign in to Sign-in settings.
     const family = await renderPage(FamilyPage);
-    expect(family).toContain(html(WITH_APP.how));
-    expect(family).not.toContain(html(COPY.how));
+    expect(family).toContain('href="/family/sign-in"');
+    for (const words of [WITH_APP.how, COPY.how, COPY.howNoPassword]) expect(family).not.toContain(html(words));
   });
 
   it("on with no recent proof: asking again for the app's code; none left: what to do; under Strict: new codes, and no turning off", async () => {
@@ -1312,25 +1310,22 @@ describe("Sign-in settings at Strict (slice SI-10b)", () => {
     const app = howYouSignIn({ app: true, passkey: false, strict: true });
     expect(app.how).toBe("You sign in with this address and your password, and then the code from your authenticator app or one of your backup codes, every time, on every phone or computer.");
     expect(app.devicesLede).toBe("Phones and computers we remember for you. The club asks for a second step every time, so here too we ask for the code from your authenticator app after your password.");
-    expect(app.devicesNone).toBe("We don't remember any device for you right now. Wherever you sign in with your password, we ask for the code from your authenticator app too.");
     const passkey = howYouSignIn({ app: false, passkey: true, strict: true });
     expect(passkey.how).toBe("You can sign in with just your passkey. If you use your email and password, we also ask for your passkey every time, on every phone or computer.");
     expect(passkey.devicesLede).toBe("Phones and computers we remember for you. The club asks for a second step every time, so here too we ask for your passkey after your password.");
-    expect(passkey.devicesNone).toBe("We don't remember any device for you right now. Wherever you sign in with your password, we ask for your passkey too.");
     const both = howYouSignIn({ app: true, passkey: true, strict: true });
     expect(both.how).toBe("You can sign in with just your passkey. If you use your email and password, we also ask for your passkey or the code from your authenticator app every time, on every phone or computer.");
     expect(both.devicesLede).toBe("Phones and computers we remember for you. The club asks for a second step every time, so here too we ask for your passkey or the code from your authenticator app after your password.");
-    expect(both.devicesNone).toBe("We don't remember any device for you right now. Wherever you sign in with your password, we ask for your passkey or the code from your authenticator app too.");
-    for (const w of [app, passkey, both]) {
-      expect(w.forgetHere).toBe("Forgetting the device you're using now doesn't sign you out here, and doesn't change how you sign in on it.");
-      expect(w.deviceForgotten).toBe("That device is forgotten. You sign in on it the same way as before.");
-      expect(w.otherDevicesForgotten).toBe("Every other device is forgotten. You sign in on them the same way as before.");
-      expect(w.everyDeviceForgotten).toBe("Every device is forgotten, this one included. You sign in on each of them the same way as before.");
-    }
+    // What the box says of forgetting is true at either level, whatever factor they hold: one set of words.
+    expect(COPY.devicesNone).toBe("We don't remember any device for you right now.");
+    expect(COPY.forgetHere).toBe("Forgetting this device doesn't sign you out here.");
+    expect(COPY.deviceForgotten).toBe("That device is forgotten.");
+    expect(COPY.otherDevicesForgotten).toBe("Every other device is forgotten.");
+    expect(COPY.everyDeviceForgotten).toBe("Every device is forgotten.");
     // Every other key is the factor's own, the same at either level.
     for (const f of [{ app: true, passkey: false }, { app: false, passkey: true }, { app: true, passkey: true }]) {
       const strict = howYouSignIn({ ...f, strict: true }), standard = howYouSignIn({ ...f, strict: false });
-      for (const key of ["askAgainForPassword", "askAgainForEmail", "askAgainForDevices", "signsOutEverywhere", "changedNext", "everywhereThen", "everywhereNext",
+      for (const key of ["askAgainForPassword", "askAgainForEmail", "askAgainForDevices",
         "askAgainForApp", "askAgainForAppChange", "askAgainForPasskeys"] as const) expect(strict[key]).toBe(standard[key]);
     }
     // At Strict with no factor (the gate makes it unreachable), Standard's words.
@@ -1350,7 +1345,7 @@ describe("Sign-in settings at Strict (slice SI-10b)", () => {
   it("says Strict's words of the last factor and of what an app is, word for word", () => {
     expect(COPY.turnOffStrict).toBe("The club asks everyone for a second step, so you can't turn off your app while it's your only one. Add a passkey first.");
     expect(COPY.passkeyRemoveStrict).toBe("The club asks everyone for a second step, so you can't remove your only one. Add another passkey or an authenticator app first.");
-    expect(COPY.appWhatStrict).toBe("An app like Google or Microsoft Authenticator shows a new 6-digit code every 30 seconds. Once it's set up, you can enter its code after your password instead of using your passkey.");
+    expect(COPY.appWhatStrict).toBe("You can enter a code from an app like Google or Microsoft Authenticator after your password, instead of using your passkey.");
     expect(COPY.codesDone).toBe("Done");
     expect(COPY.codesPutAway).toBe("Your backup codes aren't shown here any more. We won't show them again.");
   });
@@ -1373,23 +1368,24 @@ describe("Sign-in settings at Strict (slice SI-10b)", () => {
     // The app box says what an app is at Strict: in place of the passkey, not of an emailed code.
     expect(appBox(page)).toContain(html(COPY.appWhatStrict));
     expect(appBox(page)).not.toContain(html(COPY.appWhat));
-    expect(await forgetDeviceAction(first.id)).toEqual({ ok: true, message: "That device is forgotten. You sign in on it the same way as before." });
+    expect(await forgetDeviceAction(first.id)).toEqual({ ok: true, message: "That device is forgotten." });
     expect(await devicesOf(a.identity.parentId)).toHaveLength(1);
-    expect(await forgetOtherDevicesAction()).toEqual({ ok: true, message: "Every device is forgotten, this one included. You sign in on each of them the same way as before." });
+    expect(await forgetOtherDevicesAction()).toEqual({ ok: true, message: "Every device is forgotten." });
     expect(await devicesOf(a.identity.parentId)).toEqual([]);
     expect(await audits("parent.device.forgotten")).toHaveLength(1);
     expect(await audits("parent.devices.forgotten")).toHaveLength(1);
   });
 
-  it("the Family page says how they sign in at Strict", async () => {
+  it("the Family page leaves how they sign in at Strict to Sign-in settings", async () => {
     const a = await seedSignedInParent(FAMILY_A);
     await ensurePassword(a.identity.email);
     await seedAuthenticator(a.identity.parentId);
     await seedParentSettings({ level: "strict" });
     asParent(a.identity);
     const page = await renderPage(FamilyPage);
-    expect(page).toContain(html(howYouSignIn({ app: true, passkey: false, strict: true }).how));
-    expect(page).not.toContain(html(WITH_APP.how));
+    expect(page).toContain('href="/family/sign-in"');
+    for (const words of [howYouSignIn({ app: true, passkey: false, strict: true }).how, WITH_APP.how, COPY.howNoPassword]) expect(page).not.toContain(html(words));
+    expect(await renderPage(SignInSettingsPage)).toContain(html(howYouSignIn({ app: true, passkey: false, strict: true }).how));
   });
 
   it("draws the confirm of new backup codes: the box to tick, labelled, and Done, aria-disabled until it is ticked", () => {

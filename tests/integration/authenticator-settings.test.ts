@@ -275,7 +275,9 @@ describe("setting it up", () => {
     expect(await authenticatorRows(a.identity.parentId)).toHaveLength(1);
     expect(await backupCodeRows(a.identity.parentId)).toHaveLength(10);
     // The page drawn again shows the app on, with its press for new codes.
-    expect(await renderPage(SignInSettingsPage)).toContain(COPY.appOn);
+    const page = await renderPage(SignInSettingsPage);
+    expect(page).toContain(COPY.backupCodesLeft);
+    expect(page).not.toContain(COPY.appSetUp);
   });
 
   it("a set-up replaced by a newer one from another window is over, not a wrong code: uncounted, in its own words, and the newer one goes through", async () => {

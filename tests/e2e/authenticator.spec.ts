@@ -99,7 +99,7 @@ test("a parent sets an authenticator app up, signs in on new browsers with its c
   // Drawn again, the page holds neither the key nor a code: they were in the presses' answers alone. The proof from
   // before the app no longer counts: the box asks again for the password before its presses.
   await page.reload();
-  await expect(box.getByText("Your authenticator app is set up.")).toBeVisible();
+  await expect(box.getByText("Backup codes left", { exact: true })).toBeVisible();
   await expect(box.getByRole("button", { name: "Turn off the authenticator app" })).toHaveCount(0);
   await expect(box.getByLabel("Your password")).toBeVisible();
   await expect(box.getByRole("list", { name: "Your backup codes" })).toHaveCount(0);

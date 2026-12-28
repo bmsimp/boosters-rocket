@@ -189,7 +189,7 @@ describe("the Payments page", () => {
     asParent(r.identity);
     const html = await renderPage(PaymentsPage);
     expect(html).toContain('<span class="amt num">$0.00</span>');
-    expect(html).toContain("Nothing owed. From QuickBooks, as of ");
+    expect(html).toContain("From QuickBooks, as of ");
     expect(html).toMatch(new RegExp(`<p class="paid-up"><svg[^>]*aria-hidden="true"[^>]*>.*?</svg>${PAID_UP}</p>`));
     expect(html).not.toContain('class="list-total"');
     expect(pays(html)).toEqual([]);

@@ -122,12 +122,12 @@ describe("a parent downloads their own family's signed form", () => {
       .where(eq(signatureRequest.id, id));
     const moved = await renderPage(FormPage, { params: { id } });
     expect(moved).not.toContain("Download the signed form");
-    expect(moved).not.toContain("download it here soon");
+    expect(moved).not.toContain("download the signed copy here soon");
     expect(moved).toContain("If you&#x27;d like one, just ask the club.");
     // Still being filed, by the service that is on: the copy is on its way.
     await documensoOn();
     await db.update(signatureRequest).set({ evidenceOwed: true }).where(eq(signatureRequest.id, id));
-    expect(await renderPage(FormPage, { params: { id } })).toContain("download it here soon");
+    expect(await renderPage(FormPage, { params: { id } })).toContain("You can download the signed copy here soon.");
   });
 });
 

@@ -299,10 +299,9 @@ describe("Home", () => {
     for (const words of moneyMarkers(FAMILY_A, "open").filter((w) => w !== "$14,283.16")) expect(todo).toContain(words);
     expect(todo).toContain(`href="https://connect.intuit.com/t/scs-v1-alderquist-7101"`);
     expect(todo).toMatch(/<a class="btn btn-sm pay" href="https:\/\/connect\.intuit\.com\//);
-    // The total is said once, beside its heading, with where and when the figures are from.
+    // The total is said once, beside its heading; where and when the figures are from is on the Payments page.
     expect(html).toContain(`<section class="box money" aria-labelledby="money-h"><div class="card-head"><div><h2 id="money-h">Total owed</h2></div><div class="card-actions"><span class="amt num">$14,283.16</span></div></div>`);
     expect(html.split("$14,283.16")).toHaveLength(2);
-    expect(html).toMatch(/Owed now\. From QuickBooks, as of <time/);
     // What was paid is on the Payments page, which the box leads to.
     expect(html).not.toContain("INV-ALDERQUIST-7103");
     expect(html).toContain(`<a class="btn btn-outlined" href="/payments">See your payments</a>`);

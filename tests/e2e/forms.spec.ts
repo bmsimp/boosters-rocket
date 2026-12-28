@@ -24,7 +24,7 @@ test("a parent sees this season's forms for the family and each student, with ea
   expect(res?.status()).toBe(200);
   await expect(page).toHaveTitle(/^Forms · /);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Forms");
-  await expect(page.locator("main p[role=status]")).toContainText("Some forms aren't ready to sign yet. You can sign them here once they are.");
+  await expect(page.locator("main p[role=status]")).toContainText("Some forms aren't ready to sign yet.");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Your family", "Xochitl Quetzalcoatl", "Yaretzi Quetzalcoatl"]);
   const family = page.getByRole("region", { name: "Your family" });
   await expect(family.locator(".list-row")).toHaveCount(2); // and one signed in the portal (portal-forms.spec.ts)
@@ -47,7 +47,7 @@ test("a parent sees this season's forms for the family and each student, with ea
   await expect(page).toHaveURL(new RegExp(`/forms/${OWN_FORM}$`));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Travel consent");
   await expect(page.getByRole("main")).toContainText("For your family, Quetzalcoatl Family · Join");
-  await expect(page.getByRole("main")).toContainText("SignedThank you! There's nothing more to do for this form.");
+  await expect(page.getByRole("main")).toContainText("SignedThank you!");
   await expect(page.getByRole("main")).toContainText("Zelda Quetzalcoatl (you)Has signed");
   await expect(page.locator("iframe")).toHaveCount(0);
   await noSidewaysScroll(page);

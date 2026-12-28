@@ -309,12 +309,10 @@ describe("the roster pages offer the changes the shape allows, to staff who may 
     }
     // A guardian is added under Portal sign-ins, which makes their Parent customer: the QuickBooks-only form is gone.
     expect(html).not.toContain("Add a parent");
-    // What the roster can change is the roster page's card alone: a family's page says it in its own folds.
-    expect(html).not.toContain('id="changes-h"');
+    // This shape allows every change, so nothing says one isn't offered.
+    for (const why of Object.values(NOT_HERE)) expect(html).not.toContain(why.replaceAll("'", "&#x27;"));
     // A guardian's phone and address are the portal's own (stage 3's slice 11a), sent on after each save (slice 11b):
     // nothing says staff change them in QuickBooks.
-    expect(html).toContain(NOT_HERE.contact.replaceAll("'", "&#x27;"));
-    expect(NOT_HERE.contact).toMatch(/A guardian's phone and mailing address are the portal's own\. Guardians change them on their Family page/);
     expect(html).not.toMatch(/phone numbers and mailing addresses are changed in QuickBooks/);
     expect(html).toContain("Phone in QuickBooks");
   });
@@ -782,6 +780,6 @@ describe("a change QuickBooks refused that the portal kept (stage 3's slice 9e)"
     asStaff(await staffWith("registrar@club.org", ["Roster.Read", "Roster.Family.ReadWrite"]));
     const html = sectionOf(await renderPage(RosterEntryPage, { params: { id: await idOf("10") } }), "family-changes-h");
     expect(html).toContain('value="Leo R. Rivera"');
-    expect(html).toContain("They&#x27;re saved in the portal first, then made in QuickBooks under the family.");
+    expect(html).toContain("This also makes them in QuickBooks.");
   });
 });

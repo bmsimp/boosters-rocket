@@ -315,7 +315,7 @@ describe("Leave unlinked, and Undo", () => {
     const list = html.slice(html.indexOf('id="links-list-h"'));
     // The match cell: the label alone (no record); the row has no main press, and its Review drawer says who and when, with Pick and Undo.
     expect(rowNamed(list, "The Quiets")![1]).toBe("Left unlinked");
-    expect(rowNamed(list, "The Quiets")![2]).toMatch(/^Show details: The QuietsReview The QuietsCloseLeft unlinkedLeft unlinked by linker, on .+\.Note A family is suggested only when a guardian's sign-in email is exactly on a customer, never by a name\. Confirming sends nothing to the books\.Pick a customer: The QuietsLink it to a customer no family has\.Undo Left unlinked: The QuietsSuggestions come back for it\.$/);
+    expect(rowNamed(list, "The Quiets")![2]).toMatch(/^Show details: The QuietsReview The QuietsCloseLeft unlinkedLeft unlinked by linker, on .+\.Note Confirming sends nothing to the books\.Pick a customer: The QuietsLink it to a customer no family has\.Undo Left unlinked: The QuietsSuggestions come back for it\.$/);
     const filtered = await renderPage(AccountingLinksPage, { searchParams: { status: "left_unlinked" } });
     const at = filtered.indexOf('id="links-list-h"');
     expect(tableRows(filtered.slice(at, filtered.indexOf("</section>", at))).map((r) => r[0])).toEqual(["Ada's Family", "The Patels", "The Quiets"]);
@@ -633,7 +633,7 @@ describe("who may press, and the page", () => {
     expect(rowNamed(list(html), "The Patels")![1]).toBe("Patel FamilySuggested by email");
     expect(rowNamed(list(html), "The Patels")![2]).toBe("Show details: The PatelsConfirm link: The PatelsReview The PatelsClosePatel FamilySuggested by email"
       + "A guardian's sign-in email is on it: asha@example.com, on this record."
-      + "Note A family is suggested only when a guardian's sign-in email is exactly on a customer, never by a name. Confirming sends nothing to the books."
+      + "Note Confirming sends nothing to the books."
       + "Students linked with it, by name:Asha Patel with Asha Patelravi patel with Ravi Patel (inactive in the books)"
       + "Left with no link, of the portal's students:Mia PatelLeft with no record in the portal, of the students under it in the books:Dev Patel"
       + "Confirm link: The Patels" + LINK_EFFECT("Patel Family") + "Leave unlinked: The PatelsNothing is suggested for it again until someone undoes this or links it.");
@@ -667,7 +667,7 @@ describe("who may press, and the page", () => {
     expect(pick(await renderPage(AccountingLinksPage, { searchParams: { pick: String(quiet), customer: "20" } }))).toContain("That customer isn&#x27;t one with no family in the portal now");
     // The words of the screen, each true now: linking sends nothing (the Send presses and a move taken from the books
     // say what they send beside themselves), and "Nothing here is sent to the books." is never said.
-    expect(html).toContain("Link each family to its customer in your books. Linking sends nothing to the books.");
+    expect(html).toContain("Linking sends nothing to the books.");
     expect(html).not.toContain("Nothing here is sent to the books.");
     expect(await auditsOf("accounting.link.confirm")).toEqual([]);
   });

@@ -173,7 +173,7 @@ const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   "/store/orders/[orderId]": (family) => ["Shipping to", "$5.00", ...family.store!.markers.filter((m) => m.includes("Shipping Way") || m.startsWith("Parcel for"))],
   "/family/email": (family) => [family.spec.parent.email, "Email me a link to choose a password"],
   "/forms/[id]/record": (family) => ["Band room rules", "We will leave the band room as we found it.", family.spec.parent.name, family.forms!.portal.typedName, "Print the signed form"],
-  "/forms/[id]": (family) => ["Uniform agreement", family.spec.students[1]!.name, "nothing more to do for this form", `${family.spec.parent.name} (you)`],
+  "/forms/[id]": (family) => ["Uniform agreement", family.spec.students[1]!.name, "Thank you!", `${family.spec.parent.name} (you)`],
 };
 /** The family as the roster cache has it: its name, its students, and the parent's own name, address and number. */
 function rosterOf(family: SeededParent): string[] {

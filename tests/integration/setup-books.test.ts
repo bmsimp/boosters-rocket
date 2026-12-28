@@ -77,11 +77,11 @@ describe("setup's Your books step", () => {
     const text = textOf(html);
     for (const words of [
       "Step 4: Your books",
-      "If the club keeps its books in an accounting system, families can see what they owe and pay from the portal. You can change this later under Settings.",
+      "You can change this later under Settings.",
       "Where the club keeps its books",
       "QuickBooks Online Families see what they owe and pay online. The first Admin connects it after setup.",
-      "No accounting system, or one we don't connect to yet The club has no accounting system, or uses one Boosters Rocket doesn't connect to yet. Families, students, forms and volunteering work on their own.",
-      "Payments How the club keeps track of what families pay, when no accounting system is connected.",
+      "No accounting system, or one we don't connect to yet Families, students, forms and volunteering work on their own.",
+      "Payments How the club keeps track of what families pay.",
       "Track payments by hand Staff mark a family paid, with the amount and date. Parents see paid or owed.",
       "Don't track payments Payment requirements are hidden from parents and don't count toward a step.",
       "Next: first Admin", "Back to outgoing mail",
