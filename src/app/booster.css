@@ -898,8 +898,11 @@ p.errors, .sign-out .errors { padding-left: 0; }
    little closer, so the bar fits the screen and no label runs off its edge. */
 @media (max-width: 399.98px) { :root[data-text="larger"] .tabs a { letter-spacing: -0.03em; } }
 .tabs svg { width: 56px; height: 32px; padding: 4px 16px; border-radius: var(--shape-full); transition: background-color var(--effects-dur) var(--effects); }
+/* On the smallest phones a short label (Home, More) gives its room to the long ones: the icon's pill is narrower. */
+@media (max-width: 359.98px) { .tabs:not(.staff-tabs) svg { width: 40px; padding-inline: 8px; } }
 .tabs a:has(.nav-count) { position: relative; }
-.tabs .nav-count { position: absolute; top: 10px; left: calc(50% + 4px); }
+/* One figure sits just past the icon's middle; more grow back over it, never past the tab's edge. */
+.tabs .nav-count { position: absolute; top: 10px; right: max(2px, calc(50% - 4px - 1.25rem)); }
 .tabs a:hover svg { background: color-mix(in srgb, var(--on-surface-variant) var(--sl-hover), transparent); }
 .tabs a[aria-current="page"] { color: var(--on-surface); font-weight: 700; }
 .tabs a[aria-current="page"] svg { background: var(--secondary-container); color: var(--on-secondary-container); animation: pill-in var(--spring-fast-dur) var(--spring-fast) both; }
@@ -910,6 +913,12 @@ p.errors, .sign-out .errors { padding-left: 0; }
   .tabs:not(.staff-tabs) { display: none; }
   .top-nav { display: flex; }
   .top-nav + .account { margin-left: var(--s3); }
+}
+/* A bar with links in it, at the larger text sizes on a tablet: the links sit closer and the club's name, a step smaller,
+   may take a second line, so it is read whole beside them. */
+@media (min-width: 840px) and (max-width: 1119.98px) {
+  :root:is([data-text="large"], [data-text="larger"]) :is(.top-nav > a, .more-button) { padding: 0 var(--s2); }
+  :root:is([data-text="large"], [data-text="larger"]) .bar .club:has(+ .top-nav) { font: var(--title-m); white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 }
 @media (min-width: 1200px) { .tabs.staff-tabs { display: none; } }
 
