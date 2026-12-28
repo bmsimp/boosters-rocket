@@ -1,0 +1,450 @@
+<!doctype html>
+<!-- A static mock for large volunteer events (docs/superpowers/specs/2026-12-28-large-volunteer-event-design.md), with the real words. Each screen is drawn at 390 and 1440 wide, light or dark as your device is set. Open it from a checkout. The club and every name are made up. Not part of the app. -->
+<html lang="en" style="--seed: #1e1b4b; --on-seed: #ffffff; --primary-l: #5b598c; --on-primary-l: #ffffff; --primary-container-l: #e3dfff; --on-primary-container-l: #181445; --secondary-l: #5e5c71; --on-secondary-l: #ffffff; --secondary-container-l: #e3e0f9; --on-secondary-container-l: #1b1a2c; --tertiary-l: #7a5367; --on-tertiary-l: #ffffff; --tertiary-container-l: #ffd8e9; --on-tertiary-container-l: #2f1123; --focus-l: #5b598c; --primary-d: #c4c1fb; --on-primary-d: #2d2a5b; --primary-container-d: #444173; --on-primary-container-d: #e3dfff; --secondary-d: #c7c4dc; --on-secondary-d: #302e42; --secondary-container-d: #464559; --on-secondary-container-d: #e3e0f9; --tertiary-d: #eab9d1; --on-tertiary-d: #472638; --tertiary-container-d: #603b4f; --on-tertiary-container-d: #ffd8e9; --focus-d: #c4c1fb; --primary-lhc: #383666; --on-primary-lhc: #ffffff; --primary-container-lhc: #e3dfff; --on-primary-container-lhc: #000000; --secondary-lhc: #3b394d; --on-secondary-lhc: #ffffff; --secondary-container-lhc: #e3e0f9; --on-secondary-container-lhc: #000000; --tertiary-lhc: #543044; --on-tertiary-lhc: #ffffff; --tertiary-container-lhc: #ffd8e9; --on-tertiary-container-lhc: #000000; --focus-lhc: #383666; --primary-dhc: #e3dfff; --on-primary-dhc: #181445; --primary-container-dhc: #383666; --on-primary-container-dhc: #ffffff; --secondary-dhc: #e3e0f9; --on-secondary-dhc: #1b1a2c; --secondary-container-dhc: #3b394d; --on-secondary-container-dhc: #ffffff; --tertiary-dhc: #ffd8e9; --on-tertiary-dhc: #2f1123; --tertiary-container-dhc: #543044; --on-tertiary-container-dhc: #ffffff; --focus-dhc: #e3dfff">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Large volunteer event mock</title>
+<link rel="stylesheet" href="../../../src/app/booster.css">
+<style>
+  /* The mock's own frame: the list of screens (index.html), or the one screen the address names (screens.html). */
+  .mock-app { display: none; }
+  .mock-app:has(> main:target, .staff-pane > main:target) { display: block; }
+  .mock-app main:not(:target) { display: none; }
+  .mock-app main { scroll-margin-top: 200px; }
+  .mock-index { padding: var(--s5) var(--s4) var(--s7); }
+  .mock-h2 { font: var(--headline-m); margin-top: var(--s7); }
+  .mock-caption { font: var(--body-l); color: var(--on-surface-variant); max-width: 760px; margin-top: var(--s2); }
+  .mock-caption b { color: var(--on-surface); }
+  .mock-rule { border: 0; border-top: 2px dashed var(--outline-variant); margin: var(--s6) 0 0; }
+  .mock-pair { display: flex; align-items: flex-start; gap: var(--s5); margin-top: var(--s4); overflow-x: auto; }
+  .mock-pair iframe { flex: none; box-sizing: content-box; border: 1px solid var(--outline-variant); background: var(--ground); }
+  .mock-phone { border-radius: var(--shape-xl); }
+  .mock-desk { border-radius: var(--shape-l); }
+  /* Stand-ins for what the app draws elsewhere. */
+  .mock-app .tabs { position: static; }
+  .mock-app time { white-space: nowrap; }
+  .mock-parent main.wrap.single > :is(.box, .notice) { max-width: 760px; }
+  .mock-parent main.wrap.single:has(> .page-head) { padding-top: var(--s3) !important; }
+  .mock-parent main.wrap.single > .page-head > div:first-child { padding-top: 0 !important; }
+  .mock-parent main.wrap.single > .page-head .page-back { margin-top: 0 !important; }
+  .mock-seen { margin-top: var(--s4); }
+  .mock-badge { font-size: var(--text-sm); color: var(--badge-ink); }
+  .mock-for { display: grid; gap: 6px; }
+  .mock-when { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); max-width: 28rem; }
+  html:has(main:target .mock-scrim) { overflow: hidden; }
+  .mock-scrim { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; background: var(--scrim); }
+  .mock-scrim dialog.sheet[open]:not(:modal) { width: min(35rem, calc(100% - 2 * var(--s5))); margin: 0; background: var(--surface-container-high); border-radius: var(--shape-xl); box-shadow: var(--shadow-3); }
+  /* An email, as frame() in src/lib/email-templates/frame.ts draws it: its own colors, whatever the portal's are. */
+  main.wrap.mock-mail-page:target { display: block; max-width: 720px; padding-top: var(--s4); }
+  .mock-mail { border: 1px solid var(--outline-variant); background: #ffffff; color: #1a1a1a; font: 1rem/1.5 Arial, Helvetica, sans-serif; overflow-wrap: anywhere; }
+  .mock-mail-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; padding: 16px 24px; background: var(--surface-container-high); color: var(--on-surface); font: var(--body-m); }
+  .mock-mail-head dt { color: var(--on-surface-variant); }
+  .mock-mail-bar { background: #1e1b4b; color: #ffffff; padding: 16px 24px; font-size: 1.125rem; font-weight: bold; }
+  .mock-mail-body { padding: 24px; }
+  .mock-mail-body p, .mock-mail-body h1 { margin: 0 0 16px; }
+  .mock-mail-body h1 { font: bold 1.375rem/1.3 Arial, Helvetica, sans-serif; }
+  .mock-mail-body a { color: #0000ee; }
+  .mock-mail-body .mock-mail-foot { margin: 24px 0 0; padding-top: 16px; border-top: 1px solid #e3e4e8; font-size: 0.8125rem; color: #6b6b6b; }
+  .mock-mail-foot b { color: #1e1b4b; }
+
+  .mock-wide { display: none; }
+  @media (min-width: 840px) { .mock-wide { display: block; } .mock-narrow { display: none !important; } }
+  .mock-app main.wrap.single > .setting, .mock-app main.wrap.single > .box, .mock-app main.wrap.single > .notice, .mock-app main.wrap.single > .checkin-sheet, .mock-app main.wrap.single > form { margin-top: var(--s4); }
+  .mock-app .box h3 { margin-top: var(--s5); } .mock-app .box .list { margin-top: var(--s3); } .mock-app .box > .state { margin-top: var(--s2); }
+  .mock-cardhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); } .mock-cardhead h2 { font: var(--title-l); }
+  .mock-done { color: var(--done); } .mock-due { color: var(--due); } .mock-neutral { color: var(--on-surface-variant); }
+  .mock-sum { margin: var(--s2) 0 var(--s4); }
+  .mock-gridwrap { overflow-x: auto; margin-top: var(--s4); }
+  .mock-grid { border-collapse: collapse; width: 100%; font: var(--body-m); }
+  .mock-grid th, .mock-grid td { text-align: left; padding: 0 var(--s2); border-top: 1px solid var(--outline-variant); min-width: 6.75rem; }
+  .mock-grid small, .mock-sq small { display: block; font: var(--body-m); font-size: var(--text-xs); color: var(--on-surface-variant); }
+  .mock-grid thead th { font: var(--title-s); padding-block: var(--s2); vertical-align: bottom; background: var(--surface-container-highest); }
+  .mock-grid .g th { padding-block: var(--s3); font: var(--title-s); background: var(--surface-container-high); } .mock-grid .g small { display: inline; margin-left: var(--s3); font-size: var(--text-sm); }
+  .mock-grid tbody th[scope="row"] { font-weight: 600; min-width: 9rem; position: sticky; left: 0; background: var(--card); }
+  .mock-grid th a { display: inline-flex; align-items: center; min-height: 48px; color: var(--primary); }
+  .mock-grid th a + small { margin-top: -12px; padding-bottom: var(--s2); }
+  .mock-sq { display: grid; align-content: center; min-height: 64px; padding: var(--s1) 0; color: inherit; text-decoration: none; font-variant-numeric: tabular-nums; border-radius: var(--shape-s); }
+  .mock-grid td:has(.mock-sq) { padding: 3px; } .mock-sq { background: var(--surface-container-highest); padding: var(--s1) var(--s2); } .mock-sq:hover { background: var(--secondary-container); color: var(--on-secondary-container); } .mock-grid tfoot th, .mock-grid tfoot td { padding-block: var(--s2); background: var(--surface-container-high); } .mock-grid tfoot .state { display: flex; } .mock-num[aria-invalid] { border: 2px solid var(--late); }
+  @media (min-width: 1600px) { .mock-over:has(.sheet-drawer) { inset: calc(64px + var(--s2)) var(--s5) var(--s4) auto; width: 34rem; background: none; border-radius: var(--shape-xl); } .mock-over dialog.sheet-drawer[open]:not(:modal) { border-radius: var(--shape-xl); } main:has(.mock-over .sheet-drawer) { margin-right: calc(34rem + 2 * var(--s5)) !important; } }
+  .mock-sq .state { white-space: nowrap; }
+  .mock-none { color: var(--on-surface-variant); }
+  .mock-num { font: var(--body-l); width: 4.5rem; min-height: 48px; padding: 0 var(--s3); margin-block: var(--s1); border: 1px solid var(--outline); border-radius: var(--shape-xs); background: transparent; color: var(--on-surface); font-variant-numeric: tabular-nums; }
+  .mock-nums { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); margin-top: var(--s3); align-items: end; } .mock-nums .field-hint { display: block; }
+  .mock-numlist { display: grid; margin-top: var(--s2); } .mock-numlist label { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); border-top: 1px solid var(--outline-variant); }
+  .mock-foot { position: sticky; bottom: 0; padding: var(--s3) 0; margin-top: var(--s4); background: var(--card); }
+  .mock-pick { flex: 1; } .mock-pick.checks { display: flex; align-items: center; gap: var(--s1); margin: -4px 0 -4px -12px; min-height: 56px; cursor: pointer; } .mock-pick .list-main { flex: 1; }
+  .mock-pick input[type="checkbox"] { flex: none; }
+  .mock-bar { position: sticky; bottom: var(--s3); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s4); padding: var(--s3) var(--s4); border-radius: var(--shape-l); background: var(--surface-container-highest); box-shadow: var(--shadow-2, var(--shadow-3)); max-width: 760px; } .mock-bar > div { display: grid; }
+  .mock-over { position: fixed; inset: 0; z-index: 9; background: var(--scrim); overflow: auto; }
+  .mock-over dialog.sheet[open]:not(:modal) { position: absolute; inset: 0 0 auto auto; margin: 0; width: 100%; min-height: 100%; border-radius: 0; }
+  @media (min-width: 600px) { .mock-over dialog.sheet-drawer[open]:not(:modal) { width: 34rem; border-radius: var(--shape-l) 0 0 var(--shape-l); } }
+  .mock-over-mid { display: grid; place-items: center; } .mock-over-mid dialog.sheet[open]:not(:modal) { position: static; min-height: 0; width: min(35rem, calc(100% - 2 * var(--s5))); border-radius: var(--shape-xl); background: var(--surface-container-high); }
+  .mock-or { margin-top: var(--s5); color: var(--on-surface-variant); }
+  @media (max-width: 599.98px) { .list-row:has(.list-trail .btn) { flex-wrap: wrap; } .list-row:has(.list-trail .btn) > .list-main { flex-basis: 100%; } .list-row:has(.list-trail .btn) > .list-trail { flex-basis: 100%; flex-direction: row; align-items: center; justify-content: space-between; margin: 0; } .list-row > .list-trail > .btn:only-child { margin-left: calc(-1 * var(--s3)); } }
+  .mock-app main.wrap.single > .box:has(.mock-gridwrap) { max-width: none !important; }
+  .list-trail .btn { white-space: nowrap; } @media (max-width: 599.98px) { .list-row > .list-trail:has(.btn + .btn) { flex-direction: column; align-items: flex-start; } .list-row > .list-trail:has(.btn + .btn) .btn-text { margin-left: calc(-1 * var(--s3)); } }
+  .mock-app .stack > .setting:first-child { margin-top: 0; } .mock-app main.wrap.single > .setting { max-width: 760px; }
+  .checkin-sheet .box > p { margin-inline: auto; }
+  .mock-words { padding-left: 1.2em; margin: var(--s2) 0 var(--s4); max-width: 760px; }
+  .mock-print table { width: 100%; border-collapse: collapse; margin-top: var(--s3); } .mock-print th, .mock-print td { text-align: left; padding: var(--s2); border: 1px solid var(--outline-variant); height: 40px; } .mock-print h2 { margin-top: var(--s4); } .mock-print .mock-box { width: 3.5rem; } .mock-print .g th { background: var(--surface-container-high); }
+</style>
+</head>
+<body>
+
+<div class="mock-index">
+<h1 class="page-title">Large volunteer events</h1>
+<p class="mock-caption">The new and changed screens, on a phone and on a desktop. Not drawn: Something else under Counts toward, changing or removing a time block or an area (the same Drawers with a Remove button), Hide it from families, and two shifts of one person both open at check-in. The desktop picture is beside the phone's: scroll sideways to see all of it. The event is the spec's example, Harvest Festival.</p>
+<h2 class="mock-h2">Setting it up</h2>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 1. Staff: Add an event.</b> The first question is new. A few shifts keeps today's form. The kind can't change once the event has a shift.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s1" title="Screen 1, 390 wide" width="390" height="1575" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s1" title="Screen 1, 1440 wide" width="1440" height="1527" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 2. Staff: A new event, with nothing in it.</b> It says what to add first. Open sign-ups comes once it has a shift.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s2" title="Screen 2, 390 wide" width="390" height="1033" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s2" title="Screen 2, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 3. Staff: The event while staff build it.</b> Hidden, with what staff set up first. Once sign-ups open, Places comes first (The grid, below) and the same cards follow it.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s3" title="Screen 3, 390 wide" width="390" height="3137" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s3" title="Screen 3, 1440 wide" width="1440" height="2139" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 4. Staff: Change the event.</b> Today's Drawer, with a last day. A day with a time block on it can't be left out: the save names the block.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s4" title="Screen 4, 390 wide" width="390" height="1044" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s4" title="Screen 4, 1440 wide" width="1440" height="1044" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 5. Staff: Add a time block.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s5" title="Screen 5, 390 wide" width="390" height="900" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s5" title="Screen 5, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 6. Staff: Add an area.</b> The lead gets no sign-in and no email.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s6" title="Screen 6, 390 wide" width="390" height="900" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s6" title="Screen 6, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 7. Staff: Add positions.</b> Several in one press. A number that differs is corrected in the grid.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s7" title="Screen 7, 390 wide" width="390" height="1291" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s7" title="Screen 7, 1440 wide" width="1440" height="995" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 8. Staff: Change the numbers.</b> A box for each square, and one save for all of them. On a phone, one time block at a time: what was typed in the others is kept, and saved with it.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s8" title="Screen 8, 390 wide" width="390" height="2462" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s8" title="Screen 8, 1440 wide" width="1440" height="2454" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 9. Staff: Numbers that can't be saved.</b> Nothing is saved, and the grid under it keeps what was typed.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s9" title="Screen 9, 390 wide" width="390" height="2709" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s9" title="Screen 9, 1440 wide" width="1440" height="2604" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 10. Staff: Change a position.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s10" title="Screen 10, 390 wide" width="390" height="964" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s10" title="Screen 10, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 11. Staff: A shift with its own hours.</b> First aid is one person from 7:00 am to 2:00 pm. The blocks it reaches say Covered.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s11" title="Screen 11, 390 wide" width="390" height="900" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s11" title="Screen 11, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 12. Staff: Copy this event.</b> Every day moves by the same number of days. The copy starts hidden.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s12" title="Screen 12, 390 wide" width="390" height="900" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s12" title="Screen 12, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+<h2 class="mock-h2">Opening sign-ups</h2>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 13. Staff: Open sign-ups now.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s13" title="Screen 13, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s13" title="Screen 13, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 14. Staff: Open sign-ups on a day and time.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s14" title="Screen 14, 390 wide" width="390" height="955" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s14" title="Screen 14, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 15. Staff: The opening is set.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s15" title="Screen 15, 390 wide" width="390" height="3309" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s15" title="Screen 15, 1440 wide" width="1440" height="2199" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 16. Staff: Sign-ups are closed.</b> Open sign-ups again is the main button while they are closed.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s16" title="Screen 16, 390 wide" width="390" height="5635" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s16" title="Screen 16, 1440 wide" width="1440" height="4733" loading="lazy"></iframe></div>
+
+<h2 class="mock-h2">The grid</h2>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 17. Staff: The grid.</b> Each square says filled and needed, then Full, 2 short, Not needed or Covered. On a phone, one time block at a time.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s17" title="Screen 17, 390 wide" width="390" height="5667" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s17" title="Screen 17, 1440 wide" width="1440" height="4765" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 18. Staff: A square, opened.</b> Who is on it, and Add someone while a place is free.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s18" title="Screen 18, 390 wide" width="390" height="900" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s18" title="Screen 18, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 19. Staff: A full square, with people waiting.</b> No Add someone here: a free place goes to the next in line.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s19" title="Screen 19, 390 wide" width="390" height="981" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s19" title="Screen 19, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 20. Staff: Add someone, from a family.</b> Typing part of a name lists the people it could be, each with their family.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s20" title="Screen 20, 390 wide" width="390" height="1079" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s20" title="Screen 20, 1440 wide" width="1440" height="1011" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 21. Staff: Add someone, a helper.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s21" title="Screen 21, 390 wide" width="390" height="1107" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s21" title="Screen 21, 1440 wide" width="1440" height="1019" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 22. Staff: Someone who can't be added.</b> The other two answers: <b>Maya wasn't added.</b> Maya is a student, and Grill is adults only. And: <b>Jamie wasn't added.</b> Nobody in the Fox family can sign in, so we couldn't tell them about the shift.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s22" title="Screen 22, 390 wide" width="390" height="1025" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s22" title="Screen 22, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 23. Staff: The helpers.</b> Names and shifts only. A phone number is on the helper's own page.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s23" title="Screen 23, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s23" title="Screen 23, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 24. Staff: A helper's page.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s24" title="Screen 24, 390 wide" width="390" height="915" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s24" title="Screen 24, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 25. Staff: Remove a position.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s25" title="Screen 25, 390 wide" width="390" height="900" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s25" title="Screen 25, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+<h2 class="mock-h2">What a parent sees</h2>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 26. Parent: Volunteer.</b> A large event is one card. A small event is as it is today.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s26" title="Screen 26, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s26" title="Screen 26, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 27. Parent: Find a shift, by time.</b> One time at a time, on a phone and on a desktop. A full shift has the waitlist, as today. A shift with its own hours is listed once, at the time it starts, with its hours: First aid is under Saturday, 7:00 – 9:00 am, as 7:00 am – 2:00 pm.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s27" title="Screen 27, 390 wide" width="390" height="3603" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s27" title="Screen 27, 1440 wide" width="1440" height="2783" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 28. Parent: Find a shift, by position.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s28" title="Screen 28, 390 wide" width="390" height="1515" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s28" title="Screen 28, 1440 wide" width="1440" height="1147" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 29. Parent: Choose who.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s29" title="Screen 29, 390 wide" width="390" height="943" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s29" title="Screen 29, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 30. Parent: Signed up, with one missed.</b> Drinks filled while Jordan was choosing.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s30" title="Screen 30, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s30" title="Screen 30, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 31. Parent: Two choices that clash.</b> Nothing is taken until it's fixed.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s31" title="Screen 31, 390 wide" width="390" height="1005" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s31" title="Screen 31, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 32. Parent: The parent's own shifts.</b> Today's card, with where to report. The last one was given by staff.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s32" title="Screen 32, 390 wide" width="390" height="1074" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s32" title="Screen 32, 1440 wide" width="1440" height="986" loading="lazy"></iframe></div>
+
+<h2 class="mock-h2">On the day</h2>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 33. Staff: An area's check-in sheet.</b> One for each area, in place of one for each shift.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s33" title="Screen 33, 390 wide" width="390" height="1253" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s33" title="Screen 33, 1440 wide" width="1440" height="1053" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 34. Parent: Check in, with a shift open.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s34" title="Screen 34, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s34" title="Screen 34, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 35. Parent: Checked in, with another shift next.</b></p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s35" title="Screen 35, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s35" title="Screen 35, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 36. Parent: Nothing open to check in.</b> Three answers. Nothing is recorded for any of them.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s36" title="Screen 36, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s36" title="Screen 36, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 37. Staff: The list for the day.</b> It starts with the time block running now. Once a block is over, Not here yet reads Didn't come. A family's person checks in with the area's code, or staff check them in, as today. Removing that check-in asks for a reason, as today: it takes back credit.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s37" title="Screen 37, 390 wide" width="390" height="2093" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s37" title="Screen 37, 1440 wide" width="1440" height="1293" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 38. Staff: The printed list.</b> One area, for its lead. No phone numbers or emails.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s38" title="Screen 38, 390 wide" width="390" height="993" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s38" title="Screen 38, 1440 wide" width="1440" height="964" loading="lazy"></iframe></div>
+
+<h2 class="mock-h2">The emails</h2>
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 39. Email: Signed up for several shifts.</b> New. One email and one calendar file for the whole press.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s39" title="Screen 39, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s39" title="Screen 39, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 40. Email: Shifts changed.</b> New. At most one for each guardian, however many shifts changed.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s40" title="Screen 40, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s40" title="Screen 40, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+
+<hr class="mock-rule">
+<p class="mock-caption"><b>Screen 41. Email: The day before.</b> Changed for a large event: one email for all of a guardian's shifts that day.</p>
+<div class="mock-pair"><iframe class="mock-phone" src="screens.html#s41" title="Screen 41, 390 wide" width="390" height="844" loading="lazy"></iframe><iframe class="mock-desk" src="screens.html#s41" title="Screen 41, 1440 wide" width="1440" height="900" loading="lazy"></iframe></div>
+
+<h2 class="mock-h2" id="words">New words, for the owner's approval</h2>
+<h3>Terms</h3>
+<ul class="mock-words">
+<li>Area, position, time block, lead, helper</li>
+<li>A few shifts / Many positions through the day</li>
+</ul>
+<h3>Staff: setting up</h3>
+<ul class="mock-words">
+<li>How big is it?</li>
+<li>Like a car wash or a concession stand / Like a festival, with jobs at different times / You can't switch once it has shifts.</li>
+<li>First day / Last day</li>
+<li>Families don't see it until you open sign-ups.</li>
+<li>Hidden from families. They see it when you open sign-ups.</li>
+<li>Time blocks / Areas / Positions / Copy</li>
+<li>Add a time block / Add an area / Add positions / Add 4 positions</li>
+<li>Families see this name, as the person to report to.</li>
+<li>Positions, one to a line</li>
+<li>People each one needs</li>
+<li>Leave a box empty where they aren't needed.</li>
+<li>See the grid / Change the numbers / Save the numbers</li>
+<li>How many people each position needs. An empty box means not needed.</li>
+<li>Nothing was saved.</li>
+<li>Grill, Afternoon has 3 people on it. Enter 3 or more, or take someone off first.</li>
+<li>Lot A, Morning was changed to 4 by Sam Lee while you had this open. Check it, then save again.</li>
+<li>What to do / Where to report</li>
+<li>Leave it empty for the area's: Food tent, north side.</li>
+<li>Who can do it / Adults only</li>
+<li>The same as the event / Something else</li>
+<li>Remove this position</li>
+<li>People needed / The time block's, 7:00 – 9:00 am / Its own</li>
+<li>Copy this event</li>
+<li>Make the same event on other days. Nobody is signed up for the copy.</li>
+<li>None yet. Add the parts of each day, such as Setup or Morning.</li>
+<li>None yet. Add the parts of the event, such as Food or Parking.</li>
+<li>Add a time block and an area first.</li>
+<li>Change Setup / Change Food / Change Grill</li>
+<li>Lead: Dana Lee / Lead (optional) / 12 positions</li>
+<li>30 positions, 132 shifts, 274 places.</li>
+<li>Day / Starts / Ends (today: Starts at / Ends at (before the start means the next morning))</li>
+<li>Add the time block / Add the area / Save the position / Save the shift (today: Save shift)</li>
+<li>Hours</li>
+<li>New first day / It will run Friday, October 6 to Saturday, October 7, 2028. / Copy the event</li>
+<li>This counts toward last season's requirements. Change that on the copy.</li>
+<li>Everyone signed up is emailed. Anyone waiting is emailed too, and loses their place in line. (today: Everyone signed up for its shifts is emailed. Anyone waiting is emailed too, and loses their place in line. The event stays here, marked cancelled.)</li>
+<li>Friday has a time block on it: Setup. Move or remove it first. (when a day is left out)</li>
+</ul>
+<h3>Staff: opening sign-ups</h3>
+<ul class="mock-words">
+<li>Open sign-ups / Now / On a day and time / Set the opening</li>
+<li>When? / Day / Time / Opening emails nobody. To tell families, write a message.</li>
+<li>Hidden from families. Sign-ups open Monday, September 13 at 7:00 pm.</li>
+<li>Write a message / Change the opening / Cancel the opening / Hide it from families</li>
+<li>Sign-ups are open. If you close them, people keep their places, and nobody on a waitlist gets one. / Close sign-ups</li>
+<li>Sign-ups are closed. People keep their places, and nobody on a waitlist gets one. / Open sign-ups again</li>
+</ul>
+<h3>Staff: the grid and adding someone</h3>
+<ul class="mock-words">
+<li>175 of 274 places filled. 80 of 132 shifts are short.</li>
+<li>Every shift / Only what's short</li>
+<li>Full / 2 short / Not needed / Covered</li>
+<li>Add someone / Take Taylor off this shift (today: Take Taylor Reed off this shift) / Change this shift</li>
+<li>Added by Sam Lee / Helper</li>
+<li>To fit more people, change how many are needed. The people waiting get those places first.</li>
+<li>Someone from a family / A helper with no family here / Someone new</li>
+<li>Who? / Find a guardian or a student / Who did you mean? / Ortiz family, student</li>
+<li>Which guardian should we email?</li>
+<li>Add Maya to this shift</li>
+<li>Only staff see the phone and email, and we delete them 30 days after the event.</li>
+<li>Taylor wasn't added. Taylor is on Lot A from 2:00 to 4:30 pm. Choose someone else, or take Taylor off Lot A first.</li>
+<li>Maya wasn't added. Maya is a student, and Grill is adults only.</li>
+<li>Jamie wasn't added. Nobody in the Fox family can sign in, so we couldn't tell them about the shift.</li>
+<li>We'll delete the phone and email on November 8, 2027.</li>
+<li>Change this helper / Remove this helper</li>
+<li>Remove Grill? 15 people lose their places. Their guardians are emailed, but you'll need to tell Morgan Hill.</li>
+<li>Keep it / Remove Grill</li>
+<li>Places / Show / Position / All positions</li>
+<li>2 of 4 filled / 3 of 4, 1 short / 1 place is free.</li>
+<li>Not needed: Food tent setup. / Covered: First aid.</li>
+<li>Waiting, first in line first (today: Waiting for a place, first in line first)</li>
+<li>Phone (optional) / Email (optional)</li>
+<li>Helpers / 2 helpers / No helpers yet / See the helpers / Back to helpers</li>
+<li>People with no family here / On this event / To add a helper, open a shift and press Add someone.</li>
+<li>Helper, Harvest Festival / Contact / Shifts / None</li>
+<li>For screen readers: Positions by time block</li>
+</ul>
+<h3>Staff: on the day</h3>
+<ul class="mock-words">
+<li>See the day's list / The day's list / Print this list / Every area</li>
+<li>Checked in / Not here yet / Didn't come</li>
+<li>Check in Casey (today's button) / Undo Morgan's check-in / Remove Taylor's check-in (today: Remove this check-in)</li>
+<li>See the check-in code (today: Check-in code to print) / Check in: Food / Print this sheet</li>
+<li>Scan with your phone's camera, sign in, then check in yourself and your students. (today: Each guardian scans for themselves and for their students: use your phone's camera, sign in, then check in. It opens in your browser, so sign in there even if you use the app.)</li>
+<li>Check-in opens half an hour before your shift and closes when it ends.</li>
+<li>1 more needed (on the printed list)</li>
+<li>If your phone can't scan the code, tell Dana Lee. (today: If your phone can't scan the code, tell the person running the shift: they can record your check-in for you.)</li>
+<li>If the code has been shared where it shouldn't be, make a new one: the old one stops working at once.</li>
+<li>Here / Name / Notes (on the printed list)</li>
+<li>For screen readers: People due</li>
+</ul>
+<h3>Parents</h3>
+<ul class="mock-words">
+<li>Find a shift</li>
+<li>99 places open</li>
+<li>Look by: By time / By position / Time / Position</li>
+<li>Report to Dana Lee, Food tent, north side</li>
+<li>3 shifts chosen, with each one's day and time / Next: Choose who</li>
+<li>Who is doing each one? / Me / You. Adults only.</li>
+<li>Sign up for 3 shifts</li>
+<li>You're signed up for 2 shifts. We've emailed you the details, with a calendar file.</li>
+<li>You missed 1. Drinks, Sat, 11:30 am – 2:00 pm filled before you signed up.</li>
+<li>Join the waitlist for Maya / Find another shift</li>
+<li>You aren't signed up yet. Maya can't do both of these, because they overlap:</li>
+<li>The club put Maya on this shift.</li>
+<li>Check in from 11:00 am</li>
+<li>Your shift here is Grill at 9:00 am. Check in from 8:30 am.</li>
+<li>Your shift is in Parking and gates. Scan the code there.</li>
+<li>Nobody in your family has a shift here today.</li>
+<li>For screen readers: Shifts by time / Shifts by position</li>
+</ul>
+<h3>Emails</h3>
+<ul class="mock-words">
+<li>You're signed up for 2 shifts: Harvest Festival</li>
+<li>Thank you for helping at Harvest Festival.</li>
+<li>Your shifts have changed: Harvest Festival</li>
+<li>Lot A: new time / Was … / Now … / Ring toss: cancelled</li>
+<li>If the new time doesn't work, cancel on the Volunteer page by Thursday at 2:15 pm. After that, contact Riley Adams.</li>
+<li>Tomorrow: Harvest Festival (today's subject), now listing every shift that day</li>
+<li>Scan the code at each place to check in.</li>
+<li>In the usual confirmation, when staff gave the place: The club put you on this shift.</li>
+<li>After the cut-off: If the new time doesn't work, please contact Riley Adams.</li>
+<li>You can cancel on the Volunteer page until 48 hours before each shift.</li>
+<li>See your shifts</li>
+<li>Off the waitlist, when a position becomes adults only: Grill is now for adults only, so Maya is off its waitlist.</li>
+</ul>
+<h3>Permission, old then new</h3>
+<ul class="mock-words">
+<li>Make, change and cancel volunteer events and shifts → Make, change and cancel volunteer events, put people on shifts, and see helpers' phone numbers and emails</li>
+</ul>
+</div>
+</body>
+</html>
