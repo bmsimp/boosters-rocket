@@ -405,7 +405,8 @@ describe("the Parent sign-ins settings", () => {
       html = await stepThree();
       expect(html).toContain("<dt>Can sign in</dt><dd>2 people</dd><dt>Have a passkey</dt><dd>1</dd><dt>Have an authenticator app</dt><dd>2</dd><dt>Have neither</dt><dd>0</dd>");
       expect(html).toContain("This signs nobody out. Everyone who can sign in has a passkey or an authenticator app.");
-      expect(html).toMatch(/<p class="page-back"><a class="btn btn-text" href="\/staff\/settings\/parents"><svg.*?<\/svg>Back to Parent sign-ins<\/a><\/p>/);
+      // The way back is above the title, before the step.
+      expect(decoded(await setup("level"))).toMatch(/<p class="page-back"><a class="btn btn-text" href="\/staff\/settings\/parents"><svg.*?<\/svg>Back to Parent sign-ins<\/a><\/p>/);
     });
 
     it("step 3 with parent sign-ins off counts who could sign in once they are on, and its confirm signs nobody out, for 0, 1 and 2 with neither", async () => {
