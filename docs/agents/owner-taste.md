@@ -14,7 +14,9 @@ The owner's taste, in his words where we have them. Read this before you touch a
 ## 2. Actions look like actions
 
 - Anything that starts or changes something, or moves to the next step, is a button.
-- A plain link is only for reading more, going back, or opening a record.
+- Going somewhere counts too: **Switch family** and **See the whole season** are buttons, quiet ones (his of 2026-12-28).
+- A plain link is only for words inside a sentence, or a record's name in a table or list.
+- The way back is one text button with an arrow, above the title.
 - A button says exactly what happens, as a verb and its object.
 
 > Bad: "Connect a different company" as underlined text under the main button; a bare "Disconnect".

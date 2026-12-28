@@ -192,17 +192,17 @@ export function Gallery() {
         <p className="ds-note">Hover washes the button&apos;s own ink over its fill at 8%, a press at 10%. Focus is the 3px ring, 2px clear of the fill, drawn here on the sample. A long label wraps inside the button: <Button variant="outlined">See every payment the family has made this season</Button></p>
         <div className="ds-pair">
           <div>
-            <h3>Do: a button for anything that starts, changes or moves a task on</h3>
+            <h3>Do: a button for anything pressed to go somewhere or do something</h3>
             <div className="ds-samples">
               <LinkButton plain href="#ds-button">Next: connect to QuickBooks</LinkButton>
               <LinkButton plain variant="outlined" href="#ds-button">Connect a different company</LinkButton>
             </div>
-            <p className="ds-note">Button submits a form; LinkButton goes to an action or the next step. Filled for the one thing the step is for, tonal or outlined for the others.</p>
+            <p className="ds-note">Button submits a form; LinkButton goes somewhere. Filled for the one thing the page is for, tonal, outlined or text for the others. The way back is BackButton, above the title.</p>
           </div>
           <div>
-            <h3>Don&apos;t: an underlined link for an action or a step</h3>
-            <p><a className="link-line" href="#ds-button">Skip to step 3</a> · <a className="link-line" href="#ds-button">Connect a different company</a></p>
-            <p className="ds-note">A plain link is only for reading more, help, going back to where you came from (&ldquo;Back to Roster&rdquo;), or a record&apos;s own page in a list or table. Alone on its line it takes <code>.link-line</code>.</p>
+            <h3>Don&apos;t: a bare link standing on its own</h3>
+            <p><a href="#ds-button">See the whole season</a> · <a href="#ds-button">Connect a different company</a></p>
+            <p className="ds-note">A plain link is only for words inside a sentence, and a record&apos;s own name in a list or table.</p>
           </div>
         </div>
       </Section>
