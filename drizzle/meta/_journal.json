@@ -841,6 +841,13 @@
       "when": 1798486208730,
       "tag": "0119_stripe_sales_tax",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1798486279723,
+      "tag": "0120_square_dues_links",
+      "breakpoints": true
     }
   ]
 }

@@ -107,6 +107,7 @@ export function madeAsAsked(made: unknown, order: StoreCheckoutOrder, s: { locat
   return shippingAsAsked(made, shipping) && cameOffAsAsked(made, order.discount) ? null : "other";
 }
 
-async function deleteLink(s: SquareSession, linkId: string): Promise<void> {
+/** Closes a link at Square, best effort: its page then takes no payment. */
+export async function deleteLink(s: SquareSession, linkId: string): Promise<void> {
   await squareCall({ environment: s.environment, token: s.token, verb: "DELETE", path: `/v2/online-checkout/payment-links/${encodeURIComponent(linkId)}` }).catch(() => {});
 }
