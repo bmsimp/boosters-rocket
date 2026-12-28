@@ -175,9 +175,10 @@ export const paidInvoices = (invoices: StoredInvoice[]) => invoices.filter((i) =
  * name to show beside its invoices (null for the family itself). The answer is refused whole (null) when any row isn't
  * an invoice of one of those customers, or has an amount that can't be read: a figure that might be wrong, or might be
  * another family's, is never shown. An invoice with nothing left to pay is kept only if it was for something (a voided
- * invoice has a total of zero) and is dated in the last 12 months.
+ * invoice has a total of zero) and is dated in the last 12 months. An invoice whose private note holds one of `unchecked`
+ * is one the portal made and hasn't checked yet: it keeps no way to pay (src/plugins/quickbooks/store/shipping.ts).
  */
-export function shownInvoices(raw: unknown[], forNames: ReadonlyMap<string, string | null>, today: string = utcDay()): ShownInvoices | null {
+export function shownInvoices(raw: unknown[], forNames: ReadonlyMap<string, string | null>, today: string = utcDay(), unchecked: readonly string[] = []): ShownInvoices | null {
   const since = monthsBefore(today, PAID_MONTHS);
   const open: StoredInvoice[] = [], paid: StoredInvoice[] = [], seen = new Set<string>();
   const stock = stockMessages(raw);
@@ -195,7 +196,7 @@ export function shownInvoices(raw: unknown[], forNames: ReadonlyMap<string, stri
     const invoice: StoredInvoice = {
       qboId, number: text(r.DocNumber, 50), customerQboId: customer, forName: forNames.get(customer) ?? null, date: day(r.TxnDate), dueDate: day(r.DueDate),
       totalCents, balanceCents: Math.max(balanceCents, 0), currency: currencyOf((r.CurrencyRef as { value?: unknown } | null | undefined)?.value),
-      payLink: balanceCents > 0 ? safePayLink(r.InvoiceLink) : null, itemQboIds, title: titleOf(r, stock),
+      payLink: balanceCents > 0 && !unchecked.some((n) => typeof r.PrivateNote === "string" && r.PrivateNote.includes(n)) ? safePayLink(r.InvoiceLink) : null, itemQboIds, title: titleOf(r, stock),
     };
     if (balanceCents > 0) open.push(invoice);
     else if (totalCents > 0 && invoice.date !== null && invoice.date >= since) paid.push(invoice);

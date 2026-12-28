@@ -973,15 +973,35 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
     **Cancel this order** on it. **Pass:** the button wasn't there before the invoice was deleted; the order is
     cancelled, and its pieces are back in the store. **If not:** note the words shown.
 
+**Shipping through QuickBooks**, still in the sandbox, for a club that will ship orders. In part 2's check, the row
+"Making a shipped store order's invoice" must be as expected first; it says the total before tax and the tax.
+
+13. **Ship an order and pay for it.** In QuickBooks, add a service named Shipping and set up sales tax for the company's
+    state. On Store items press **Read items from QuickBooks**. On Store settings, under Shipping, choose it as the
+    **QuickBooks product**, set 8.00 and 3.00, tick **Families can have orders shipped** and **Save shipping**. Mark a
+    taxable item **Can ship**. As a guardian of a linked family, choose **Ship it**, type an address in the same state,
+    and pay; then receive the payment in full on that invoice.
+    **Pass:** the invoice has the item, then a last line "Shipping" at $8.00; its total before tax is the order's; its
+    ship-to is the address typed, with no name; the customer's own shipping address in QuickBooks is as it was; the
+    order's page got its Pay button; and the order reads **Paid** and is in **To ship** within 15 minutes. **If not:**
+    if the bag came back instead, look for `quickbooks.store_invoice.wrong_total` in the audit log: it has both totals.
+14. **Ship the same order to two addresses with different tax rates**, one in another city of the same state and one out
+    of state.
+    **Pass:** note each invoice's sales tax. If they differ as the rates do, the address is doing its work. If they are
+    the same, or both $0.00 with sales tax on, **note it**: the address may not be needed, or QuickBooks may want each
+    line marked taxable.
+15. **Set the Shipping product taxable, then not**, in QuickBooks, and ship an order each way to the same address.
+    **Pass:** the tax on the first includes the shipping, and on the second it doesn't. **If not:** note both amounts.
+
 **The booster table**, for the portal's own store with no accounting:
 
-11. **Sell one by hand.** Choose **The portal's store** and **Use the portal's store**, then on Store items **Add an
+16. **Sell one by hand.** Choose **The portal's store** and **Use the portal's store**, then on Store items **Add an
     item** with a photo from a phone and a count of 2, and show it. As a test guardian, **Order now, pay at the booster
     table**, twice. On Store orders, under **Waiting for payment**, **Mark paid** the first with a note for staff, and
     **Cancel this order** on the second.
     **Pass:** the photo is the right way up; the first order reads ready to pick up and the second that nothing was
     charged; the note is nowhere in the family's pages; and one is left. **If not:** note which part was wrong.
-12. **Hand it out from a phone.** At the table, mark the paid order picked up from Store orders on a phone, then **Undo
+17. **Hand it out from a phone.** At the table, mark the paid order picked up from Store orders on a phone, then **Undo
     picked up**.
     **Pass:** both take a press or two, and the family's page follows. **If not:** write where it was awkward in
     `docs/ui-backlog.md`.

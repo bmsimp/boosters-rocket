@@ -236,11 +236,24 @@ export const quickbooks = {
     "store.checkout": {
       begin: async (order) => (await import("@/plugins/quickbooks/store/writes")).beginStoreCheckout(order),
       offers: async (ask, tx) => (await import("@/plugins/quickbooks/store/writes")).storeOffers(ask, tx),
+      ships: true,
+      shipsNow: async (tx) => (await import("@/plugins/quickbooks/store/shipping")).shipsNow(tx),
+    },
+    // The last line of a shipped order's invoice (the shipping spec, slice H4).
+    "store.shippingProduct": {
+      label: "QuickBooks product",
+      hint: "Shipping is billed as this product. Its sales tax setting in QuickBooks applies.",
+      empty: "QuickBooks has no product shipping can be billed as. Add a service there, then read items from QuickBooks on Store items.",
+      choices: async () => (await import("@/plugins/quickbooks/store/shipping-product")).shippingChoices(),
+      chosen: async (product, tx) => (await import("@/plugins/quickbooks/store/shipping-product")).shippingChosen(product, tx),
+      check: async (value, tx) => (await import("@/plugins/quickbooks/store/shipping-product")).checkShippingProduct(value, tx),
+      note: async () => (await import("@/plugins/quickbooks/store/shipping-product")).shippingNote(),
     },
     "store.orders": {
       states: async (refs) => (await import("@/plugins/quickbooks/store/writes")).storeInvoiceStates(refs),
       cancel: async (ref) => (await import("@/plugins/quickbooks/store/writes")).cancelStoreInvoice(ref),
       waitingMs: 7 * 86_400_000,
+      wrong: async (orderId) => (await import("@/plugins/quickbooks/store/shipping")).invoiceIsWrong(orderId),
     },
     "store.stuckOrders": async (orders) => (await import("@/plugins/quickbooks/store/close-press")).stuckOrderPresses(orders),
     // Until the portal's own store has moved into QuickBooks (section 9.5), each of its items sells to a product, as before.

@@ -13,6 +13,7 @@ import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Tx } from "@/lib/db/client";
 import { qboStoreInvoice, qboStoreItem, storeItem, storeOption } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
+import { turnShippingOff } from "@/lib/store/shipping-off";
 
 export async function endStoreInvoicesOfEarlierCompany(tx: Tx, o: { fromRealmId: string; toRealmId: string; actor: Actor; ip: string | null }): Promise<void> {
   const ended = await tx.update(qboStoreInvoice).set({ state: "ended", updatedAt: new Date() })
@@ -31,6 +32,8 @@ export async function endStoreInvoicesOfEarlierCompany(tx: Tx, o: { fromRealmId:
   }
   // A portal item's product (kept after the move of section 9.5 too) is an id of the earlier company's: cleared, as before.
   const products = await tx.delete(qboStoreItem).where(eq(qboStoreItem.realmId, o.fromRealmId)).returning({ itemId: qboStoreItem.itemId });
+  // The product shipping is billed as is the earlier company's too: forgotten, and shipping off until one is chosen.
+  await turnShippingOff(tx, { actor: o.actor, ip: o.ip }, true);
   if (ended.length === 0 && items.length === 0 && products.length === 0) return;
   await writeAudit({ actor: o.actor, action: "quickbooks.store_invoices.ended", ip: o.ip,
     after: { fromRealmId: o.fromRealmId, toRealmId: o.toRealmId, ended: ended.length, orders: ended.map((e) => e.orderId), invoices: ended.flatMap((e) => (e.invoiceQboId ? [e.invoiceQboId] : [])), itemsEnded: items.length, productsCleared: products.length } }, tx);

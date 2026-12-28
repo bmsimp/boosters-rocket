@@ -15,6 +15,7 @@ import { writeAudit, type Actor } from "@/lib/audit/log";
 import { formatMoney, toCents } from "@/lib/cents";
 import { typedCents } from "@/lib/seasons/setup";
 import { sourcePriceOf, sourceText } from "@/lib/store/rules";
+import { shippingSetting } from "@/lib/store/shipping";
 import { GROUP_PREFIX } from "@/lib/store/sync";
 import { storeWhere } from "@/lib/store/where";
 import { isItemName, isQboId, qboItemsById, qboUpdateItem, WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
@@ -86,7 +87,10 @@ export function describeItemChange(w: StoreItemChange): string {
   return `Change the store item “${w.was.name}” in QuickBooks: ${parts.join(", ")}`;
 }
 
-/** What else each of these QuickBooks items is used for: the payments it meets and the buy-outs it bills, this season's first. */
+/** How the product shipping is billed as says its use, beside the payments an item is used for. */
+export const SHIPPING_USE = "shipping store orders";
+
+/** What else each of these QuickBooks items is used for: shipping store orders, then the payments it meets and the buy-outs it bills, this season's first. */
 export async function itemUses(itemQboIds: readonly string[], tx?: Tx): Promise<Map<string, string[]>> {
   const uses = new Map<string, string[]>();
   if (itemQboIds.length === 0) return uses;
@@ -94,6 +98,8 @@ export async function itemUses(itemQboIds: readonly string[], tx?: Tx): Promise<
     .innerJoin(seasonStep, eq(seasonStep.id, requirement.stepId)).innerJoin(season, eq(season.id, seasonStep.seasonId))
     .where(and(inArray(requirement.itemQboId, [...itemQboIds]), or(eq(requirement.kind, "payment"), and(eq(requirement.kind, "volunteer"), isNotNull(requirement.buyoutUnitCents)))))
     .orderBy(desc(season.isCurrent), desc(season.createdAt), asc(seasonStep.position), asc(requirement.position));
+  const { product } = await shippingSetting(tx);
+  if (product && itemQboIds.includes(product.id) && product.scope === (await getRosterSource(tx))) uses.set(product.id, [SHIPPING_USE]);
   for (const r of rows) uses.set(r.item!, [...(uses.get(r.item!) ?? []), `${r.title}, ${r.season}`]);
   return uses;
 }

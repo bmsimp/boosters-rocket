@@ -818,7 +818,11 @@ export type StoreInvoiceCreate = {
   /** The portal's own order id (a uuid). */
   orderId: string;
   billEmail: string;
+  /** Where a shipped order goes, so QuickBooks can work out its sales tax by it; left out of an order to pick up. */
+  shipTo?: StoreShipTo;
 };
+/** A US address as a store invoice carries it (`ShipAddr`): never the name on the parcel. */
+export type StoreShipTo = { line1: string; line2?: string; city: string; state: string; zip: string };
 
 /** A count of cents as QuickBooks writes an amount: dollars, as a number with at most two decimals. The one place cents leave the portal. */
 const qboAmount = (cents: number): number => cents / 100;
@@ -872,6 +876,9 @@ export const INVOICE_WRITES = {
    * requests makes one with two lines (`store_invoice_create`, src/plugins/quickbooks/sandbox-check/run.ts), to confirm
    * that each line keeps its product, quantity, price and words, that `TotalAmt` is their sum before any sales tax
    * QuickBooks adds, and that `AllowOnlineCreditCardPayment` beside ACH is taken and gives the Pay online link.
+   * A shipped order's (the shipping spec, slice H4) has shipping as its last line and `ShipAddr`, read from Intuit's
+   * invoice reference on 2026-12-24 (state as two letters, country as "USA", as its samples write them) and not tried
+   * either. No line carries a tax code and no `ShipFromAddr` is sent.
    */
   storeCreate: (c: StoreInvoiceCreate) => ({
     CustomerRef: { value: c.customerQboId },
@@ -880,6 +887,7 @@ export const INVOICE_WRITES = {
     PrivateNote: `Boosters Rocket store order ${c.orderId}`,
     AllowOnlineACHPayment: true, AllowOnlineCreditCardPayment: true, EmailStatus: "NotSet",
     BillEmail: { Address: c.billEmail },
+    ShipAddr: c.shipTo === undefined ? undefined : { Line1: c.shipTo.line1, Line2: c.shipTo.line2, City: c.shipTo.city, CountrySubDivisionCode: c.shipTo.state, PostalCode: c.shipTo.zip, Country: "USA" },
   }),
   void: (invoiceId: string, syncToken: string) => ({ Id: invoiceId, SyncToken: syncToken }),
   /** The query parameter that makes a POST of `void`'s body a void (`operation=void`). */
@@ -948,14 +956,18 @@ export async function qboCreateInvoice(c: InvoiceCreate, o: QboRosterWriteOption
   return sendInvoiceWrite(INVOICE_WRITES.create(c), false, o);
 }
 
-/** The most lines one store invoice carries: a bag holds no more (MAX_BAG_LINES, src/lib/store/rules.ts). */
-const STORE_LINES_MAX = 30;
+/** The most lines one store invoice carries: a full bag's (MAX_BAG_LINES, src/lib/store/rules.ts) and shipping. */
+const STORE_LINES_MAX = 31;
+/** The fields an address may be sent with, as the order's own row holds them (`store_order_address`). */
+const shipToHolds = (a: StoreShipTo) => [a.line1, a.city].every((v) => typeof v === "string" && v.length >= 1 && v.length <= 100)
+  && (a.line2 === undefined || (a.line2.length >= 1 && a.line2.length <= 100)) && /^[A-Z]{2}$/.test(a.state) && /^\d{5}(-\d{4})?$/.test(a.zip);
 /** Makes one store order's invoice: a line per order line, for the family's customer, carrying the order's id in its private note. */
 export async function qboCreateStoreInvoice(c: StoreInvoiceCreate, o: QboRosterWriteOptions): Promise<Record<string, unknown>> {
   if (!isQboId(c.customerQboId) || !isUuidText(c.orderId) || c.lines.length < 1 || c.lines.length > STORE_LINES_MAX || !c.lines.every((l) => isQboId(l.itemQboId))) throw badInvoiceId();
   if (!c.lines.every((l) => Number.isSafeInteger(l.quantity) && l.quantity >= 1 && l.quantity <= 20 && Number.isSafeInteger(l.unitCents) && l.unitCents >= 0 && l.unitCents <= 10_000_000
     && typeof l.description === "string" && l.description.length >= 1 && l.description.length <= 400)) throw new QboError("That amount can't be sent.", "bad_amount");
   if (typeof c.billEmail !== "string" || c.billEmail.length > 100 || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(c.billEmail)) throw new QboError("That email address can't be sent.", "bad_email");
+  if (c.shipTo !== undefined && !shipToHolds(c.shipTo)) throw new QboError("That address can't be sent.", "bad_address");
   return sendInvoiceWrite(INVOICE_WRITES.storeCreate(c), false, o);
 }
 

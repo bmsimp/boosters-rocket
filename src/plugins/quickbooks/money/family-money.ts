@@ -17,6 +17,7 @@ import { isQboId, qboCustomerById, qboInvoices, type QboGetOptions } from "@/plu
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { shapeHolds } from "@/plugins/quickbooks/books/shape";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
+import { uncheckedStoreNotes, unpayableStoreInvoices } from "@/plugins/quickbooks/store/shipping";
 import { clubToday } from "@/lib/settings/club";
 import { currencyOf, toCents } from "@/lib/cents";
 import { openInvoices, paidInvoices, shownInvoices, utcDay } from "./invoices";
@@ -87,10 +88,12 @@ async function balanceCoversTheSame(familyQboId: string, family: FamilyCustomers
 }
 
 /** The stored figures, when they may be shown (mayShow); otherwise they are treated as absent. */
-function figuresOf(row: MoneyRow | undefined, source: string | null, family: FamilyCustomers | null, current: boolean): MoneyFigures | null {
+async function figuresOf(familyId: AppFamilyId, row: MoneyRow | undefined, source: string | null, family: FamilyCustomers | null, current: boolean): Promise<MoneyFigures | null> {
   if (!mayShow(row, source, family)) return null;
-  // A stored link is checked again on its way out: the page never trusts the table to hold only good ones.
-  const invoices = row.invoices.map((i) => ({ ...i, payLink: safePayLink(i.payLink) }));
+  // A stored link is checked again on its way out: the page never trusts the table to hold only good ones. A shipped
+  // store order's invoice is paid from here only while its order has a link too: one with a wrong total has none.
+  const held = await unpayableStoreInvoices(familyId, row.realmId!);
+  const invoices = row.invoices.map((i) => ({ ...i, payLink: held.has(i.qboId) ? null : safePayLink(i.payLink) }));
   return {
     asOf: row.readAt.toISOString(), current, totalCents: row.totalCents, currency: row.currency,
     open: openInvoices(invoices), paid: paidInvoices(invoices),
@@ -158,7 +161,7 @@ async function checkCustomers(familyQboId: string, family: FamilyCustomers, invo
 }
 
 /** One read of a family's invoices from QuickBooks, refused before anything is asked unless it is certain to be the right company. */
-async function readFromQuickBooks(familyQboId: string, family: FamilyCustomers | null, tx: Tx, how: ReadHow): Promise<Read> {
+async function readFromQuickBooks(familyId: AppFamilyId, familyQboId: string, family: FamilyCustomers | null, tx: Tx, how: ReadHow): Promise<Read> {
   const fail = (code: string): Read => ({ ok: false, code });
   // Never the wrong company: QuickBooks is connected, and to the company the roster cache (and so this family's
   // customer ids) was read from. Every request then checks the company again as it is sent (`realmId`).
@@ -174,7 +177,9 @@ async function readFromQuickBooks(familyQboId: string, family: FamilyCustomers |
     ? { reason: "parent", timeoutMs: how.timeoutMs, signal: AbortSignal.timeout(how.timeoutMs * 1.5), retry: true, failFast: true, realmId }
     : { reason: "money_run", timeoutMs: how.timeoutMs, retry: true, realmId, pace: how.pace };
   try {
-    const shown = shownInvoices(await qboInvoices(ids, o), family.customers, utcDay());
+    const raw = await qboInvoices(ids, o);
+    // Asked after QuickBooks has answered: one the portal has taken in meanwhile is known by its id (figuresOf()).
+    const shown = shownInvoices(raw, family.customers, utcDay(), await uncheckedStoreNotes(familyId, tx));
     if (!shown) return fail("bad_answer");
     if (how.kind === "run") return { ok: true, realmId, ...shown, ...(await checkCustomers(familyQboId, family, shown.invoices, comparable, o)) };
     // QuickBooks' own balance, as a cross-check only (v1 spec §8.3): the figure a parent sees never waits on it. It is
@@ -206,7 +211,7 @@ async function readAndKeep(tx: Tx, familyId: AppFamilyId, familyQboId: string, b
   // answering marks the row behind (staleAt) after this, so the next look reads it again rather than taking these
   // figures, which may not hold it, as current (isFresh, and the daily check of buy-out invoices).
   const askedAt = new Date();
-  const read = await readFromQuickBooks(familyQboId, family, tx, how);
+  const read = await readFromQuickBooks(familyId, familyQboId, family, tx, how);
   const now = new Date();
   // The company the cache belongs to changed while QuickBooks was answering: these figures are the old company's.
   const outcome: Read = read.ok && (await getRosterSource(tx)) !== read.realmId ? { ok: false, code: "other_company" } : read;
@@ -368,7 +373,7 @@ async function loadStored(familyId: AppFamilyId) {
  */
 export async function storedFigures(familyId: AppFamilyId): Promise<MoneyFigures | null> {
   const stored = await loadStored(familyId);
-  return stored.shows ? figuresOf(stored.row, stored.source, stored.family, false) : null;
+  return stored.shows ? figuresOf(familyId, stored.row, stored.source, stored.family, false) : null;
 }
 
 async function figuresToShow(familyId: AppFamilyId, o: { timeoutMs?: number }): Promise<Omit<FamilyMoney, "today">> {
@@ -377,11 +382,11 @@ async function figuresToShow(familyId: AppFamilyId, o: { timeoutMs?: number }): 
   const answer = (from: { familyName: string | null; notConnected: boolean }, figures: MoneyFigures | null) =>
     ({ familyName: from.familyName, figures, notConnected: from.notConnected });
   if (!stored.shows) return answer(stored, null);
-  if (isFresh(stored.row, stored.source, stored.family, settings.freshSeconds)) return answer(stored, figuresOf(stored.row, stored.source, stored.family, true));
-  if (failedJustNow(stored.row)) return answer(stored, figuresOf(stored.row, stored.source, stored.family, false));
+  if (isFresh(stored.row, stored.source, stored.family, settings.freshSeconds)) return answer(stored, await figuresOf(familyId, stored.row, stored.source, stored.family, true));
+  if (failedJustNow(stored.row)) return answer(stored, await figuresOf(familyId, stored.row, stored.source, stored.family, false));
   const current = await readOnce(familyId, o.timeoutMs ?? CALL_TIMEOUT_MS);
   // Everything is read again: the roster cache may have been replaced while QuickBooks was answering.
   const after = await load();
   if (!after.shows) return answer(after, null);
-  return answer(after, figuresOf(after.row, after.source, after.family, current));
+  return answer(after, await figuresOf(familyId, after.row, after.source, after.family, current));
 }

@@ -1,4 +1,5 @@
 import type { CheckLearned, CheckOutcome, CheckResult } from "@/lib/db/schema";
+import { formatMoney } from "@/lib/cents";
 
 /**
  * Every request the portal sends QuickBooks, as the check of the portal's requests tries it, with what the portal
@@ -291,6 +292,14 @@ export const EXPECTATIONS = [
     learned: (l) => !yes(l.found) ? "The invoice didn't come back when the family's invoices were read."
       : `${list(l.wrong).length ? `The invoice was made, but these weren't as sent: ${fields(l.wrong)}.` : "The invoice was made with both lines as sent."} It came back ${yes(l.linked) ? "with" : "without"} ${LINK}, and its email status ${l.emailStatus === "NotSet" ? "not set" : `as ${typeof l.emailStatus === "string" && l.emailStatus ? l.emailStatus : "nothing"}`}.`,
     ifNot: "A family checking out the portal's store couldn't pay online through QuickBooks.", codeChange: true, where: "INVOICE_WRITES.storeCreate in src/plugins/quickbooks/connection/client.ts",
+  },
+  {
+    key: "store_invoice_shipped", group: "writes", title: "Making a shipped store order's invoice",
+    expects: "QuickBooks makes one invoice on the family with one line and shipping as the last, keeps the made-up address it ships to, and its total, less any sales tax it added, is the sum of the lines. The check notes the tax and voids the invoice at once.",
+    learned: (l) => !yes(l.found) ? "The invoice didn't come back when the family's invoices were read."
+      : `${list(l.wrong).length ? `The invoice was made, but these weren't as sent: ${fields(l.wrong)}.` : "The invoice was made as sent."} It has ${plural(num(l.lines), "line", "lines")}. ${
+        num(l.tax) < 0 ? "Its sales tax couldn't be read." : `Its total before tax is ${formatMoney(num(l.beforeTax))}, and QuickBooks added ${formatMoney(num(l.tax))} in sales tax.`} It came back ${yes(l.linked) ? "with" : "without"} ${LINK}.`,
+    ifNot: "The portal would void a shipped order's invoice as wrong, so no family could have an order shipped.", codeChange: true, where: "INVOICE_WRITES.storeCreate in src/plugins/quickbooks/connection/client.ts",
   },
   {
     key: "repeat_request_id", group: "writes", title: "The same change sent twice with one request ID",
