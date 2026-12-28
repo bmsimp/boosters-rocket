@@ -18,8 +18,6 @@ const ROOTS = ["src/app", "src/plugins"];
 const CONTROLS = /(?<![\w-])(?:btn|icon-btn|connected-option|store-item|skip-link|account|powered-by|list-link|matrix-link)(?![\w-])/;
 /** The menus, and a setup's numbered steps or a page's list of its parts, drawn as steps. */
 const HOLDERS = /(?<![\w-])(?:more-menu|setup-progress|mail-steps|ds-toc|rail-top)(?![\w-])/;
-/** Words that say what pressing does: never a record's name. */
-const ACTION = /^(?:Open|See|Show|Read|Compare|Review|Back|Close|Go|Next|Skip|Connect|Disconnect|Change|Create|Add|Make|Set up|Start|Switch|Pick|Link|Write|Continue|Save|Send|Pay|Run|Everything|All|In the)\b/;
 const GALLERY = "src/app/staff/(app)/settings/design-system/gallery.tsx";
 /** The rest, each with why: "file: words", the words as the source writes them (their first 60 letters). */
 const EXEMPT = new Map<string, string>([
@@ -27,6 +25,7 @@ const EXEMPT = new Map<string, string>([
   ["src/app/components/top-nav.tsx: {icon && {icon}}{link.label}", "the staff rail's own link, drawn inside its <nav>"],
   ["src/app/components/tiptap/tiptap-ui/search-and-replace/search-and-replace.tsx: Learn about regular expressions", "the editor's own toolbar: more reading, on an outside page"],
   ["src/app/(parent)/family/guardian-asks.tsx: {WRITE_TO_THE_CLUB}", "the end of a sentence made of constants: \"Questions? Write to the club.\""],
+  ["src/app/(parent)/store/orders/[orderId]/page.tsx: {sent.tracking}", "a parcel's own number, on the carrier's page, after \"Tracking number:\""],
   // A record's name in a cell, drawn by a helper the table's cells call.
   ["src/app/staff/(app)/payments/page.tsx: {row.family.name}", "a family's name in Dues payments' table"],
   ["src/app/staff/(app)/store/orders/page.tsx: {o.familyName}", "a family's name in Store orders' table"],
@@ -52,14 +51,14 @@ const wordsOf = (n: Jsx): string => (ts.isJsxElement(n) ? n.children.map((c) => 
 /** Text with its entities read as what they draw, and its spaces made one. */
 const read = (text: string) => text.replace(/&[a-z]+;/g, "'").replace(/\s+/g, " ").trim();
 
-/** Whether what stands right beside this node is more of its own sentence. */
+/** Whether what stands right beside this node is more of its own sentence: after a colon, only words that carry it on in small letters. */
 function besideProse(node: ts.Node): boolean {
   const parent = node.parent;
   if (!parent || !(ts.isJsxElement(parent) || ts.isJsxFragment(parent))) return false;
   const siblings = parent.children.filter((c) => !(ts.isJsxText(c) && read(c.text) === "") && c.getText() !== '{" "}');
   const at = siblings.indexOf(node as ts.JsxChild);
   const before = siblings[at - 1], after = siblings[at + 1];
-  if (before && ts.isJsxText(before) && /[^.!?]$/.test(read(before.text)) && /[a-z]/i.test(before.text)) return true;
+  if (before && ts.isJsxText(before) && (/[^.!?:·]$/.test(read(before.text)) || (/:$/.test(read(before.text)) && /^[a-z]/.test(read(wordsOf(node as Jsx))))) && /[a-z]/i.test(before.text)) return true;
   return Boolean(after && ts.isJsxText(after) && /^,? ?[a-z]/.test(read(after.text)));
 }
 
@@ -72,12 +71,12 @@ function inSentence(link: ts.Node): boolean {
   }
 }
 
-/** A record's own name where records are listed: read from the record (never a constant's words), in a cell, a fact or a row's title. */
+/** A record's own name where records are listed: read from the record (never words written here or a constant's), in a cell, a fact or a row's title. */
 function recordName(link: Jsx): boolean {
   if (!ts.isJsxElement(link)) return false;
   const first = link.children.find((c) => !(ts.isJsxText(c) && read(c.text) === ""));
   if (!first) return false;
-  if (ts.isJsxText(first) ? ACTION.test(read(first.text)) : ts.isJsxExpression(first) && /^\{(?:[A-Z][A-Z_]+\b|[^}]*\? *"(?:Open|See|Pick|Compare)\b)/.test(first.getText())) return false;
+  if (ts.isJsxText(first) || (ts.isJsxExpression(first) && /^\{(?:[A-Z][A-Z_]+\b|[^}]*\? *"(?:Open|See|Pick|Compare)\b)/.test(first.getText()))) return false;
   for (let n: ts.Node = link; n.parent; n = n.parent) {
     if (ts.isPropertyAssignment(n) && ["cell", "value"].includes(n.name.getText())) return true;
     if (ts.isJsxAttribute(n)) return n.name.getText() === "title";
@@ -145,7 +144,11 @@ describe("actions are buttons", () => {
     expect(words(`<p><Link href="/x">{WORDS.display}</Link></p>`)).toEqual(["{WORDS.display}"]);
     // A cell's or a row's words that say what pressing does aren't a record's name.
     expect(words(`<DataTable columns={[{ key: "family", cell: (r) => <Link href={r.at}>Open the family</Link> }]} />`)).toEqual(["Open the family"]);
-    expect(words(`<ListRow title={<Link href="/x">See who</Link>} />`)).toEqual(["See who"]);
+    expect(words(`<ListRow title={<Link href="/x">What it owes</Link>} />`)).toEqual(["What it owes"]);
+    expect(words(`<DataTable columns={[{ key: "x", cell: (b) => <Link href={b.at}>Its buy-outs</Link> }]} />`)).toEqual(["Its buy-outs"]);
+    // Text that only stands before it is no sentence.
+    expect(words(`<p>Next: <Link href="/x">Payments</Link></p>`)).toEqual(["Payments"]);
+    expect(words(`<p>For the fall season · <Link href="/x">Forms</Link></p>`)).toEqual(["Forms"]);
   });
 
   it("leaves words in a sentence, a record's name and a control as they are", () => {
