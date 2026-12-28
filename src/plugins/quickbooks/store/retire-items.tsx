@@ -37,12 +37,13 @@ export async function RetiredItems({ q }: { q: string }) {
   return (
     <BulkSelect pageIds={items.map((i) => i.id)} noun={{ one: "item", many: "items" }} actions={<BringBackBulk rows={items.map((i) => ({ id: i.id, name: i.name }))} act={bringBackStoreItemsAction} />}>
       <DataTable caption="Retired items, the newest first" captionHidden rows={items} rowKey={(i) => i.id} select={{ label: (i) => i.name }} columns={[
-        { key: "item", header: "Item", rowHeader: true, cell: (i) => {
-          const o = open.get(i.itemQboId);
-          return <>{i.name}{o && <> <StatusBadge tone={o.stuck ? "late" : "info"}>{o.stuck ? "Change needs a look" : "Change on its way"}</StatusBadge></>}</>;
-        } },
+        { key: "item", header: "Item", rowHeader: true, cell: (i) => i.name },
         { key: "price", header: "Price", numeric: true, cell: (i) => (i.low === i.high ? formatMoney(i.low) : `${formatMoney(i.low)} to ${formatMoney(i.high)}`) },
         { key: "retired", header: "Retired", cell: (i) => <LocalTime iso={i.retiredAt} dateOnly /> },
+        ...(items.some((i) => open.has(i.itemQboId)) ? [{ key: "state", header: "Status", cell: (i: (typeof items)[number]) => {
+          const o = open.get(i.itemQboId);
+          return o && <StatusBadge tone={o.stuck ? "late" : "info"}>{o.stuck ? "Change needs a look" : "Change on its way"}</StatusBadge>;
+        } }] : []),
       ]} />
     </BulkSelect>
   );

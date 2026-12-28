@@ -11,7 +11,8 @@ import { customersWithNoFamily, handful } from "@/plugins/quickbooks/books/no-fa
 import { LocalTime } from "@/app/components/local-time";
 import { DataTable, type Column } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
-import { LinkGiveUp } from "../links/link-press";
+import { PageAnswer } from "@/app/components/page-answer";
+import { RowMenu, type RowEntry } from "@/app/components/row-menu";
 import { WorthALook } from "../balances/worth-a-look";
 import { OneButton } from "../seasons/forms";
 import { giveUpAction, giveUpManyAction, linkMadeStudentAction, sendPortalValueAction, tryAgainAction, tryAgainManyAction } from "@/plugins/quickbooks/families/write-actions";
@@ -24,7 +25,7 @@ import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { BuyoutsToLook, EarlierCompanyBuyouts } from "./buyouts";
 import { familyPage } from "@/app/staff/(app)/family-pages";
 import { NO_FAMILY_WORDS } from "../links/no-family";
-import { LinkButton } from "@/app/components/ui";
+import { LinkButton, PageHeader } from "@/app/components/ui";
 
 export const metadata = { title: "Reconciliation" };
 export const dynamic = "force-dynamic";
@@ -76,8 +77,14 @@ const CODE_WORDS: Record<string, string> = {
 const codeWords = (code: string | null) => (code === null ? null
   : CODE_WORDS[code] ?? (/^http_5\d\d/.test(code) ? "QuickBooks had a problem of its own" : /^token_/.test(code) ? "the portal couldn't get a key to QuickBooks" : "QuickBooks refused it"));
 
+/** Give up, the last entry of a change's menu: the same words as on Accounting links (LinkGiveUp). Its answer is the page's, as the change goes. */
+const giveUpEntry = (i: QueueView): RowEntry => ({ key: "give-up", label: "Give up on this change", danger: true, onPage: true, act: giveUpAction.bind(null, i.id),
+  ask: { title: `Give up on this change: ${i.words}?`, busyLabel: "Giving up…", consequence: "The portal keeps its own value, and the books keep what they have.", reason: { label: "Why? (kept in the audit log)", maxLength: 500 } } });
+
 /** The changes in one state, a row each: what, who asked and when, the tries, the last answer, and what can be done. */
 function Writes({ items, caption, canChange, mayLink }: { items: QueueView[]; caption: string; canChange: boolean; mayLink: boolean }) {
+  // A family's create makes its customer and links it: only for staff who may link families to accounting (tryAgainNow()).
+  const needsLinking = (i: QueueView) => isFamilyCreateItem(i.write) && !mayLink;
   const columns: Column<QueueView>[] = [
     { key: "what", header: "Change", rowHeader: true, cell: (i) => (
       <>{i.words}<span className="when">{i.state === "stuck" ? "Stuck: it won't be tried again until someone asks" : waitingWords(i)}</span>{i.moneyNote ? <span className="when">{i.moneyNote}</span> : null}
@@ -86,21 +93,19 @@ function Writes({ items, caption, canChange, mayLink }: { items: QueueView[]; ca
     { key: "tries", header: "Tries", cell: (i) => (
       <>{i.tries} {i.tries === 1 ? "time" : "times"}, last <LocalTime iso={i.lastTriedAt} />{i.state === "waiting" && i.nextTryAt ? <span className="when">Next try <LocalTime iso={i.nextTryAt} /></span> : null}</>) },
     { key: "last", header: "Last time", cell: (i) => { const words = codeWords(i.lastCode);
-      return <>{words ? `${words} (${i.lastCode})` : "No answer recorded"}{i.intuitTid ? <span className="when">Intuit reference: {i.intuitTid}</span> : null}</>; } },
+      return <>{words ? `${words} (${i.lastCode})` : "No answer recorded"}{canChange && needsLinking(i) && <span className="when">{TRY_AGAIN_NEEDS_LINKING}</span>}{i.intuitTid ? <span className="when">Intuit reference: {i.intuitTid}</span> : null}</>; } },
     { key: "family", header: "Family", cell: (i) => (i.familyId ? <LinkButton variant="outlined" size="sm" href={familyPage(i.familyId)}>Open the family</LinkButton> : "None") },
     ...(canChange ? [{ key: "do", header: "What you can do", quiet: true, cell: (i: QueueView) => (
-      <div className="row-actions">
-        {/* A family's create makes its customer and links it: only for staff who may link families to accounting (tryAgainNow()). */}
-        {isFamilyCreateItem(i.write) && !mayLink ? <Notice tone="info" live="none">{TRY_AGAIN_NEEDS_LINKING}</Notice>
-          : <OneButton label="Try again now" pendingLabel="Asking…" act={tryAgainAction.bind(null, i.id)} />}
-        <LinkGiveUp about={i.words} act={giveUpAction.bind(null, i.id)} />
-      </div>) }] : []),
+      <RowMenu label="Settle this change" context={i.words} entries={[
+        { key: "again", label: "Try again now", off: needsLinking(i), busy: "Asking…", onPage: true, act: tryAgainAction.bind(null, i.id) },
+        giveUpEntry(i),
+      ]} />) }] : []),
   ];
   const table = <DataTable caption={caption} captionHidden columns={columns} rows={items} rowKey={(i) => i.id} select={canChange ? { label: (i) => i.words } : undefined} />;
   if (!canChange) return table;
   // Try again and Give up on many (src/lib/bulk.ts): each change ticked goes through the row's own press, in its own transaction.
   const picks: QueuePick[] = items.map((i) => ({ id: i.id, words: i.words,
-    again: isFamilyCreateItem(i.write) && !mayLink ? "skipped, as trying it again takes the permission to link families to accounting" : "tried again within a minute" }));
+    again: needsLinking(i) ? "skipped, as trying it again takes the permission to link families to accounting" : "tried again within a minute" }));
   return (
     <BulkSelect pageIds={items.map((i) => i.id)} noun={{ one: "change", many: "changes" }}
       actions={<><TryAgainBulk rows={picks} act={tryAgainManyAction} /><GiveUpBulk rows={picks} act={giveUpManyAction} /></>}>
@@ -144,13 +149,16 @@ const isEmail = (i: QueueView) => i.write.op === "email";
 const emailMayCompare = (i: QueueView, mayCompare: boolean) => i.write.op === "email" && (i.write.role !== "family" || mayCompare);
 /** Whether a kept item is compared before "Send the portal's value" is offered: a phone and address, or a sign-in email. */
 const isCompared = (i: QueueView) => isContact(i) || isEmail(i);
-function ContactCell({ i, compared, mayCompare }: { i: QueueView; compared: ContactCompare | null; mayCompare: boolean }) {
+/** Whether the reader may open the compare view of a kept item: not once the row's record is gone. */
+const canCompare = (i: QueueView, mayCompare: boolean) => isCompared(i) && (isEmail(i) ? emailMayCompare(i, mayCompare) : mayCompare) && i.notOffered !== "record_gone" && i.notOffered !== "email_record_gone";
+const compareHref = (i: QueueView) => `/staff/reconciliation?compare=${i.id}#writes-h`;
+/** Both sides of the item being compared; for a reader with no menu on the row, the way to compare it. */
+function ContactCell({ i, compared, link }: { i: QueueView; compared: ContactCompare | null; link: boolean }) {
   if (compared?.id === i.id) return <>
     <span className="when">{`QuickBooks has: ${compared.quickbooks}.`}</span>
     <span className="when">{`The portal has: ${compared.portal}.`}</span>
   </>;
-  if (!mayCompare || i.notOffered === "record_gone" || i.notOffered === "email_record_gone") return null;
-  return <span className="when"><LinkButton variant="outlined" size="sm" href={`/staff/reconciliation?compare=${i.id}#writes-h`}>Compare the two</LinkButton></span>;
+  return link && <span className="when"><LinkButton variant="outlined" size="sm" href={compareHref(i)}>Compare the two</LinkButton></span>;
 }
 /** Where "Send the portal's value" isn't beside a kept contact change: it is offered only in its compare view. */
 const COMPARE_FIRST = "Compare the two first: the portal's details are sent from there, beside what QuickBooks holds.";
@@ -179,30 +187,31 @@ const notOfferedWords = (i: QueueView): string | null => {
  */
 function Refused({ items, canChange, compared, mayCompare, onLinks, linking }: { items: QueueView[]; canChange: boolean; compared: ContactCompare | null; mayCompare: boolean;
   onLinks: ReadonlyMap<string, KeptPlace>; linking: boolean }) {
+  // Sending is offered only where it can go through: a name QuickBooks refused as taken is renamed on the family's page
+  // instead (which takes its place, and is sent), a customer QuickBooks has inactive is never made active again by the
+  // portal, one the roster doesn't hold isn't sent to, and a move into a family with no customer in QuickBooks waits
+  // for that family to be made there. These words say so where it isn't.
+  const instead = (i: QueueView) => notOfferedWords(i) ?? (!isCompared(i) || compared?.id === i.id ? null : isEmail(i) ? (emailMayCompare(i, mayCompare) ? COMPARE_EMAIL_FIRST : COMPARE_EMAIL_NEEDS) : mayCompare ? COMPARE_FIRST : COMPARE_NEEDS);
+  const comparing = items.some(isCompared);
   const columns: Column<QueueView>[] = [
     { key: "what", header: "Change", rowHeader: true, cell: (i) => <>{i.words}<span className="when">{waitingWords(i)}</span>{i.moneyNote ? <span className="when">{i.moneyNote}</span> : null}
       {onLinks.has(i.id) && <span className="when">{alsoOnLinks(onLinks.get(i.id)!)}{" "}{linking
         ? <LinkButton variant="outlined" size="sm" href={onLinksHref(onLinks.get(i.id)!)}>See it on Accounting links<span className="visually-hidden">: {i.words}</span></LinkButton>
         : "Someone who can link families sees it there."}</span>}</> },
     { key: "why", header: "Why it didn't go through", cell: (i) => <>{keptWordsFor(i.write, i.lastCode, i.holds, i.differs, i.joined)}{isCompared(i)
-      ? <ContactCell i={i} compared={compared} mayCompare={isEmail(i) ? emailMayCompare(i, mayCompare) : mayCompare} /> : null}</> },
+      ? <ContactCell i={i} compared={compared} link={!canChange && canCompare(i, mayCompare)} /> : null}{canChange && instead(i) !== null && <span className="when">{instead(i)}</span>}</> },
     { key: "asked", header: "Asked", cell: (i) => <><LocalTime iso={i.askedAt} />{i.askedBy ? <span className="when">by {i.askedBy}</span> : null}</> },
     { key: "family", header: "Family", cell: (i) => (i.familyId ? <LinkButton variant="outlined" size="sm" href={familyPage(i.familyId)}>Open the family</LinkButton> : "None") },
     ...(canChange ? [{ key: "do", header: "What you can do", quiet: true, cell: (i: QueueView) => {
-      // Offered only where it can go through: a name QuickBooks refused as taken is renamed on the family's page instead
-      // (which takes its place, and is sent), a customer QuickBooks has inactive is never made active again by the
-      // portal, one the roster doesn't hold isn't sent to, and a move into a family with no customer in QuickBooks waits
-      // for that family to be made there. The press is bound to what the row shows (QueueView.shown).
-      const instead = notOfferedWords(i) ?? (!isCompared(i) || compared?.id === i.id ? null : isEmail(i) ? (emailMayCompare(i, mayCompare) ? COMPARE_EMAIL_FIRST : COMPARE_EMAIL_NEEDS) : mayCompare ? COMPARE_FIRST : COMPARE_NEEDS);
-      // A kept contact change, or change of sign-in email, is bound to the digest of what its compare view showed (ContactCompare.shown).
+      // The press is bound to what the row shows (QueueView.shown); a kept contact change, or change of sign-in email, to
+      // the digest of what its compare view showed (ContactCompare.shown).
       const shown = isCompared(i) ? compared?.shown ?? "" : i.shown;
       return (
-        <div className="row-actions">
-          {instead === null
-            ? <OneButton label="Send the portal's value" pendingLabel="Reading QuickBooks, then sending…" act={sendPortalValueAction.bind(null, i.id, shown, portalValueStamp(i.id, shown))} />
-            : <Notice tone="info" live="none">{instead}</Notice>}
-          <LinkGiveUp about={i.words} act={giveUpAction.bind(null, i.id)} />
-        </div>);
+        <RowMenu label="Settle this change" context={i.words} entries={[
+          ...(comparing ? [{ key: "compare", label: "Compare the two", off: !canCompare(i, mayCompare) || compared?.id === i.id, href: compareHref(i) }] : []),
+          { key: "send", label: "Send the portal's value", off: instead(i) !== null, busy: "Reading QuickBooks, then sending…", onPage: true, act: sendPortalValueAction.bind(null, i.id, shown, portalValueStamp(i.id, shown)) },
+          giveUpEntry(i),
+        ]} />);
     } }] : []),
   ];
   const table = <DataTable caption="Changes that didn't go through, kept in the portal" captionHidden columns={columns} rows={items} rowKey={(i) => i.id}
@@ -330,8 +339,7 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
   const pageOf = (await linksOfCustomers({ families: withPage, students: [] })).familyOfCustomer;
   return (
     <main className="wrap single"><BulkResults>
-      <h1 className="page-title">Reconciliation</h1>
-      <p className="lede">Where the portal and QuickBooks don&apos;t agree yet, and what needs someone to look at it.</p>
+      <PageAnswer head={<PageHeader title="Reconciliation" lede="Where the portal and QuickBooks don't agree yet, and what needs someone to look at it." />}>
 
       <section className="box" aria-labelledby="writes-h"><h2 id="writes-h">Changes waiting to reach QuickBooks</h2>
         {writes.length === 0 ? <Notice tone="done" live="none">Nothing is waiting: every change staff and parents made has reached QuickBooks.</Notice> : (
@@ -380,6 +388,7 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
           )}
         </section>
       )}
+      </PageAnswer>
     </BulkResults></main>
   );
 }

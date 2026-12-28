@@ -20,9 +20,9 @@ import { DownloadListButton } from "@/app/staff/(app)/download-list-button";
 import { familyProgressPage } from "@/app/staff/(app)/family-pages";
 import { AnswerForForm, OneButton, TextAction } from "../../forms";
 import { answerForAction, removeWaiverAction, setTicksAction, waiveAction } from "../../actions";
-import { MarkManyPaid, MarkPaidForm, UndoPayment } from "../../paid-forms";
+import { MarkManyPaid, MarkPaidForm } from "../../paid-forms";
 import { putBackAction } from "../../../fundraising/actions";
-import { RowPress } from "../../../fundraising/fundraising-forms";
+import { RowMenu, type RowEntry } from "@/app/components/row-menu";
 import { PageAnswer } from "@/app/components/page-answer";
 import { markManyPaidAction, markPaidAction, unmarkPaidAction } from "../../paid-actions";
 
@@ -56,12 +56,11 @@ const OnlineWords = ({ online }: { online: ProgressRow["online"] }) => online &&
 );
 
 /** Put it back, for each use of fundraising credit on a payment: where the amount goes, and what is owed again. */
-function PutBack({ name, credit }: { name: string; credit: ProgressRow["credit"] }) {
-  return credit.map((u) => (
-    <RowPress key={u.id} label={`Put back ${formatMoney(u.cents)}`} name={name} title={`Put back ${formatMoney(u.cents)} of credit?`} confirmLabel="Put it back" cancelLabel="Leave it" busyLabel="Putting it back…" variant="danger"
-      consequence={`${formatMoney(u.cents)} goes back to the balance of ${u.familyName}.${u.thenOwedCents !== null ? ` ${name} will owe ${formatMoney(u.thenOwedCents)}.` : ""}`} act={putBackAction.bind(null, u.id, u.stamp)} />
-  ));
-}
+const putBacks = (name: string, credit: ProgressRow["credit"]): RowEntry[] => credit.map((u) => ({
+  key: `back-${u.id}`, label: `Put back ${formatMoney(u.cents)} of credit`, danger: true, onPage: true, act: putBackAction.bind(null, u.id, u.stamp),
+  ask: { title: `Put back ${formatMoney(u.cents)} of credit?`, confirmLabel: "Put it back", cancelLabel: "Leave it", busyLabel: "Putting it back…",
+    consequence: `${formatMoney(u.cents)} goes back to the balance of ${u.familyName}.${u.thenOwedCents !== null ? ` ${name} will owe ${formatMoney(u.thenOwedCents)}.` : ""}` },
+}));
 
 /** What a payment's No longer asked list holds, in words: credit and online payments only when someone on it has them. */
 function keptWords(left: LeftRow[]): string {
@@ -105,8 +104,8 @@ export default async function RequirementProgressPage({ params, searchParams }: 
     && (!choice || choiceOf(row) === choice || String(row.id) === sp.answer));
   const many = r.appliesTo === "family" ? "Families" : "Students";
   /** Answering for one of them, or changing their answer, in a Drawer: after the due date too, when only staff can. */
-  const answerDrawer = (id: string, name: string, answer: LeftRow["answer"]) => answers && (
-    <Drawer param="answer" value={id} size="sm" label={<>{answer ? "Change this answer" : "Answer for them"}<span className="visually-hidden">: {name}</span></>}
+  const answerDrawer = (menuId: string, id: string, name: string, answer: LeftRow["answer"]) => answers && (
+    <Drawer param="answer" value={id} trigger={false} returnFocusId={menuId} label="Answer for them"
       title={answer ? `Change the answer for ${name}` : `Answer for ${name}`} description={`${r.title}. The family reads that the club chose it.`}>
       <AnswerForForm who={id} choices={r.question!.choices} seen={answer?.choiceId ?? null} save={answerForAction.bind(null, r.id, rosterTag, id)} />
     </Drawer>);
@@ -133,6 +132,61 @@ export default async function RequirementProgressPage({ params, searchParams }: 
   // Money paid online has nothing to press here, so a list of it alone has no column for that.
   const leftOnline = left.some((row) => row.online.length > 0);
   const acts = canChange || (canPutBack && rows.some((row) => row.credit.length > 0));
+  const undoPaid = (name: string, id: string, on: boolean): RowEntry => ({ key: "undo-paid", label: "Undo this payment", off: !on, act: unmarkPaidAction.bind(null, r.id, rosterTag, id),
+    ask: { title: `Undo the payment for ${name}?`, busyLabel: "Undoing…", consequence: "The family sees it as owed again. The mark stays in the audit log." } });
+  const untick = (id: string, on: boolean): RowEntry => ({ key: "untick", label: "Untick", off: !on, busy: "Unticking…", act: setTicksAction.bind(null, r.id, rosterTag, [id], false) });
+  const unwaive = (id: string, on: boolean): RowEntry => ({ key: "unwaive", label: "Remove waiver", off: !on, busy: "Removing…", act: removeWaiverAction.bind(null, r.id, rosterTag, id) });
+  /**
+   * What staff can do on a row: Tick keeps its one place, in reach for going down a list, and the rest is in the row's
+   * menu, the same entries in the same order on every row for this kind of requirement.
+   */
+  const presses = (row: ProgressRow) => {
+    const id = String(row.id), menuId = `stands-${id}`, credit = canPutBack ? putBacks(row.name, row.credit) : [];
+    const entries: RowEntry[] = [
+      ...(canChange ? [
+        ...(answers ? [{ key: "answer", label: row.answer ? "Change this answer" : "Answer for them", drawer: { param: "answer", value: id } }] : []),
+        ...(ticked ? [untick(id, row.metAt !== null)] : []),
+        ...(r.kind === "payment" ? [...(byHand ? [{ key: "mark", label: "Mark paid", off: Boolean(row.paid) || !canMark(row), drawer: { param: "mark", value: id } }] : []), undoPaid(row.name, id, Boolean(row.paid))] : []),
+        ...(untracked ? [] : [{ key: "waive", label: "Waive", off: row.waivedAt !== null, drawer: { param: "waive", value: id } }, unwaive(id, row.waivedAt !== null)]),
+      ] : []),
+      ...credit,
+    ];
+    return (
+      <div className="row-press">
+        {canChange && ticked && !row.metAt && <OneButton label="Tick" context={row.name} pendingLabel="Ticking…" act={setTicksAction.bind(null, r.id, rosterTag, [id], true)} />}
+        {entries.length > 0 && (
+          <RowMenu id={menuId} label="Change where they stand" context={row.name} entries={entries}>
+            {canChange && <>
+              {answerDrawer(menuId, id, row.name, row.answer)}
+              {r.kind === "payment" && !row.paid && canMark(row) && (
+                <Drawer param="mark" value={id} trigger={false} returnFocusId={menuId} label={`Mark ${row.name} paid`}
+                  description={`${r.title}${owedNow(row) > 0 ? `, ${formatMoney(owedNow(row))} ${row.leftCents === null ? "owed" : "left"}` : ""}. ${closing(row)}`}>
+                  <MarkPaidForm name={row.name} amount={owedNow(row) > 0 ? (owedNow(row) / 100).toFixed(2) : owed} today={today} act={markPaidAction.bind(null, r.id, rosterTag, id, { creditCents: row.credit.reduce((n, c) => n + c.cents, 0), paidCents: paidCentsOf(row.online), closes: row.online?.underWay?.id ?? null })} />
+                </Drawer>)}
+              {!untracked && !row.waivedAt && (
+                <Drawer param="waive" value={id} trigger={false} returnFocusId={menuId} label={`Waive for ${row.name}`} description="The family reads only “Waived”, never your reason.">
+                  <TextAction field="Why? (kept in the audit log; the family doesn't see it)" label="Waive" pendingLabel="Waiving…" maxLength={500} multiline act={waiveAction.bind(null, r.id, rosterTag, id)} />
+                </Drawer>)}
+            </>}
+          </RowMenu>
+        )}
+      </div>
+    );
+  };
+  /** What is kept for someone no longer asked: each recorded thing taken off, or an answer changed. */
+  const keptPresses = (row: LeftRow) => {
+    const id = String(row.subjectId), menuId = `kept-${id}`, name = recordNameWords(row.name, row.kind);
+    const entries: RowEntry[] = [
+      ...(canChange ? [
+        ...(answers ? [{ key: "answer", label: "Change this answer", off: !row.answer, drawer: { param: "answer", value: id } }] : []),
+        ...(r.kind === "payment" ? [undoPaid(name, id, Boolean(row.paid))] : []),
+        ...(left.some((l) => !l.paid && l.metAt) ? [untick(id, !row.paid && row.metAt !== null)] : []),
+        unwaive(id, row.waivedAt !== null),
+      ] : []),
+      ...(canPutBack ? putBacks(name, row.credit) : []),
+    ];
+    return entries.some((e) => !e.off) && <RowMenu id={menuId} label="Change what is kept" context={name} entries={entries}>{canChange && row.answer && answerDrawer(menuId, id, name, row.answer)}</RowMenu>;
+  };
   const table = shown.length > 0 && <DataTable caption={typed ? `Matching "${typed}"` : `Every ${r.appliesTo === "family" ? "family" : "student"} it is asked of`} captionHidden
           className="progress-rows" rows={shown} rowKey={(row) => String(row.id)} select={byHand && unmarked.length > 0 ? { label: (row) => row.name, when: mayMark } : undefined} columns={[
             { key: "name", header: r.appliesTo === "family" ? "Family" : "Student", rowHeader: true, cell: (row) => row.name },
@@ -141,28 +195,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
             ...(answers ? [{ key: "answer", header: "Answer", cell: (row: ProgressRow) => <AnswerWords answer={row.answer} /> }] : []),
             // The family's app record is the address (family-pages.ts); its name is only the link's words.
             { key: "page", header: "The family's page", cell: (row) => <LinkButton variant="outlined" size="sm" href={familyProgressPage(row.familyId, season.id)}>Everything asked of {row.familyName}</LinkButton> },
-            ...(acts ? [{ key: "do", header: "What you can do", quiet: true, cell: (row: ProgressRow) => (
-              <div className="row-actions">
-                {canChange && <>
-                {answerDrawer(String(row.id), row.name, row.answer)}
-                {ticked && (row.metAt
-                  ? <OneButton label="Untick" pendingLabel="Unticking…" act={setTicksAction.bind(null, r.id, rosterTag, [String(row.id)], false)} />
-                  : <OneButton label="Tick" pendingLabel="Ticking…" act={setTicksAction.bind(null, r.id, rosterTag, [String(row.id)], true)} />)}
-                {r.kind === "payment" && (row.paid
-                  ? <UndoPayment name={row.name} act={unmarkPaidAction.bind(null, r.id, rosterTag, String(row.id))} />
-                  : canMark(row) && <Drawer param="mark" value={String(row.id)} label={`Mark ${row.name} paid`} size="sm"
-                      description={`${r.title}${owedNow(row) > 0 ? `, ${formatMoney(owedNow(row))} ${row.leftCents === null ? "owed" : "left"}` : ""}. ${closing(row)}`}>
-                      <MarkPaidForm name={row.name} amount={owedNow(row) > 0 ? (owedNow(row) / 100).toFixed(2) : owed} today={today} act={markPaidAction.bind(null, r.id, rosterTag, String(row.id), { creditCents: row.credit.reduce((n, c) => n + c.cents, 0), paidCents: paidCentsOf(row.online), closes: row.online?.underWay?.id ?? null })} />
-                    </Drawer>)}
-                {untracked ? null : row.waivedAt
-                  ? <OneButton label="Remove waiver" pendingLabel="Removing…" act={removeWaiverAction.bind(null, r.id, rosterTag, String(row.id))} />
-                  : <Drawer param="waive" value={String(row.id)} label={`Waive for ${row.name}`} size="sm"
-                      description="The family reads only “Waived”, never your reason.">
-                      <TextAction field="Why? (kept in the audit log; the family doesn't see it)" label="Waive" pendingLabel="Waiving…" maxLength={500} multiline act={waiveAction.bind(null, r.id, rosterTag, String(row.id))} />
-                    </Drawer>}
-                </>}
-                {canPutBack && <PutBack name={row.name} credit={row.credit} />}
-              </div>) } satisfies Column<ProgressRow>] : []),
+            ...(acts ? [{ key: "do", header: "What you can do", quiet: true, cell: presses } satisfies Column<ProgressRow>] : []),
           ]} />;
   return (
     <main className="wrap single"><Wrapped bulk={byHand}>
@@ -222,16 +255,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
                 {row.waivedAt && <span className="t-line">Waived <LocalTime iso={row.waivedAt} />: {row.waivedReason}</span>}
                 {row.credit.length > 0 && <span className="t-line">{formatMoney(row.credit.reduce((n, u) => n + u.cents, 0))} fundraising credit</span>}
                 <PaidOnlineWords paid={row.online} /></>) },
-            ...((canChange && (!leftOnline || left.some((row) => row.metAt || row.waivedAt))) || (canPutBack && left.some((row) => row.credit.length > 0)) ? [{ key: "do", header: "What you can do", quiet: true, cell: (row: (typeof left)[number]) => (
-              <div className="row-actions">
-                {canChange && <>
-                {row.answer && answerDrawer(String(row.subjectId), recordNameWords(row.name, row.kind), row.answer)}
-                {row.paid ? <UndoPayment name={recordNameWords(row.name, row.kind)} act={unmarkPaidAction.bind(null, r.id, rosterTag, String(row.subjectId))} />
-                  : row.metAt && <OneButton label="Untick" pendingLabel="Unticking…" act={setTicksAction.bind(null, r.id, rosterTag, [String(row.subjectId)], false)} />}
-                {row.waivedAt && <OneButton label="Remove waiver" pendingLabel="Removing…" act={removeWaiverAction.bind(null, r.id, rosterTag, String(row.subjectId))} />}
-                </>}
-                {canPutBack && <PutBack name={recordNameWords(row.name, row.kind)} credit={row.credit} />}
-              </div>) }] : []),
+            ...((canChange && (!leftOnline || left.some((row) => row.metAt || row.waivedAt))) || (canPutBack && left.some((row) => row.credit.length > 0)) ? [{ key: "do", header: "What you can do", quiet: true, cell: keptPresses }] : []),
           ]} />
         </section>
       )}

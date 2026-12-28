@@ -7,17 +7,18 @@ import { clubFilesForStaff } from "@/lib/files/club-staff";
 import { usingWords } from "@/lib/files/club-rules";
 import { fileSizeWords, FILE_WORDS } from "@/lib/files/types";
 import { PageAnswer } from "@/app/components/page-answer";
+import { RowMenu } from "@/app/components/row-menu";
 import { Card, DataTable, EmptyState, LocalTime, PageHeader } from "@/app/components/ui";
 import { moveFileAction, removeFileAction, renameFileAction } from "./actions";
-import { AddFile, MoveFile, RemoveFile, RenameFile, ReplaceFile } from "./file-forms";
+import { AddFile, RenameFile, ReplaceFile } from "./file-forms";
 
 export const metadata = { title: "Files" };
 export const dynamic = "force-dynamic";
 
 /**
  * Files (docs/superpowers/specs/2026-12-22-club-files-design.md, section 3): the club files families can open, in the order
- * they see them, each with who it is for. Add a file is the page's main press; each row replaces its file, changes its name, moves it
- * or removes it, and its name opens it, so staff can check what they posted. Under the list, how much of the 100 MB is
+ * they see them, each with who it is for. Add a file is the page's main press; each row has one menu, the same on every
+ * row, that replaces its file, changes its name, moves it or removes it, and its name opens it, so staff can check what they posted. Under the list, how much of the 100 MB is
  * used. Not audited: it shows no family's data.
  */
 export default async function FilesPage() {
@@ -35,14 +36,22 @@ export default async function FilesPage() {
               { key: "file", header: "File", rowHeader: true, cell: (f) => <a href={`/staff/files/${f.id}`}>{f.name}</a> },
               { key: "for", header: "For", cell: (f) => (f.forGroups ? groupsWords(f.forGroups) : "Everyone") },
               { key: "kind", header: "Kind and size", cell: (f) => <>{FILE_WORDS[f.type]}, {fileSizeWords(f.size)}. {f.replacedAt ? "Updated" : "Added"} <span className="file-when"><LocalTime iso={(f.replacedAt ?? f.addedAt).toISOString()} dateOnly /></span></> },
-              { key: "actions", header: "What you can do", quiet: true, cell: (f) => (
-                <div className="row-actions file-actions">
-                  <ReplaceFile file={{ id: f.id, name: f.name, revision: f.revision }} />
-                  <RenameFile file={{ id: f.id, name: f.name, revision: f.revision }} act={renameFileAction.bind(null, f.id)} />
-                  {last > 0 && <MoveFile name={f.name} up={f.at > 0 ? moveFileAction.bind(null, f.id, "up") : null} down={f.at < last ? moveFileAction.bind(null, f.id, "down") : null} />}
-                  <RemoveFile name={f.name} act={removeFileAction.bind(null, f.id)} />
-                </div>
-              ) },
+              { key: "actions", header: "What you can do", quiet: true, cell: (f) => {
+                const id = `file-${f.id}`, file = { id: f.id, name: f.name, revision: f.revision };
+                return (
+                  <RowMenu id={id} label="Change this file" context={f.name} entries={[
+                    { key: "replace", label: "Replace this file", drawer: { param: "replace", value: f.id } },
+                    { key: "rename", label: "Change the name", drawer: { param: "rename", value: f.id } },
+                    { key: "up", label: "Move up", off: f.at === 0, quiet: true, busy: "Moving…", act: moveFileAction.bind(null, f.id, "up") },
+                    { key: "down", label: "Move down", off: f.at === last, quiet: true, busy: "Moving…", act: moveFileAction.bind(null, f.id, "down") },
+                    { key: "remove", label: "Remove this file", danger: true, onPage: true, act: removeFileAction.bind(null, f.id),
+                      ask: { title: `Remove ${f.name}?`, cancelLabel: "Keep this file", busyLabel: "Removing…", consequence: "Families can't open it any more, and this can't be undone." } },
+                  ]}>
+                    <ReplaceFile file={file} menuId={id} />
+                    <RenameFile file={file} menuId={id} act={renameFileAction.bind(null, f.id)} />
+                  </RowMenu>
+                );
+              } },
             ]} />
           )}
           <p className="hint">{usingWords(files.reduce((sum, f) => sum + f.size, 0))}</p>

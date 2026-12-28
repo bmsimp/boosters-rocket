@@ -1,10 +1,9 @@
 "use client";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useId, useRef, useState, useTransition } from "react";
+import { useSearchParams } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
-import { usePageAnswer } from "@/app/components/page-answer";
 import { ChoiceGroup } from "@/app/components/choice-group";
-import { ActionOutcome, Button, ConfirmDialog, Drawer, Field, LinkButton, TextInput } from "@/app/components/ui";
+import { ActionOutcome, Button, Drawer, Field, LinkButton, TextInput } from "@/app/components/ui";
 import { keptName, tooBigWords } from "@/lib/files/check";
 import { CHOOSE_A_FILE, CLUB_FILE_MAX_BYTES, CLUB_FILE_NAME_MAX, NAME_IT, startingName, tidyName } from "@/lib/files/club-rules";
 import { checkAudience } from "@/lib/calendar/rules";
@@ -12,7 +11,7 @@ import { FILE_ACCEPT } from "@/lib/files/types";
 import { GroupTicks, reachOf, type GroupOffer } from "../group-ticks";
 import { readFilesAgainAction } from "./actions";
 
-// The Files page's Drawers and its Remove (docs/superpowers/specs/2026-12-22-club-files-design.md, section 3). Each is
+// The Files page's Drawers (docs/superpowers/specs/2026-12-22-club-files-design.md, section 3). Each is
 // given only what it shows, with the bound action that carries the file's id. A file's bytes go to ./upload/route.ts; the
 // server checks everything again. On a refusal a Drawer keeps what was typed and chosen.
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
@@ -113,10 +112,11 @@ export function AddFile({ families, groups, mayAddGroup }: { families: number; g
   );
 }
 
+/** `menuId`: the row's menu button, which opens them and has the focus back when they close. */
 type Row = { id: string; name: string; revision: number };
 
 /** Replace this file: a new copy in its place, its name and its place in the list kept. */
-export function ReplaceFile({ file: row }: { file: Row }) {
+export function ReplaceFile({ file: row, menuId }: { file: Row; menuId: string }) {
   const id = useId();
   const { pending, say, run, outcome } = usePress("replace", row.id);
   const input = useRef<HTMLInputElement>(null);
@@ -127,7 +127,7 @@ export function ReplaceFile({ file: row }: { file: Row }) {
     run(() => send(file!, { replace: row.id, revision: String(row.revision) }), () => { setFile(null); if (input.current) input.current.value = ""; });
   };
   return (
-    <Drawer param="replace" value={row.id} label={<>Replace this file<span className="visually-hidden">: {row.name}</span></>} title={`Replace ${row.name}`} variant="tonal" size="sm"
+    <Drawer param="replace" value={row.id} trigger={false} returnFocusId={menuId} label="Replace this file" title={`Replace ${row.name}`}
       footer={<Button type="submit" form={`${id}-form`} size="lg" busy={pending}>{pending ? "Replacing…" : "Replace this file"}</Button>}>
       <form id={`${id}-form`} className="stack" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <Field id={`${id}-file`} label="New copy" hint={FILE_HINT}>
@@ -141,7 +141,7 @@ export function ReplaceFile({ file: row }: { file: Row }) {
 }
 
 /** Change the name families see. */
-export function RenameFile({ file: row, act }: { file: Row; act: (revision: number, name: string) => Promise<Done> }) {
+export function RenameFile({ file: row, menuId, act }: { file: Row; menuId: string; act: (revision: number, name: string) => Promise<Done> }) {
   const id = useId();
   const { pending, say, run, outcome } = usePress("rename", row.id);
   const [name, setName] = useState(row.name);
@@ -154,63 +154,12 @@ export function RenameFile({ file: row, act }: { file: Row; act: (revision: numb
     run(() => act(row.revision, name));
   };
   return (
-    <Drawer param="rename" value={row.id} label={<>Change the name<span className="visually-hidden">: {row.name}</span></>} title={`Change the name of ${row.name}`} variant="text" size="sm"
+    <Drawer param="rename" value={row.id} trigger={false} returnFocusId={menuId} label="Change the name" title={`Change the name of ${row.name}`}
       footer={<Button type="submit" form={`${id}-form`} size="lg" busy={pending}>{pending ? "Saving…" : "Save the name"}</Button>}>
       <form id={`${id}-form`} className="stack" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <TextInput id={`${id}-name`} label="Name families will see" maxLength={CLUB_FILE_NAME_MAX} readOnly={pending} value={name} onChange={(e) => { setName(e.target.value); say(null); }} autoComplete="off" />
         {outcome}
       </form>
     </Drawer>
-  );
-}
-
-type Move = (() => Promise<Done>) | null;
-
-/**
- * Move up and Move down: each saves at once, and the focus stays with the file, so it can be moved again. At an end of the
- * list the button pressed is gone, and the file's other one takes the focus. The row's new place shows that it worked,
- * said in words to a screen reader; a refusal is drawn by the buttons. `null`: there is no place that way.
- */
-export function MoveFile({ name, up, down }: { name: string; up: Move; down: Move }) {
-  const [pending, start] = useTransition();
-  const [going, setGoing] = useState<"up" | "down" | null>(null);
-  const [state, setState] = useState<Done | null>(null);
-  const box = useRef<HTMLSpanElement>(null);
-  const pressed = useRef(false);
-  const first = up === null, last = down === null;
-  useEffect(() => {
-    if (!pressed.current) return;
-    pressed.current = false;
-    if (document.activeElement === null || document.activeElement === document.body) box.current?.querySelector("button")?.focus();
-  }, [first, last]);
-  const button = (way: "up" | "down", act: Move, label: string) => act && (
-    <Button variant="text" size="sm" busy={pending && going === way} onClick={() => {
-      if (pending) return;
-      pressed.current = true; setGoing(way);
-      start(async () => { setState(await safely(act, failed)); });
-    }}>{pending && going === way ? "Moving…" : label}<span className="visually-hidden">: {name}</span></Button>
-  );
-  return (
-    <span className="row-actions" ref={box}>
-      {button("up", up, "Move up")}
-      {button("down", down, "Move down")}
-      <span role="status" className="visually-hidden">{state?.ok ? state.message : ""}</span>
-      {state && !state.ok && <ActionOutcome state={state} />}
-    </span>
-  );
-}
-
-/** Remove this file, asking first; its answer is drawn under the page's head, since the row goes. */
-export function RemoveFile({ name, act }: { name: string; act: () => Promise<Done> }) {
-  const router = useRouter();
-  const sayOnPage = usePageAnswer();
-  return (
-    <ConfirmDialog label="Remove this file" context={name} title={`Remove ${name}?`} cancelLabel="Keep this file" busyLabel="Removing…" size="sm" answerHere={sayOnPage === null}
-      consequence="Families can't open it any more, and this can't be undone."
-      act={async () => {
-        const r = await safely(act, failed);
-        if (r.ok) { sayOnPage?.(r); router.refresh(); }
-        return r;
-      }} />
   );
 }

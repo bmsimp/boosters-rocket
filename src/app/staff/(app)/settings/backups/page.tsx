@@ -2,8 +2,9 @@ import { requireStaffPage } from "@/lib/guards";
 import { backupsView, readyDownload, scheduleWords, sizeWords, stampIso, type BackupRow } from "@/lib/backups/status";
 import { readOffsite } from "@/lib/backups/offsite";
 import { Card, ConfirmDialog, DataTable, Drawer, EmptyState, KeyValue, LinkButton, LocalTime, Notice, StateWords, type Column } from "@/app/components/ui";
+import { RowMenu } from "@/app/components/row-menu";
 import { SettingsHeader } from "../back-to-settings";
-import { OffsiteForm, PressButton, RefreshWhileBusy, RowActions, ScheduleForm } from "./forms";
+import { OffsiteForm, PressButton, RefreshWhileBusy, ScheduleForm } from "./forms";
 import { backUpNowAction, prepareDownloadAction, restoreBackupAction, saveOffsiteAction, saveScheduleAction, stopOffsiteAction, testOffsiteAction } from "./actions";
 
 export const metadata = { title: "Backups" };
@@ -31,11 +32,15 @@ export default async function BackupsPage() {
     { key: "size", header: "Size", numeric: true, cell: (r) => sizeWords(r.portalBytes + (r.documensoBytes ?? 0)) },
     { key: "documenso", header: "Documenso", cell: (r) => (r.documensoBytes !== null ? "Included" : "Left out") },
     ...(offsite ? [{ key: "offsite", header: "Off-site copy", cell: (r: BackupRow) => (!r.offsite ? "Not copied" : r.offsite.ok ? "Copied" : "Failed") }] : []),
+    // Only while one of them can't be restored here: every backup made by this version can.
+    ...(v.answering && v.rows.some((r) => !r.restorable) ? [{ key: "restoring", header: "Restoring", cell: (r: BackupRow) => (r.restorable ? "From here" : "Made by another version of the portal: put back with the restore runbook.") }] : []),
     ...(v.answering ? [{ key: "actions", header: "Actions", quiet: true, cell: (r: BackupRow) => (
-      <>
-        <RowActions iso={r.iso} restorable={r.restorable} download={prepareDownloadAction.bind(null, r.backupAt)} restore={restoreBackupAction.bind(null, r.backupAt)} />
-        {!r.restorable && <span className="when">Made by another version of the portal: put back with the restore runbook.</span>}
-      </>) }] : []),
+      <RowMenu label="Use this backup" context={<LocalTime iso={r.iso} />} entries={[
+        { key: "download", label: "Download", act: prepareDownloadAction.bind(null, r.backupAt), ask: { title: "Download this backup?", confirmLabel: "Prepare the download", busyLabel: "Asking…",
+          consequence: "This file holds every family's records. Keep it private, and delete it when you're done." } },
+        { key: "restore", label: "Restore this backup", danger: true, off: !r.restorable, act: restoreBackupAction.bind(null, r.backupAt), ask: { title: "Restore this backup?", busyLabel: "Asking…", check: "I understand that everything done since then is lost.",
+          consequence: <>Everything done since <LocalTime iso={r.iso} /> is lost, and anyone who signed in since then signs in again. A backup of how things are now is made first.</> } },
+      ]} />) }] : []),
   ];
 
   return (

@@ -226,6 +226,13 @@ export const ordersWhere = (show: OrdersShown) => (show === "waiting" ? inArray(
 /** The orders of every family, by what is shown: oldest first while there is something to do, newest first for All and Picked up. */
 export const storeOrdersForStaff = (show: OrdersShown): Promise<StaffOrder[]> => ordersBy(ordersWhere(show), show === "all" || show === "picked");
 
+/** How many orders each view of Store orders holds, for its Show menu: every one, past the most a view lists too. */
+export async function storeOrderCounts(): Promise<Record<OrdersShown, number>> {
+  const shows: OrdersShown[] = ["ready", "ship", "waiting", "picked", "all"];
+  const counts = await Promise.all(shows.map((s) => db.$count(storeOrder, ordersWhere(s))));
+  return Object.fromEntries(shows.map((s, i) => [s, counts[i]!])) as Record<OrdersShown, number>;
+}
+
 /** One order to ship, by the id in its page's address; null for any other id, and for an order to pick up. */
 export async function orderToShip(id: unknown): Promise<StaffOrder | null> {
   if (!isUuid(id)) return null;
