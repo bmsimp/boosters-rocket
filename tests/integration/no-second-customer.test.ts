@@ -412,8 +412,10 @@ describe("the family's pages after an unlink", () => {
     asStaff(linker);
     const html = await renderPage(RosterEntryPage, { params: { id: String(rivera) } });
     const lede = ledeOf(html);
-    expect(textOf(lede)).toBe(`${LEDE} Link it again on Accounting links.`);
-    expect(lede).toContain('href="/staff/links"');
+    expect(textOf(lede)).toBe(LEDE);
+    // The press itself is a button in the page's head.
+    const again = '<a class="btn btn-outlined" href="/staff/links">Link it again on Accounting links</a>';
+    expect(html).toContain(again);
     // The way back is the page header's, above the title.
     expect(html).toMatch(/<p class="page-back"><a class="btn btn-text" href="\/staff\/roster">.*Back to the roster<\/a><\/p>/);
     expect(html).not.toContain('id="create-link-h"');
@@ -422,9 +424,10 @@ describe("the family's pages after an unlink", () => {
     expect(html).not.toContain('id="changes-h"');
     // A reader who may not link families is told who can, with no link.
     asStaff(await staffWith("registrar@club.org", ["Roster.Read", "Roster.Family.ReadWrite"]));
-    const theirs = ledeOf(await renderPage(RosterEntryPage, { params: { id: String(rivera) } }));
-    expect(textOf(theirs)).toBe(`${LEDE} Someone who can link families links it again on Accounting links.`);
-    expect(theirs).not.toContain('href="/staff/links"');
+    const theirs = await renderPage(RosterEntryPage, { params: { id: String(rivera) } });
+    expect(textOf(ledeOf(theirs))).toBe(`${LEDE} Someone who can link families links it again on Accounting links.`);
+    expect(ledeOf(theirs)).not.toContain('href="/staff/links"');
+    expect(theirs).not.toContain(again);
     expect(stub.apiCalls()).toEqual([]);
   });
 

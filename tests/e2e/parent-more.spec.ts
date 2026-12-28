@@ -107,7 +107,7 @@ test("the menu by pointer: a second press, a press outside and any change of pag
 test("a new message is counted on More until it is opened, with no reload", async ({ page }) => {
   await sql`DELETE FROM message_read WHERE message_id = ${E2E_MESSAGE.id} AND parent_id = (SELECT id FROM parent WHERE email = 'zelda@example.com')`;
   await page.goto("/");
-  await expect(moreControl(page)).toHaveAccessibleName(/^More: \d+ new messages?/);
+  await expect(moreControl(page)).toHaveAccessibleName(/^More ?: \d+ new messages?/);
   const fresh = async () => Number(/(\d+) new message/.exec(await moreControl(page).innerText())?.[1] ?? 0);
   const before = await fresh();
   await goByMore(page, "Messages");
@@ -151,7 +151,7 @@ for (const width of [320, 390, 840]) {
       expect(account.x + account.width).toBeLessThanOrEqual(width);
       expect(account.x).toBeGreaterThanOrEqual(places.at(-1)!.box.right);
       expect((await page.locator("header.bar").boundingBox())!.height).toBeLessThan(110);
-      expect(await page.locator("header.bar .club").evaluate((el) => el.scrollWidth <= el.clientWidth), "the club's name is whole").toBe(true);
+      expect(await page.locator("header.bar .club").evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1), "the club's name is whole").toBe(true);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
   });

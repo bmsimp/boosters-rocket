@@ -201,7 +201,7 @@ export function Gallery() {
           </div>
           <div>
             <h3>Don&apos;t: a bare link standing on its own</h3>
-            <p><a href="#ds-button">See the whole season</a> · <a href="#ds-button">Connect a different company</a></p>
+            <p><u>See the whole season</u> · <u>Connect a different company</u></p>
             <p className="ds-note">A plain link is only for words inside a sentence, and a record&apos;s own name in a list or table.</p>
           </div>
         </div>
