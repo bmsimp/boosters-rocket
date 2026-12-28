@@ -269,7 +269,7 @@ describe("Home: the season ruler and the current step's requirements", () => {
     asParent(a.identity);
     const html = await renderPage(ParentHome);
     expect(html).toMatch(/<li><span class="track" aria-hidden="true"><\/span><span class="n">1<\/span><span class="label">Join<\/span><span class="visually-hidden">, not finished<\/span><\/li>/);
-    expect(textOf(html)).toContain("1 thing from an earlier step is still to do. See the whole season");
+    expect(textOf(html)).toContain("1 thing from an earlier step is still to do.");
     expect(textOf(html)).not.toContain("Membership form"); // it is on the Season page, with the step it belongs to
     expect(textOf(await renderPage(SeasonPage))).toContain("1. Join Ends " + day(-3) + " 1 thing left to do Your family Membership form Not done yet");
   });

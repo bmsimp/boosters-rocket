@@ -307,7 +307,7 @@ describe("posting to one family", () => {
     await db.update(parent).set({ blocked: true }).where(eq(parent.id, both.parentId));
     const id = await posted(dana, famA, { email: true });
     const queued = (await db.select().from(messageMail)).length;
-    expect(await renderPage(EditMessagePage, { params: { id } })).toContain(`Goes to ${queued} ${queued === 1 ? "address" : "addresses"}.`);
+    expect(await renderPage(EditMessagePage, { params: { id } })).toContain(`Goes to ${queued} ${queued === 1 ? "address" : "addresses"}, and shows as new again.`);
     expect(await renderPage(NewMessagePage, { searchParams: { family: String(famA) } })).toContain(`Goes to ${queued} ${queued === 1 ? "address" : "addresses"}.`);
   });
 });
