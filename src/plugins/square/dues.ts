@@ -14,6 +14,7 @@ import "server-only";
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { duesPayment, squarePaymentLink } from "@/lib/db/schema";
+import { FEE_WORDS } from "@/lib/dues/rules";
 import type { DuesCheckout, DuesCheckoutAnswer, DuesPaymentStanding } from "@/plugins/types";
 import { field, list, squareCall, SquareError, squareId, usdCents } from "./api";
 import { deleteLink, squarePayPage } from "./checkout";
@@ -21,7 +22,6 @@ import { markSquareFailure, markUnreadDues, squareSession, type SquareSession } 
 
 const NOT_NOW = "Square isn't taking payments just now. Try again in a few minutes.";
 const NOT_CONNECTED = "You can't pay online right now. Please pay the club directly.";
-const FEE = "Online payment fee";
 /** Square's own limits on a line's name and an order's reference. */
 const NAME_MAX = 512, REFERENCE_MAX = 40;
 
@@ -33,7 +33,7 @@ type Line = { name: string; cents: number };
  */
 const pageLines = (p: DuesCheckout): Line[] => [
   ...p.lines.map((l) => ({ name: l.title.slice(0, NAME_MAX), cents: l.cents })),
-  ...(p.feeCents > 0 ? [{ name: FEE, cents: p.feeCents }] : []),
+  ...(p.feeCents > 0 ? [{ name: FEE_WORDS, cents: p.feeCents }] : []),
 ];
 
 export async function beginSquareDues(payment: DuesCheckout): Promise<DuesCheckoutAnswer> {
