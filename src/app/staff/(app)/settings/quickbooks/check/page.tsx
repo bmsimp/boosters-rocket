@@ -61,13 +61,13 @@ export default async function CheckRequestsPage() {
     <main className="wrap single">
       <p className="back-to-settings"><a href="/staff/settings/quickbooks">Back to QuickBooks settings</a></p>
       <h1 className="page-title">Check the portal&apos;s requests</h1>
-      <p className="lede">The portal&apos;s requests to QuickBooks were written from Intuit&apos;s documentation. This check sends each of them to the connected company and says whether QuickBooks answered as the portal expects, and what it learned. It shows no family&apos;s name, amount or address: only counts, codes and the names of web addresses.</p>
+      <p className="lede">Checks that QuickBooks answers the portal as it should. It shows no family&apos;s details.</p>
 
       <section className="box" aria-labelledby="check-what-h"><h2 id="check-what-h">What it does</h2>
         {view.environment === "production"
           ? <Notice tone="info" live="none">This is the club&apos;s real books, so the check only reads. The requests that change things are off: they would make test families and an invoice in the real books. To check those, connect an Intuit sandbox company and run it there.</Notice>
-          : <p>It reads the customer types, the customers, the products and services and some invoices. Then, in this Intuit sandbox company only, it makes two test families, a student and a parent, all named &ldquo;Boosters Rocket check&rdquo; with the date, and email addresses at example.com, which can receive no mail. It changes only those: their phone, address, email and name, moves the student, makes a $1.00 invoice on the student, and a second one that also carries its own address at example.com to see whether QuickBooks then gives it a Pay link (its email status stays not set, so nothing is emailed), and voids both. It also sends one more invoice twice, exactly the same, to see whether QuickBooks makes it once or twice, and voids what it made. At the end it makes every one of them inactive. QuickBooks deletes no customer, so they stay in the sandbox, inactive.</p>}
-        <p>It takes a minute or two. Nothing it finds changes how the portal works: where a request answers differently, the result says so, and that is a change for whoever maintains the portal.</p>
+          : <p>In this Intuit sandbox company only, it makes test families and $1.00 invoices named &ldquo;Boosters Rocket check&rdquo;, then voids the invoices and makes the families inactive. They stay in the sandbox.</p>}
+        <p>It takes a minute or two.</p>
       </section>
 
       {view.open.length > 0 && (

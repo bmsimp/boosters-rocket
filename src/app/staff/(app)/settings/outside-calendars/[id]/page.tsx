@@ -45,7 +45,7 @@ export default async function OutsideCalendarPage({ params, searchParams }: { pa
           </Notice>
         )}
         <Card title={shown ? "Shown to families" : "Not shown to families yet"} titleId="shown-h">
-          <p>{shown ? "Every family sees these events." : "Every family will see these events."}</p>
+          {!shown && <p>Every family will see these events.</p>}
           <div className="settings-open">
             {shown ? <>
               <Press label="Read it again" busy="Reading…" variant="tonal" act={readAgainAction.bind(null, c.id)} />

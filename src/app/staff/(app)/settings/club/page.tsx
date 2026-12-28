@@ -18,7 +18,7 @@ export default async function ClubSettingsPage() {
   const canChange = can(ctx.effective, "Settings.Club.ReadWrite");
   return (
     <main className="wrap single">
-      <SettingsHeader effective={ctx.effective} title="Club" lede={<>The club&apos;s name and color are on every page, in every email and on the app parents put on their phones.</>} />
+      <SettingsHeader effective={ctx.effective} title="Club" />
       {seesMailWarning(ctx.effective) && <MailWarning canFix={can(ctx.effective, "Settings.Mail.ReadWrite")} />}
       <section className="box" aria-labelledby="club-h"><h2 id="club-h">What is set</h2>
         {!saved ? <StateWords state="todo" words="Not set yet: the portal still shows the name Boosters Rocket" />
@@ -30,12 +30,10 @@ export default async function ClubSettingsPage() {
           <dt>Logo</dt><dd>{club.logo ? <LogoTile shortName={club.shortName} logo={club.logo} alt="Club logo" /> : "None, so the short name shows"}</dd>
           <dt>Club color</dt><dd><span className="num">{club.color}</span>, which sets the color of buttons, links and tabs</dd>
           <dt>Treasurer email</dt><dd>{club.treasurerEmail ?? "None"}</dd>
-          <dt>Time zone</dt><dd>{club.timeZone.replaceAll("_", " ")}. It decides which day it is for a step&apos;s dates and a due date.</dd>
+          <dt>Time zone</dt><dd>{club.timeZone.replaceAll("_", " ")}</dd>
         </dl>
         {canChange ? <>
-          <p>{!saved ? "Not set yet. Configure the club's name, color and time zone."
-            : !club.storedColorValid ? "The saved color isn't valid. Configure to pick one."
-            : "Set. Configure to change the club's name, logo, color, treasurer email or time zone."}</p>
+          {!saved ? <p>Not set yet.</p> : !club.storedColorValid && <p>The saved color isn&apos;t valid.</p>}
           <p className="settings-open"><a className="btn" href="/staff/settings/club/edit">Configure</a></p>
         </>
           : <p className="hint">Only someone who may change club settings can change these.</p>}

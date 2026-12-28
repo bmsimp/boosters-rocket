@@ -44,7 +44,7 @@ export async function FamiliesByHand({ ctx, typed }: { ctx: StaffCtx; typed: str
   const active = families.filter((f) => f.active).length;
   return (
     <main className="wrap single">
-      <PageHeader title="Roster" lede="The club's families, with their students and guardians."
+      <PageHeader title="Roster"
         actions={rows.some((r) => r.active) ? <DownloadListButton href="/staff/roster/download" find={typed} /> : undefined} />
       <Card title="Families" titleId="roster-list-h" description={families.length ? `${active} active ${active === 1 ? "family" : "families"}, ${families.length - active} inactive` : undefined}>
         {families.length > 0 && (
@@ -61,7 +61,7 @@ export async function FamiliesByHand({ ctx, typed }: { ctx: StaffCtx; typed: str
               columns={columns} rows={rows} rowKey={(r) => String(r.id)} />}
       </Card>
       {mayAdd && (
-        <Card title="Add a family" titleId="create-h" description="Add its students and guardians from the family's page once it is saved."
+        <Card title="Add a family" titleId="create-h" description="Next, add its students and guardians."
           actions={<LinkButton href="/staff/roster/import" variant="outlined">Add families from a spreadsheet</LinkButton>}>
           <NameForm field="The family's name" label="Add the family" variant="filled" pendingLabel="Saving…" act={createAction.bind(null, NO_BOOKS, "family")} />
         </Card>
@@ -80,7 +80,7 @@ function StudentChanges({ id, name, families }: { id: string; name: string; fami
       <NameForm field="New name" label="Rename" pendingLabel="Renaming…" initial={name} act={renameHereAction.bind(null, NO_BOOKS, "student", id)} />
       {families.length > 0 && <>
         <h3>Move to another family</h3>
-        <p className="hint">Completed forms and earned credit stay where they are; unfinished forms start again and places on shifts still to come are given up.</p>
+        <p className="hint">Unfinished forms start again, and places on coming shifts are given up.</p>
         <MoveForm families={families} note={<HealthNote />} act={moveAction.bind(null, NO_BOOKS, id)} />
       </>}
       <DeactivateForm answerOnPage label={`Make ${name} inactive`} warning={`${name} is no longer counted in the family's season. Their places on volunteer shifts that haven't started are freed.`} note={<><LentNote of={{ kind: "student", id }} /><HealthNote /></>}

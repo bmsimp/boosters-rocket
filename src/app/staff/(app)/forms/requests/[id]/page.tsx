@@ -77,7 +77,7 @@ export default async function FormRequestPage({ params }: { params: Promise<{ id
       {writes && open && view.ready && (
         <section className="box" aria-labelledby="remind-h">
           <h2 id="remind-h">Remind</h2>
-          <p>Emails the guardians who still have to sign it, with a link to the form. Nobody is reminded about one form more than once a day.</p>
+          <p>Nobody is reminded more than once a day.</p>
           <RemindButton label="Remind now" run={remindRequestAction.bind(null, row.id)} />
         </section>
       )}

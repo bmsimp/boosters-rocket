@@ -116,16 +116,16 @@ export default async function VolunteerEventPage({ params }: { params: Promise<{
             <ShiftForm requirements={options} save={addShiftAction.bind(null, event.id)} label="Add shift" />
           </section>
           <section className="box" aria-labelledby="cancel-h"><h2 id="cancel-h">Cancel the event</h2>
-            <p>Everyone signed up for its shifts is emailed. Anyone waiting is emailed too, and loses their place in line. The event stays here, marked cancelled.</p>
+            <p>Everyone signed up or waiting is emailed.</p>
             <ConfirmDialog label="Cancel this event" busyLabel="Cancelling…"
-              consequence="Everyone signed up for any of its shifts is emailed. Anyone waiting is emailed too, and loses their place in line. This can't be undone."
+              consequence="Everyone signed up or waiting is emailed. This can't be undone."
               act={cancelEventAction.bind(null, event.id)} />
           </section>
         </>
       )}
       {can(ctx.effective, "Volunteer.Event.ReadWrite") && (
         <section className="box" aria-labelledby="copy-h"><h2 id="copy-h">Copy</h2>
-          <p>Make the same event on another day, such as every home game, with its shifts. Nobody is signed up for the copy.</p>
+          <p>Nobody is signed up for the copy.</p>
           <CopyForm copy={copyEventAction.bind(null, event.id)} />
         </section>
       )}

@@ -41,7 +41,7 @@ export default async function BackupsPage() {
   return (
     <main className="wrap single">
       <RefreshWhileBusy busy={busy} />
-      <SettingsHeader effective={ctx.effective} title="Backups" lede="Copies of the club's records, made on the server every night." />
+      <SettingsHeader effective={ctx.effective} title="Backups" />
 
       {!v.answering && (
         <Notice tone="warning">
@@ -75,7 +75,7 @@ export default async function BackupsPage() {
 
       <Card title="Schedule" titleId="backups-schedule-h">
         <p>{scheduleWords(v.schedule)}</p>
-        <Drawer param="schedule" label="Change the schedule" description="The backup service uses it from its next look, within a minute.">
+        <Drawer param="schedule" label="Change the schedule">
           <ScheduleForm at={v.schedule.at} keep={v.schedule.keep} save={saveScheduleAction} />
         </Drawer>
       </Card>
@@ -97,7 +97,7 @@ export default async function BackupsPage() {
             ]} />
             <div className="row-actions">
               <PressButton label="Test the connection" busyLabel="Testing…" variant="tonal" act={testOffsiteAction} />
-              <Drawer param="offsite" label="Change off-site storage" description="Each backup is encrypted, then copied there.">
+              <Drawer param="offsite" label="Change off-site storage">
                 <OffsiteForm saved={{ endpoint: offsite.endpoint, region: offsite.region, bucket: offsite.bucket, folder: offsite.folder, keyEnd: offsite.keyEnd }} save={saveOffsiteAction} />
               </Drawer>
               <ConfirmDialog label="Stop off-site copies" consequence="Copies already there stay. New backups won't be copied." act={stopOffsiteAction} />
@@ -106,7 +106,7 @@ export default async function BackupsPage() {
         ) : (
           <>
             <p>Keep a copy away from this server, in S3-compatible storage the club rents. Off until you set it up.</p>
-            <Drawer param="offsite" label="Set up off-site copies" variant="tonal" description="Each backup is encrypted, then copied there. You are shown the passphrase once.">
+            <Drawer param="offsite" label="Set up off-site copies" variant="tonal" description="You are shown the passphrase once.">
               <OffsiteForm saved={null} save={saveOffsiteAction} />
             </Drawer>
           </>

@@ -29,7 +29,6 @@ export default async function MessageReadersPage({ params }: { params: Promise<{
         <p>{openedWords(readers)}</p>
         {readers.length > 0 && (
           <>
-            <p className="hint">A parent who read only the email isn&apos;t counted.</p>
             <DataTable caption="Parents, those who haven't opened it first" captionHidden rows={readers} rowKey={(r) => r.id} columns={[
               { key: "parent", header: "Parent", rowHeader: true, cell: (r) => r.name },
               { key: "family", header: "Family", cell: (r) => r.families.join(", ") || "No name" },

@@ -21,9 +21,9 @@ export default async function StripeStockPage() {
   const products = await stripeProducts();
   return (
     <main className="wrap single">
-      <PageHeader title="Stripe stock" lede="Stripe doesn't count stock, so set how many of each size you have here. Blank means not counted."
+      <PageHeader title="Stripe stock" lede="Set how many of each size you have. Blank means not counted."
         actions={<LinkButton variant="outlined" href="/staff/store/items">Choose items to show</LinkButton>} />
-      <Card title="Products from Stripe" titleId="products-h" description="Add products and prices in Stripe. New ones show here within 15 minutes, hidden from families."
+      <Card title="Products from Stripe" titleId="products-h" description="New products in Stripe show here within 15 minutes, hidden from families."
         headActions={<ReadNowButton act={readStripeNowAction} />}>
         {products.length === 0 ? <EmptyState title="No products from Stripe yet.">Add a product with a price in Stripe, then read products from Stripe now.</EmptyState> : (
           <DataTable caption="Products from Stripe, shown ones first in the order families see them" captionHidden rows={products} rowKey={(p) => p.id} current={{ params: ["stock"], value: (p) => p.id }} columns={[

@@ -34,7 +34,7 @@ export default async function OutsideCalendarsPage({ searchParams }: { searchPar
   const full = calendars.length >= CALENDARS_MAX;
   return (
     <main className="wrap single">
-      <PageAnswer first={removed ? { ok: true, message: "The calendar is removed." } : undefined} head={<IntegrationHead of="outside-calendars" title="Outside calendars" status={row!.status} lede="Families see these beside the club's events. Each is read again every 6 hours."
+      <PageAnswer first={removed ? { ok: true, message: "The calendar is removed." } : undefined} head={<IntegrationHead of="outside-calendars" title="Outside calendars" status={row!.status} lede="Each is read again every 6 hours."
         action={full ? undefined : <CalendarDrawer save={addCalendarAction} />} />}>
       {full && <Notice tone="info" live="none">The portal keeps {CALENDARS_MAX} outside calendars at most. Stop showing and remove one to add another.</Notice>}
       <Card title="Calendars" titleId="calendars-h">
@@ -48,7 +48,6 @@ export default async function OutsideCalendarsPage({ searchParams }: { searchPar
         )}
       </Card>
       <Card title="Turn off" titleId="calendars-off-h">
-        <p>For a club that no longer shows calendars from outside.</p>
         {can(ctx.effective, "Settings.Integrations.ReadWrite") ? <TurnOffCalendars shown={shown} act={turnOffIntegrationAction.bind(null, "outside-calendars")} />
           : <p className="hint">Only an Admin can turn outside calendars off.</p>}
       </Card>

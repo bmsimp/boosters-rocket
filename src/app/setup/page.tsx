@@ -41,7 +41,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
     return (
       <main className="wrap signin setup-page">
         <h1 className="page-title setup-title"><ProductMark />Set up Boosters Rocket</h1>
-        <p className="lede">Enter the setup code from your server. To get one, run <code>docker compose run --rm migrate node tools/scripts/setup-code.mjs</code> in the installation folder (the first installation runbook, <code>docs/runbooks/first-install.md</code>, says how).</p>
+        <p className="lede">Enter the setup code from your server. To get one, run <code>docker compose run --rm migrate node tools/scripts/setup-code.mjs</code> in the installation folder.</p>
         <UnlockForm />
         <AddressBox />
       </main>

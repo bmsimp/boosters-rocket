@@ -17,7 +17,6 @@ export default async function SeasonsPage({ searchParams }: { searchParams?: Pro
   return (
     <main className="wrap single">
       <h1 className="page-title">Seasons</h1>
-      <p className="lede">A season is a list of steps, each holding what the club asks of families or students. Parents see the current one on Home.</p>
       {can(ctx.effective, "Season.Progress.Read") && <p className="lede"><Link className="link-line" href="/staff/seasons/progress">See who has done what</Link></p>}
       {deleted && <div className="stack"><SeasonDeleted /></div>}
 
@@ -34,8 +33,8 @@ export default async function SeasonsPage({ searchParams }: { searchParams?: Pro
 
       {canChange && (
         <section className="box" aria-labelledby="new-h"><h2 id="new-h">{seasons.length === 0 ? "Start your first season" : "Start a season"}</h2>
-          <p>The template has {TEMPLATE_STEPS.length} steps: {TEMPLATE_STEPS.join(", ")}. Rename or remove them to fit your club.
-            {seasons.length > 0 && " A copy takes the last season's steps and requirements, and leaves out its dates, ticks and waivers."}</p>
+          <p>Starts with {TEMPLATE_STEPS.length} steps you can rename or remove.
+            {seasons.length > 0 && " A copy leaves out last season's dates, ticks and waivers."}</p>
           <NewSeasonForm lastName={seasons[0]?.name ?? null} create={createSeasonAction} />
         </section>
       )}

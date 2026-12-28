@@ -20,7 +20,7 @@ export default async function VolunteerCreditPage() {
   return (
     <main className="wrap single">
       <h1 className="page-title">Volunteer credit</h1>
-      <p className="lede">Each family&apos;s volunteering credit. Open a family to see how it counts, or to credit help given elsewhere. <Link href="/staff/volunteer">Back to Volunteer</Link></p>
+      <p className="lede"><Link className="link-line" href="/staff/volunteer">Back to Volunteer</Link></p>
       <ComingSoonLine part="volunteering" />
       <section className="box" aria-labelledby="families-h"><h2 id="families-h">Families</h2>
         {families.length === 0 ? <Notice tone="info" live="none">There are no active families on the roster.</Notice> : (

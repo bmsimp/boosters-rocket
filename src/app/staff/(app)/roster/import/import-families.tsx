@@ -112,12 +112,12 @@ function Choose({ check, onChecked }: { check: (file: Blob) => Promise<Checked>;
 
   return (
     <>
-      <PageHeader back={BACK} title={TITLE} lede="Fill in the template, check it here, then add everyone at once." />
+      <PageHeader back={BACK} title={TITLE} />
       <Card title="1. Fill in the template" titleId="template-h" description="Give every household its own family name."
         actions={<LinkButton plain variant="outlined" href={`data:text/csv;charset=utf-8,${encodeURIComponent(TEMPLATE_CSV)}`} download="families-template.csv">Download the template</LinkButton>}>
         <DataTable caption="One row for each student" columns={EXAMPLE_COLUMNS} rows={EXAMPLE} rowKey={(r) => r[1]!} />
       </Card>
-      <Card title="2. Check your file" titleId="file-h" description="Nothing is added until you've looked it over.">
+      <Card title="2. Check your file" titleId="file-h">
         <form className="stack" onSubmit={(e) => { e.preventDefault(); void send(); }}>
           <Field id="families-file" label="Your spreadsheet" hint={`A CSV file, up to ${ROWS_MAX} rows. In Excel, choose Save As, then CSV.`} error={error ?? undefined}>
             {(aria) => <input type="file" accept=".csv,text/csv" className="file-input" {...aria}

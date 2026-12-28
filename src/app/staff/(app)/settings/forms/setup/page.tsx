@@ -18,7 +18,6 @@ export default async function FormsSetupPage() {
     <main className="wrap single">
       <p className="back-to-settings"><a href="/staff/settings/forms">Back to forms settings</a></p>
       <h1 className="page-title">Set up forms</h1>
-      <p className="lede">Four steps, in order. The first three say whether they are done.</p>
 
       <section className="box" aria-labelledby="forms-1-h"><h2 id="forms-1-h">1. Documenso&apos;s address and an API token</h2>
         <StateWords state={saved ? "done" : "todo"} words={saved ? "Saved" : summary.origin === null ? "Not saved yet" : "Enter the API token again"} />
@@ -33,7 +32,6 @@ export default async function FormsSetupPage() {
 
       <section className="box" aria-labelledby="forms-2-h"><h2 id="forms-2-h">2. Check the connection</h2>
         <StateWords state={summary.status.lastApiOkAt && !failing ? "done" : "todo"} words={failing ? "The latest call failed" : summary.status.lastApiOkAt ? "Documenso answered" : "Not checked yet"} />
-        <p>Asks Documenso whether it is healthy, then makes one call with the token.</p>
         <CheckConnection check={checkFormsConnectionAction} />
       </section>
 
@@ -44,13 +42,12 @@ export default async function FormsSetupPage() {
           <li>In Documenso, open the team&apos;s settings, then <b>Webhooks</b>, and add a webhook.</li>
           <li>Paste the webhook URL and the secret, and tick every document event (signed, completed, rejected, cancelled and the rest).</li>
         </ol>
-        <p className="hint">A webhook only tells the portal to look: the portal always reads the form from Documenso itself before it records anything. It also asks Documenso every few minutes about each form that is out, so a webhook that never arrives delays nothing for long.</p>
         <WebhookSetup address={summary.webhookAddress} secretSaved={summary.webhookSecretSaved} make={newWebhookSecretAction} />
       </section>
 
       <section className="box" aria-labelledby="forms-4-h"><h2 id="forms-4-h">4. Attach a template to a form</h2>
         <p>Make each form as a template in Documenso. Then, under <Link href="/staff/seasons">Seasons</Link>, add a requirement of the kind Form and attach the template on its page. The portal checks the template and says what to change if it can&apos;t be used.</p>
-        <p className="hint">Documenso&apos;s own emails about a form are switched off by the portal for every form it makes. Documenso still emails staff about their own accounts.</p>
+        <p className="hint">Documenso won&apos;t email families about these forms.</p>
       </section>
     </main>
   );

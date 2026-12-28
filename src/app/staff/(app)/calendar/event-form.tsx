@@ -80,7 +80,7 @@ export function EventForm({ id, initial, reach, groups, mayAddGroup = false, off
         {KINDS.map(([value, words]) => <option key={value} value={value}>{words}</option>)}
       </Select>
       <TextInput id={`${id}-day`} label="Day" type="date" value={f.startsOn} onChange={set("startsOn")} />
-      <TextInput id={`${id}-last`} label="Last day (optional)" hint="For an event over several days, such as band camp." type="date" value={f.endsOn} onChange={set("endsOn")} />
+      <TextInput id={`${id}-last`} label="Last day (optional)" type="date" value={f.endsOn} onChange={set("endsOn")} />
       <Checkbox id={`${id}-all`} label="All day" checked={f.allDay} onChange={(e) => setF((old) => ({ ...old, allDay: e.target.checked }))} />
       {!f.allDay && <>
         <TextInput id={`${id}-start`} label="Starts" type="time" value={f.startsAt} onChange={set("startsAt")} />
@@ -91,11 +91,11 @@ export function EventForm({ id, initial, reach, groups, mayAddGroup = false, off
           <option value="no">Doesn&apos;t repeat</option>
           <option value="weekly">Every week</option>
         </Select>
-        {weekly && <TextInput id={`${id}-until`} label="Last one on" hint="Each week becomes its own event, so one can move or be cancelled alone." type="date" value={f.repeatsUntil} onChange={set("repeatsUntil")} />}
+        {weekly && <TextInput id={`${id}-until`} label="Last one on" hint="Each week can be moved or cancelled alone." type="date" value={f.repeatsUntil} onChange={set("repeatsUntil")} />}
       </>}
       <TextInput id={`${id}-place`} label="Place" maxLength={200} value={f.place} onChange={set("place")} autoComplete="off" />
       <ChoiceGroup name={`${id}-for`} legend="Who it's for" cols={1} value={f.audience} onChange={(v) => setF((old) => ({ ...old, audience: v }))} options={[
-        { value: "everyone", label: "Everyone", hint: "Every family in the club." },
+        { value: "everyone", label: "Everyone" },
         { value: "groups", label: "Chosen groups", hint: groups.length === 0 ? "No groups yet." : "Families with a student in a group you tick.",
           disabled: groups.length === 0 && !forGroups },
       ]} />

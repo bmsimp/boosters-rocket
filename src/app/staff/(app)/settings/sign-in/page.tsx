@@ -37,7 +37,7 @@ export default async function SignInSettingsPage() {
   return (
     <main className="wrap single">
       <IntegrationHead title="Staff sign-in" status={systemStatus(rows)}
-        lede={`How board members and directors sign in: with Microsoft, Google, ${portal.on ? "a passkey, or a password" : "or both"}. Only Admins can change this.`} />
+        lede="Only Admins can change this." />
       {seesMailWarning(ctx.effective) && <MailWarning canFix={can(ctx.effective, "Settings.Mail.ReadWrite")} />}
       <div className="settings-columns">
       {PROVIDER_KEYS.map((key) => {

@@ -18,8 +18,7 @@ export const NO_FAMILY_H = "no-family-h";
  */
 export const NO_FAMILY_WORDS = {
   title: (w: AccountingWords) => `${capitalized(w.customerNounPlural)} with no family`,
-  lead: (mayChangeFamilies: boolean) => "Records in your books that no family here is linked to yet."
-    + ` Create a family makes it here, linked, with its students but no guardians (${mayChangeFamilies ? "add them" : "someone who may change families adds them"} on its page), and sends nothing to the books.`,
+  lead: "Records in your books that no family here is linked to. Create a family adds its students too, but no guardians.",
   none: "Nothing: every active family in the books is linked to a family, or is about to be.",
   aimedMakes: "Nothing: link it to its family instead.",
   /**
@@ -101,7 +100,7 @@ export function noFamilyRows(customers: readonly NoFamilyCustomer[], aims: Reado
  * nothing else. Names are QuickBooks text, and a family's name the portal's own, shown as text only. `children`: what
  * the part offers after the list (the import's offer, slice M6).
  */
-export function CustomersWithNoFamily({ view, mayChangeFamilies, words, children }: { view: Pick<LinksView, "state" | "noFamilyList" | "aims">; mayChangeFamilies: boolean; words: AccountingWords; children?: ReactNode }) {
+export function CustomersWithNoFamily({ view, words, children }: { view: Pick<LinksView, "state" | "noFamilyList" | "aims">; words: AccountingWords; children?: ReactNode }) {
   const list = view.noFamilyList;
   const rows = list === null ? [] : noFamilyRows(list, view.aims);
   const title = NO_FAMILY_WORDS.title(words);
@@ -110,7 +109,7 @@ export function CustomersWithNoFamily({ view, mayChangeFamilies, words, children
     return <Notice tone="done" live="none" title={title} titleId={NO_FAMILY_H} className="notice-inline">{NO_FAMILY_WORDS.none}</Notice>;
   }
   return (
-    <Card title={<>{title}{rows.length ? ` (${rows.length})` : ""}</>} titleId={NO_FAMILY_H} description={NO_FAMILY_WORDS.lead(mayChangeFamilies)}>
+    <Card title={<>{title}{rows.length ? ` (${rows.length})` : ""}</>} titleId={NO_FAMILY_H} description={NO_FAMILY_WORDS.lead}>
       {view.state !== "listed" || list === null ? <Notice tone="warning" live="none">{whyNone(words)[view.state === "listed" ? "no_shape" : view.state]}</Notice> : <NoFamilyRows rows={rows} none={NO_FAMILY_WORDS.none} bulk={familiesFromCustomersAction} />}
       {children}
     </Card>

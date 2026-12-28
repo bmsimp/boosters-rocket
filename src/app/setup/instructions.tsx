@@ -13,7 +13,7 @@ export function MicrosoftStaffSteps({ appUrl }: { appUrl: string }) {
       <li>Under <b>Redirect URI</b>, choose <b>Web</b> and enter:<CopyField label="Redirect URI" value={`${appUrl}/api/auth/staff/callback/microsoft`} /> Then select <b>Register</b>.</li>
       <li>On the app&apos;s <b>Overview</b>, copy the <b>Application (client) ID</b> and <b>Directory (tenant) ID</b> into the form below.</li>
       <li>Open <b>API permissions</b> &gt; <b>Add a permission</b> &gt; <b>Microsoft Graph</b> &gt; <b>Delegated permissions</b>, tick <b>openid</b>, <b>profile</b>, <b>email</b> and <b>offline_access</b>, and select <b>Add permissions</b>. Then select <b>Grant admin consent</b> and <b>Yes</b>.</li>
-      <li>Open <b>Certificates &amp; secrets</b> &gt; <b>Certificates</b> &gt; <b>Upload certificate</b>, choose the <code>booster-rocket-staff.cer</code> file you downloaded below (Download certificate), and select <b>Add</b>. Boosters Rocket made this certificate; its private key never leaves your server.</li>
+      <li>Open <b>Certificates &amp; secrets</b> &gt; <b>Certificates</b> &gt; <b>Upload certificate</b>, choose the <code>booster-rocket-staff.cer</code> file you downloaded below (Download certificate), and select <b>Add</b>.</li>
     </ol>
   );
 }

@@ -107,7 +107,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
               ...(changesGuardians ? [{ key: "change", header: "Change", quiet: true, cell: (f: PersonFamily) => <GuardianChange name={f.familyName} removeLabel={`Remove them from ${f.familyName}`} guardianId={f.guardianId} open={f.open} reinstatable={f.reinstatable} /> }] : []),
             ]} />
         )}
-        <p className="hint">Their name, sign-in email, phone and mailing address are the portal&apos;s own{books && <>: a new name here is sent to their Parent {books.customer} in each family, and removing them makes that {books.customer} inactive only if it has no balance</>}. Add a guardian to a family from that family&apos;s page.</p>
+        {books && whose === "person" && <p className="hint">A new name is sent to their Parent {books.customer} in each family. Removing them makes it inactive only if it has no balance.</p>}
       </Card>
 
       {/* How they sign in: its own card, or, for an Admin who may reset it, the top of Reset sign-in. */}
@@ -128,26 +128,25 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
       <Card title="Phone and mailing address" titleId="pd-h">
         {contact ? (
           <>
-            <p>They can change these on their Family page, and you can change them here.{books && <> Each change is saved here first, then sent to their Parent {books.customer} in each family. If {books.books} has details the portal didn&apos;t know of, nothing is sent over them. Reconciliation lists those, so you can compare the two.</>}</p>
+            {books && <p>A change here is also sent to {books.books}.</p>}
             <DetailsForm initial={contact} sentTo={books?.books ?? null} act={savePersonDetailsAction.bind(null, p.parentId)} />
           </>
         ) : (
           <>
-            <p>{staffChange ? <>The books have no parents of their own, so each family has one phone and mailing address, shared by its guardians. Change them on the family&apos;s page.</>
-              : <>Each family has one phone and mailing address, shared by its guardians. They can change it on their Family page.</>}</p>
+            <p>{staffChange ? <>Shared by the family. Change them on the family&apos;s page.</>
+              : <>Shared by the family&apos;s guardians.</>}</p>
             {books && !pagesStand && <Notice tone="info" live="none">Staff can&apos;t see or change a family&apos;s phone and mailing address right now: family pages are closed until the customer types are set again in Settings, {books.books}. The parent can still change them on their Family page.</Notice>}
             {staffChange && familyPages.length > 0 && <List>{familyPages.map((f) => <ListRow key={f.key} title={<Link className="link-line" href={familyPage(f.id)}>{f.name}</Link>} />)}</List>}
           </>
         )}
       </Card>
 
-      <Card title="Name" titleId="pn-h" description={<>Changes the name staff see and the portal uses.{books && <> Where the books have parents, it&apos;s sent to their Parent {books.customer} in each family.</>}</>}>
+      <Card title="Name" titleId="pn-h" description={books && whose === "person" ? <>It&apos;s sent to their Parent {books.customer} in each family.</> : undefined}>
         <NameForm name={p.name} act={renamePersonAction.bind(null, p.parentId)} />
       </Card>
 
       <Card title="Welcome email" titleId="pw-h">
-        <p>{p.hasPassword ? "Sends the welcome again: where to sign in, with this address and their password."
-          : `Sends the welcome again, with a new link to choose a password. It works once, for ${lifeWords(LINK_LIFE_MS.setup)}, and replaces any earlier unused link once the email has gone.`}</p>
+        {!p.hasPassword && <p>Sends a new link to choose a password. It works once, for {lifeWords(LINK_LIFE_MS.setup)}, and replaces any earlier one.</p>}
         {parentDoorClosed(settings) ? <Notice tone="info" live="none">Parent sign-ins are switched off, so no welcome can be sent.</Notice>
           : canSignIn ? <OneButton label="Resend welcome email" pendingLabel="Sending…" act={resendWelcomeAction.bind(null, p.parentId)} />
           : <Notice tone="info" live="none">{p.blocked ? "This person is blocked, so no email can be sent." : "This person can't sign in to any family right now, so there is nothing to welcome them to."}</Notice>}
@@ -157,15 +156,12 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
         {p.blocked ? (
           <>
             <Notice tone="warning" live="none">Blocked{p.blockedAt ? <> <LocalTime iso={p.blockedAt} /></> : null}. Reason: {p.blockedReason ?? "none recorded"}</Notice>
-            <p>{p.hasPassword
-              ? "They can sign in again with their old password, to each family still open to them. Remembered devices stay forgotten, and links from before the block don't work."
-              : instead ? `They can sign in again with ${instead}, to each family still open to them. Remembered devices stay forgotten, and links from before the block don't work.`
-              : "They can sign in again to each family still open to them once they choose a password. Links from before the block don't work, so resend the welcome after unblocking. Remembered devices stay forgotten."}</p>
+            <p>They can sign in again.{!p.hasPassword && !instead && " Then resend the welcome, as earlier links don't work."}</p>
             <OneButton label="Unblock" pendingLabel="Unblocking…" act={unblockAction.bind(null, p.parentId)} />
           </>
         ) : (
           <>
-            <p>Signs them out of every family at once, and stops them signing in, getting codes or using a password link. Remembered devices are forgotten, and their password is kept. They aren&apos;t told. For a custody matter or misuse.</p>
+            <p>Signs them out at once and stops them signing in. They aren&apos;t told.</p>
             <NoteAction label="Block" field="Why? (staff only)" pendingLabel="Blocking…" variant="danger" act={blockAction.bind(null, p.parentId)} />
           </>
         )}
@@ -186,12 +182,9 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
             : parentDoorClosed(settings) ? <Notice tone="info" live="none">Parent sign-ins are switched off, so there&apos;s nothing to reset.</Notice>
             : (
               <>
-                <p>Resetting signs this person out everywhere and removes their password, passkeys, authenticator app and backup codes, and the phones and computers the portal remembered for them{accounts.length > 0 && `, and disconnects their ${accountsNamed(accounts)}`}. They&apos;re emailed a new link to choose a password, which works once, for {lifeWords(LINK_LIFE_MS.setup)}. {settings.level === "strict"
-                  ? "The club is at Strict: once they've chosen a password, the portal asks them to add a passkey or an authenticator app before they see anything else."
-                  : "Choosing it signs them in on that phone or computer; on another one they sign in with that password and a code emailed to them. They can then add a passkey or an authenticator app again."} Their families and forms stay as they are.</p>
-                <p>Use it when they&apos;ve lost their phone, passkey or authenticator app and their backup codes, or when passkeys stopped working because the portal&apos;s address changed.</p>
+                <p>Signs them out everywhere and removes their password, passkeys, authenticator app and backup codes{accounts.length > 0 && `, and disconnects their ${accountsNamed(accounts)}`}. They&apos;re emailed a link to choose a new password, which works once, for {lifeWords(LINK_LIFE_MS.setup)}.</p>
                 <Notice tone="warning" live="none">Before you reset, call them back on a number the club already holds (on this page, on their family&apos;s page, or in the club&apos;s own records), never one the caller gives you, and make sure they asked for this. The link goes to the email address being reset, so whoever reads that mailbox can use it.</Notice>
-                <p className="hint">Only Admins can do this, and every other Admin sees it on their home page for a week.</p>
+                <p className="hint">Every other Admin sees this on their home page for a week.</p>
                 <ResetSigninForm act={resetSigninAction.bind(null, p.parentId)} />
               </>
             )}

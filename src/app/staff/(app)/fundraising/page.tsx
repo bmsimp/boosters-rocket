@@ -27,13 +27,13 @@ export default async function FundraisingPage() {
   const [setting, tracking, fundraisers, balances, today] = await Promise.all([creditSetting(), paymentTracking(), listFundraisers(), familyBalances(), clubToday()]);
   const byHand = tracking.kind === "byHand", gives = setting !== "off" && byHand;
   const add = gives ? (
-    <Drawer param="add" value="fundraiser" label="Add a fundraiser" variant="filled" description="Next, give families credit from it.">
+    <Drawer param="add" value="fundraiser" label="Add a fundraiser" variant="filled">
       <FundraiserForm id="add-fundraiser" initial={{ name: "", heldOn: today, raised: "" }} today={today} label="Add this fundraiser" save={addFundraiserAction} />
     </Drawer>
   ) : undefined;
   return (
     <main className="wrap single">
-      <PageHeader title="Fundraising" lede="What the club raised, and the credit it gives families toward their dues." actions={add} />
+      <PageHeader title="Fundraising" actions={add} />
       <CreditNotice on={setting !== "off"} byHand={byHand} />
       <Card title="Fundraisers" titleId="fundraisers-h">
         {fundraisers.length === 0 ? <EmptyState title="No fundraisers yet.">{gives ? "Add one, such as Car wash, with the total it raised." : undefined}</EmptyState> : (
@@ -46,7 +46,7 @@ export default async function FundraisingPage() {
           ]} />
         )}
       </Card>
-      <Card title="Balances" titleId="balances-h" description="What each family was given and hasn't used. It carries over to the next season."
+      <Card title="Balances" titleId="balances-h" description="It carries over to the next season."
         actions={byHand && balances.some((b) => b.active) ? <LinkButton variant="outlined" href="/staff/fundraising/use">Use credit on a payment</LinkButton> : undefined}>
         {balances.length === 0 ? <EmptyState title="No family has credit left to use." /> : (
           <DataTable caption="Families' balances, by name" captionHidden rows={balances} rowKey={(b) => String(b.id)} columns={[

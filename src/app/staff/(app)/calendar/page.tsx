@@ -51,13 +51,13 @@ export default async function StaffCalendarPage({ searchParams }: { searchParams
   const [rows, reach, groups, tellable] = await Promise.all([listClubEvents(show), mayChange ? familiesReached({ id: "", audience: "everyone" }) : Promise.resolve(0),
     mayChange ? groupChoices() : Promise.resolve([]), mayChange ? tellChoices() : Promise.resolve([])]);
   const add = mayChange ? (
-    <Drawer param="add" value="event" label="Add an event" variant="filled" description="Families it's for see it on their calendar at once.">
+    <Drawer param="add" value="event" label="Add an event" variant="filled">
       <EventForm id="add-event" tellable={tellable} reach={reach} groups={groups} mayAddGroup={can(ctx.effective, "Calendar.Groups.ReadWrite") && can(ctx.effective, "Roster.Read")} save={createClubEventAction} />
     </Drawer>
   ) : undefined;
   return (
     <main className="wrap single">
-      <PageHeader title="Calendar" lede="Families' calendars also show their due dates and volunteer shifts; change those on Seasons and Volunteering." actions={add} />
+      <PageHeader title="Calendar" lede="Change due dates on Seasons and shifts on Volunteering." actions={add} />
       <Card title="Events" titleId="events-h">
         <Toolbar label="Which events" end={can(ctx.effective, "Roster.Read") ? <LinkButton variant="outlined" href="/staff/groups">{can(ctx.effective, "Calendar.Groups.ReadWrite") ? "Keep the groups" : "See the groups"}</LinkButton> : undefined}>
           <ShowChoice show={show} />
