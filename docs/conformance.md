@@ -654,7 +654,7 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 
 ### Discount codes
 
-`docs/superpowers/specs/2026-12-22-store-discount-codes-design.md`, its slice C1. Slices C2 to C4 have no rows yet.
+`docs/superpowers/specs/2026-12-22-store-discount-codes-design.md`, its slices C1 and C3. Slices C2 and C4 have no rows yet.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
@@ -662,7 +662,11 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.63 | A family's code comes off its bag, its order and what staff take at the table; one left with nothing to pay is ready at once (2, 4, 6) | Built | `discountOf()`; `tests/unit/store-rules.test.ts`; `store-codes.test.ts` "takes its money off the bag…", "makes an order with nothing left to pay…" |
 | S.64 | Uses are counted from the orders: two families can't both take the last, and an order closed unpaid gives its use back (4) | Built | `discountFor()`; `store-codes.test.ts` "two families can't both take the last one…", "an order closed unpaid gives its use back…" |
 | S.65 | Nobody pays a total they weren't shown; one answer for every code that doesn't work, with tries limited; no family sees another's code (7) | Built | `store-codes.test.ts` "is refused at checkout when it ended…", "gives every code that doesn't work the one answer…", "limits a person's tries…", "is never seen by a family…"; `parent-isolation.test.ts` |
-| S.66 | A store paid another way shows no field and no Discount codes page (9) | Built | `codesOffered()`; `store-codes.test.ts` "has no Discount codes page or menu entry…" |
+| S.66 | A store paid through Square or Stripe shows no field and no Discount codes page (9) | Built | `codesStanding()`; `store-codes.test.ts` "has no Discount codes page or menu entry…" |
+| S.88 | A code comes off an order paid through QuickBooks: its lines at full price and one discount line, the same at every try, one invoice (5, slice C3) | Built, not yet tried on a real QuickBooks company | `INVOICE_WRITES.storeCreate`; `store-quickbooks-codes.test.ts` "has its lines at full price…", "sends the same discount with the same ID…"; the owner check is `docs/runbooks/before-the-first-family.md`, part 9, check 11 |
+| S.89 | A family is never given a Pay button for an invoice whose total before tax isn't its order's: it is voided and the bag given back with its code, or flagged if paid (5) | Built | `rightTotal()`; `store-quickbooks-codes.test.ts` "an invoice that comes to another total" |
+| S.90 | While QuickBooks doesn't allow discounts, or hasn't said, no code is taken and Discount codes says why (5, 9) | Built | `discountsNow()`; `store-quickbooks-codes.test.ts` "while QuickBooks doesn't allow discounts…" |
+| S.91 | A free order through QuickBooks has no invoice, and is refused for a size QuickBooks counts (6) | Built | `checkoutBag()`; `store-quickbooks-codes.test.ts` "a code that covers everything" |
 
 ### Shipping
 

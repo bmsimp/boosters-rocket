@@ -93,12 +93,12 @@ async function withStore<T>(key: string | undefined, measure: () => Promise<T>):
 /**
  * Pages that are Not found in the seed: Square settings, there only while the club's store is in Square (opened by
  * tests/e2e/screenshots.spec.ts with the store turned to Square, which checks there that it doesn't scroll sideways), and
- * Add families from a spreadsheet and Discount codes, there only with no books (tests/e2e/roster-import.spec.ts and
- * tests/e2e/screenshots.spec.ts, which check the same), and the QR code of the club's link for new families, there only
+ * Add families from a spreadsheet, there only with no books (tests/e2e/roster-import.spec.ts, which checks the
+ * same), and the QR code of the club's link for new families, there only
  * while registration is on (tests/e2e/registration.spec.ts, the same). And Outside calendars and a calendar's page, there
  * only while that plugin is on (tests/e2e/screenshots.spec.ts, the same).
  */
-const OFF_IN_SEED = ["/staff/settings/square", "/staff/roster/import", "/staff/store/codes", "/staff/settings/new-families/code",
+const OFF_IN_SEED = ["/staff/settings/square", "/staff/roster/import", "/staff/settings/new-families/code",
   "/staff/settings/outside-calendars", "/staff/settings/outside-calendars/[id]"];
 
 const staffRoutes = () => parentRoutes(STAFF_DIR).map((r) => (r === "/" ? "/staff" : `/staff${r}`)).filter((r) => !OFF_IN_SEED.includes(r));

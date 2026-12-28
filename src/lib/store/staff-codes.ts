@@ -10,7 +10,7 @@ import { writeAudit } from "@/lib/audit/log";
 import { isCalendarDate } from "@/lib/seasons/progress";
 import { clubToday } from "@/lib/settings/club";
 import { MAX_USES, typedOff } from "./code-words";
-import { codesOffered, USED_IN } from "./codes";
+import { codesOffered, codesStanding, USED_IN } from "./codes";
 import type { StoreCodeKind } from "./rules";
 import type { Done, StaffOp } from "./staff";
 import { holdStoreWhere, sourceOf, storeWhere } from "./where";
@@ -123,13 +123,14 @@ async function endPast(tx: Tx, capitals: string, op: StaffOp): Promise<void> {
 
 const TAKEN = "A code with that word is running already. End it first, or choose another word.";
 
-/** Makes a code, running at once. */
+/** Makes a code, running at once; while the books don't allow discounts, or haven't said, the answer says families can't use it yet. */
 export async function makeCode(input: CodeInput, staffUserId: string, op: StaffOp): Promise<Done> {
   const r = await checkCode(input);
   if (!r.ok) return r;
   return db.transaction(async (tx): Promise<Done> => {
     await holdStoreWhere(tx);
-    if (!(await codesOffered(await storeWhere(tx), tx))) return refuse(NOT_NOW);
+    const standing = await codesStanding(await storeWhere(tx), tx);
+    if (standing === "none") return refuse(NOT_NOW);
     await holdCodes(tx, r.code.itemIds);
     const problem = await itemsProblem(tx, r.code.itemIds);
     if (problem) return problem;
@@ -139,7 +140,7 @@ export async function makeCode(input: CodeInput, staffUserId: string, op: StaffO
     if (!row) return refuse(TAKEN);
     if (r.code.itemIds) await tx.insert(storeCodeItem).values(r.code.itemIds.map((itemId) => ({ codeId: row.id, itemId })));
     await writeAudit({ actor: op.actor, action: "store.code.made", permission: op.permission, targetType: "store_code", targetId: row.id, after: facts(r.code), ip: op.ip }, tx);
-    return { ok: true, message: `${r.code.words} is ready to use.` };
+    return { ok: true, message: standing === "yes" ? `${r.code.words} is ready to use.` : `${r.code.words} is saved. Families can't use it yet.` };
   });
 }
 

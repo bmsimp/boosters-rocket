@@ -780,6 +780,18 @@ export type Slots = {
      */
     mayAddTax?(): Promise<boolean>;
     /**
+     * Whether it can charge an order that a discount code makes cheaper (docs/superpowers/specs/2026-12-22-store-discount-codes-design.md,
+     * section 6). Left out: it can't, so a store paid through it takes no codes. One that says so reads what the code
+     * took off from the order itself, and never lets the order be paid at the source for another total than its own.
+     */
+    takesCodes?: true;
+    /**
+     * With `takesCodes`: whether it takes them now, where the source may say no (QuickBooks, whose company may not
+     * allow discounts). `unknown`: the source hasn't been asked. Only `yes` lets a family use one. Left out: always
+     * `yes`. Asks the source nothing: a parent's page calls it.
+     */
+    codesNow?(tx?: Tx): Promise<"yes" | "off" | "unknown">;
+    /**
      * Whether it can charge an order's shipping (docs/superpowers/specs/2026-12-22-store-shipping-design.md, section 6).
      * Left out: it can't, so a club paid through it is offered no shipping. No installed plugin says so yet: Square and
      * Stripe do in slice H3, QuickBooks in H4. One that says so checks, in `begin()`, that the shipping on what the source

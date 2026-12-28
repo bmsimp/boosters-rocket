@@ -3,14 +3,14 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { formatMoney } from "@/lib/cents";
-import { NO_CODE } from "@/lib/store/code-words";
+import { cantBeFree, NO_CODE } from "@/lib/store/code-words";
 import { checkAddress, NO_ADDRESS, type AddressErrors, type ShipAddress } from "@/lib/store/shipping-rules";
 import { ShipToFields } from "@/app/components/ship-to-fields";
 import { ActionOutcome, Button, ChoiceGroup, List, ListRow, ListTotal, Notice, Select, TextInput } from "../../../components/ui";
 import { offWords } from "../store-parts";
 
 type Done = { ok: true; message: string } | { ok: false; errors: string[] };
-type Problem = { kind: "unavailable" } | { kind: "online_only" } | { kind: "short"; left: number } | null;
+type Problem = { kind: "unavailable" } | { kind: "online_only" } | { kind: "short"; left: number } | { kind: "not_free" } | null;
 type Line = { id: string; itemName: string; optionName: string; forName: string; quantity: number; priceCents: number; upTo: number; problem: Problem };
 /** What the bag is offered: a choice to ship it, at a cost and with a stamp and words of its own, or why it can only be picked up. */
 type Shipping = { kind: "pickup_only"; words: string } | { kind: "offered"; cents: number; stamp: string; totalLabel: string; button: string; line: string } | null;
@@ -75,14 +75,16 @@ export function BagLines({ lines, totalCents, stamp, ready, totalLabel, button, 
       if (/^https?:\/\//.test(r.go)) window.location.assign(r.go); else router.push(r.go);
     });
   };
-  const blocked = lines.filter((l) => l.problem !== null);
+  // A size a code can't make free keeps its line as it is: the code is what stands in the way.
+  const notFree = lines.filter((l) => l.problem?.kind === "not_free");
+  const blocked = lines.filter((l) => l.problem !== null && l.problem.kind !== "not_free");
   return (
     <>
       <List label="In your bag" className="store-bag">
         {lines.map((l) => (
           <ListRow key={l.id} title={`${l.itemName}, ${l.optionName}`}
             meta={[`For ${l.forName === "The family" ? "the family" : l.forName}`, l.problem?.kind === "unavailable" ? "Not available now" : l.problem?.kind === "online_only" ? "Can't be paid for at the booster table" : l.problem?.kind === "short" ? `Only ${l.problem.left} left` : formatMoney(l.priceCents * l.quantity)]}
-            status={l.problem ? { tone: "due", words: l.problem.kind !== "short" ? "Not available" : "Not enough left" } : undefined}
+            status={l.problem && l.problem.kind !== "not_free" ? { tone: "due", words: l.problem.kind !== "short" ? "Not available" : "Not enough left" } : undefined}
             action={
               <span className="row-actions">
                 {l.problem?.kind !== "unavailable" && l.problem?.kind !== "online_only" && (
@@ -130,6 +132,7 @@ export function BagLines({ lines, totalCents, stamp, ready, totalLabel, button, 
           {blocked.some((l) => l.problem?.kind === "short") ? ", or lower the quantity where fewer are left," : ""} to check out{blocked.some((l) => l.problem?.kind === "online_only") ? ", or ask the club" : ""}.
         </Notice>
       )}
+      {notFree.length > 0 && <Notice tone="warning" live="none">{cantBeFree(notFree.map((l) => `${l.itemName}, ${l.optionName}`))}</Notice>}
       {answer && !(aboutCode && takesCode) && <ActionOutcome state={answer} ref={focus} />}
       <div className="stack">
         <p><Button size="lg" busy={pending} aria-disabled={!ready || undefined} onClick={() => (ready ? pay() : undefined)}>{pending ? "One moment…" : ship ? ship.button : button}</Button></p>

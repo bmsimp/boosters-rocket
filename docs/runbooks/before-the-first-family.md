@@ -973,15 +973,30 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
     **Cancel this order** on it. **Pass:** the button wasn't there before the invoice was deleted; the order is
     cancelled, and its pieces are back in the store. **If not:** note the words shown.
 
+11. **Use a discount code.** Run check 1 of part 2 again: its row "A discount code on a store order's invoice" must be as
+    expected. In QuickBooks, Settings, Account and settings, Sales, turn on **Discount**; press **Read items from
+    QuickBooks** on Store items; on **Discount codes** make one code for the whole bag and one for chosen items. As a
+    guardian of a linked family, order with the first, then with the second, and receive each payment in full.
+    **Pass:** each invoice has its lines at full price, one discount line, and the order's lower total; the order's page
+    gets its Pay button; and each order reads **Paid** at the lower total. **If not:** note the words shown, the invoice's
+    lines and total, and Reconciliation.
+    Then order a taxable item with a code (if the company charges sales tax).
+    **Pass:** the total before tax is the order's, and it reads **Paid** once paid. Write down the tax, and whether it is
+    on the price before or after the discount. **If not:** note the invoice's total and its tax.
+    Then put a code in a bag, turn **Discount** off in QuickBooks, and check out without reading the items again.
+    **Pass:** the family reads that nothing was charged, its bag is back with its code, and no invoice stands unpaid.
+    Write down what QuickBooks answered (the order's rows in the audit log). Read the items again: **Discount codes** says
+    codes don't work, and the bag has no field for one. **If not:** note the invoice's total and the words shown.
+
 **The booster table**, for the portal's own store with no accounting:
 
-11. **Sell one by hand.** Choose **The portal's store** and **Use the portal's store**, then on Store items **Add an
+12. **Sell one by hand.** Choose **The portal's store** and **Use the portal's store**, then on Store items **Add an
     item** with a photo from a phone and a count of 2, and show it. As a test guardian, **Order now, pay at the booster
     table**, twice. On Store orders, under **Waiting for payment**, **Mark paid** the first with a note for staff, and
     **Cancel this order** on the second.
     **Pass:** the photo is the right way up; the first order reads ready to pick up and the second that nothing was
     charged; the note is nowhere in the family's pages; and one is left. **If not:** note which part was wrong.
-12. **Hand it out from a phone.** At the table, mark the paid order picked up from Store orders on a phone, then **Undo
+13. **Hand it out from a phone.** At the table, mark the paid order picked up from Store orders on a phone, then **Undo
     picked up**.
     **Pass:** both take a press or two, and the family's page follows. **If not:** write where it was awkward in
     `docs/ui-backlog.md`.

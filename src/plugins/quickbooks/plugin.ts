@@ -236,6 +236,8 @@ export const quickbooks = {
     "store.checkout": {
       begin: async (order) => (await import("@/plugins/quickbooks/store/writes")).beginStoreCheckout(order),
       offers: async (ask, tx) => (await import("@/plugins/quickbooks/store/writes")).storeOffers(ask, tx),
+      takesCodes: true,
+      codesNow: async (tx) => (await import("@/plugins/quickbooks/store/discounts")).discountsNow(tx),
     },
     "store.orders": {
       states: async (refs) => (await import("@/plugins/quickbooks/store/writes")).storeInvoiceStates(refs),

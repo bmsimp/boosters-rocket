@@ -12,11 +12,11 @@ import type { AppFamilyId } from "@/lib/families/ids";
 import { sessionFamily } from "@/lib/families/session-family";
 import { firstName } from "@/lib/parents/first-name";
 import { isUuid } from "@/lib/seasons/ids";
-import { anyCodeRunning, codeInBag, codeItemsOf, codesOffered, discountFor } from "./codes";
+import { anyCodeRunning, codeInBag, codeItemsOf, codesTaken, discountFor } from "./codes";
 import { bagStamp, leftOf, offerUpTo, shipOf, taxOf, type OrderShip, type OrderState } from "./rules";
 import { itemShown, itemsShown, photoShown, type ShopItem } from "./shown";
 import { CARRIER_NAMES, trackingLink, type ItemShips, type ShipAddress } from "./shipping-rules";
-import { sourceOf, type StoreWhere } from "./where";
+import { payWayOf, sourceOf, type PayWay, type StoreWhere } from "./where";
 
 /** The items shown in this store, in staff's order (./shown.ts). */
 export const shownItems = (w: StoreWhere, tx?: Tx): Promise<ShopItem[]> => itemsShown(w, "families", tx);
@@ -35,8 +35,11 @@ export async function forChoices(familyId: AppFamilyId, tx?: Tx): Promise<ForCho
   return [...fam.students.map((s) => ({ key: String(s.id), label: firstName(s.name) ?? s.name })), { key: "family", label: "The family" }];
 }
 
-/** Why a bag line can't be checked out now: gone or hidden, sold out, fewer left than it asks for, or never sold at the booster table, where this family pays. */
-export type LineProblem = { kind: "unavailable" } | { kind: "online_only" } | { kind: "short"; left: number };
+/**
+ * Why a bag line can't be checked out now: gone or hidden, sold out, fewer left than it asks for, never sold at the
+ * booster table, where this family pays, or a size its source counts while a code leaves nothing to pay (`not_free`).
+ */
+export type LineProblem = { kind: "unavailable" } | { kind: "online_only" } | { kind: "short"; left: number } | { kind: "not_free" };
 /** A line of the family's bag, with its size's price now and what stands in the way of checking it out. */
 export type BagLine = {
   id: string; itemId: string; itemName: string; optionName: string; forName: string; quantity: number; priceCents: number;
@@ -54,9 +57,12 @@ export type MyBag = { lines: BagLine[]; totalCents: number; pieces: number; read
 
 /**
  * The session family's bag, against the store the club chose now: a line whose item is hidden, gone or of another
- * store is unavailable, and one asking for more than is left is short. The total counts only the lines that can go.
+ * store is unavailable, and one asking for more than is left is short. The total counts only the lines that can go, and
+ * the code is worked out on those. `atTable`: the family pays at the booster table, where a size its source counts can't
+ * be paid for (checkout says the same, src/lib/store/bag.ts), so its line says so and is out of the total. A bag a code
+ * leaves with nothing to pay can't go with such a size either: a free order never reaches the source's count.
  */
-export async function myBag(familyId: AppFamilyId, w: StoreWhere, tx?: Tx): Promise<MyBag> {
+export async function myBag(familyId: AppFamilyId, w: StoreWhere, tx?: Tx, o: { atTable?: boolean } = {}): Promise<MyBag> {
   const q = tx ?? db;
   const source = sourceOf(w);
   const [rows, choices] = await Promise.all([
@@ -69,38 +75,43 @@ export async function myBag(familyId: AppFamilyId, w: StoreWhere, tx?: Tx): Prom
     forChoices(familyId, tx),
   ]);
   const names = new Map((choices ?? []).map((c) => [c.key, c.label]));
-  const lines = rows.map((r): BagLine => {
+  const held = rows.map((r): BagLine => {
     const forKey = r.forStudentId === null ? "family" : String(r.forStudentId);
     const open = source !== null && r.itemSource === source && r.shown && r.itemGone === null && r.optionGone === null && names.has(forKey);
     const left = leftOf(r);
-    const problem: LineProblem | null = !open || left === 0 ? { kind: "unavailable" } : left !== null && left < r.quantity ? { kind: "short", left } : null;
+    const problem: LineProblem | null = !open || left === 0 ? { kind: "unavailable" } : o.atTable && r.onlineOnly ? { kind: "online_only" } : left !== null && left < r.quantity ? { kind: "short", left } : null;
     return { id: r.id, itemId: r.itemId, itemName: r.itemName, optionName: r.optionName, forName: names.get(forKey) ?? "Someone no longer in the family",
       quantity: r.quantity, priceCents: r.priceCents, upTo: offerUpTo(r), problem, onlineOnly: r.onlineOnly, ships: r.ships };
   });
-  const going = lines.filter((l) => l.problem === null);
-  const offered = rows.length > 0 && (await codesOffered(w, tx));
+  const going = held.filter((l) => l.problem === null);
+  const offered = rows.length > 0 && (await codesTaken(w, tx));
   const kept = offered ? await codeInBag(familyId, tx) : null;
   const discount = kept ? await discountFor(familyId, kept.codeId, going.map((l) => ({ itemId: l.itemId, itemName: l.itemName, cents: l.priceCents * l.quantity })), { tx }) : null;
+  const totalCents = going.reduce((n, l) => n + l.priceCents * l.quantity, 0) - (discount?.cents ?? 0);
+  const free = discount !== null && totalCents === 0;
+  const lines = held.map((l): BagLine => (free && l.onlineOnly && l.problem === null ? { ...l, problem: { kind: "not_free" } } : l));
   const takesCode = offered && discount === null && (await anyCodeRunning(tx));
   const stamped = rows.map((r) => ({ id: r.id, optionId: r.optionId, quantity: r.quantity, forKey: r.forStudentId === null ? "family" : String(r.forStudentId), priceCents: r.priceCents }));
   return {
     lines, discount: discount && { words: discount.words, on: discount.on, cents: discount.cents }, takesCode, stopped: takesCode ? (kept?.words ?? null) : null,
-    totalCents: going.reduce((n, l) => n + l.priceCents * l.quantity, 0) - (discount?.cents ?? 0), pieces: lines.reduce((n, l) => n + l.quantity, 0),
-    ready: lines.length > 0 && going.length === lines.length,
+    totalCents, pieces: lines.reduce((n, l) => n + l.quantity, 0),
+    ready: lines.length > 0 && lines.every((l) => l.problem === null),
     stamp: bagStamp(stamped, discount), stampToShip: (cents) => bagStamp(stamped, discount, cents),
   };
 }
 
 /**
- * The bag for a family that pays at the booster table: a size its source counts can't be paid for there (checkout says
- * the same, src/lib/store/bag.ts), so its line says so first, and is out of the total. A store with such sizes takes no
- * discount code (codesOffered()), so a bag with one is as it was.
+ * The bag as this family pays for what is in it, and how: online through the books or on the store's page, or at the
+ * booster table (no link to the books, or an item with no product there), where it is worked out again without the
+ * sizes that can't be paid for there, its code with it. Null when there is no store.
  */
-export function bagAtTable(bag: MyBag): MyBag {
-  if (!bag.lines.some((l) => l.onlineOnly)) return bag;
-  const lines = bag.lines.map((l): BagLine => (l.problem?.kind !== "unavailable" && l.onlineOnly ? { ...l, problem: { kind: "online_only" } } : l));
-  const going = lines.filter((l) => l.problem === null);
-  return { ...bag, lines, totalCents: going.reduce((n, l) => n + l.priceCents * l.quantity, 0), ready: lines.length > 0 && going.length === lines.length };
+export async function bagToPay(familyId: AppFamilyId, w: StoreWhere, tx?: Tx): Promise<{ bag: MyBag; way: PayWay } | null> {
+  const bag = await myBag(familyId, w, tx);
+  // A line that is only short of stock can still go once it is lowered; with none that can, no way to pay is named.
+  const payable = bag.lines.filter((l) => l.problem?.kind !== "unavailable");
+  const way = await payWayOf(w, tx, { familyId, itemIds: payable.map((l) => l.itemId) });
+  if (!way) return null;
+  return { way, bag: way.kind === "table" && payable.some((l) => l.onlineOnly) ? await myBag(familyId, w, tx, { atTable: true }) : bag };
 }
 
 /** How many pieces are in the family's bag, for the Store page's Bag button. */

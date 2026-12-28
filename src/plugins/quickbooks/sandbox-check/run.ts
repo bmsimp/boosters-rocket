@@ -8,7 +8,7 @@ import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import {
   CUSTOMER_UPDATE, CUSTOMER_WRITES, EMAIL_UPDATE, INVOICE_INCLUDE, INVOICE_QUERIES, INVOICE_WRITES, isQboId,
-  qboCustomerById, qboCustomerTypes, qboGet, qboInvoices, qboItems, qboQueryAll, type CustomerAddress,
+  qboCustomerById, qboCustomerTypes, qboGet, qboInvoices, qboItems, qboPreferences, qboQueryAll, type CustomerAddress,
 } from "@/plugins/quickbooks/connection/client";
 import { getShape, ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { clubToday } from "@/lib/settings/club";
@@ -50,6 +50,8 @@ const RUN_DEADLINE_MS = 5 * 60_000;
 const CLEANUP_MS = 2 * 60_000;
 /** The amount of the check's invoice, in cents: one unit at $1.00. */
 const CHECK_UNIT_CENTS = 100;
+/** What its discounted store invoice takes off, in cents. */
+const CHECK_DISCOUNT_CENTS = 50;
 
 export type CheckAsk = { staffUserId: string; label: string | null; ip: string | null; writes: boolean };
 export type CheckAnswer = { ok: true; runId: string; outcome: "passed" | "not_as_expected" | "incomplete" | "stopped" } | { ok: false; reason: "running" | "not_ready" };
@@ -443,7 +445,7 @@ class Check {
     // The invoice: on the check's m.student, with an active product or service from the company's own list.
     const item = this.items.find((i) => i.Active === true && idOf(i) && (i.Type === "Service" || i.Type === "NonInventory"));
     const itemId = item ? idOf(item)! : null;
-    if (!itemId) for (const k of ["invoice_create", "invoice_note", "invoice_no_email", "pay_link_probe", "store_invoice_create", "repeat_request_id", "void_stale", "invoice_void"] as const) this.set(k, "not_run", {}, "no_item");
+    if (!itemId) for (const k of ["invoice_create", "invoice_note", "invoice_no_email", "pay_link_probe", "store_invoice_create", "store_invoice_discount", "repeat_request_id", "void_stale", "invoice_void"] as const) this.set(k, "not_run", {}, "no_item");
     const studentInvoice = async (): Promise<Raw | null> => {
       const rows = invoiceRows(await this.get({ query: INVOICE_QUERIES.oneForm(m.student!.id, 1), include: INVOICE_INCLUDE })) ?? [];
       return rows.find((r) => r.Id === m.invoice!.id) ?? null;
@@ -522,6 +524,31 @@ class Check {
       const unsafe = link !== null && safePayLink(link) === null;
       this.set("store_invoice_create", wrong.length || !back || unsafe || emailStatus !== "NotSet" ? "not_as_expected" : "as_expected",
         { wrong, found: back !== null, linked: link !== null, emailStatus });
+    });
+    // The same with a discount code's line (issue #467), an amount off the whole invoice, which Intuit's pages show only
+    // as a percentage. Whether the company allows discounts, and what QuickBooks did with the line, are noted either way;
+    // with discounts allowed, anything but the lower total is not as expected. Voided at once.
+    if (itemId) await this.step("store_invoice_discount", [m.famA], async () => {
+      const prefs = await qboPreferences({ reason: "check", signal: this.run.signal, realmId: this.run.realmId });
+      const said = isRow(prefs.SalesFormsPrefs) ? prefs.SalesFormsPrefs.AllowDiscount : undefined;
+      const allowed = said === true ? "yes" : said === false ? "no" : "unknown";
+      const sent: { inv: Raw | null } = { inv: null };
+      const code = await this.answerTo(async () => { sent.inv = await checkCreateStoreInvoice(run, { familyQboId: m.famA!.id, itemQboId: itemId, unitCents: CHECK_UNIT_CENTS, marker: randomUUID(),
+        billEmail: `check-parent-${mark}@example.com`, discountCents: CHECK_DISCOUNT_CENTS }); });
+      if (!sent.inv) return this.set("store_invoice_discount", allowed === "yes" ? "not_as_expected" : "learned", { allowed, code }, code);
+      const id = idOf(sent.inv);
+      const rows = invoiceRows(await this.get({ query: INVOICE_QUERIES.oneForm(m.famA!.id, 1), include: INVOICE_INCLUDE })) ?? [];
+      const back = id ? rows.find((r) => r.Id === id) ?? null : null;
+      if (id && back && toCents(back.TotalAmt) !== 0) await checkVoidInvoice(run, { qboId: id }, tokenOf(back));
+      const read = back ?? sent.inv;
+      const line = (Array.isArray(read.Line) ? read.Line : []).find((l): l is Raw => isRow(l) && l.DetailType === "DiscountLineDetail");
+      const tax = isRow(read.TxnTaxDetail) ? toCents(read.TxnTaxDetail.TotalTax ?? 0) : 0, all = toCents(read.TotalAmt), full = 3 * CHECK_UNIT_CENTS;
+      const total = all === null || tax === null ? "unread" : all - tax === full - CHECK_DISCOUNT_CENTS ? "right" : all - tax === full ? "full" : "other";
+      const link = typeof back?.InvoiceLink === "string" && back.InvoiceLink.trim() ? back.InvoiceLink.trim() : null;
+      const emailStatus = typeof back?.EmailStatus === "string" && /^[A-Za-z]{1,20}$/.test(back.EmailStatus) ? back.EmailStatus : "";
+      const odd = !back || emailStatus !== "NotSet" || (link !== null && safePayLink(link) === null) || (allowed === "yes" && (!line || total !== "right"));
+      this.set("store_invoice_discount", odd ? "not_as_expected" : allowed === "yes" ? "as_expected" : "learned",
+        { allowed, code, found: back !== null, line: line !== undefined, total, taxed: tax !== null && tax > 0, linked: link !== null, emailStatus });
     });
     // A repeated request ID (Intuit's `requestid`, docs/agents/quickbooks-writes.md): one invoice on the student, then
     // the very same request with the same ID. Kept: whether the second answer named the first invoice, its code when it
