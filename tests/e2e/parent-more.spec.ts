@@ -10,6 +10,8 @@ import { parentSessionCookie } from "./parent-session";
  * the bar from 840px by keyboard and by pointer, the count, and the bar's fit. The seeded club has a season, files and a store.
  */
 const sql = postgres(process.env.DATABASE_URL!);
+/** The seeded message is new again to the seeded parent, so More has a count whatever ran before. */
+const messageUnread = () => sql`DELETE FROM message_read WHERE message_id = ${E2E_MESSAGE.id} AND parent_id = (SELECT id FROM parent WHERE email = 'zelda@example.com')`;
 test.afterAll(async () => { await sql.end(); });
 test.beforeEach(async ({ context }) => { await context.addCookies([parentSessionCookie()]); });
 
@@ -105,7 +107,7 @@ test("the menu by pointer: a second press, a press outside and any change of pag
 });
 
 test("a new message is counted on More until it is opened, with no reload", async ({ page }) => {
-  await sql`DELETE FROM message_read WHERE message_id = ${E2E_MESSAGE.id} AND parent_id = (SELECT id FROM parent WHERE email = 'zelda@example.com')`;
+  await messageUnread();
   await page.goto("/");
   await expect(moreControl(page)).toHaveAccessibleName(/^More ?: \d+ new messages?/);
   const fresh = async () => Number(/(\d+) new message/.exec(await moreControl(page).innerText())?.[1] ?? 0);
@@ -119,6 +121,7 @@ test("a new message is counted on More until it is opened, with no reload", asyn
 for (const width of [320, 390, 840]) {
   test(`the bar fits a ${width}px screen with the largest text and the widest count: nothing wraps, is cut off or scrolls sideways`, async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "it sizes its own window");
+    await messageUnread();
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/");
     await page.evaluate(() => {
