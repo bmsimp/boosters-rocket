@@ -3,6 +3,7 @@ import { startTransition, useActionState, useEffect, useId, useRef, useState } f
 import { useRouter, useSearchParams } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome } from "@/app/components/notice";
+import { usePageAnswer } from "@/app/components/page-answer";
 import { ChoiceGroup } from "@/app/components/choice-group";
 import { Button, ConfirmDialog, LinkButton, Select, TextArea, TextInput } from "@/app/components/ui";
 import { CHOICES_MAX, CHOICE_MAX, HELP_MAX, type QuestionInput } from "@/lib/seasons/question";
@@ -22,17 +23,23 @@ function Outcome({ state }: { state: Done | null }) {
   return <ActionOutcome state={state} />;
 }
 
-/** One button, nothing to type. `goTo` is where to go once it has worked, for a page whose subject is then gone. */
-export function OneButton({ label, pendingLabel, act, goTo, primary = false }: { label: string; pendingLabel: string; act: () => Promise<Done>; goTo?: string; primary?: boolean }) {
+/**
+ * One button, nothing to type. `context` names its row for a screen reader, after the label. `goTo` is where to go once it has worked, for a page whose subject is then gone.
+ * `onPage`: what it did is said under the page's head (PageAnswer), for a press that goes once it has worked. `gone`: the
+ * button is no longer offered, and what it did stays where it was.
+ */
+export function OneButton({ label, context, pendingLabel, act, goTo, primary = false, onPage = false, gone = false }: { label: string; context?: string; pendingLabel: string; act: () => Promise<Done>; goTo?: string; primary?: boolean; onPage?: boolean; gone?: boolean }) {
   const router = useRouter();
-  const [state, run, pending] = useActionState(async () => {
+  const say = usePageAnswer();
+  const [state, run, pending] = useActionState(async (): Promise<Done | null> => {
     const r = await safely(() => act(), failed);
     if (r.ok && goTo) router.push(goTo);
+    if (r.ok && onPage && say) { say(r); return null; }
     return r;
   }, null);
   return (
     <form action={run} className="one-button">
-      <button className={primary ? "btn" : "btn btn-outlined"} disabled={pending}>{pending ? pendingLabel : label}</button>
+      {!gone && <button className={primary ? "btn" : "btn btn-outlined"} disabled={pending}>{pending ? pendingLabel : label}{context && <span className="visually-hidden">: {context}</span>}</button>}
       <Outcome state={state} />
     </form>
   );

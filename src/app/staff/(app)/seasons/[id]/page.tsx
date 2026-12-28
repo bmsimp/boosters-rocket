@@ -16,7 +16,8 @@ import { NOBODY_SEEN_WORDS, NOBODY_WORDS, groupsWords } from "@/lib/groups/words
 import { CalendarDate } from "@/app/components/calendar-date";
 import { DataTable } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
-import { Card, Drawer, LinkButton, PageHeader } from "@/app/components/ui";
+import { PageAnswer } from "@/app/components/page-answer";
+import { Card, Drawer, EmptyState, LinkButton, PageHeader } from "@/app/components/ui";
 import { StateWords } from "@/app/components/state-words";
 import { DeleteSeason, OneButton, RequirementForm, StepForm, TextAction, type KindChoice } from "../forms";
 import {
@@ -69,37 +70,37 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
     const n = asks.get(r.id) ?? 0, noun = r.appliesTo === "family" ? (n === 1 ? "family" : "families") : n === 1 ? "student" : "students";
     return r.covers === "chosen" ? `A chosen list of ${r.coveredIds.length}` : `${groupsWords(groupsOn.get(r.id) ?? []) || "No group"}: ${n} ${noun}`;
   };
+  const addStep = <Drawer param="add-step" label="Add a step" variant={season.steps.length === 0 ? "filled" : "outlined"}>
+    <TextAction field="Step name" label="Add step" pendingLabel="Adding…" maxLength={60} act={addStepAction.bind(null, season.id)} />
+  </Drawer>;
   return (
     <main className="wrap single">
-      <PageHeader title={season.name} back={{ href: "/staff/seasons", label: "Back to Seasons" }}
+      <PageAnswer head={<PageHeader title={season.name} back={{ href: "/staff/seasons", label: "Back to Seasons" }}
         lede={season.isCurrent ? "The current season: parents see it on their Home page." : "Not the current season: parents don't see it."}
-        actions={seesProgress ? <LinkButton variant="outlined" href={`/staff/seasons/progress?season=${season.id}`}>See who has done what</LinkButton> : undefined} />
+        actions={<>
+          {canChange && !season.isCurrent && <OneButton label="Make this the current season" pendingLabel="Saving…" act={setCurrentSeasonAction.bind(null, season.id)} primary onPage />}
+          {canChange && (
+            <Drawer param="change" value="season" label="Change this season">
+              <TextAction field="Season name" label="Rename" pendingLabel="Renaming…" initial={season.name} maxLength={60} act={renameSeasonAction.bind(null, season.id)} />
+              <OneButton label="Stop showing this season to parents" pendingLabel="Saving…" act={clearCurrentSeasonAction} gone={!season.isCurrent} />
+              {kept !== null ? <p>{kept}</p> : <DeleteSeason name={season.name} act={deleteSeasonAction.bind(null, season.id)} />}
+            </Drawer>
+          )}
+          {seesProgress && <LinkButton variant="outlined" href={`/staff/seasons/progress?season=${season.id}`}>See who has done what</LinkButton>}
+        </>} />}>
 
-      {canChange && (
-        <section className="box" aria-labelledby="season-h"><h2 id="season-h">This season</h2>
-          <TextAction field="Season name" label="Rename" pendingLabel="Renaming…" initial={season.name} maxLength={60} act={renameSeasonAction.bind(null, season.id)} />
-          <div className="box-foot">
-            {season.isCurrent
-              ? <OneButton label="Stop showing this season to parents" pendingLabel="Saving…" act={clearCurrentSeasonAction} />
-              : <OneButton label="Make this the current season" pendingLabel="Saving…" act={setCurrentSeasonAction.bind(null, season.id)} primary />}
-          </div>
-        </section>
+      {outOfOrder.length > 0 && (
+        <Notice tone="warning">
+          The dates are out of order: {outOfOrder.length === 1 ? <>{outOfOrder[0]} starts or ends</> : <>{outOfOrder.join(", ")} each start or end</>} before an earlier step.
+          {" "}A step dated out of turn is skipped and never becomes the current one. Change the dates, or move the step.
+        </Notice>
       )}
 
-      <section className="box" aria-labelledby="how-h"><h2 id="how-h">Which step is the current one</h2>
-        <p>{dated
-          ? "By date: the first step that hasn't ended."
-          : "No step has a date, so each family moves on when everyone in it has finished. Add a date to move the whole club by date."}</p>
-        {dated && <p className="hint">A step with no end date ends when a later one starts.</p>}
-        {outOfOrder.length > 0 && (
-          <Notice tone="warning">
-            The dates are out of order: {outOfOrder.length === 1 ? <>{outOfOrder[0]} starts or ends</> : <>{outOfOrder.join(", ")} each start or end</>} before an earlier step.
-            {" "}A step dated out of turn is skipped and never becomes the current one. Change the dates, or move the step.
-          </Notice>
-        )}
-      </section>
-
-      {season.steps.length === 0 && <section className="box" aria-labelledby="none-h"><h2 id="none-h">No steps yet</h2><p>Add the first step below.</p></section>}
+      {season.steps.length === 0
+        ? <Card><EmptyState title="No steps yet" action={canChange ? addStep : undefined} /></Card>
+        : <p>{dated
+          ? "The current step is the first that hasn't ended. A step with no end date ends when a later one starts."
+          : "No step has a date, so each family moves on when everyone in it has finished. Add a date to move the whole club by date."}</p>}
 
       {season.steps.map((step, i) => (
         <section className="box" key={step.id} aria-labelledby={`step-${step.id}`}>
@@ -136,7 +137,7 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
                   <div className="row-actions">
                     {i > 0 && <OneButton label="Move earlier" pendingLabel="Moving…" act={moveStepAction.bind(null, step.id, "earlier")} />}
                     {i < season.steps.length - 1 && <OneButton label="Move later" pendingLabel="Moving…" act={moveStepAction.bind(null, step.id, "later")} />}
-                    <OneButton label="Remove this step" pendingLabel="Removing…" act={removeStepAction.bind(null, step.id)} />
+                    <OneButton label="Remove this step" pendingLabel="Removing…" act={removeStepAction.bind(null, step.id)} onPage />
                   </div>
                 </Drawer>
               </div>
@@ -145,19 +146,8 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
         </section>
       ))}
 
-      {canChange && (
-        <section className="box" aria-labelledby="add-step-h"><h2 id="add-step-h">Add a step</h2>
-          <TextAction field="Step name" label="Add step" pendingLabel="Adding…" maxLength={60} act={addStepAction.bind(null, season.id)} />
-        </section>
-      )}
-
-      {canChange && (
-        <Card title="Delete" titleId="delete-h">
-          {kept !== null ? <p>{kept}</p> : (
-            <DeleteSeason name={season.name} act={deleteSeasonAction.bind(null, season.id)} />
-          )}
-        </Card>
-      )}
+      {canChange && season.steps.length > 0 && <div className="row-actions">{addStep}</div>}
+      </PageAnswer>
     </main>
   );
 }
