@@ -4,6 +4,7 @@ import { parentSessionCookie } from "./parent-session";
 import { staffSessionCookie } from "./staff-session";
 import { noSidewaysScroll, settingsTo, shot, staffMenuTo } from "./journey-helpers";
 import { familyPages } from "./family-records";
+import { menuButton, menuEntry, pick } from "./row-menu";
 
 // A staff member's working session, walked by what they would tap (docs/walkthrough.md): the seeded Admin goes from the
 // staff home through the grouped menu to the roster and one family, its money, the Parents list, a guardian added to a
@@ -103,15 +104,15 @@ test("a staff member's session: the roster, a season, volunteering, forms, money
     await expect(row).toContainText("Hasn't chosen a password yet");
     await noSidewaysScroll(page);
     await shot(page, "s04b-guardian-added");
-    await row.getByRole("button", { name: `Remove ${GUARDIAN.name} from this family` }).click();
+    await pick(row, "Remove from this family");
     const ask = page.getByRole("dialog", { name: `Remove ${GUARDIAN.name} from this family?` });
     await ask.getByLabel("Why? (staff only)").fill("Walk e2e: added by the walk");
     await ask.getByRole("button", { name: "Remove", exact: true }).click();
     await expect(signins.getByRole("row").filter({ hasText: GUARDIAN.email })).toContainText("Can't sign in: removed by staff");
-    // The answer outlives the swap of Remove for Reinstate, and the focus, whose button went, is on it.
-    await expect(signins.getByRole("row").filter({ hasText: GUARDIAN.email }).getByRole("status")).toContainText("Removed. They can't sign in to this family any more");
+    // The answer stays under the row's button, with the focus, and Reinstate can be pressed now.
+    await expect(signins.getByRole("row").filter({ hasText: GUARDIAN.email }).locator(".notice")).toContainText("Removed. They can't sign in to this family any more");
     await expect(page.locator(":focus")).toContainText("Removed.");
-    await expect(signins.getByRole("button", { name: `Reinstate ${GUARDIAN.name}` })).toBeVisible();
+    await expect(menuEntry(row, "Reinstate")).not.toHaveAttribute("aria-disabled", "true");
     await expect(page.locator("main")).not.toContainText("Walk e2e: added by the walk");
     const made = await sql`SELECT action, after FROM audit_log WHERE id > ${since} AND action IN ('parent.create', 'parent.access.granted', 'parent.access.ended') ORDER BY id`;
     expect(made.map((r) => r.action).sort()).toEqual(["parent.access.ended", "parent.access.granted", "parent.create"]);
@@ -124,8 +125,12 @@ test("a staff member's session: the roster, a season, volunteering, forms, money
     await page.getByLabel("Season name, such as Fall 2027").fill(SEASON);
     await page.getByRole("button", { name: "Start with no steps" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(SEASON);
-    await page.getByLabel("Step name").fill("Walk step");
-    await page.getByRole("button", { name: "Add step" }).click();
+    await page.getByRole("link", { name: "Add a step" }).click();
+    const adding = page.getByRole("dialog", { name: "Add a step" });
+    await adding.getByLabel("Step name").fill("Walk step");
+    await adding.getByRole("button", { name: "Add step" }).click();
+    await expect(adding.getByText("Added at the end.")).toBeVisible();
+    await adding.getByRole("link", { name: "Close" }).click();
     const step = box(page, "1. Walk step");
     await expect(step).toBeVisible();
     for (const [kind, title] of [["Checklist item", "Walk checklist"], ["Form", "Walk form"], ["Payment", "Walk payment"], ["Volunteering", "Walk volunteering"]] as const) {
@@ -153,15 +158,16 @@ test("a staff member's session: the roster, a season, volunteering, forms, money
     await staffMenuTo(page, "Season", "Progress");
     await page.getByRole("link", { name: "Banquet RSVP" }).click();
     const row = page.locator(".progress-rows tbody tr").filter({ hasText: "Quetzalcoatl Family" });
-    await expect(row.getByRole("link", { name: "Waive for Quetzalcoatl Family" })).toBeVisible();
+    await expect(menuButton(row)).toBeVisible();
     const progress = page.url(); // the requirement's page, once it is drawn
-    await row.getByRole("link", { name: "Waive for Quetzalcoatl Family" }).click();
+    await pick(row, "Waive");
     const waive = page.getByRole("dialog", { name: "Waive for Quetzalcoatl Family" });
     await waive.getByLabel(/^Why\?/).fill(WAIVER);
     await waive.getByRole("button", { name: "Waive", exact: true }).click();
     // Drawn again from what was saved (the reason typed is in the text box until then, so it can't be the sign).
-    await expect(row.getByRole("button", { name: "Remove waiver" })).toBeVisible();
+    await expect(menuEntry(row, "Remove waiver")).not.toHaveAttribute("aria-disabled", "true");
     await expect(row.locator(".when")).toContainText(WAIVER);
+    if (await waive.isVisible()) await page.keyboard.press("Escape");
     await noSidewaysScroll(page);
     await shot(page, "s06-waived");
     await context.addCookies([parentSessionCookie()]);
@@ -170,8 +176,8 @@ test("a staff member's session: the roster, a season, volunteering, forms, money
     await expect(wrap).toContainText(/Banquet RSVP\s*Waived/);
     await expect(page.locator("body")).not.toContainText(WAIVER);
     await page.goto(progress);
-    await row.getByRole("button", { name: "Remove waiver" }).click();
-    await expect(row.getByRole("link", { name: "Waive for Quetzalcoatl Family" })).toBeVisible();
+    await pick(row, "Remove waiver");
+    await expect(menuEntry(row, "Remove waiver")).toHaveAttribute("aria-disabled", "true");
   });
 
   await test.step("runs a volunteer event: a shift, its sign-up list and its check-in sheet", async () => {

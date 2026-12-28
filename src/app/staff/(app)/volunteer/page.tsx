@@ -5,7 +5,7 @@ import { listEvents, type EventSummary } from "@/lib/volunteer/setup";
 import { getVolunteerSettings } from "@/lib/volunteer/settings";
 import { dateWords } from "@/lib/volunteer/clock";
 import { DataTable } from "@/app/components/data-table";
-import { Drawer } from "@/app/components/ui";
+import { Drawer, LinkButton } from "@/app/components/ui";
 import { ComingSoonLine } from "../coming-soon-line";
 import { createEventAction, saveCutoffAction } from "./actions";
 import { CutoffForm, EventForm } from "./forms";
@@ -44,7 +44,7 @@ export default async function VolunteerEventsPage() {
 
       {canCredit && (
         <section className="box" aria-labelledby="credit-h"><h2 id="credit-h">Credit</h2>
-          <p><Link className="link-line" href="/staff/volunteer/credit">See Volunteer credit</Link></p>
+          <p><LinkButton variant="outlined" href="/staff/volunteer/credit">See Volunteer credit</LinkButton></p>
         </section>
       )}
 

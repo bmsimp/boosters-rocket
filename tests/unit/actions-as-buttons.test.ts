@@ -26,6 +26,7 @@ const EXEMPT = new Map<string, string>([
   ["src/app/components/tiptap/tiptap-ui/search-and-replace/search-and-replace.tsx: Learn about regular expressions", "the editor's own toolbar: more reading, on an outside page"],
   ["src/app/(parent)/family/guardian-asks.tsx: {WRITE_TO_THE_CLUB}", "the end of a sentence made of constants: \"Questions? Write to the club.\""],
   ["src/app/(parent)/store/orders/[orderId]/page.tsx: {sent.tracking}", "a parcel's own number, on the carrier's page, after \"Tracking number:\""],
+  ["src/app/components/ui/menu.tsx: {inside(e)}", "a menu's own row (role menuitem), its class from a variable"],
   // A record's name in a cell, drawn by a helper the table's cells call.
   ["src/app/staff/(app)/payments/page.tsx: {row.family.name}", "a family's name in Dues payments' table"],
   ["src/app/staff/(app)/store/orders/page.tsx: {o.familyName}", "a family's name in Store orders' table"],

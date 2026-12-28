@@ -3,13 +3,14 @@ import postgres from "postgres";
 import { staffSessionCookie } from "./staff-session";
 import { parentSessionCookie } from "./parent-session";
 import { E2E_FILES, E2E_GROUP_FILES } from "./club-files-seed";
+import { menuButton, menuEntry, pick } from "./row-menu";
 
 const SEEDED = E2E_FILES.length + Object.keys(E2E_GROUP_FILES).length;
 
 /**
  * Club files in a browser (issue #342): a staff member adds a file, whose name starts as the file's own, a parent opens
  * it from Home, staff put a new copy in its place and remove it. The file is titled with its pass and removed after, so
- * the seeded files are left as they were. A row's button is read "Replace this file : Its name": the words after the
+ * the seeded files are left as they were. A row's button is read "Change this file : Its name": the words after the
  * colon are drawn for a screen reader alone, in a box of their own, which a browser reads with a space before it.
  */
 const sql = postgres(process.env.DATABASE_URL!);
@@ -55,7 +56,8 @@ test("staff add, replace and remove a file, and a parent opens it from Home", as
     expect(download.suggestedFilename()).toBe("attachment.pdf");
     const address = download.url();
 
-    await staff.getByRole("link", { name: `Replace this file : ${name}` }).click();
+    const fileRow = (named: string) => staff.getByRole("row").filter({ has: staff.getByRole("link", { name: named, exact: true }) });
+    await pick(fileRow(name), "Replace this file");
     const again = staff.getByRole("dialog", { name: `Replace ${name}` });
     await again.getByLabel("New copy").setInputFiles({ name: "notes-2.pdf", mimeType: "application/pdf", buffer: pdf("second") });
     await again.getByRole("button", { name: "Replace this file" }).click();
@@ -65,16 +67,24 @@ test("staff add, replace and remove a file, and a parent opens it from Home", as
 
     // Someone else changes the name, and this page reads it again after a move: the form starts from the new name.
     await sql`UPDATE club_file SET name = ${`${name} B`}, revision = revision + 1 WHERE name = ${name}`;
-    await staff.getByRole("button", { name: `Move down : ${name}` }).click();
-    // It stays with its file, to be pressed again; at the end of the list the file's other button has the focus.
-    await expect(staff.getByRole("button", { name: `Move down : ${name} B` })).toBeFocused();
+    await pick(fileRow(name), "Move down");
+    // The focus stays with its file's button, whose menu moves it on; where it is now is read out. At the end of the list
+    // Move down is gray and does nothing.
+    const moved = fileRow(`${name} B`);
+    await expect(menuButton(moved)).toBeFocused();
+    await expect(moved.getByRole("status")).toContainText(`2 of ${SEEDED + 1} now`);
     for (let i = 0; i < SEEDED - 1; i++) {
-      await expect(staff.locator(":focus")).toHaveText(/^Move down/); // no longer busy with the last press
-      await staff.locator(":focus").press("Enter");
+      await expect(menuButton(moved)).toHaveText(/^Change this file/); // no longer busy with the last press
+      await pick(moved, "Move down");
       await expect(staff.getByRole("row").nth(3 + i)).toContainText(`${name} B`);
     }
-    await expect(staff.getByRole("button", { name: `Move up : ${name} B` })).toBeFocused();
-    await staff.getByRole("link", { name: `Change the name : ${name} B` }).click();
+    await menuButton(moved).click();
+    await expect(menuEntry(moved, "Move down")).toHaveAttribute("aria-disabled", "true");
+    await menuEntry(moved, "Move down").click({ force: true });
+    await expect(staff.getByRole("row").nth(1 + SEEDED)).toContainText(`${name} B`);
+    await staff.keyboard.press("Escape");
+    await expect(menuButton(moved)).toBeFocused();
+    await pick(moved, "Change the name");
     const rename = staff.getByRole("dialog", { name: `Change the name of ${name} B` });
     await expect(rename.getByLabel("Name families will see")).toHaveValue(`${name} B`);
     await rename.getByLabel("Name families will see").fill(name);
@@ -82,7 +92,7 @@ test("staff add, replace and remove a file, and a parent opens it from Home", as
     await expect(staff.getByText(`Saved. Families see it as ${name}.`)).toBeVisible();
     await staff.getByRole("dialog", { name: `Change the name of ${name}` }).getByRole("link", { name: "Close" }).click();
 
-    await staff.getByRole("button", { name: `Remove this file : ${name}` }).click();
+    await pick(fileRow(name), "Remove this file");
     await staff.getByRole("dialog", { name: `Remove ${name}?` }).getByRole("button", { name: "Remove this file" }).click();
     await expect(staff.getByText(`Removed ${name}.`)).toBeVisible();
     expect((await forParent.request.get(address)).status()).toBe(404);

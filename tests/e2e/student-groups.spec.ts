@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import postgres from "postgres";
 import { E2E_CALENDAR } from "./calendar-seed";
 import { staffSessionCookie } from "./staff-session";
+import { menuButton, pick } from "./row-menu";
 
 /**
  * Choose groups on a family's page (the groups spec, slice G3), which only a browser can show: the Drawer's ticks, the
@@ -25,7 +26,10 @@ test("a student joins two groups at once, and leaving one that asks for somethin
     const row = page.getByRole("row", { name: /Juniper Fernwood/ });
     const named = row.getByRole("cell").first(); // the Groups cell: the row holds the closed Drawer's words too
     await expect(named).toContainText("None");
-    await row.getByRole("link", { name: /^Choose groups/ }).click();
+    // Where the page has more than Choose groups for its students, it is in the row's menu.
+    const button = row.getByRole("link", { name: /^Choose groups/ });
+    const openGroups = async () => { if (await menuButton(row).count()) await pick(row, "Choose groups"); else await button.click(); };
+    await openGroups();
     const drawer = page.getByRole("dialog", { name: "Choose groups for Juniper Fernwood" });
     const box = (name: string) => drawer.getByRole("checkbox", { name: new RegExp(`^${name}`) });
     await box(brass).check();
@@ -57,13 +61,12 @@ test("a student joins two groups at once, and leaving one that asks for somethin
     await expect(named).not.toContainText(brass);
 
     // A choice left unsaved is gone once the Drawer is closed, and so is the old answer.
-    const button = row.getByRole("link", { name: /^Choose groups/ });
-    await button.click();
+    await openGroups();
     await expect(drawer.locator(".notice")).toHaveCount(0);
     await box(guard).uncheck();
     await drawer.getByRole("link", { name: "Close" }).click();
     await expect(drawer).toBeHidden();
-    await button.click();
+    await openGroups();
     await expect(box(guard)).toBeChecked();
   } finally {
     await sql`DELETE FROM club_group_member WHERE student_id = ${ids.student}`;

@@ -4,7 +4,7 @@ import { contrastRatio } from "@/lib/theme/contrast";
 import { MARK_PAIRS, PALETTE, TEXT_PAIRS, type Mode, type Token } from "@/lib/theme/palette";
 import {
   ActionOutcome, Avatar, Badge, Button, CalendarDate, Card, Checkbox, DataTable, EmptyState, KeyValue, LinkButton, List, ListRow, ListSubRow, ListTotal, LocalTime,
-  Notice, PageHeader, SectionLabel, Select, Stat, StateWords, StatusBadge, StatusDot, StatusIcon, StepIndicator, TextArea, TextInput, Toolbar, type Column,
+  Menu, Notice, PageHeader, SectionLabel, Select, ShowChoice, ShowMenu, Stat, StateWords, StatusBadge, StatusDot, StatusIcon, StepIndicator, TextArea, TextInput, Toolbar, type Column,
 } from "@/app/components/ui";
 import { IntegrationLogo } from "../integration-logo";
 import { MoreCount } from "@/app/components/more-menu";
@@ -29,7 +29,7 @@ const MODES: { mode: Mode; label: string; theme: "light" | "dark"; contrast?: "m
 
 const SECTIONS = [
   ["tokens", "Tokens"], ["scheme", "Club scheme"], ["contrast", "Contrast"], ["button", "Button"], ["badge", "Badge"], ["card", "Card"], ["list", "List"],
-  ["page-header", "PageHeader"], ["section-label", "SectionLabel"], ["empty-state", "EmptyState"], ["drawer", "Drawer"], ["confirm-dialog", "ConfirmDialog"], ["steps-choice", "StepsChoice"], ["stat", "Stat"], ["fields", "Fields"], ["rich-text-editor", "RichTextEditor"],
+  ["page-header", "PageHeader"], ["section-label", "SectionLabel"], ["empty-state", "EmptyState"], ["drawer", "Drawer"], ["confirm-dialog", "ConfirmDialog"], ["steps-choice", "StepsChoice"], ["menu", "Menu"], ["show", "ShowChoice and ShowMenu"], ["stat", "Stat"], ["fields", "Fields"], ["rich-text-editor", "RichTextEditor"],
   ["avatar", "Avatar"], ["step-indicator", "StepIndicator"], ["key-value", "KeyValue"], ["toolbar", "Toolbar"], ["data-table", "DataTable"],
   ["notice", "Notice"], ["state-words", "StateWords"], ["settings-rail", "Settings list pane"], ["time-money", "Time and money"], ["frame", "Bar, rail and tabs"], ["powered-by", "Powered by"], ["themes", "Display modes"],
 ] as const;
@@ -68,6 +68,7 @@ const contrastColumns: Column<Row>[] = [
   ...MODES.map(({ mode, label }) => ({ key: mode, header: label, numeric: true, cell: ratioCell(mode) })),
 ];
 
+const FILES = [{ name: "Sample handbook", open: true, first: true }, { name: "Sample packing list", open: false, first: false }];
 type Invoice = { id: string; what: string; due: string; cents: number; state: "Open" | "Paid" };
 const INVOICES: Invoice[] = [
   { id: "1", what: "Sample uniform fee", due: "2026-11-15", cents: 8500, state: "Open" },
@@ -317,6 +318,23 @@ export function Gallery() {
 
       <Section id="steps-choice" name="StepsChoice" use="Two ways to do one task, such as by hand or with a script: M3 Expressive's connected button group in the open (the chosen one round, in the secondary container), the chosen way's one line under it, and only its steps below." importLine={UI("StepsChoice")}>
         <StepsChoiceSample />
+      </Section>
+
+      <Section id="menu" name="Menu" use="One button for a table row with three or more actions, or with actions that differ from row to row (RowMenu draws it, with the dialogs and side sheets its entries open). M3's menu: 48px rows over the page, the arrow keys, Home and End, Escape. The same words, entries and order on every row; what isn't available is gray, and removing is last, set apart. A status label is never in the same cell: it starts a column of its own." importLine={UI("Menu")}>
+        <DataTable caption="Sample files" captionHidden rows={FILES} rowKey={(f) => f.name} columns={[
+          { key: "file", header: "File", rowHeader: true, cell: (f) => f.name },
+          { key: "status", header: "Status", cell: (f) => <StatusBadge tone={f.open ? "done" : "neutral"}>{f.open ? "Shown" : "Hidden"}</StatusBadge> },
+          { key: "do", header: "Change", quiet: true, cell: (f) => <div className="row-menu"><Menu label="Change this file" context={f.name} entries={[
+            { key: "name", label: "Change the name", href: "#ds-menu" }, { key: "up", label: "Move up", href: "#ds-menu", off: f.first }, { key: "down", label: "Move down", href: "#ds-menu", off: !f.first },
+            { key: "remove", label: "Remove", href: "#ds-menu", danger: true }]} /></div> },
+        ]} />
+      </Section>
+
+      <Section id="show" name="ShowChoice and ShowMenu" use="Which records a list shows, as links, so Back works. Two or three short choices: one row of equal widths, and nothing changes size when one is chosen. Four or more: one button that says the current choice, with a menu of equal rows and their counts." importLine={UI("ShowChoice, ShowMenu")}>
+        <div className="ds-samples stacked">
+          <ShowChoice label="Sample families shown" current="active" options={[{ key: "active", label: "Active", href: "#ds-show" }, { key: "inactive", label: "Inactive", href: "#ds-show" }, { key: "all", label: "All", href: "#ds-show" }]} />
+          <ShowMenu current="ship" options={[{ key: "ready", label: "To hand out", href: "#ds-show", count: 4 }, { key: "ship", label: "To ship", href: "#ds-show", count: 2 }, { key: "waiting", label: "Waiting for payment", href: "#ds-show", count: 7 }, { key: "all", label: "Every order", href: "#ds-show", count: 31 }]} />
+        </div>
       </Section>
 
       <Section id="stat" name="Stat" use="One figure that matters on a staff page, with its label. Group a few in .stats. Not a hero number on a parent page: there the amount sits in its card." importLine={UI("Stat")}>
