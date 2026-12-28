@@ -52,7 +52,7 @@ describe("every permission has words", () => {
     expect(readTwinOf("Calendar.Groups.ReadWrite")).toBe("Roster.Read");
     // Groups are for requirements too (issue #309): the permission keeps its name, in the Families area, with words that name no calendar.
     expect(PERMISSION_AREAS.find((a) => a.permissions.includes("Calendar.Groups.ReadWrite"))?.area).toBe("Families");
-    expect(PERMISSION_WORDS["Calendar.Groups.ReadWrite"]).toBe("Keep the groups of students: make and rename them, and add or remove students");
+    expect(PERMISSION_WORDS["Calendar.Groups.ReadWrite"]).toBe("Manage the groups of students: make and rename them, and add or remove students");
     for (const [action, words] of Object.entries(ACTION_NAMES).filter(([a]) => a.startsWith("calendar.group."))) expect(words, action).not.toMatch(/calendar/i);
     expect(rulesFromChecklist(["Accounting.Link.ReadWrite"])).toEqual({ ok: true, rules: { include: ["Roster.Read", "Accounting.Link.ReadWrite"], exclude: [] } });
   });
