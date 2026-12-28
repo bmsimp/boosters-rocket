@@ -50,7 +50,7 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | App-owned families: signing in | 40 | 0 | 0 | 0 | 4 |
 | Staff sign in with a passkey, or a password and an app | 16 | 0 | 0 | 1 | 2 |
 | Accounting as a plugin | 26 | 0 | 0 | 4 | 0 |
-| The club store | 66 | 3 | 2 | 3 | 3 |
+| The club store | 87 | 3 | 0 | 3 | 5 |
 | Students' health details | 9 | 0 | 0 | 0 | 0 |
 | Outside calendars | 26 | 0 | 0 | 0 | 0 |
 | Signing in the portal | 10 | 0 | 0 | 0 | 0 |
@@ -59,17 +59,17 @@ QuickBooks, **Check the portal's requests** (`/staff/settings/quickbooks/check`,
 | Lists staff download | 3 | 0 | 0 | 0 | 0 |
 | Club files | 10 | 0 | 0 | 0 | 0 |
 | Lent items | 35 | 0 | 1 | 0 | 1 |
-| Dues paid online | 27 | 0 | 0 | 0 | 0 |
+| Dues paid online | 31 | 0 | 0 | 0 | 1 |
 | Groups for messages | 8 | 0 | 0 | 0 | 0 |
 | Messages to one family | 10 | 0 | 0 | 0 | 0 |
 | Scheduled messages | 10 | 0 | 0 | 0 | 0 |
 | Finding, pinning and stopping messages | 10 | 0 | 0 | 0 | 0 |
 | Fundraising credit | 19 | 0 | 0 | 0 | 0 |
-| **All** | **501** | **6** | **3** | **23** | **11** |
+| **All** | **535** | **6** | **1** | **23** | **14** |
 
 Nothing the v1 spec asks for is missing outright. One of lending's rows is, which waits for Bill this family (LI.36). The four owner checks of
 signing in are settled only on real devices, on a real host or by the owner's merge; staff portal sign-in's two, only on
-real devices and in a real mailbox; the store's four, only at Square,
+real devices and in a real mailbox; the store's five and the one of online dues, only at Square,
 Stripe and Intuit; the one of notifications, only on real phones;
 and the one of lending, by a person at a door with a phone and a list. The partly built rows, and what each lacks, are listed at the foot
 of this page with a rough size; the changes the step made are under "Fixed in this step", and the roadmap's Known gaps
@@ -593,7 +593,7 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.78 | Staff choose which items are sold there, many at once, audited; only for a store in Square or Stripe (3) | Built | `setItemPublic()`; `public-shop.test.ts` "is staff's choice…", "is drawn on Store items only while…" |
 | S.79 | The bag, checkout and a buyer's order (S2): one order with no family, the service told nothing of the buyer, a press sent twice making one, closed after 30 minutes unpaid, and a page only its signed link opens | Built | `src/lib/store/place.ts`, `shop-checkout.ts`, `shop-order.ts`, `shop-link.ts`; `public-shop-checkout.test.ts` "places one order with no family…", "makes one order of a press sent twice…", "opens by its own signed link alone…", "closes after 30 minutes…"; `store-stripe.test.ts` and `square.test.ts` |
 | S.80 | Open the shop, buyers' orders for staff, the receipt, and the removal of a buyer's details (S3) | Built | `src/lib/store/public-shop-staff.ts`, `receipt-mail.ts`, `buyers.ts`; `public-shop-orders.test.ts` "opens the shop only with how to pick up…", "lists a buyer's order beside a family's…", "goes once, after the order is read back paid…", "go a year after payment, or a week after closing unpaid…" |
-| S.88 | Against Square's sandbox and Stripe's test mode: a buyer's order paid there, and one left unpaid 45 minutes, on each (S2; #181) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, the public shop's checks |
+| S.98 | Against Square's sandbox and Stripe's test mode: a buyer's order paid there, and one left unpaid 45 minutes, on each (S2; #181) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 4 and 12 |
 
 ### In Square
 
@@ -616,8 +616,8 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.40 | Active Products and their Prices, a Price's nickname its size; the stock count is the portal's (1, 3, 4) | Built | `src/plugins/stripe/catalog.ts`, `stock.ts`; `store-stripe.test.ts` "keeps the stock staff set when products are read again…" |
 | S.41 | One Checkout Session for the whole order, closed when its subtotal isn't the order's (4) | Built | `store-stripe.test.ts` "makes one Session for the whole order…", "closes a Session whose subtotal isn't the order's at once…" |
 | S.42 | Paid, expired and refunded as Stripe says when asked again; Disconnect waits for open orders (4, 5) | Built | `store-stripe.test.ts` "marks an order paid only when Stripe, asked again…", "the worker reads a waiting order back…", "a bank debit still clearing stays waiting…", "never attaches a Session the portal didn't make…", "Disconnect waits for orders waiting on Stripe" |
-| S.43 | Stripe Tax, for a club that has turned it on (1) | Built, not yet tried at Stripe | The sales tax spec's slice T2: `setSalesTax()` (`src/plugins/stripe/connection.ts`), `tax-setup.ts`, `tax-words.ts`, `checkout.ts`, `orders.ts`, `health.ts`; `tests/integration/store-stripe-tax.test.ts`, `tests/unit/stripe-tax-card.test.ts`. A taxed test-mode payment is the owner's: `docs/runbooks/before-the-first-family.md`, part 9, checks 6a to 6d |
-| S.44 | Against Stripe's test mode: the same as S.37 (6, P2) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 5 to 8 |
+| S.43 | Stripe Tax, for a club that has turned it on (1) | Built, not yet tried at Stripe | The sales tax spec's slice T2: `setSalesTax()` (`src/plugins/stripe/connection.ts`), `tax-setup.ts`, `tax-words.ts`, `checkout.ts`, `orders.ts`, `health.ts`; `tests/integration/store-stripe-tax.test.ts`, `tests/unit/stripe-tax-card.test.ts`. A taxed test-mode payment is the owner's: `docs/runbooks/before-the-first-family.md`, part 9, checks 8 to 11 |
+| S.44 | Against Stripe's test mode: the same as S.37 (6, P2) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 5 to 12 |
 
 ### In QuickBooks
 
@@ -634,10 +634,10 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.53 | Create an item in QuickBooks, Taxable or Tax exempt with no default, never made twice (9.4) | Built | `src/plugins/quickbooks/store/item-create.ts`; `store-qbo-native.test.ts` "makes the item in QuickBooks with its account and sales tax…", "asks staff to choose the sales tax…", "never makes an item twice…", "is refused while QuickBooks is off…"; with its photo and sizes (issue #343): "one press makes one QuickBooks item and one hidden store item with the photo and all three sizes", "the worker finishes one whose first try never reached QuickBooks…", "one found by its name after a lost answer has them all…", "keeps the photo of one that waits for days…" |
 | S.54 | How often the portal asks QuickBooks for the store's items (9.8) | Built | `src/lib/store/pace.ts`; `store-read-costs.test.ts` "nothing shown: the items, accounts and preferences once each", "one item shown: the items each hour…", "a waiting order is checked every 15 minutes…" |
 | S.55 | Turning QuickBooks off waits for open orders; a change of company ends the old one's items and invoices (9.2, 9.3) | Built | `store-quickbooks.test.ts` "is refused while a store order waits to be paid through QuickBooks", "ends every live store invoice of the earlier company…"; `store-qbo-native.test.ts` "ends the earlier company's items at a change of company…" |
-| S.56 | Against the Intuit sandbox: an invoice with a Pay link, paid there and read paid; voided after 7 days; an item made there with its account and tax (6, P3 and Q1) | Owner check | The check of the portal's requests makes a store order's invoice ("Making a store order's invoice"), but no item; `docs/runbooks/before-the-first-family.md`, part 9, checks 9 to 12 |
+| S.56 | Against the Intuit sandbox: an invoice with a Pay link, paid there and read paid; voided after 7 days; an item made there with its account and tax (6, P3 and Q1) | Owner check | The check of the portal's requests makes a store order's invoice ("Making a store order's invoice"), but no item; `docs/runbooks/before-the-first-family.md`, part 9, checks 13 to 16 |
 | S.57 | Staff cancel an order QuickBooks holds no invoice for, asked first, and its stock returns (issue #188) | Built | `src/plugins/quickbooks/store/close.ts`; `store-quickbooks-close.test.ts` "is cancelled with its stock given back, audited…", "is kept when QuickBooks holds the invoice again…", "is kept while QuickBooks can't be asked…", "is kept when QuickBooks made it after all…", and never closed on a guess once the clean-up has run (issue #477), "still waits after the clean-up, 31 days on…" |
-| S.60 | Change an item's name, price, description or sales tax in QuickBooks, never over a change made there since; the store follows QuickBooks' answer (`2026-12-22-quickbooks-item-changes-design.md`, slice I1) | Built, not yet tried on a real QuickBooks company | `src/plugins/quickbooks/store/item-change.ts`; `store-item-change.test.ts`; the owner check is `docs/runbooks/before-the-first-family.md`, part 9, check 10 |
-| S.61 | Retire QuickBooks items from Store items, never one on an unpaid order, in a group, or still counted; list them under Retired items; bring one back as the same row, hidden (the same spec, slice I2) | Built, not yet tried on a real QuickBooks company | `src/plugins/quickbooks/store/item-retire.ts`; `store-item-retire.test.ts`; the owner check is `docs/runbooks/before-the-first-family.md`, part 9, check 10 |
+| S.60 | Change an item's name, price, description or sales tax in QuickBooks, never over a change made there since; the store follows QuickBooks' answer (`2026-12-22-quickbooks-item-changes-design.md`, slice I1) | Built, not yet tried on a real QuickBooks company | `src/plugins/quickbooks/store/item-change.ts`; `store-item-change.test.ts`; the owner check is `docs/runbooks/before-the-first-family.md`, part 9, check 14 |
+| S.61 | Retire QuickBooks items from Store items, never one on an unpaid order, in a group, or still counted; list them under Retired items; bring one back as the same row, hidden (the same spec, slice I2) | Built, not yet tried on a real QuickBooks company | `src/plugins/quickbooks/store/item-retire.ts`; `store-item-retire.test.ts`; the owner check is `docs/runbooks/before-the-first-family.md`, part 9, check 14 |
 
 ### Its move into QuickBooks
 
@@ -674,7 +674,7 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 ### Shipping
 
 `docs/superpowers/specs/2026-12-22-store-shipping-design.md`, its slices H1 (issue #354), H2 (issue #407) and H3
-(issue #465). In S.70 to S.87 a test plugin pays; S.88 to S.92 are Stripe and Square, against stand-ins. QuickBooks (H4) has no rows yet.
+(issue #465). In S.70 to S.87 a test plugin pays; S.93 to S.97, S.99 and S.100 are Stripe and Square, against stand-ins. QuickBooks (H4) has no rows yet.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
@@ -691,11 +691,13 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.85 | Download addresses, and Shipping and Sent on in Download orders, which never holds an address (3, 7) | Built | `orders/addresses/route.ts`; `store-sending.test.ts` "Download addresses holds each order to send on a line…", "Download orders ends with Shipping and Sent on…" |
 | S.86 | The family reads when it was sent, by whom and its number, linked to USPS, UPS or FedEx alone; no address in any audit row, nor shown to another family (2, 7) | Built | `trackingLink()`; `store-sending.test.ts` "says when, by whom and its number…", "is never another family's…" |
 | S.87 | An order refunded late, its notice missed, leaves To ship, and its address goes as any refunded order's (5) | Built | `readBackOrders()`; `store-sending.test.ts` "is read back while it waits to be sent…" |
-| S.88 | Stripe and Square charge an order's shipping under the word "Shipping", are never told the address, and ask the family for none (6, 7) | Built; owner check: a shipped sandbox order on each (#181) | `shippingFields()` (`src/plugins/stripe/shipping.ts`, `src/plugins/square/shipping.ts`); `tests/unit/store-shipping-services.test.ts`; `store-stripe.test.ts` "sends a pickup order as before…"; `square.test.ts` the same |
-| S.89 | A payment page whose shipping is missing, different or doubled is closed, the bag given back and the address removed, even when added tax hides it; a changed price still says so (6) | Built; owner check: whether Stripe counts shipping in its subtotal | `shippingAsAsked()`, `subtotalDue()`; `store-stripe.test.ts` "closes a page whose shipping is %s…", "still says a price changed…"; `square.test.ts` "closes a page whose shipping is %s…", "closes a page whose shipping or items lack the tax asked for…" |
-| S.90 | On Square, shipping carries the taxes that are on every item sold there, and no item is taxed twice; Store settings says Square doesn't change tax by address (6) | Built; owner check: Square's sandbox | `taxesOnEveryItem()`; `square.test.ts` "puts a tax that is on every item on the shipping too…", "leaves a tax only some items have off the shipping", "can be turned on, and Store settings says…" |
-| S.91 | An order short by its shipping is never paid; one paid in full is Paid and in To ship (6) | Built | `square.test.ts` and `store-stripe.test.ts` "reads Paid and is in To ship once paid in full…" |
-| S.92 | Disconnecting works while paid orders wait to be sent, and a refund is seen once the same account is connected again; a refused key is still a failure | Built | `stripeStates()`, `squareOrderStates()`; `store-stripe.test.ts` "lets Stripe be disconnected while a paid order waits…", "still fails when Stripe refuses the key…"; `square.test.ts` "lets Square be disconnected…" |
+| S.93 | Stripe and Square charge an order's shipping under the word "Shipping", are never told the address but for S.99, and ask the family for none (6, 7) | Built; owner check: a shipped sandbox order on each (#181) | `shippingFields()` (`src/plugins/stripe/shipping.ts`, `src/plugins/square/shipping.ts`); `tests/unit/store-shipping-services.test.ts`; `store-stripe.test.ts` "sends a pickup order as before…"; `square.test.ts` the same |
+| S.94 | A payment page whose shipping is missing, different or doubled is closed, the bag given back and the address removed, even when added tax hides it; a changed price still says so (6) | Built; owner check: whether Stripe counts shipping in its subtotal | `shippingAsAsked()`, `subtotalDue()`; `store-stripe.test.ts` "closes a page whose shipping is %s…", "still says a price changed…"; `square.test.ts` "closes a page whose shipping is %s…", "closes a page whose shipping or items lack the tax asked for…" |
+| S.95 | On Square, shipping carries the taxes that are on every item sold there, and no item is taxed twice; Store settings says Square doesn't change tax by address (6) | Built; owner check: Square's sandbox | `taxesOnEveryItem()`; `square.test.ts` "puts a tax that is on every item on the shipping too…", "leaves a tax only some items have off the shipping", "can be turned on, and Store settings says…" |
+| S.96 | An order short by its shipping is never paid; one paid in full is Paid and in To ship (6) | Built | `square.test.ts` and `store-stripe.test.ts` "reads Paid and is in To ship once paid in full…" |
+| S.97 | Disconnecting works while paid orders wait to be sent, and a refund is seen once the same account is connected again; a refused key is still a failure | Built | `stripeStates()`, `squareOrderStates()`; `store-stripe.test.ts` "lets Stripe be disconnected while a paid order waits…", "still fails when Stripe refuses the key…"; `square.test.ts` "lets Square be disconnected…" |
+| S.99 | With Stripe Tax on, a shipped order is taxed by the parcel's address: Stripe is given a customer with its name and address, for that order alone, or there is no payment page; Square and every other order give none (6) | Built; owner check: a taxed order shipped in Stripe's test mode (part 9, checks 9 to 11) | `makeParcelCustomer()` (`src/plugins/stripe/customer.ts`), `taxesByAddress` (`src/plugins/types.ts`), `payingOn()`; `store-codes-shipping-tax.test.ts` "makes one customer with the parcel's name…", "makes none to pick up…", "makes no page, never one taxed by the card's address…", "only Stripe asks for a shipped order's address…" |
+| S.100 | A code, shipping and sales tax on one order, in every pairing: charged to the cent, paid only in full, and refused when any part is wrong though the total is right (6; the discount codes spec, 6; the sales tax spec, 4) | Built; owner check: part 9, checks 3, 7 and 9 | `subtotalDue()`, `cameOff()`, `shippingAsAsked()`, `cameOffAsAsked()`; `store-codes-shipping-tax.test.ts` "charges $code, $how, tax $tax…", "closes a page with %s…", "ships on Square an order whose items a code made free…" |
 
 ## Students' health details
 
@@ -943,7 +945,7 @@ P.18 are in `dues-staff.test.ts`, of P.19 to P.27 in `dues-stripe.test.ts`, and 
 | P.29 | A payment on Square is paid only when read back from it, by a notice from Square or the relay or the worker; refunds count, and a short payment never does (4, 5) | Built | "a notice from Square, or passed on by the relay…", "a refund makes the line owed again…", "a short payment is never paid…" |
 | P.30 | One left unpaid closes after a day, or on Cancel, only once Square closed it; a declined card holds nothing (6) | Built | "one abandoned closes after a day…", "a declined card doesn't hold the family's dues…" |
 | P.31 | The store and dues on one Square: neither answers for the other's, and Square for dues alone brings no store (4) | Built | "the store and dues on one Square"; "Square for dues alone" |
-| P.32 | Against Square's sandbox: dues paid there read paid for the right family only (7) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 13 to 16 |
+| P.32 | Against Square's sandbox: dues paid there read paid for the right family only (7) | Owner check | `docs/runbooks/before-the-first-family.md`, part 9, checks 19 to 22 |
 
 ## Groups for messages
 
