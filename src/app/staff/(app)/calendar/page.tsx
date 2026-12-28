@@ -6,7 +6,7 @@ import { groupChoices } from "@/lib/groups/groups";
 import { tellChoices } from "@/lib/calendar/attendance";
 import { timeWords } from "@/lib/calendar/rules";
 import { dateWords } from "@/lib/volunteer/clock";
-import { Card, DataTable, Drawer, EmptyState, LinkButton, PageHeader, StatusBadge, Toolbar } from "@/app/components/ui";
+import { Card, DataTable, Drawer, EmptyState, LinkButton, PageHeader, ShowChoice, StatusBadge, Toolbar } from "@/app/components/ui";
 import { createClubEventAction } from "./actions";
 import { EventForm } from "./event-form";
 
@@ -25,18 +25,8 @@ function State({ e }: { e: StaffEventRow }) {
   return e.today ? <StatusBadge tone="info">Today</StatusBadge> : <StatusBadge tone="neutral">Scheduled</StatusBadge>;
 }
 
-/** Upcoming, Past and Cancelled: three links in a connected group, so Back and a shared address both work. */
-function ShowChoice({ show }: { show: Show }) {
-  return (
-    <nav className="connected" aria-label="Show">
-      <div className="connected-options">
-        {SHOWS.map((s) => (
-          <Link key={s} className="connected-option" href={s === "upcoming" ? "/staff/calendar" : `/staff/calendar?show=${s}`} aria-current={s === show ? "page" : undefined}>{SHOW_WORDS[s].label}</Link>
-        ))}
-      </div>
-    </nav>
-  );
-}
+/** Upcoming, Past and Cancelled, each at its own address, so Back and a shared address both work. */
+const SHOW_OPTIONS = SHOWS.map((s) => ({ key: s, label: SHOW_WORDS[s].label, href: s === "upcoming" ? "/staff/calendar" : `/staff/calendar?show=${s}` }));
 
 /**
  * The club's calendar for staff (spec section 6): its events in a table, by Upcoming, Past or Cancelled, and Add an
@@ -60,7 +50,7 @@ export default async function StaffCalendarPage({ searchParams }: { searchParams
       <PageHeader title="Calendar" lede="Change due dates on Seasons and shifts on Volunteering." actions={add} />
       <Card title="Events" titleId="events-h">
         <Toolbar label="Which events" end={can(ctx.effective, "Roster.Read") ? <LinkButton variant="outlined" href="/staff/groups">{can(ctx.effective, "Calendar.Groups.ReadWrite") ? "Manage groups" : "See groups"}</LinkButton> : undefined}>
-          <ShowChoice show={show} />
+          <ShowChoice options={SHOW_OPTIONS} current={show} />
         </Toolbar>
         {rows.length === 0 ? <EmptyState title={SHOW_WORDS[show].none}>{show === "upcoming" && mayChange ? "Add the club's practices, games and meetings, and families see them on their calendar." : undefined}</EmptyState> : (
           <DataTable caption={SHOW_WORDS[show].caption} captionHidden rows={rows} rowKey={(e) => e.id} columns={[

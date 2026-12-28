@@ -24,6 +24,8 @@ export { Drawer, DrawerLink, ConfirmDialog, Sheet, type Confirmed } from "./shee
 export { BulkSelect, useBulkSelection } from "./bulk-select";
 export { BulkAction, BulkResults, type BulkAnswer, type BulkField } from "./bulk-action";
 export { StepsChoice } from "./steps-choice";
+export { Menu, ShowMenu, type MenuEntry, type ShowOption } from "./menu";
+export { ShowChoice } from "./show-choice";
 export { selectionPayload, type Selection } from "./selection";
 // The primitives that were here before this folder: use them as they are.
 export { DataTable, type Column, type RowGroup } from "../data-table";

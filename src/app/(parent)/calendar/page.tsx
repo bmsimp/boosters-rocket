@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { requireParentPage } from "@/lib/guards";
 import { myFeedAddress } from "@/lib/calendar/feed";
 import { myCalendar } from "@/lib/calendar/my-calendar";
@@ -7,7 +6,7 @@ import { sessionFamily } from "@/lib/families/session-family";
 import { calendarFeedsAllowed } from "@/lib/settings/calendar";
 import { clubToday, getClubSettings } from "@/lib/settings/club";
 import { daysAfter } from "@/lib/volunteer/clock";
-import { Notice, PageHeader } from "../../components/ui";
+import { Notice, PageHeader, ShowChoice, type ShowOption } from "../../components/ui";
 import { NotSetUpBox } from "../family-boxes";
 import { AddToCalendar } from "./add-to-calendar";
 import { agendaItem, monthItem, monthStart, outsideAgendaItem, outsideMonthItem } from "./items";
@@ -23,26 +22,14 @@ const MONTHS_BACK = 1;
 const MONTHS_AHEAD = 12;
 
 type View = "agenda" | "month";
-const VIEWS: { view: View; words: string; href: string }[] = [
-  { view: "agenda", words: "Agenda", href: "/calendar" },
-  { view: "month", words: "Month", href: "/calendar?view=month" },
+/** Agenda and Month, each at its own address, so Back and a shared address both work. */
+const VIEWS: ShowOption[] = [
+  { key: "agenda", label: "Agenda", href: "/calendar" },
+  { key: "month", label: "Month", href: "/calendar?view=month" },
 ];
 
 /** Above the calendar when an outside calendar couldn't be read. */
 const CantShow = <Notice tone="info" live="none">{CANT_SHOW}</Notice>;
-
-/** Agenda and Month: two links in a connected group, so Back and a shared address both work. */
-function ViewSwitch({ view }: { view: View }) {
-  return (
-    <nav className="connected calendar-switch" aria-label="Calendar view">
-      <div className="connected-options">
-        {VIEWS.map((v) => (
-          <Link key={v.view} className="connected-option" href={v.href} aria-current={v.view === view ? "page" : undefined}>{v.words}</Link>
-        ))}
-      </div>
-    </nav>
-  );
-}
 
 /**
  * The family's calendar (spec section 4): the Agenda (the default; the next eight weeks by day) or the Month, switched
@@ -68,7 +55,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     return (
       <main className="wrap single calendar-page">
         <PageHeader title="Calendar" actions={add(others.events.length > 0)} />
-        <ViewSwitch view="month" />
+        <ShowChoice label="Calendar view" options={VIEWS} current="month" />
         {others.failed && CantShow}
         <Month items={[...items.map(monthItem), ...others.events.map(outsideMonthItem)]} today={today} from={from} until={until} />
       </main>
@@ -79,7 +66,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   return (
     <main className="wrap single calendar-page">
       <PageHeader title="Calendar" lede="The next eight weeks." actions={add(others.events.length > 0)} />
-      <ViewSwitch view="agenda" />
+      <ShowChoice label="Calendar view" options={VIEWS} current="agenda" />
       {others.failed && CantShow}
       <Agenda items={[...items.map(agendaItem), ...others.events.map(outsideAgendaItem)]} today={today} until={until} />
     </main>
