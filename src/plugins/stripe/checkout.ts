@@ -7,17 +7,24 @@
 // the order's items before any discount, what came off it the code's cents (nothing, with no code), and its shipping the
 // order's (./shipping.ts), or it is closed again at once and the checkout refused, so a family never pays a price it
 // wasn't shown. None of these figures has any tax in it.
+// With the club's choice of Stripe Tax on (the store sales tax spec, section 4), Stripe is asked to add sales tax on that
+// page, and asks there for the address it needs. A Session that wouldn't is closed or never made, and the checkout
+// refused: it is never tried again without tax. With the choice off, nothing of tax is sent.
 import "server-only";
 import type { StoreCheckoutAnswer, StoreCheckoutOrder } from "@/plugins/types";
-import { int, str, stripeCall, StripeError, STRIPE_ID } from "./api";
+import { field, int, str, stripeCall, StripeError, STRIPE_ID } from "./api";
 import { cameOff, makeOrderCoupon } from "./coupon";
 import { stripeKey } from "./keys";
 import { shippingAsAsked, shippingFields, subtotalDue } from "./shipping";
+import { taxSettings } from "./tax-setup";
 
 /** How long the payment page can be used: a little under Stripe's limit of a day, so it closes before the core's day is up. */
+/** A family is waiting for its answer, so the second look at the tax setup is a short one. */
+const TAX_WAIT_MS = 5000;
 const PAGE_MS = 23 * 3_600_000;
 const SORRY = "Stripe couldn't open a payment page just now. Your bag is as it was: try again in a few minutes.";
 const PRICES_MOVED = "Stripe's prices have changed since this page was drawn. Your bag is as it was: try again in a few minutes.";
+const NOT_NOW = "The club's store can't take payments right now. Please check back later.";
 
 /**
  * The hosted page's address as Stripe answered it, over its own API: https with no credentials in it. Its host is
@@ -44,8 +51,8 @@ export async function beginStripeCheckout(order: StoreCheckoutOrder, now = Date.
   // The page charges the lines, less the code, and the shipping: an order whose total is anything else has no page here.
   if (order.lines.reduce((n, l) => n + l.priceCents * l.quantity, 0) !== subtotalDue(order)) return { ok: false, words: SORRY };
   const forNames = [...new Set(order.lines.map((l) => l.forName))].join(", ").slice(0, 450);
-  let key: string;
-  try { key = (await stripeKey()).key; } catch { return { ok: false, words: SORRY }; }
+  let key: string, salesTax: boolean;
+  try { ({ key, salesTax } = await stripeKey()); } catch { return { ok: false, words: SORRY }; }
   const coupon = await makeOrderCoupon(key, order);
   if (!coupon.ok) return { ok: false, words: SORRY, because: coupon.because };
   let s: unknown;
@@ -60,19 +67,23 @@ export async function beginStripeCheckout(order: StoreCheckoutOrder, now = Date.
         metadata: { portal_order: order.reference, for: forNames },
         payment_intent_data: { metadata: { portal_order: order.reference } },
         ...shippingFields(order),
+        ...(salesTax ? { automatic_tax: { enabled: true } } : {}),
       },
     });
   } catch (e) {
-    // With a coupon on it, a refusal may be the coupon's: never said to be the prices'. A key that made the coupon but
-    // may not put it on a Session is one that can't make discounts.
-    if (coupon.id) return { ok: false, words: SORRY, ...(e instanceof StripeError && e.code === "permission" ? { because: "key_cannot_make_discounts" as const } : {}) };
-    return { ok: false, words: e instanceof StripeError && e.code === "refused" ? PRICES_MOVED : SORRY };
+    // A key that made the coupon but may not put it on a Session is one that can't make discounts.
+    if (!(e instanceof StripeError && e.code === "refused")) return { ok: false, words: SORRY, ...(coupon.id && e instanceof StripeError && e.code === "permission" ? { because: "key_cannot_make_discounts" as const } : {}) };
+    // Stripe also refuses while its tax setup isn't finished, so with tax on that is asked before the prices are blamed.
+    // With a coupon on it, a refusal may be the coupon's: never said to be the prices'.
+    const setup = salesTax ? await taxSettings(key, TAX_WAIT_MS) : "active";
+    return { ok: false, words: setup === "pending" ? NOT_NOW : setup === "active" && !coupon.id ? PRICES_MOVED : SORRY };
   }
   const id = str(s, "id"), url = str(s, "url");
   if (!id || !STRIPE_ID.session.test(id)) return { ok: false, words: SORRY };
   const itemsRight = int(s, "amount_subtotal") === subtotalDue(order);
   const right = str(s, "client_reference_id") === order.reference && str(s, "currency") === "usd" && itemsRight && cameOff(s) === (order.discount?.cents ?? 0)
-    && shippingAsAsked(s, order) && str(s, "status") === "open" && isStripePage(url);
+    && shippingAsAsked(s, order) && str(s, "status") === "open" && isStripePage(url)
+    && (!salesTax || field(field(s, "automatic_tax"), "enabled") === true);
   if (!right) {
     // Never left open to be paid: a page that isn't the order's is closed at once.
     await stripeCall(key, "POST", `/v1/checkout/sessions/${id}/expire`).catch(() => {});

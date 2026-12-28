@@ -834,6 +834,13 @@
       "when": 1798162884574,
       "tag": "0118_withdrawal_reason",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1798486208730,
+      "tag": "0119_stripe_sales_tax",
+      "breakpoints": true
     }
   ]
 }

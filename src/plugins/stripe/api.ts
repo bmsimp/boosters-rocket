@@ -1,5 +1,5 @@
 // The Stripe plugin's calls to Stripe's REST API (https://docs.stripe.com/api), with fetch and no library: a form body,
-// the key as a bearer token, Stripe's version pinned, never a redirect, and given up after 15 seconds. Stripe's answers
+// the key as a bearer token, Stripe's version pinned, never a redirect, and given up after 15 seconds (or sooner, for a page someone is waiting for). Stripe's answers
 // are untrusted: each caller reads only the fields it needs, by their types. A failure keeps a fixed word of ours,
 // never Stripe's text, and never the key. Server code only.
 import "server-only";
@@ -35,16 +35,16 @@ export function stripeForm(params: Record<string, Value>): URLSearchParams {
 
 /**
  * One call to Stripe. `query` goes on the address of a GET; `form` is a POST's body. `idempotencyKey` makes a retried
- * create the same one. Answers the parsed JSON of a 2xx; throws a StripeError for anything else.
+ * create the same one; `timeoutMs`, when to give up. Answers the parsed JSON of a 2xx; throws a StripeError for anything else.
  */
 export async function stripeCall(key: string, verb: "GET" | "POST" | "DELETE", path: string,
-  o: { query?: Record<string, Value>; form?: Record<string, Value>; idempotencyKey?: string } = {}): Promise<unknown> {
+  o: { query?: Record<string, Value>; form?: Record<string, Value>; idempotencyKey?: string; timeoutMs?: number } = {}): Promise<unknown> {
   if (!path.startsWith("/v1/") || /[?#\s]/.test(path)) throw new StripeError("refused");
   const q = o.query ? stripeForm(o.query).toString() : "";
   let res: Response;
   try {
     res = await fetch(`${stripeApiBase()}${path}${q ? `?${q}` : ""}`, {
-      method: verb, redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store",
+      method: verb, redirect: "error", signal: AbortSignal.timeout(o.timeoutMs ?? TIMEOUT_MS), cache: "no-store",
       headers: {
         authorization: `Bearer ${key}`, "stripe-version": STRIPE_VERSION, accept: "application/json",
         ...(o.form ? { "content-type": "application/x-www-form-urlencoded" } : {}),

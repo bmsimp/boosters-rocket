@@ -495,6 +495,7 @@ export const ACTION_NAMES: Readonly<Record<string, string>> = {
   "store.photo.upload": "A photo uploaded for a store item's form",
   "store.shipping.changed": "Whether the club ships store orders, and what it charges, changed by an Admin",
   "store.stock.set": "How many of each size of a store item the club has, set by staff",
+  "store.tax.changed": "Whether Stripe adds sales tax to store orders changed by an Admin",
   "store.where.changed": "Where the club's store is changed by an Admin",
   "volunteer.checkin.add": "Staff added a missed volunteer check-in",
   "volunteer.checkin.create": "A parent checked in at a volunteer shift",
