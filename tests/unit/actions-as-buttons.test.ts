@@ -32,8 +32,6 @@ const EXEMPT = new Map<string, string>([
   ["src/plugins/quickbooks/families/families-page.tsx: {name}", "a family's name in the roster's tables"],
   ["src/app/staff/(app)/seasons/[id]/requirements/[requirementId]/page.tsx: {x.eventName}", "an event's name in the list of shifts that count"],
   [`${GALLERY}: {name}`, "the gallery's sample of the Settings rail"],
-  [`${GALLERY}: See the whole season`, "the gallery's \"Don't\""],
-  [`${GALLERY}: Connect a different company`, "the gallery's \"Don't\""],
 ]);
 
 type Found = { line: number; words: string; why: "link-line" | "bare" };
