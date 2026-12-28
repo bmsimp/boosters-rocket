@@ -717,7 +717,7 @@ describe("the page", () => {
     const list = listOf(whole);
     expect(pressed(list, "Send the portal's value to the books")).toEqual(["Leo Rivera's family", "Leo Rivera's family", "Leo Rivera's name", "Zoe Rivera's active status"]);
     // Beside the Take it pairs with, in the same row-actions.
-    expect(list).toContain(`Take the books' value<span class="visually-hidden">: Leo Rivera's name</span></button><button type="button" class="btn btn-outlined">Send the portal's value to the books<span class="visually-hidden">: Leo Rivera's name</span></button></div>`);
+    expect(list).toContain(`Use what's in the books<span class="visually-hidden">: Leo Rivera's name</span></button><button type="button" class="btn btn-outlined">Send the portal's value to the books<span class="visually-hidden">: Leo Rivera's name</span></button></div>`);
     expect(list).toContain("Sends “Leo Rivera” to the books as Leo Rivera's name, in place of “Leo M. Rivera” there. The books' name is replaced.");
     // The family's name another customer holds, Chen inactive in the books, and nothing for Max (not a student customer
     // now), Mei Chen's Parent customer or the Chens' own active status.
@@ -729,7 +729,7 @@ describe("the page", () => {
     // since slice M5b its Send, beside it.
     const part = partOf(whole);
     const OAK_SENT = "Makes “Oak Family” inactive in the books, as the portal has it, in place of active there.";
-    expect(pressed(part, "Take the books' value")).toEqual(["Oak Family's active status"]);
+    expect(pressed(part, "Use what's in the books")).toEqual(["Oak Family's active status"]);
     expect(pressed(part, "Send the portal's value to the books")).toEqual(["Oak Family's active status"]);
     expect(part).toContain(OAK_SENT);
     // The props are only words and bound actions: no stamp is drawn into the page.
@@ -741,7 +741,7 @@ describe("the page", () => {
     asStaff(linker);
     const theirs = await renderPage(AccountingLinksPage);
     expect(pressed(listOf(theirs), "Send the portal's value to the books")).toEqual([]);
-    expect(pressed(listOf(theirs), "Take the books' value")).toEqual(pressed(list, "Take the books' value"));
+    expect(pressed(listOf(theirs), "Use what's in the books")).toEqual(pressed(list, "Use what's in the books"));
     expect(listOf(theirs)).not.toContain(HELD_ELSEWHERE);
     expect(listOf(theirs)).not.toContain(NEVER_ACTIVE);
     expect(partOf(theirs)).not.toContain(OAK_SENT);
@@ -903,7 +903,7 @@ describe("a layered family inactive in the portal, made inactive in the books wi
     expect(await pressWith("inactive", "family", String(rivera), stamp)).toMatchObject({ ok: false, errors: [zoeElsewhere] });
     // The words for a student of the family never send staff to a press the family's page refuses while it is inactive.
     expect(leoActive).not.toContain("first, or take");
-    expect(leoActive).toContain("take the books' value instead");
+    expect(leoActive).toContain("use what's in the books instead");
     expect(posts()).toEqual([]);
     expect(await sends()).toEqual([]);
     expect(await familyRuns()).toEqual([]);

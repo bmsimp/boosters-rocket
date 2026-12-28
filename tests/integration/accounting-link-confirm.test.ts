@@ -701,7 +701,7 @@ describe("who may press, and the page", () => {
     expect(rowNamed(list(html), "The Patels")![1]).toBe("2 possible");
     const opening = rowNamed(list(html), "The Patels")![2]!;
     expect(opening).toMatch(/^Show details: The PatelsPick a customer: The Patels/);
-    expect(opening).toContain("Possible customers:Patel Family (asha@example.com)Look at it before linking: Patel FamilyPatel Household (ravi@example.com)Look at it before linking: Patel Household");
+    expect(opening).toContain("Possible customers:Patel Family (asha@example.com)Review this match: Patel FamilyPatel Household (ravi@example.com)Review this match: Patel Household");
     expect(opening).not.toContain("Confirm link: The Patels");
     expect(opening).toContain("Leave unlinked: The Patels");
     expect(list(html)).toContain(`href="/staff/links?pick=${String(patels)}&amp;customer=70"`);

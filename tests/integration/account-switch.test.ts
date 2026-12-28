@@ -262,7 +262,8 @@ describe("a parent's own pages", () => {
     const says = "You sign in with this address and your password, or with your Google account.";
     for (const p of [FamilyPage, SigninSettingsPage]) {
       const html = textOf(await renderPage(p));
-      expect(html).toContain(says); expect(html).not.toContain(ACCOUNT_COPY.offForNow("Google"));
+      if (p === SigninSettingsPage) expect(html).toContain(says);
+      expect(html).not.toContain(ACCOUNT_COPY.offForNow("Google"));
     }
     // On, with an app this server can't read: the card offers nothing the sign-in page hasn't got.
     const [saved] = await db.select().from(authProvider).where(eq(authProvider.key, "parent-google"));

@@ -172,7 +172,7 @@ describe("a rename of a guardian's Parent customer", () => {
     expect(cells[2]).toContain("Settle 1 difference: Rivera Family");
     expect(cells[2]).toContain(`Ana Lopez's name on their Parent customer. In the portal: “Ana Lopez”. In the books: “Ana Rivera”. ${NAME_NEXT}`);
     expect(cells[2]).not.toContain("See the change on Reconciliation");
-    expect(cells[2]).not.toContain("Take the books' value");
+    expect(cells[2]).not.toContain("Use what's in the books");
     expect(cells[2]).toContain("Send the portal's value to the books");
   });
 

@@ -168,7 +168,7 @@ describe("the Parent sign-ins settings", () => {
     // The sample's link is plainly a sample: no token's shape, and no link made, held or read for it.
     expect(welcome).toContain("/sign-in/set-up/(a link made for each person)");
     expect(welcome).not.toMatch(/\/sign-in\/set-up\/[A-Za-z0-9_-]{43}/);
-    expect(welcome).toContain("It works once, for 7 days");
+    expect(welcome).toContain("The link in it works once, for 7 days.");
     expect(welcome).not.toContain("a code each time");
     expect(await db.select().from(parentSigninToken)).toEqual([]);
     expect(await setWelcomeAction(true)).toEqual({ ok: true, message: "Welcome emails are on. They go out a few each minute." });

@@ -59,7 +59,7 @@ export default async function StaffCalendarPage({ searchParams }: { searchParams
     <main className="wrap single">
       <PageHeader title="Calendar" lede="Change due dates on Seasons and shifts on Volunteering." actions={add} />
       <Card title="Events" titleId="events-h">
-        <Toolbar label="Which events" end={can(ctx.effective, "Roster.Read") ? <LinkButton variant="outlined" href="/staff/groups">{can(ctx.effective, "Calendar.Groups.ReadWrite") ? "Keep the groups" : "See the groups"}</LinkButton> : undefined}>
+        <Toolbar label="Which events" end={can(ctx.effective, "Roster.Read") ? <LinkButton variant="outlined" href="/staff/groups">{can(ctx.effective, "Calendar.Groups.ReadWrite") ? "Manage groups" : "See groups"}</LinkButton> : undefined}>
           <ShowChoice show={show} />
         </Toolbar>
         {rows.length === 0 ? <EmptyState title={SHOW_WORDS[show].none}>{show === "upcoming" && mayChange ? "Add the club's practices, games and meetings, and families see them on their calendar." : undefined}</EmptyState> : (

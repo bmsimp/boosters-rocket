@@ -462,7 +462,7 @@ describe("the page", () => {
     const whole = await renderPage(AccountingLinksPage);
     const at = whole.indexOf('id="links-list-h"');
     const list = whole.slice(at, whole.indexOf("</section>", at)).replaceAll("&#x27;", "'").replaceAll("<!-- -->", "");
-    const presses = [...list.matchAll(/Take the books' value<span class="visually-hidden">: ([^<]*)<\/span>/g)].map((m) => m[1]).sort();
+    const presses = [...list.matchAll(/Use what's in the books<span class="visually-hidden">: ([^<]*)<\/span>/g)].map((m) => m[1]).sort();
     expect(presses).toEqual(["Rivera Family's name", "Zoe Rivera's active status"]);
     // Since slice M4b, Zoe's record, inactive here and active in the books, is taken as active, alone (the students rule is off: no hold).
     expect(list).toContain("Makes Zoe Rivera active in the portal, as the books have them. Nothing is sent to the books.");
@@ -489,7 +489,7 @@ describe("the page", () => {
     const whole = await renderPage(AccountingLinksPage);
     const at = whole.indexOf('id="links-list-h"');
     const list = whole.slice(at, whole.indexOf("</section>", at)).replaceAll("&#x27;", "'").replaceAll("<!-- -->", "");
-    const presses = [...list.matchAll(/Take the books' value<span class="visually-hidden">: ([^<]*)<\/span>/g)].map((m) => m[1]).sort();
+    const presses = [...list.matchAll(/Use what's in the books<span class="visually-hidden">: ([^<]*)<\/span>/g)].map((m) => m[1]).sort();
     expect(presses).toEqual(["Leo Rivera's family", "Leo Rivera's family", "Oak Family's active status"]);
     expect(list).toContain("Moves Leo Rivera to Chen Family in the portal, where the books have them, as a move made on the family's page does:");
     expect(list).toContain("Makes Oak Family inactive in the portal, as the books have it. Its guardians can't sign in to the family then. Its places on shifts that haven't started are freed. Nothing is sent to the books.");

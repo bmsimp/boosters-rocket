@@ -1069,7 +1069,7 @@ function refusedGivenUpWords(item: Item): string {
  * a linked record is inactive in the portal and its customer active in QuickBooks, the accounting links screen shows the
  * two as a difference.
  */
-export const DEACTIVATE_GIVEN_UP = "Given up. Nothing more will be sent for it. The portal keeps the record as it has it, and QuickBooks keeps the customer as it has it, active unless someone made it inactive there. While a record linked to the books is inactive in the portal and active in QuickBooks, Accounting links shows the two as a difference in its family's row, where Send the portal's value to the books (which checks the balance first) or Take the books' value settles it. Or make the customer inactive in QuickBooks once any balance is settled.";
+export const DEACTIVATE_GIVEN_UP = "Given up. Nothing more will be sent for it. The portal keeps the record as it has it, and QuickBooks keeps the customer as it has it, active unless someone made it inactive there. While a record linked to the books is inactive in the portal and active in QuickBooks, Accounting links shows the two as a difference in its family's row, where Send the portal's value to the books (which checks the balance first) or Use what's in the books settles it. Or make the customer inactive in QuickBooks once any balance is settled.";
 /**
  * What giving up a parent's phone and address change leaves (stage 3's slice 11b): the portal keeps its details, and
  * QuickBooks the ones it has, for stage 4's mapping screen to show as a difference.

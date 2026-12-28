@@ -487,7 +487,7 @@ describe("the pages", () => {
     const at = html.indexOf(`id="${id}"`);
     return at < 0 ? "" : html.slice(at, html.indexOf("</section>", at)).replaceAll("&#x27;", "'");
   };
-  const pressesIn = (part: string) => [...part.matchAll(/Take the books' value<span class="visually-hidden">: ([^<]*)<\/span>/g)].map((m) => m[1]).sort();
+  const pressesIn = (part: string) => [...part.matchAll(/Use what's in the books<span class="visually-hidden">: ([^<]*)<\/span>/g)].map((m) => m[1]).sort();
 
   it("Accounting links: the inactive list with its press and words, none for a customer inactive in the books or not held, and a student's press on its row", async () => {
     // Oak Family (80) imported before anything is changed in the portal.

@@ -31,7 +31,7 @@ afterAll(() => stub.close());
 beforeEach(async () => { await resetDb(); stub.reset(); });
 
 const MINUTE = 60_000;
-const NOT_CURRENT = "We couldn&#x27;t get the latest figures from QuickBooks just now. These are the last ones we have. Paying here is paused until we can. Need to pay sooner? Ask the treasurer.";
+const NOT_CURRENT = "We couldn&#x27;t get the latest figures from QuickBooks just now, so paying here is paused. Need to pay sooner? Ask the treasurer.";
 const NOTHING = "We can&#x27;t show what you owe right now. Please check back in a little while.";
 const NOT_SET_UP = "Your family isn&#x27;t set up here yet";
 const PAID_UP = "You&#x27;re all paid up. Thank you!";
@@ -59,7 +59,7 @@ describe("the Payments page", () => {
     expect(html).toContain('<h1 class="page-title">Payments</h1>');
     expect(html).toContain("Alderquist Family</h2>");
     expect(html).toContain('<span class="amt num">$14,283.16</span>'); // 7,131.07 + 7,152.09: the paid invoice is not owed
-    expect(html).toMatch(/Owed now\. From QuickBooks, as of <time dateTime="[^"]+"[^>]*>[^<]+<\/time>\./);
+    expect(html).toMatch(/From QuickBooks, as of <time dateTime="[^"]+"[^>]*>[^<]+<\/time>\./);
     expect(html).toContain('<span class="list-title">Invoice INV-ALDERQUIST-7101</span>');
     expect(html).toContain('<span class="list-amount num">$7,131.07</span>');
     expect(html).toContain('<span class="list-amount num">$7,152.09</span>');

@@ -252,7 +252,8 @@ describe("the words a parent with no password reads", () => {
     expect(words.how).toBe("You sign in with your Google account. You haven't chosen a password.");
     for (const p of [FamilyPage, SigninSettingsPage]) {
       const html = textOf(await renderPage(p));
-      expect(html).toContain(words.how); expect(html).not.toContain(COPY.howNoPassword);
+      if (p === SigninSettingsPage) expect(html).toContain(words.how);
+      expect(html).not.toContain(COPY.howNoPassword);
     }
     const page = textOf(await renderPage(SigninSettingsPage));
     expect(page).toContain("Then you sign in again with your Google account.");

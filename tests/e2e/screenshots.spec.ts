@@ -643,8 +643,8 @@ test("Accounting links' Show details with contact differences, for the owner to 
     await settle(page);
     await page.screenshot(shot("links-details-contacts", info.project.name));
     // Ana has set up her sign-in, so an email's Take goes by link: it asks first, with the call-back box and a reason.
-    await panel.getByRole("button", { name: /^Take QuickBooks' into the app\s*:\s*Ana Rivera's email$/ }).click();
-    const ask = page.getByRole("dialog", { name: "Take QuickBooks' into the app?" });
+    await panel.getByRole("button", { name: /^Use what's in QuickBooks\s*:\s*Ana Rivera's email$/ }).click();
+    const ask = page.getByRole("dialog", { name: "Use what's in QuickBooks?" });
     await expect(ask).toBeVisible();
     await settle(page);
     await page.screenshot({ path: `test-results/screenshots/links-contact-take-email-${info.project.name}.png` });

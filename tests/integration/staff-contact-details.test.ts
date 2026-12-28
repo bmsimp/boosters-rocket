@@ -725,7 +725,7 @@ describe("the person's page: the details, and where QuickBooks stands for them (
     await storeShape(NO_PARENT_TYPE);
     asStaff(registrar);
     const html = await page(a.ana.id);
-    expect(html).toContain("Shared by the family. Change them on the family&#x27;s page.");
+    expect(html).toContain("Shared by the family. Change them on the family's page.");
     expect(html).toContain(`href="/staff/roster/${String(rivera)}"`);
     expect(html).not.toContain("555-0101");
     expect(html).not.toContain("Save details");

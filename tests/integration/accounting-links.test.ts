@@ -816,7 +816,7 @@ describe("differences, for a link that stands (slice M2)", () => {
     // guardians then read, by its button and in its dialog.
     expect(html.split("<button").length - 1).toBe(15);
     expect(html.split("Show details<span").length - 1).toBe(2);
-    expect(html.split("Take the books&#x27; value<span").length - 1).toBe(1);
+    expect(html.split("Use what&#x27;s in the books<span").length - 1).toBe(1);
     expect(html.split("Send the portal&#x27;s value to the books<span").length - 1).toBe(1);
     expect(html.split("Send the portal&#x27;s values for all (1)<span").length - 1).toBe(1);
     expect(html.split("Confirm this link<span").length - 1).toBe(2);
@@ -917,7 +917,7 @@ describe("differences, for a link that stands (slice M2)", () => {
       + "Takes “<b>Bold</b> Rivera” as this family's name in the portal, as the books have it. Nothing is sent to the books."
       // Since slice M5a, for an Admin, who may change families, the press that sends the portal's name over the books'.
       + "Sends “Rivera Family” to the books as this family's name, in place of “<b>Bold</b> Rivera” there. The books' name is replaced."
-      + "Take the books' value: Rivera Family's nameSend the portal's value to the books: Rivera Family's name"
+      + "Use what's in the books: Rivera Family's nameSend the portal's value to the books: Rivera Family's name"
       + "GuardiansAna Rivera (ana@example.com): linked to Ana Rivera" + ANA_OWN
       + riveraPresses("<b>Bold</b> Rivera"));
     // The books' values are the portal's copy from its last read, said with its time beside the system's name; drawing
