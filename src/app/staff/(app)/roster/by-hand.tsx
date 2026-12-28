@@ -11,14 +11,17 @@ import { PageAnswer } from "@/app/components/page-answer";
 import { Button, Card, DataTable, Drawer, EmptyState, LinkButton, Notice, PageHeader, StatusBadge, TextInput, Toolbar, type Column } from "@/app/components/ui";
 import { DownloadListButton } from "@/app/staff/(app)/download-list-button";
 import { familyPage } from "@/app/staff/(app)/family-pages";
+import { countShown, inView, type Standing } from "@/app/staff/(app)/standing";
+import { MatchesElsewhere, StandingChoice } from "@/app/staff/(app)/standing-choice";
 import { MakeFamilyActive, PortalChanges } from "./portal-changes";
 import { HealthNote } from "./health-note";
 import { LentNote } from "./lent-note";
-import { ActivateStudentButton, DeactivateForm, MoveForm, NameForm } from "./write-forms";
+import { DeactivateForm, MoveForm, NameForm } from "./write-forms";
 import { activateStudentAction, createAction, deactivateHereAction, moveAction, renameHereAction } from "./write-actions";
 import { Elsewhere, SignIns } from "./[id]/family-parts";
 import { messageFamily } from "./[id]/message-family";
 import { studentGroups } from "./[id]/student-groups";
+import { StudentMenu } from "./[id]/student-menu";
 
 // The Families pages with no books (stage 5's slice P2, docs/superpowers/specs/2026-11-28-accounting-plugin-design.md
 // section 2): the roster and a family's page drawn from the portal's own records, with nothing from any books. Staff
@@ -29,11 +32,13 @@ const NO_BOOKS = "none";
 /** Whether a record is active, in words, as a status label. */
 const Standing = ({ active }: { active: boolean }) => <StatusBadge tone={active ? "done" : "neutral"}>{active ? "Active" : "Inactive"}</StatusBadge>;
 
-/** The roster with no books: every family, a search, and adding a family. */
-export async function FamiliesByHand({ ctx, typed }: { ctx: StaffCtx; typed: string }) {
+const HERE = "/staff/roster", NOUN = { one: "family", many: "families" };
+
+/** The roster with no books: the active families, the inactive ones or all, a search, and adding a family. */
+export async function FamiliesByHand({ ctx, typed, show }: { ctx: StaffCtx; typed: string; show: Standing }) {
   const q = typed.toLowerCase();
   const families = await listFamilies();
-  const rows = families.filter((f) => !q || f.name.toLowerCase().includes(q)); // a plain substring: nothing typed is a pattern
+  const { rows, others } = inView(families.filter((f) => !q || f.name.toLowerCase().includes(q)), show); // a plain substring: nothing typed is a pattern
   const mayAdd = can(ctx.effective, "Roster.Family.ReadWrite");
   const columns: Column<FamilyRow>[] = [
     { key: "name", header: "Family", rowHeader: true, sorted: "ascending", cell: (r) => <a href={familyPage(r.id)}>{r.name}</a> },
@@ -41,14 +46,15 @@ export async function FamiliesByHand({ ctx, typed }: { ctx: StaffCtx; typed: str
     { key: "guardians", header: "Guardians", numeric: true, cell: (r) => r.guardians },
     { key: "status", header: "Status", cell: (r) => <Standing active={r.active} /> },
   ];
-  const active = families.filter((f) => f.active).length;
   return (
     <main className="wrap single">
       <PageHeader title="Roster"
         actions={rows.some((r) => r.active) ? <DownloadListButton href="/staff/roster/download" find={typed} /> : undefined} />
-      <Card title="Families" titleId="roster-list-h" description={families.length ? `${active} active ${active === 1 ? "family" : "families"}, ${families.length - active} inactive` : undefined}>
+      <Card title="Families" titleId="roster-list-h">
+        {families.length > 0 && <StandingChoice here={HERE} show={show} typed={typed} />}
         {families.length > 0 && (
           <form method="get" role="search">
+            {show !== "active" && <input type="hidden" name="show" value={show} />}
             <Toolbar label="Search the roster">
               <TextInput id="roster-q" label="Find a family" name="q" type="search" defaultValue={typed} autoComplete="off" />
               <Button type="submit" variant="outlined">Find</Button>
@@ -56,9 +62,11 @@ export async function FamiliesByHand({ ctx, typed }: { ctx: StaffCtx; typed: str
           </form>
         )}
         {families.length === 0 ? <EmptyState title="No families yet." />
-          : rows.length === 0 ? <Notice tone="info">No family matches &quot;{typed}&quot;.</Notice>
-          : <DataTable caption={typed ? <>{rows.length} {rows.length === 1 ? "family" : "families"} matching &quot;{typed}&quot;</> : <>Every family, by name</>}
-              columns={columns} rows={rows} rowKey={(r) => String(r.id)} />}
+          : rows.length > 0 ? <DataTable caption={typed ? <>{countShown(rows.length, show, NOUN)} matching &quot;{typed}&quot;</> : `${countShown(rows.length, show, NOUN)}, by name`}
+              columns={columns} rows={rows} rowKey={(r) => String(r.id)} />
+          : !typed ? <EmptyState title={`No ${show} families.`} />
+          : others === 0 && <Notice tone="info">No family matches &quot;{typed}&quot;.</Notice>}
+        <MatchesElsewhere here={HERE} show={show} typed={typed} others={others} noun={NOUN} />
       </Card>
       {mayAdd && (
         <Card title="Add a family" titleId="create-h" description="Next, add its students and guardians."
@@ -71,12 +79,12 @@ export async function FamiliesByHand({ ctx, typed }: { ctx: StaffCtx; typed: str
 }
 
 /**
- * One student's changes, on their row (the owner's rule: a row's main action sits on the row): a Drawer with Rename,
+ * One student's changes, opened from their row's menu (`menuId`): a Drawer with Rename,
  * Move to another family and Make inactive. Only for an active student of an active family, to staff who may change families.
  */
-function StudentChanges({ id, name, families }: { id: string; name: string; families: { id: string; name: string }[] }) {
+function StudentChanges({ menuId, id, name, families }: { menuId: string; id: string; name: string; families: { id: string; name: string }[] }) {
   return (
-    <Drawer param="change-student-here" value={id} label={`Change ${name}`} size="sm">
+    <Drawer param="change-student-here" value={id} trigger={false} returnFocusId={menuId} label={`Change ${name}`}>
       <NameForm field="New name" label="Rename" pendingLabel="Renaming…" initial={name} act={renameHereAction.bind(null, NO_BOOKS, "student", id)} />
       {families.length > 0 && <>
         <h3>Move to another family</h3>
@@ -115,11 +123,9 @@ export async function FamilyByHand({ ctx, familyId }: { ctx: StaffCtx; familyId:
               { key: "name", header: "Student", rowHeader: true, cell: (s) => s.name },
               { key: "groups", header: "Groups", cell: groups.names },
               { key: "status", header: "Status", cell: (s) => <Standing active={s.active} /> },
-              ...(changes || choosing ? [{ key: "change", header: "Change", quiet: true, cell: (s: (typeof rows)[number]) => <div className="row-actions student-actions">
-                {groups.choose(s)}
-                {!changes ? null : s.active ? <StudentChanges id={s.id} name={s.name} families={moveTo} />
-                  : <ActivateStudentButton name={s.name} opens={returning?.student ?? null} act={activateStudentAction.bind(null, NO_BOOKS, s.id)} />}
-              </div> }] : []),
+              ...(changes || choosing ? [{ key: "change", header: "Change", quiet: true, cell: (s: (typeof rows)[number]) => (!changes ? groups.choose(s)
+                : <StudentMenu student={s} groups={groups} choosing={choosing} change={(menuId) => <StudentChanges menuId={menuId} id={s.id} name={s.name} families={moveTo} />}
+                    back={active.length < fam.students.length} activate={s.active ? null : { opens: returning?.student ?? null, act: activateStudentAction.bind(null, NO_BOOKS, s.id) }} />) }] : []),
             ]} />}
       </Card>
       {changes && <PortalChanges byHand familyId={String(familyId)} name={fam.name} noun="family" unlinked addStudents students={[]} rosterTag={NO_BOOKS} />}

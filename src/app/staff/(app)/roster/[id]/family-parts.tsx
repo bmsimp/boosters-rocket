@@ -27,7 +27,7 @@ export function SignIns({ familyId, signins, links, changes, addable, inQuickBoo
     { key: "words", header: "Sign-in", cell: (s) => <StatusBadge tone={accessTone(s.kind, s.wayIn)}>{s.words}</StatusBadge> },
     // Where QuickBooks stands for the guardian's own Parent customer (stage 3's slice 9h), in words.
     ...(inQuickBooks ? [{ key: "quickbooks", header: "In QuickBooks", cell: (s: FamilySignin) => inQuickBooks.get(s.guardianId) ?? "Nothing in QuickBooks for this membership." }] : []),
-    ...(changes ? [{ key: "change", header: "Change", quiet: true, cell: (s: FamilySignin) => <GuardianChange name={s.name} removeLabel={`Remove ${s.name} from this family`} guardianId={s.guardianId} open={s.open} reinstatable={s.reinstatable} /> }] : []),
+    ...(changes ? [{ key: "change", header: "Change", quiet: true, cell: (s: FamilySignin) => <GuardianChange label="Change this guardian" name={s.name} removeLabel={`Remove ${s.name} from this family`} guardianId={s.guardianId} open={s.open} reinstatable={s.reinstatable} /> }] : []),
   ];
   return (
     <Card title="Portal sign-ins" titleId="entry-signins-h">

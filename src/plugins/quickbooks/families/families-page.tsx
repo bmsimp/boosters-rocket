@@ -4,15 +4,19 @@ import { loadRosterPage, rosterFamilies } from "@/plugins/quickbooks/books/queri
 import { connectedToAnotherCompany, linksOfCustomers } from "@/plugins/quickbooks/links/links";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { rosterCounts } from "@/app/staff/(app)/settings/quickbooks/roster-counts";
-import { Button, Card, DataTable, LinkButton, Notice, PageHeader, StatusBadge, TextInput, Toolbar, type Column, type Tone } from "@/app/components/ui";
+import { Button, Card, DataTable, EmptyState, LinkButton, Notice, PageHeader, StatusBadge, TextInput, Toolbar, type Column, type Tone } from "@/app/components/ui";
 import { DisconnectedNotice, Freshness } from "@/plugins/quickbooks/families/freshness";
 import { CreateBox } from "@/plugins/quickbooks/families/changes";
 import { DownloadListButton } from "@/app/staff/(app)/download-list-button";
 import { familyPage } from "@/app/staff/(app)/family-pages";
+import { countShown, inView, type Standing } from "@/app/staff/(app)/standing";
+import { MatchesElsewhere, StandingChoice } from "@/app/staff/(app)/standing-choice";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { familiesBeingMade } from "@/plugins/quickbooks/writes/writes";
 import { endedLinksHeld } from "@/plugins/quickbooks/links/ended-links";
 
+
+const HERE = "/staff/roster";
 
 /**
  * `status`: the customer's own standing in QuickBooks; null for a family the roster lists no customer for. `linked`:
@@ -32,7 +36,7 @@ const linkTone = (r: Row): Tone => (r.status !== null ? (r.status ? "done" : "ne
  * The Families list while QuickBooks is on (the slot `staff.familyPages`, slice P7 moved it here from its page,
  * src/app/staff/(app)/roster/page.tsx, which guards it): the portal's families with what QuickBooks holds for each.
  */
-export async function quickbooksFamiliesPage({ ctx, typed }: { ctx: StaffCtx; typed: string }) {
+export async function quickbooksFamiliesPage({ ctx, typed, show }: { ctx: StaffCtx; typed: string; show: Standing }) {
   const q = typed.toLowerCase();
   // The tag first: the roster the page then shows is that company's or a later one, never an earlier one.
   const rosterTag = await currentRosterTag();
@@ -53,7 +57,9 @@ export async function quickbooksFamiliesPage({ ctx, typed }: { ctx: StaffCtx; ty
   const making = families.some((f) => !f.linked) ? await familiesBeingMade() : new Set<string>();
   // Those with no link unlinked from a customer the books still hold (slice M3b2): one read for them all, none when there are none.
   const held = (await endedLinksHeld({ families: families.filter((f) => !f.linked).map((f) => f.id) })).families;
-  const rows: Row[] = families.filter((f) => matches(f.name)).map((f) => ({ id: f.id, name: f.name,
+  // The portal's own record says active or inactive: a family active here and inactive in the books stays under Active.
+  const { rows, others } = inView(families.filter((f) => matches(f.name)), show);
+  const listed: Row[] = rows.map((f) => ({ id: f.id, name: f.name,
     students: roster?.kind === "flat" ? null : f.students.filter((s) => s.active || s.customer).length, parents: roster?.kind === "flat" ? null : f.parents.length, status: f.customer?.active ?? null,
     linked: f.linked, active: f.active, making: making.has(String(f.id)), held: held.has(f.id) }));
   // Needs attention names QuickBooks' customers: each family's (or member's) is linked to its page through the family
@@ -66,7 +72,7 @@ export async function quickbooksFamiliesPage({ ctx, typed }: { ctx: StaffCtx; ty
   // records don't hold.
   const listedInCache = !roster ? 0 : roster.kind === "flat" ? roster.members.length : roster.families.length;
   const noun = roster?.kind === "flat" ? "member" : "family";
-  const nouns = roster?.kind === "flat" ? "members" : "families";
+  const nouns = roster?.kind === "flat" ? "members" : "families", both = { one: noun, many: nouns };
   const columns: Column<Row>[] = [
     { key: "name", header: roster?.kind === "flat" ? "Member" : "Family", rowHeader: true, sorted: "ascending", cell: (r) => <a href={familyPage(r.id)}>{r.name}</a> },
     ...(roster?.kind === "flat" ? [] : [
@@ -91,19 +97,22 @@ export async function quickbooksFamiliesPage({ ctx, typed }: { ctx: StaffCtx; ty
 
       {roster && <DisconnectedNotice page={page} admin={admin} />}
       {roster && (
-        <Card title={roster.kind === "flat" ? "Members" : "Families"} titleId="roster-list-h" description={rosterCounts(roster)}>
+        <Card title={roster.kind === "flat" ? "Members" : "Families"} titleId="roster-list-h" description={<>In QuickBooks: {rosterCounts(roster)}</>}>
+          <StandingChoice here={HERE} show={show} typed={typed} />
           <form method="get" role="search">
+            {show !== "active" && <input type="hidden" name="show" value={show} />}
             <Toolbar label="Search the roster">
               <TextInput id="roster-q" label={`Find a ${noun}`} name="q" type="search" defaultValue={typed} autoComplete="off" />
               <Button type="submit" variant="outlined">Find</Button>
             </Toolbar>
           </form>
-          {rows.length === 0
-            ? <Notice tone="info">{typed ? <>No {noun} matches &quot;{typed}&quot;.</>
+          {rows.length > 0 ? <DataTable caption={typed ? <>{countShown(rows.length, show, both)} matching &quot;{typed}&quot;</> : `${countShown(rows.length, show, both)}, by name`}
+                columns={columns} rows={listed} rowKey={(r) => String(r.id)} />
+            : !typed && families.length > 0 ? <EmptyState title={`No ${show} ${nouns}.`} />
+            : others === 0 && <Notice tone="info">{typed ? <>No {noun} matches &quot;{typed}&quot;.</>
                 : listedInCache > 0 ? <>QuickBooks lists {nouns}, but none is one of the portal&apos;s own. Reading QuickBooks doesn&apos;t bring customers into the portal.</>
-                : roster.kind === "flat" ? "QuickBooks lists no customers of the member types." : "QuickBooks lists no customers of the family type."}</Notice>
-            : <DataTable caption={typed ? <>{rows.length} {rows.length === 1 ? noun : nouns} matching &quot;{typed}&quot;</> : <>Every {noun} on the roster, by name</>}
-                columns={columns} rows={rows} rowKey={(r) => String(r.id)} />}
+                : roster.kind === "flat" ? "QuickBooks lists no customers of the member types." : "QuickBooks lists no customers of the family type."}</Notice>}
+          <MatchesElsewhere here={HERE} show={show} typed={typed} others={others} noun={both} />
         </Card>
       )}
 

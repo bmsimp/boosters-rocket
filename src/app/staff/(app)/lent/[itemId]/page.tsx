@@ -7,11 +7,11 @@ import { itemForStaff, type PieceRow } from "@/lib/lent/items";
 import { OWNER_WORDS, SORT_WORDS, countsWords, itemStillLentWords, piecesWords } from "@/lib/lent/rules";
 import { partInUse } from "@/lib/settings/parts";
 import { PageAnswer } from "@/app/components/page-answer";
-import { BulkResults, BulkSelect, Card, DataTable, Drawer, EmptyState, KeyValue, Notice, PageHeader } from "@/app/components/ui";
+import { BulkResults, BulkSelect, CalendarDate, Card, DataTable, Drawer, EmptyState, KeyValue, Notice, PageHeader, ShowMenu } from "@/app/components/ui";
 import { addPiecesAction, changeBackByAction, changeItemAction, removeItemAction, retireItemAction, takeBackManyAction } from "../actions";
 import { AddPiecesForm, ItemForm, Remove, Retire } from "../lent-forms";
 import { LentPresses } from "../lent-presses";
-import { BackBy, WhereItIs } from "../where-it-is";
+import { LateOrNot, WhereItIs } from "../where-it-is";
 
 export const metadata = { title: "Lent item" };
 export const dynamic = "force-dynamic";
@@ -24,17 +24,6 @@ const SHOW: Record<Show, { label: string; none: string; keeps: (p: PieceRow) => 
   late: { label: "Late", none: "Nothing is late.", keeps: (p) => p.lentTo?.late === true },
   ready: { label: "Ready to lend", none: "Nothing is ready to lend.", keeps: (p) => p.lentTo === null && p.state === "ready" },
 };
-
-/** Which pieces are shown: links in a connected group, so Back and a shared address both work. */
-function ShowChoice({ here, show }: { here: string; show: Show }) {
-  return (
-    <nav className="connected" aria-label="Show">
-      <div className="connected-options">
-        {SHOWS.map((s) => <Link key={s} className="connected-option" href={s === "all" ? here : `${here}?show=${s}`} aria-current={s === show ? "page" : undefined}>{SHOW[s].label}</Link>)}
-      </div>
-    </nav>
-  );
-}
 
 /**
  * One lent item (docs/superpowers/specs/2026-12-22-lent-items-design.md, section 2): its pieces by number, each with
@@ -68,7 +57,8 @@ export default async function LentItemPage({ params, searchParams }: { params: P
         { key: "number", header: "Number", rowHeader: true, sorted: "ascending", cell: (p) => <Link href={`/staff/lent/pieces/${p.id}`}>{p.number}</Link> },
         ...(shown.some((p) => p.size !== null) ? [{ key: "size", header: "Size", cell: (p: PieceRow) => p.size }] : []),
         { key: "where", header: "Where it is", cell: (p) => <WhereItIs piece={p} /> },
-        ...(shown.some((p) => p.lentTo?.backBy) ? [{ key: "back", header: "Back by", cell: (p: PieceRow) => p.lentTo && <BackBy backBy={p.lentTo.backBy} late={p.lentTo.late} /> }] : []),
+        ...(shown.some((p) => p.lentTo?.backBy) ? [{ key: "back", header: "Back by", cell: (p: PieceRow) => p.lentTo?.backBy && <CalendarDate iso={p.lentTo.backBy} /> }] : []),
+        ...(shown.some((p) => p.lentTo?.late) ? [{ key: "late", header: "Status", cell: (p: PieceRow) => p.lentTo && <LateOrNot backBy={p.lentTo.backBy} late={p.lentTo.late} /> }] : []),
       ]} />
   );
   return (
@@ -77,7 +67,7 @@ export default async function LentItemPage({ params, searchParams }: { params: P
         lede={item.active ? countsWords(item.counts) : `Retired. ${countsWords(item.counts, "No pieces.")}`} actions={add} />}>
         {!mayChange && <Notice tone="info" live="none">Only staff who may keep the lent items can change them.</Notice>}
         <Card title="Pieces" titleId="pieces-h">
-          {pieces.length > 0 && <ShowChoice here={here} show={show} />}
+          {pieces.length > 0 && <ShowMenu current={show} options={SHOWS.map((s) => ({ key: s, label: SHOW[s].label, href: s === "all" ? here : `${here}?show=${s}`, count: pieces.filter(SHOW[s].keeps).length }))} />}
           {shown.length === 0 ? <EmptyState title={pieces.length > 0 ? SHOW[show].none : item.active ? SHOW.all.none : "No pieces."} /> : pick ? (
             <BulkSelect pageIds={lent.map((l) => l.id)} noun={{ one: "piece", many: "pieces" }}
               actions={<LentPresses rows={lent} takeBack={takeBackManyAction} changeDate={changeBackByAction} />}>{table}</BulkSelect>

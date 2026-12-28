@@ -104,7 +104,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
                 return <>{said}{mayCompare ? <span className="when"><LinkButton variant="outlined" size="sm" href={`/staff/reconciliation?compare=${item}#writes-h`}>Compare the two<span className="visually-hidden"> for {f.familyName}</span></LinkButton></span>
                   : <span className="when">Someone who may see the Reconciliation page can compare the two there.</span>}</>;
               } }] : []),
-              ...(changesGuardians ? [{ key: "change", header: "Change", quiet: true, cell: (f: PersonFamily) => <GuardianChange name={f.familyName} removeLabel={`Remove them from ${f.familyName}`} guardianId={f.guardianId} open={f.open} reinstatable={f.reinstatable} /> }] : []),
+              ...(changesGuardians ? [{ key: "change", header: "Change", quiet: true, cell: (f: PersonFamily) => <GuardianChange label="Change this family link" name={f.familyName} removeLabel={`Remove them from ${f.familyName}`} guardianId={f.guardianId} open={f.open} reinstatable={f.reinstatable} /> }] : []),
             ]} />
         )}
         {books && whose === "person" && <p className="hint">A new name is sent to their Parent {books.customer} in each family. Removing them makes it inactive only if it has no balance.</p>}
