@@ -74,7 +74,7 @@ const removeCredit = (id: string) => db.update(volunteerCredit).set({ removedAt:
 describe("Delete this season", () => {
   it("deletes an empty season, and Seasons then says so", async () => {
     const s = await seedSeason({ name: "Mistake", current: false, steps: [] });
-    expect(textOf(await renderPage(SeasonSetupPage, { params: { id: s.seasonId } }))).toContain("Nothing is recorded in this season yet, so it can be deleted. Delete this season");
+    expect(textOf(await renderPage(SeasonSetupPage, { params: { id: s.seasonId } }))).toMatch(/Delete this season Delete this season/);
     expect(await deleteSeasonAction(s.seasonId)).toEqual({ ok: true, message: "Mistake is deleted." });
     expect(await db.select().from(season)).toEqual([]);
     expect(revalidatedPaths()).toEqual([]); // the page it was pressed on is gone: the browser goes on to Seasons

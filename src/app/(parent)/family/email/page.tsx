@@ -32,7 +32,7 @@ export default async function FamilyEmailPage() {
   return (
     <main className="wrap single family-page">
       <PageHeader title="Change your sign-in email" back={{ href: "/family", label: "Back to Family" }} lede={me.canChangeEmail
-        ? <>You sign in with {ctx.email} now. A new address becomes your sign-in and updates the club&apos;s records too.</> : undefined} />
+        ? <>You sign in with {ctx.email} now. The new address goes in the club&apos;s records too.</> : undefined} />
       {me.canChangeEmail ? (
         <Card title="Your new email" titleId="new-h">
           {!me.hasPassword ? (

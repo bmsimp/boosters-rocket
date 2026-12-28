@@ -25,12 +25,12 @@ const n = (count: number, one: string, many: string) => `${count} ${count === 1 
  */
 function strictConfirm(neither: number, signinOn: boolean): string {
   if (!signinOn) {
-    if (neither === 0) return "Parent sign-ins are off, so this signs nobody out, and every guardian who could sign in has a passkey or an authenticator app.";
-    return "Parent sign-ins are off, so this signs nobody out. Once they're on, a guardian with neither a passkey nor an authenticator app adds one after their password.";
+    const nobody = "This signs nobody out, as parent sign-ins are off.";
+    return neither === 0 ? nobody : `${nobody} Once they're on, guardians without a passkey or an authenticator app add one when they sign in.`;
   }
-  if (neither === 0) return "This signs nobody out: every guardian who can sign in has a passkey or an authenticator app.";
+  if (neither === 0) return "This signs nobody out. Everyone who can sign in has a passkey or an authenticator app.";
   const who = neither === 1 ? "the 1 guardian" : `the ${neither} guardians`;
-  return `This signs out ${who} with neither a passkey nor an authenticator app. They add one after their password next time; if they've forgotten it, reset their sign-in from their page on Parents.`;
+  return `This signs out ${who} with no passkey or authenticator app. They add one the next time they sign in. If they've forgotten their password, reset their sign-in from their page on Parents.`;
 }
 
 /** The counts step 3 shows: who can sign in (with sign-ins off, who could once they are on), and with what second step of their own. */
@@ -77,7 +77,7 @@ export default async function ParentSetupPage({ searchParams }: { searchParams: 
             <Notice tone="warning">Not yet:<ul className="notice-list">{missing.map((m) => <li key={m}>{m}</li>)}</ul></Notice>
           ) : (
             <>
-              <p>Switching on lets {n(counts.people, "person", "people")} sign in, to {n(counts.families, "family", "families")}: the guardians the portal holds for each family. No email is sent: welcome emails are step 2.</p>
+              <p>Lets {n(counts.people, "person", "people")} sign in, in {n(counts.families, "family", "families")}. No email is sent.</p>
               <SwitchButton label="Switch parent sign-ins on" pendingLabel="Switching on…" act={setSigninsAction.bind(null, true)} />
             </>
           )}
@@ -90,9 +90,9 @@ export default async function ParentSetupPage({ searchParams }: { searchParams: 
           <Notice tone="info">{settings.welcome
             ? "Welcome emails are on. Everyone who could sign in when they were switched on is emailed once, and so is a guardian staff add or reinstate later, once they can sign in. Nobody else is emailed later by themselves: a family that gets its first active student, or becomes active again, sends no welcome to the guardians it had."
             : "Welcome emails are off. Nobody is emailed."}</Notice>
-          {!settings.welcome && <p><b>{n(counts.welcomeNow, "person", "people")} would be emailed now.</b> Someone who can only sign in later isn&apos;t emailed by themselves, but a guardian staff add or reinstate while welcome emails are on is emailed once they can sign in. They go out a few each minute.</p>}
+          {!settings.welcome && <p>{n(counts.welcomeNow, "person", "people")} would be emailed now, a few each minute.</p>}
           <h3>The email</h3>
-          <p>{`The welcome carries a link the person uses to choose their password, made for them when it is sent. It works once, for ${lifeWords(LINK_LIFE_MS.setup)}; after that, ${settings.level === "strict" ? "staff send the welcome again from the person's page on Parents" : "they can ask for a new one from “Set up or reset my password” on the sign-in page, or staff can send the welcome again from the person's page on Parents"}. Someone who has a password already is sent it with no link, saying to sign in with their password.`}</p>
+          <p>The link in it works once, for {lifeWords(LINK_LIFE_MS.setup)}.</p>
           <p>Subject: {sample.subject}</p>
           <pre className="email-sample">{sample.text}</pre>
           {settings.welcome ? <SwitchButton quiet label="Switch welcome emails off" pendingLabel="Switching off…" act={setWelcomeAction.bind(null, false)} />
@@ -108,7 +108,7 @@ export default async function ParentSetupPage({ searchParams }: { searchParams: 
           {level === "strict" && <Notice tone="info">The club is at Strict: a password and a passkey or an authenticator app, every time. An emailed code never signs anyone in.</Notice>}
           {level === null && <Notice tone="warning">{LEVEL_UNREADABLE}</Notice>}
           <FactorDetails c={factors} signinOn={settings.signin} />
-          {level === "standard" && <p>Strict asks every guardian for a passkey or an authenticator app each time they sign in, and an emailed code never signs anyone in. Switch once most guardians have one.</p>}
+          {level === "standard" && <p>Switch once most guardians have a passkey or an authenticator app.</p>}
           {level !== "strict" && <p>{strictConfirm(factors.neither, settings.signin)}</p>}
           <div className="row-actions">
             {level !== "strict" && (

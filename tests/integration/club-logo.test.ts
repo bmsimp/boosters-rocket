@@ -247,9 +247,9 @@ describe("the club's logo", () => {
     const none = textOf(await renderPage(ClubSettingsPage));
     expect(none).toContain("Logo None, so the short name shows");
     expect(none).toContain("#5b2a86 , which sets the color of buttons, links and tabs");
-    expect(none).toContain("Set. Configure to change the club's name, logo, color, treasurer email or time zone.");
+    expect(none).not.toMatch(/Not set yet|isn't valid/);
     const blank = textOf(await renderPage(ClubEditPage));
-    for (const words of ["Short name (up to 4 letters, shown until you add a logo)", "The buttons and tabs this color gives. Whatever color you pick", "Club logo", "A PNG or JPEG. A square one fills the app icon best.", "Behind the logo", "White", "The club's color", "Save the logo"]) expect(blank).toContain(words);
+    for (const words of ["Short name (up to 4 letters, shown until you add a logo)", "The buttons and tabs this color gives.", "Club logo", "A PNG or JPEG. A square one fills the app icon best.", "Behind the logo", "White", "The club's color", "Save the logo"]) expect(blank).toContain(words);
     expect(blank).not.toContain("Remove the logo");
     await upload(PNG);
     expect(await renderPage(ClubSettingsPage)).toContain('alt="Club logo"');

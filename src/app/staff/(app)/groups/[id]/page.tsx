@@ -57,8 +57,8 @@ export default async function GroupPage({ params, searchParams }: { params: Prom
       <GroupNameForm id="rename-group" initial={g.name} label="Save the name" save={renameGroupAction.bind(null, g.id)} />
     </Drawer>
   ) : undefined;
-  const lede = g.active ? `${students}. Their families see this group's events, messages and files.`
-    : <><StatusBadge tone="neutral">Inactive</StatusBadge> {students}. Inactive since <CalendarDate iso={g.inactiveSince ?? ""} />, so it isn&apos;t offered for new events, requirements, messages or files.</>;
+  const lede = g.active ? `${students}.`
+    : <><StatusBadge tone="neutral">Inactive</StatusBadge> {students}. Inactive since <CalendarDate iso={g.inactiveSince ?? ""} />.</>;
   const consequence = inactiveWords(g.upcoming, g.requirements.length);
   const seesRequirements = can(ctx.effective, "Season.Steps.Read");
   const on = g.requirements.length;
@@ -71,7 +71,7 @@ export default async function GroupPage({ params, searchParams }: { params: Prom
       {!mayChange && <Notice tone="info" live="none">Only staff who may keep groups can change them.</Notice>}
       <Card title="In this group" titleId="members-h">
         <PressAnswers>
-          {n === 0 ? <EmptyState title="No students in this group yet.">{mayChange && g.active ? "Find students under Add students, tick them, then add them." : undefined}</EmptyState> : (
+          {n === 0 ? <EmptyState title="No students in this group yet.">{mayChange && g.active ? "Add some below." : undefined}</EmptyState> : (
             <DataTable caption={`Students in ${g.name}, by name`} captionHidden rows={g.members} rowKey={(s) => s.id} columns={[
               { key: "student", header: "Student", rowHeader: true, sorted: "ascending", cell: (s) => s.name },
               { key: "family", header: "Family", cell: (s) => s.familyName },
@@ -91,7 +91,7 @@ export default async function GroupPage({ params, searchParams }: { params: Prom
         </Card>
       )}
       {mayChange && g.active && (
-        <Card title="Add students" titleId="add-h" description="Find students by name, tick them, then press Add.">
+        <Card title="Add students" titleId="add-h">
           {g.othersInAll === 0 ? <EmptyState title="Every active student is in this group." /> : (
             <>
               {g.others.length === 0 ? (

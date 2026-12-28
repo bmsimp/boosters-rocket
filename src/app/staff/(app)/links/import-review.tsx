@@ -19,20 +19,19 @@ export const IMPORT_STEP = `/staff/links?import=1#${IMPORT_H}`;
  */
 export const IMPORT_WORDS = {
   offer: "Propose families from the books",
-  offerLead: (n: number) => `The portal can propose a family, with students and guardians, for ${n === 1 ? "the customer" : `each of the ${n} customers`} here. You look them over before anything is saved. Up to ${IMPORT_MAX} at a time.`,
+  offerLead: (n: number) => `Make families, students and guardians from the ${n === 1 ? "customer" : `${n} customers`} here. You look them over first.`,
   offerNeeds: "Someone who may change families can propose families here, since it gives guardians a sign-in.",
   heading: "Propose families from the books",
   needs: "This needs the permission to change families too, since it gives guardians a sign-in.",
   nothing: "No family is proposed now: every customer listed here is one this page links to a family the portal has, or none is listed.",
   intro: (welcomes: boolean) => [
-    "This is what the portal would make from the books. Look it over, untick any family you don't want made now, then press the button at the end.",
+    "Untick any family you don't want made now.",
     welcomes
       ? "Welcome emails are on, so everyone added who hasn't been welcomed gets one, a few at a time."
       : "Welcome emails are off, so nobody is mailed now: each person added who has never been welcomed is welcomed, with a link to set up their sign-in, once an Admin switches welcome emails on.",
-    "A family you untick stays in the list of records with no family, to make later, here or with “Create a family”.",
   ],
   /** The rest of the intro, in a hint under it. */
-  introMore: "Nothing is sent to the books, and families, students and people the portal has already are never changed. Each family and student is made linked to its customer, and each guardian is added as on a family's page.",
+  introMore: "Nothing is sent to the books, and families already here aren't changed.",
   aimed: (n: number) => `${plural(n, "customer listed here isn't", "customers listed here aren't")} proposed, as this page suggests ${n === 1 ? "it" : "each"} for, or lists ${n === 1 ? "it" : "each"} as a possible customer of, a family the portal has: ${n === 1 ? "it is" : "they are"} linked on this page instead.`,
   pastCap: (n: number) => `${plural(n, "more customer isn't", "more customers aren't")} proposed yet, as up to ${IMPORT_MAX} are proposed at a time: ${n === 1 ? "it is" : "they are"} proposed here once these are made.`,
   legend: "Families to make",

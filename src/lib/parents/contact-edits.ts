@@ -26,9 +26,8 @@ import { parentActor } from "./sessions";
 export const CONTACT_COPY = {
   // With no books kept in the portal, a save says only that (stage 5's slice P4); the two after it are QuickBooks' words
   // for a change it sends on, its slot `parent.contactSaved`.
-  savedHere: "Saved.",
-  saved: "Saved. These are your details now.",
-  savedFamily: "Saved. These are your family's details now, for every parent in your family.",
+  saved: "Saved.",
+  savedFamily: "Saved for every parent in your family.",
   nothingChanged: "Those are the details you already have here, so there was nothing to change.",
   changed: "Your details changed while you were editing, so nothing was saved. Here they are now. Please make your change again.",
   tooMany: "You've saved your details a few times in the last hour. Please wait a little while before trying again.",
@@ -208,7 +207,7 @@ export async function saveMyContact(ctx: ParentCtx, input: unknown): Promise<Sav
     case "unchanged": return { ok: true, message: CONTACT_COPY.nothingChanged, current: r.current };
     case "saved": {
       const words = (await accountingOn())?.slots["parent.contactSaved"];
-      return { ok: true, message: words ? await words(ctx.familyId, shown.whose) : CONTACT_COPY.savedHere, current: r.current };
+      return { ok: true, message: words ? await words(ctx.familyId, shown.whose) : CONTACT_COPY.saved, current: r.current };
     }
   }
 }

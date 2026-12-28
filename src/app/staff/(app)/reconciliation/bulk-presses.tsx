@@ -14,8 +14,7 @@ export function TryAgainBulk({ rows, act }: { rows: QueuePick[]; act: (ids: stri
   return (
     <BulkAction rows={shown} cap={PRESS_MAX}
       label={(n) => (n === 1 ? "Try 1 change again" : `Try ${n} changes again`)}
-      confirmLabel={(n) => (n === 1 ? "Try 1 change again" : `Try ${n} changes again`)} busyLabel="Asking…" done="Tried again within a minute"
-      description="Each is tried again at the worker's next wake, within a minute." act={act} />
+      confirmLabel={(n) => (n === 1 ? "Try 1 change again" : `Try ${n} changes again`)} busyLabel="Asking…" done="Tried again within a minute" act={act} />
   );
 }
 

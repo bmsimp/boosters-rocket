@@ -109,7 +109,7 @@ export default async function DuesPaymentsPage({ searchParams }: { searchParams:
     ...(maySettle && payments.some((r) => r.splits && r.needs !== "refund") ? [{ key: "do", header: "Actions", quiet: true, cell: (r: DuesRow) => (r.splits && r.needs !== "refund" ? <RefundDrawer row={r} label="Change what it was for" /> : null) }] : []),
   ];
   return (
-    <main className="wrap single"><PageAnswer head={<PageHeader title="Dues payments" lede="What families paid online."
+    <main className="wrap single"><PageAnswer head={<PageHeader title="Dues payments"
       actions={payments.length > 0 ? <LinkButton variant="outlined" plain href={`/staff/payments/download${query}`}>Download payments</LinkButton> : undefined} />}>
       {needsALook.length > 0 && <NeedsALook rows={needsALook} maySettle={maySettle} />}
       <Card title={season ? season.name : "Payments"} titleId="payments-h">

@@ -6,7 +6,7 @@ import { currentRosterTag } from "@/lib/seasons/roster-lock";
 import { rosterCounts } from "@/app/staff/(app)/settings/quickbooks/roster-counts";
 import { Button, Card, DataTable, LinkButton, Notice, PageHeader, StatusBadge, TextInput, Toolbar, type Column, type Tone } from "@/app/components/ui";
 import { DisconnectedNotice, Freshness } from "@/plugins/quickbooks/families/freshness";
-import { CreateBox, WhatChanges } from "@/plugins/quickbooks/families/changes";
+import { CreateBox } from "@/plugins/quickbooks/families/changes";
 import { DownloadListButton } from "@/app/staff/(app)/download-list-button";
 import { familyPage } from "@/app/staff/(app)/family-pages";
 import type { AppFamilyId } from "@/lib/families/ids";
@@ -37,7 +37,6 @@ export async function quickbooksFamiliesPage({ ctx, typed }: { ctx: StaffCtx; ty
   // The tag first: the roster the page then shows is that company's or a later one, never an earlier one.
   const rosterTag = await currentRosterTag();
   const page = await loadRosterPage();
-  const canChange = can(ctx.effective, "Roster.Family.ReadWrite") && page.connected;
   // Adding a family is the portal's own (stage 3's slice 9d): offered wherever the list is, connected or not, and made
   // in QuickBooks too only by staff who may link families to accounting while QuickBooks is connected.
   // Not while QuickBooks is connected to another company than the roster's: addFamily() refuses then (WRITE_COPY.noRoster).
@@ -78,7 +77,7 @@ export async function quickbooksFamiliesPage({ ctx, typed }: { ctx: StaffCtx; ty
   ];
   return (
     <main className="wrap single">
-      <PageHeader title="Roster" lede={<>The club&apos;s {roster?.kind === "flat" ? "members" : "families"}, each beside the QuickBooks customer it&apos;s linked to. A change made in QuickBooks doesn&apos;t change them.</>}
+      <PageHeader title="Roster" lede={<>A change made in QuickBooks doesn&apos;t change them.</>}
         actions={rows.some((r) => r.active) ? <DownloadListButton href="/staff/roster/download" find={typed} /> : undefined} />
 
       {!roster && (
@@ -110,7 +109,7 @@ export async function quickbooksFamiliesPage({ ctx, typed }: { ctx: StaffCtx; ty
 
       {roster && page.attention.length > 0 && (
         <Card title={<>Needs attention ({page.attention.length})</>} titleId="roster-attn-h"
-          description={<>Things to tidy up. None of them fixes itself: fix each in QuickBooks, or on the family&apos;s page.</>}>
+          description={<>Fix each in QuickBooks, or on the family&apos;s page.</>}>
           <DataTable caption="What to tidy, for each customer" captionHidden rowKey={(a) => a.key} rows={page.attention.map((a, i) => ({ ...a, key: `${a.rule}-${a.qboId ?? a.name}-${i}` }))}
             columns={[
               { key: "name", header: "Customer", rowHeader: true, cell: (a) => named(a.qboId, a.name) },
@@ -122,7 +121,6 @@ export async function quickbooksFamiliesPage({ ctx, typed }: { ctx: StaffCtx; ty
       {/* Not while the cache names no company (read before the portal recorded it): addFamily() refuses there. */}
       {roster && page.shape && mayAdd && rosterTag !== "none" && <CreateBox shape={page.shape} rosterTag={rosterTag} goes={goes}
         memberTypes={page.shape.kind === "flat" ? page.shape.memberTypeIds.map((t) => ({ qboId: t, name: page.types.find((x) => x.qboId === t)?.name ?? "A member type" })) : []} />}
-      {roster && page.shape && <WhatChanges shape={page.shape} canChange={canChange} />}
 
       <Freshness page={page} admin={admin} />
     </main>

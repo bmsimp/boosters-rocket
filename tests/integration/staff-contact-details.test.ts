@@ -725,7 +725,7 @@ describe("the person's page: the details, and where QuickBooks stands for them (
     await storeShape(NO_PARENT_TYPE);
     asStaff(registrar);
     const html = await page(a.ana.id);
-    expect(html).toContain("so each family has one phone and mailing address, shared by its guardians");
+    expect(html).toContain("Shared by the family. Change them on the family&#x27;s page.");
     expect(html).toContain(`href="/staff/roster/${String(rivera)}"`);
     expect(html).not.toContain("555-0101");
     expect(html).not.toContain("Save details");
@@ -738,7 +738,7 @@ describe("the person's page: the details, and where QuickBooks stands for them (
     asStaff(registrar);
     expect(await pageOutcome(RosterEntryPage, { params: { id: String(rivera) } })).toEqual({ notFound: true });
     const section = detailsSection(await page(a.ana.id));
-    expect(section).toContain("so each family has one phone and mailing address");
+    expect(section).toMatch(/Shared by the family(?:&#x27;s guardians)?\./);
     expect(section).not.toContain(`href="/staff/roster/${String(rivera)}"`);
     expect(section).toContain("Staff can't see or change a family's phone and mailing address right now: family pages are closed until the customer types are set again in Settings, QuickBooks. The parent can still change them on their Family page.");
     // Set again, the link is back and the words gone.
@@ -757,7 +757,7 @@ describe("the person's page: the details, and where QuickBooks stands for them (
     await db.execute(sql`update guardian set status = 'disabled' where id = ${a.row.id}`);
     asStaff(registrar);
     const section = detailsSection(await page(a.ana.id));
-    expect(section).toContain("so each family has one phone and mailing address");
+    expect(section).toMatch(/Shared by the family(?:&#x27;s guardians)?\./);
     expect(section).not.toContain(`href="/staff/roster/${String(rivera)}"`);
   });
 

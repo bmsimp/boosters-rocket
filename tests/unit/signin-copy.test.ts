@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { ACCOUNT_APP_REJECTED, ACCOUNT_BACKUP_REJECTED, ACCOUNT_CANCELLED, ACCOUNT_REFUSED, ACCOUNT_STEP_ENDED, ACCOUNT_STEP_OVER, SIGNIN_LEDE_ACCOUNTS, accountButton,
-  signinFailure, TOO_MANY_TRIES, SIGNIN_NETWORK_FAILED, SIGNIN_LEDE, PASSWORD_REJECTED, CODE_SENT, CODE_REJECTED, CODE_STEP_ENDED, APP_STEP_ENDED,
+import { ACCOUNT_APP_REJECTED, ACCOUNT_BACKUP_REJECTED, ACCOUNT_CANCELLED, ACCOUNT_REFUSED, ACCOUNT_STEP_ENDED, ACCOUNT_STEP_OVER, accountButton,
+  signinFailure, TOO_MANY_TRIES, SIGNIN_NETWORK_FAILED, PASSWORD_REJECTED, CODE_SENT, CODE_REJECTED, CODE_STEP_ENDED, APP_STEP_ENDED,
   PASSKEY_ASKED, PASSKEY_BUTTON, PASSKEY_CANCELLED, PASSKEY_EXPLAINED, PASSKEY_ONLY, PASSKEY_OR_APP, PASSKEY_OR_BACKUP, BACKUP_CODE_LABEL, BACKUP_REJECTED, PASSKEY_REJECTED, PASSKEY_STEP_ENDED, PASSKEY_UNSUPPORTED, passkeyElsewhere,
   PASSKEY_STEP_CANCELLED, PASSKEY_STEP_FAILED, PASSKEY_STEP_REJECTED, PASSKEY_STEP_UNSUPPORTED, passkeyStepElsewhere } from "@/lib/parents/signin-copy";
 
@@ -14,15 +14,7 @@ describe("what the sign-in page says when a request fails", () => {
 });
 
 describe("the sign-in page's words (the sign-in release, slice SI-3b)", () => {
-  it("asks for the email and password, and says a new device asks one more thing, never which", () => {
-    expect(SIGNIN_LEDE).toMatch(/email and password/);
-    expect(SIGNIN_LEDE).toMatch(/On a new device, we'll ask for one more thing to be sure it's you\./);
-    // Said before anyone is known: true for a guardian with an authenticator app or a passkey too (slice SI-7a), so it
-    // never says what the step is.
-    expect(SIGNIN_LEDE).not.toMatch(/code|authenticator|passkey/i);
-  });
-  it("with Google or Microsoft on, says an account works too and only that the portal may ask one more thing", () => {
-    expect(SIGNIN_LEDE_ACCOUNTS).toBe("Sign in with your email and password, or an account you've connected. On a new device, we may ask for one more thing to be sure it's you.");
+  it("names an account's button by its provider", () => {
     expect(accountButton("Google")).toBe("Sign in with Google");
   });
   it("refuses an account in one sentence that never says whether anyone has it connected, and says a Cancel is no harm", () => {
@@ -58,9 +50,8 @@ describe("the sign-in page's words (the sign-in release, slice SI-3b)", () => {
     expect(PASSWORD_REJECTED).toBe("That email and password didn't work. Check them and try again. If you haven't set up a password yet, or you've forgotten it, you can set up or reset it.");
     for (const tell of [/blocked/i, /not on file/i, /no account/i, /isn't (?:a|in)/i, /club doesn't/i]) expect(PASSWORD_REJECTED).not.toMatch(tell);
   });
-  it("asks for the code on this device without saying whether the mail went, and refuses a code in words that lead back to the start", () => {
+  it("asks for the code without saying whether the mail went, and refuses a code in words that lead back to the start", () => {
     expect(CODE_SENT).toMatch(/6-digit code/);
-    expect(CODE_SENT).toMatch(/this device/);
     expect(CODE_SENT).not.toMatch(/If this email belongs/);
     expect(CODE_REJECTED).toMatch(/start again with your email and password/);
   });

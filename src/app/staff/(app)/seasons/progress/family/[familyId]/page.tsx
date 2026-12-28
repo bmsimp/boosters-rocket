@@ -70,7 +70,7 @@ export default async function FamilyProgressPage({ params, searchParams }: {
   return (
     <main className="wrap single season-page">
       <PageHeader title={family.name} back={{ href: `/staff/seasons/progress?season=${season.id}`, label: `Back to ${season.name}` }}
-        lede={<>Where this family stands in {season.name}{season.isCurrent ? ", the current season" : ", which parents don't see"}. Open a requirement to tick it off, answer it or waive it.</>} />
+        lede={<>{season.name}{season.isCurrent ? ", the current season" : ", which parents don't see"}.</>} />
 
       {steps.length === 0 && <Notice tone="info" live="none">This season has no steps yet.</Notice>}
 

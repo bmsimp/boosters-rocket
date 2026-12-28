@@ -26,7 +26,7 @@ export function ClubStep({ initial, timeZones, saved, error }: { initial: ClubVa
   return (
     <>
       <h2 className="page-title">Step 1: Your club</h2>
-      <p className="lede">The club&apos;s name and color are on every page, in every email and on the app parents put on their phones. You can change them later under Settings.</p>
+      <p className="lede">You can change these later under Settings.</p>
       {error === "club_first" && <Notice tone="problem">Give the club its name and color first.</Notice>}
       <section className="box" aria-labelledby="club-h"><h2 id="club-h">Name, color and time zone</h2>
         <ClubForm initial={initial} timeZones={timeZones} save={saveSetupClubAction} submit="Save" />
@@ -73,9 +73,8 @@ export function PortalStaffStep({ n, appUrl, byKey, only }: { n: number; appUrl:
   return (
     <>
       <h2 className="page-title">Step {n}: Staff sign-in</h2>
-      <p className="lede">How your board and directors will sign in.</p>
       <section className="box" aria-labelledby="portal-h"><h2 id="portal-h">Portal sign-in</h2>
-        <p>Each person uses a passkey, or a password and an authenticator app. There&apos;s nothing to set up here.</p>
+        <p>Each person uses a passkey, or a password and an authenticator app.</p>
         <form action={goToStepAction.bind(null, "mail")} className="box-foot"><button className="btn">Next: outgoing mail</button></form>
       </section>
       <section className="box" aria-labelledby="outside-h"><h2 id="outside-h">Microsoft or Google</h2>
@@ -103,7 +102,7 @@ export function StaffStep({ n, appUrl, byKey, error }: { n: number; appUrl: stri
   return (
     <>
       <h2 className="page-title">Step {n}: Staff sign-in</h2>
-      <p className="lede">Board members and directors sign in with Microsoft, Google, or both. Set up at least one.</p>
+      <p className="lede">Set up at least one.</p>
       {error === "staff_first" && <Notice tone="problem">Save at least one staff sign-in first.</Notice>}
       <ProviderBox of="microsoft" appUrl={appUrl} byKey={byKey} />
       <ProviderBox of="google" appUrl={appUrl} byKey={byKey} />
@@ -120,7 +119,7 @@ export function MailStep({ n, summary, error, next }: { n: number; summary: Mail
   return (
     <>
       <h2 className="page-title">Step {n}: Outgoing mail</h2>
-      <p className="lede">Parents sign in with a password, which they choose from a link the portal emails them, and on a new device the portal emails them a code too, so the portal has to be able to send mail first. Use Microsoft 365 if the club has it; otherwise use your mail provider&apos;s SMTP settings.</p>
+      <p className="lede">Parents can&apos;t sign in until the portal can send mail. Use Microsoft 365 if the club has it; otherwise use your mail provider&apos;s SMTP settings.</p>
       {error === "mail_first" && <Notice tone="problem">Save the mail settings and send a test email before going on.</Notice>}
       <MailGuide summary={summary} save={saveSetupMailAction} test={sendSetupTestMailAction} />
       <div className="stack">
@@ -145,7 +144,7 @@ export function BooksStep({ n, offered, books, byHand, error }: { n: number; off
   return (
     <>
       <h2 className="page-title">Step {n}: Your books</h2>
-      <p className="lede">If the club keeps its books in an accounting system, families can see what they owe and pay from the portal. You can change this later under Settings.</p>
+      <p className="lede">You can change this later under Settings.</p>
       {message && <Notice tone="problem">{message}</Notice>}
       <section className="box" aria-labelledby="books-h"><h2 id="books-h">Where the club keeps its books</h2>
         <BooksForm offered={offered} books={books} payments={byHand ? "byHand" : "none"} save={saveSetupBooksAction} />
@@ -182,7 +181,7 @@ export function AdminStep({ n, adminEmail, adminName, byKey, error, signinFailed
   return (
     <>
       <h2 className="page-title">Step {n}: First Admin</h2>
-      <p className="lede">Enter the name and email of the person who will be Admin, then sign in as them. When that works, setup closes and you&apos;re taken to the staff home.</p>
+      <p className="lede">Enter the Admin&apos;s name and email, then sign in as them. Setup then closes.</p>
       <section className="box" aria-labelledby="a-h"><h2 id="a-h">Admin</h2>
         <FirstAdminForm initialName={adminName ?? ""} initialEmail={adminEmail ?? ""} action={saveFirstAdminAction} />
         {adminEmail && <div className="stack">

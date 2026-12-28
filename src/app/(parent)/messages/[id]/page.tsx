@@ -32,7 +32,7 @@ export default async function MessagePage({ params, searchParams }: { params: Pr
       <PageHeader title={current!.title} back={{ href: "/messages", label: "Back to Messages" }}
         lede={<>{m.forGroups.length > 0 && <>For {groupsWords(m.forGroups.map((name) => ({ name, active: true })))} · </>}{m.forFamily && <>For {m.forFamily} · </>}<PostedBy row={m} />{m.editedAt && <> · Edited <LocalTime iso={m.editedAt.toISOString()} dateOnly /></>}</>} />
       {shown ? (
-        <Card title={`Version ${shown.n}`} titleId="version-h" description={<>Saved <LocalTime iso={shown.savedAt.toISOString()} dateOnly />, before it was edited.</>}
+        <Card title={`Version ${shown.n}`} titleId="version-h" description={<>Saved <LocalTime iso={shown.savedAt.toISOString()} dateOnly />.</>}
           actions={<LinkButton plain variant="outlined" href={`/messages/${id}`}>Read the current version</LinkButton>}>
           <h3 className="message-title">{shown.title}</h3>
           <ParentVersionView version={shown} filesLabel={`Files of version ${shown.n}`} />
@@ -43,7 +43,7 @@ export default async function MessagePage({ params, searchParams }: { params: Pr
         </Card>
       )}
       {earlier.length > 0 && (
-        <Card title="Earlier versions" titleId="earlier-h" description="What this message said before it was edited.">
+        <Card title="Earlier versions" titleId="earlier-h">
           <List>
             {earlier.map((v) => shown?.n === v.n
               ? <ListRow key={v.n} aria-current="page" title={<>Version {v.n} · <LocalTime iso={v.savedAt.toISOString()} dateOnly /> (shown)</>} />

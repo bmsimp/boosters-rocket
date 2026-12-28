@@ -5,8 +5,8 @@ import { ACCOUNT_COPY, withoutPassword } from "@/lib/parents/signin-settings-cop
 /** The words of the spec of 2026-12-21's slice 4 (issue #443): the set-up page's, and a parent's who has no password. */
 describe("the set-up page with Google or Microsoft on", () => {
   it("offers the account, then the password, and says a refusal once, never why", () => {
-    expect([PASSWORD_COPY.setupWaysTitle, PASSWORD_COPY.setupWaysLede, continueWith("Google"), PASSWORD_COPY.orPassword])
-      .toEqual(["Set up your sign-in", "Use an account you already have, or choose a password.", "Continue with Google", "Or choose a password"]);
+    expect([PASSWORD_COPY.setupWaysTitle, continueWith("Google"), PASSWORD_COPY.orPassword])
+      .toEqual(["Set up your sign-in", "Continue with Google", "Or choose a password"]);
     expect(PASSWORD_COPY.accountRefused).toBe("We couldn't connect that account. Try again, or choose a password below.");
     expect(PASSWORD_COPY.accountCancelled).toBe("Nothing was connected. You can try again, or choose a password below.");
     expect(PASSWORD_COPY.accountRefused).not.toMatch(/someone|already|another|blocked/i);

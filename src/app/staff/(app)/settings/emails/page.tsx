@@ -23,7 +23,7 @@ export default async function EmailsPage() {
   const standings = await emailStandings();
   return (
     <main className="wrap single">
-      <SettingsHeader effective={ctx.effective} title="Emails" lede="The words of each email the portal sends. Links, codes and the safety lines are always added by the portal." />
+      <SettingsHeader effective={ctx.effective} title="Emails" lede="Links, codes and the safety lines are always added by the portal." />
       {EMAIL_GROUPS.map((g, i) => (
         <Card key={g} title={g} titleId={`emails-g${i}`}>
           <List label={g}>

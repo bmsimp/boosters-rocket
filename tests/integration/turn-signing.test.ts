@@ -300,7 +300,7 @@ describe("turned off anyway, for a service that is gone for good", () => {
     asParent(a.identity);
     const family = (await renderPage(ParentFormPage as Page, { params: { id: ids.complete } })).replaceAll("&#x27;", "'");
     expect(family).toContain("There's no copy to download here. If you need one, just ask the club.");
-    expect(family).not.toContain("The club is filing the signed copy.");
+    expect(family).not.toContain("You can download the signed copy here soon.");
   });
 
   it("still owes the copy when it is on again", async () => {

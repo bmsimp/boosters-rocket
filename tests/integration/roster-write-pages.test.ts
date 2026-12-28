@@ -309,12 +309,10 @@ describe("the roster pages offer the changes the shape allows, to staff who may 
     }
     // A guardian is added under Portal sign-ins, which makes their Parent customer: the QuickBooks-only form is gone.
     expect(html).not.toContain("Add a parent");
-    // What the roster can change is the roster page's card alone: a family's page says it in its own folds.
-    expect(html).not.toContain('id="changes-h"');
+    // This shape allows every change, so nothing says one isn't offered.
+    for (const why of Object.values(NOT_HERE)) expect(html).not.toContain(why.replaceAll("'", "&#x27;"));
     // A guardian's phone and address are the portal's own (stage 3's slice 11a), sent on after each save (slice 11b):
     // nothing says staff change them in QuickBooks.
-    expect(html).toContain(NOT_HERE.contact.replaceAll("'", "&#x27;"));
-    expect(NOT_HERE.contact).toMatch(/A guardian's phone and mailing address are the portal's own\. Guardians change them on their Family page/);
     expect(html).not.toMatch(/phone numbers and mailing addresses are changed in QuickBooks/);
     expect(html).toContain("Phone in QuickBooks");
   });
@@ -377,13 +375,13 @@ describe("the roster pages offer the changes the shape allows, to staff who may 
     expect(posts()).toEqual([]);
   });
 
-  it("with Roster.Read alone: the roster page says what can be changed, and by whom, and neither page has a form", async () => {
+  it("with Roster.Read alone: neither the roster page nor a family's has a form", async () => {
     asStaff(await staffWith("reader@club.org", ["Roster.Read"]));
     const html = await renderPage(RosterEntryPage, { params: { id: await idOf("10") } });
     for (const words of ["Change in QuickBooks", "Add a student", "Make Rivera Family inactive", "Changing the roster"]) expect(html).not.toContain(words);
     const list = await renderPage(RosterPage);
-    expect(list).toContain("Staff who may change the roster can make a family");
-    expect(list).not.toContain("Make a family</h2>");
+    expect(list).toContain("Rivera Family");
+    for (const words of ["Make a family", "Changing the roster"]) expect(list).not.toContain(words);
   });
 
   it("shows what is waiting to reach QuickBooks, and offers nothing for a record with a change waiting", async () => {
@@ -427,9 +425,9 @@ describe("the roster pages offer the changes the shape allows, to staff who may 
     expect(list).toContain("Make a member");
     expect(list).toContain("<option value=\"2\">Parent</option>");
     expect(list).toContain("<option value=\"3\">Student</option>");
-    expect(list).toContain(NOT_HERE.flat.replaceAll("'", "&#x27;"));
     const member = await renderPage(RosterEntryPage, { params: { id: await idOf("11") } });
     expect(member).toContain("Change the member Ana Rivera");
+    expect(member).toContain(NOT_HERE.flat.replaceAll("'", "&#x27;"));
     expect(member).not.toContain("Add a student");
     expect(await createAction(tag, "member", "Sky Lee", "3")).toMatchObject({ ok: true });
   });
@@ -782,6 +780,6 @@ describe("a change QuickBooks refused that the portal kept (stage 3's slice 9e)"
     asStaff(await staffWith("registrar@club.org", ["Roster.Read", "Roster.Family.ReadWrite"]));
     const html = sectionOf(await renderPage(RosterEntryPage, { params: { id: await idOf("10") } }), "family-changes-h");
     expect(html).toContain('value="Leo R. Rivera"');
-    expect(html).toContain("They&#x27;re saved in the portal first, then made in QuickBooks under the family.");
+    expect(html).toContain("This also makes them in QuickBooks.");
   });
 });

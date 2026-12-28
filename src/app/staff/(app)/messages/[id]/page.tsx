@@ -86,7 +86,7 @@ export default async function StaffMessagePage({ params, searchParams }: { param
         {readers.length > 0 && can(ctx.effective, "Roster.Read") && <p><LinkButton variant="outlined" href={`/staff/messages/${m.id}/readers`}>See who has opened it</LinkButton></p>}
       </Card>
       {mail.length > 0 && (
-        <Card title="Email" titleId="mail-h" description="Only staff see who it went to. Each address is tried up to three times.">
+        <Card title="Email" titleId="mail-h">
           {mail.map((v) => (
             <div key={v.versionId} className="stack">
               <h3>Version {v.n}: {mailWords(v)}</h3>
@@ -101,7 +101,7 @@ export default async function StaffMessagePage({ params, searchParams }: { param
         </Card>
       )}
       {mayDelete && (
-        <Card title="Delete" titleId="delete-h" description="For a message that must disappear, say one that held the wrong family's details.">
+        <Card title="Delete" titleId="delete-h">
           <DeleteMessage messageId={m.id} toFamily={m.forFamily !== null} />
         </Card>
       )}

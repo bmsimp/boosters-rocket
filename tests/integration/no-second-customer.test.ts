@@ -418,7 +418,7 @@ describe("the family's pages after an unlink", () => {
     expect(html).toMatch(/<p class="page-back"><a class="btn btn-text" href="\/staff\/roster">.*Back to the roster<\/a><\/p>/);
     expect(html).not.toContain('id="create-link-h"');
     expect(html).not.toMatch(/<button[^>]*>Create in QuickBooks and link<\/button>/);
-    expect(textOf(sectionOf(html, "portal-changes-h"))).toContain("This family isn't linked to QuickBooks, so changes are saved here only");
+    expect(sectionOf(html, "portal-changes-h")).not.toContain("QuickBooks");
     expect(html).not.toContain('id="changes-h"');
     // A reader who may not link families is told who can, with no link.
     asStaff(await staffWith("registrar@club.org", ["Roster.Read", "Roster.Family.ReadWrite"]));

@@ -118,9 +118,9 @@ describe("the Parent sign-ins settings", () => {
   it("the view shows what is set, plainly, with no inputs, and what switching on needs", async () => {
     await ready();
     const html = await view();
-    expect(html).toContain("Off. Nobody can sign in, not even a guardian staff have added.");
+    expect(html).toContain("<dt>Parent sign-ins</dt><dd>Off</dd>");
     expect(html).toContain("Welcome emails");
-    expect(html).toContain("Everything sign-ins need is ready: outgoing mail works.");
+    expect(html).toContain("Outgoing mail works, so sign-ins can be switched on.");
     expect(html).not.toMatch(/<textarea|<select|<input(?![^>]*type="hidden")/);   // React may add hidden fields to a form; nothing to type into
     expect(html).toContain('href="/staff/settings/parents/setup"');
     // The retired review and preview are gone from it.
@@ -151,7 +151,7 @@ describe("the Parent sign-ins settings", () => {
     expect(html).not.toContain("Clean-up preview");
     // An old link to the preview lands on the first step.
     expect(await setup("preview")).toContain("Step 1: Parent sign-ins");
-    expect(await setup("signins")).toContain("Switching on lets 1 person sign in, to 1 family: the guardians the portal holds for each family.");
+    expect(await setup("signins")).toContain("Lets 1 person sign in, in 1 family. No email is sent.");
   });
 
   it("switching sign-ins on, then welcomes, through the actions", async () => {
@@ -163,7 +163,7 @@ describe("the Parent sign-ins settings", () => {
     // QuickBooks' other parents were given nothing.
     expect(await db.select().from(guardian)).toHaveLength(1);
     const welcome = await setup("welcome");
-    expect(welcome).toContain("1 person would be emailed now.");
+    expect(welcome).toContain("1 person would be emailed now, a few each minute.");
     expect(welcome).toContain("You can now sign in to");
     // The sample's link is plainly a sample: no token's shape, and no link made, held or read for it.
     expect(welcome).toContain("/sign-in/set-up/(a link made for each person)");
@@ -214,7 +214,7 @@ describe("the Parent sign-ins settings", () => {
     await setWelcomeAction(true);
     await setSigninsAction(false);
     const off = await setup("signins");
-    expect(off).toContain("No email is sent: welcome emails are step 2.");
+    expect(off).toContain("No email is sent.");
     expect((await getParentSettings()).welcome).toBe(false);
     const welcome = await setup("welcome");
     expect(welcome).toContain("Switch parent sign-ins on first (step 1).");
@@ -301,7 +301,7 @@ describe("the Parent sign-ins settings", () => {
     await db.update(parent).set({ welcomedAt: new Date("2026-01-01T00:00:00Z"), welcomeOwed: false }).where(eq(parent.id, ana.id));
     const html = (await view()).replaceAll("&#x27;", "'");
     expect(html).toContain(section);
-    expect(html).toContain("1 person has no way to sign in yet, and no link to choose a password that still works.");
+    expect(html).toContain("1 person has no way to sign in yet. Each can be emailed a link to choose a password.");
     expect(html).toContain("Email a set-up link to everyone who can sign in and hasn't chosen a password (1)");
     // Beside the button, the mail it sends, as the worker writes it, with the welcome's sample link: no token's shape.
     expect(html).toContain("Choose your password for ");
@@ -340,28 +340,27 @@ describe("the Parent sign-ins settings", () => {
       return sam;
     };
 
-    it("says the level under What is set, in words, with Strict's lede and Strict's words beside the press", async () => {
+    it("says the level under What is set, in words, and shows Strict's mail beside the press", async () => {
       const ana = await ready();
       const standard = decoded(await view());
       expect(standard).toContain("<dt>Sign-in level</dt><dd>Standard: a password, and on a phone or computer the portal doesn't know yet, a code we email, or the guardian's own passkey or authenticator app</dd>");
-      expect(standard).toContain("on a phone or computer the portal doesn't know yet, it emails them a code too.");
+      expect(standard).toContain("Only Admins can change this.");
       await seedParentSettings({ level: "strict" });
       const strict = decoded(await view());
       expect(strict).toContain("<dt>Sign-in level</dt><dd>Strict: a password and a passkey or an authenticator app, every time. An emailed code never signs anyone in.</dd>");
-      expect(strict).toContain("Parents sign in to the portal with their email address and a password, which they choose from a link the portal emails them, and then a passkey or an authenticator app, every time. Who can sign in is the portal's own list of each family's guardians: a change made in QuickBooks no longer gives anyone a sign-in or ends one. Only Admins can change this.");
-      expect(strict).not.toContain("it emails them a code too");
+      expect(strict).not.toContain("a code we email");
       // Step 2's sample of the welcome is Strict's too (sampleWelcome() carries the level).
       const welcome = decoded(await setup("welcome"));
       expect(welcome).toContain("Once you've chosen your password, the portal asks you to add a passkey or an authenticator app, which you'll use each time you sign in.");
       expect(welcome).not.toContain("After that, you sign in with this email address and the password you chose.");
-      // "Passwords not chosen yet" at Strict: what choosing a password leads to, not that a session stays.
+      // "Passwords not chosen yet" reads the same at either level.
       await seedParentSettings({ signin: true, welcome: true });
       await db.update(parent).set({ welcomedAt: new Date("2026-01-01T00:00:00Z"), welcomeOwed: false }).where(eq(parent.id, ana.id));
       const owed = decoded(await view());
-      expect(owed).toContain("anyone welcomed before gets the email below. Once they've chosen a password, the portal asks them to add a passkey or an authenticator app before they see anything else. They go out a few each minute.");
-      expect(owed).not.toContain("A phone or computer they are signed in on now stays signed in.");
+      const WAITING = "1 person has no way to sign in yet. Each can be emailed a link to choose a password.";
+      expect(owed).toContain(WAITING);
       await seedParentSettings({ level: "standard" });
-      expect(decoded(await view())).toContain("anyone welcomed before gets the email below. A phone or computer they are signed in on now stays signed in. They go out a few each minute.");
+      expect(decoded(await view())).toContain(WAITING);
       // A stored value that can't be read, naming no level.
       await db.update(setting).set({ value: { signin: true, level: "relaxed" } }).where(eq(setting.key, PARENTS_KEY));
       const unknown = decoded(await view());
@@ -393,26 +392,26 @@ describe("the Parent sign-ins settings", () => {
       let html = await stepThree();
       expect(html).toContain("The club is at Standard: a password, and on a phone or computer the portal doesn't know yet, a code we email, or the guardian's own passkey or authenticator app.");
       expect(html).toContain("<dt>Can sign in</dt><dd>1 person</dd><dt>Have a passkey</dt><dd>0</dd><dt>Have an authenticator app</dt><dd>0</dd><dt>Have neither</dt><dd>1</dd>");
-      expect(html).toContain("Strict asks every guardian for a passkey or an authenticator app each time they sign in, and an emailed code never signs anyone in. Switch once most guardians have one.");
+      expect(html).toContain("Switch once most guardians have a passkey or an authenticator app.");
       expect(html).toContain(">Switch to Strict</button>");
-      expect(html).toContain("This signs out the 1 guardian with neither a passkey nor an authenticator app. They add one after their password next time; if they've forgotten it, reset their sign-in from their page on Parents.");
+      expect(html).toContain("This signs out the 1 guardian with no passkey or authenticator app. They add one the next time they sign in. If they've forgotten their password, reset their sign-in from their page on Parents.");
       expect(html).toContain(">Switch to Strict</button>");
       expect(html).not.toContain("Switch back to Standard");
       const sam = await seedSam();
       html = await stepThree();
       expect(html).toContain("<dt>Can sign in</dt><dd>2 people</dd>");
-      expect(html).toContain("This signs out the 2 guardians with neither a passkey nor an authenticator app. They add one after their password next time; if they've forgotten it, reset their sign-in from their page on Parents.");
+      expect(html).toContain("This signs out the 2 guardians with no passkey or authenticator app. They add one the next time they sign in. If they've forgotten their password, reset their sign-in from their page on Parents.");
       await seedPasskey(ana.id); await seedAuthenticator(ana.id); await seedAuthenticator(sam.id);
       html = await stepThree();
       expect(html).toContain("<dt>Can sign in</dt><dd>2 people</dd><dt>Have a passkey</dt><dd>1</dd><dt>Have an authenticator app</dt><dd>2</dd><dt>Have neither</dt><dd>0</dd>");
-      expect(html).toContain("This signs nobody out: every guardian who can sign in has a passkey or an authenticator app.");
+      expect(html).toContain("This signs nobody out. Everyone who can sign in has a passkey or an authenticator app.");
       expect(html).toMatch(/<p class="page-back"><a class="btn btn-text" href="\/staff\/settings\/parents"><svg.*?<\/svg>Back to Parent sign-ins<\/a><\/p>/);
     });
 
     it("step 3 with parent sign-ins off counts who could sign in once they are on, and its confirm signs nobody out, for 0, 1 and 2 with neither", async () => {
       const ana = await ready();
       expect((await getParentSettings()).signin).toBe(false);
-      const off = "Parent sign-ins are off, so this signs nobody out. Once they're on, a guardian with neither a passkey nor an authenticator app adds one after their password.";
+      const off = "This signs nobody out, as parent sign-ins are off. Once they're on, guardians without a passkey or an authenticator app add one when they sign in.";
       let html = await stepThree();
       expect(html).toContain("<dt>Could sign in once sign-ins are on</dt><dd>1 person</dd><dt>Have a passkey</dt><dd>0</dd><dt>Have an authenticator app</dt><dd>0</dd><dt>Have neither</dt><dd>1</dd>");
       expect(html).not.toContain("<dt>Can sign in</dt>");
@@ -426,14 +425,14 @@ describe("the Parent sign-ins settings", () => {
       await seedPasskey(ana.id); await seedAuthenticator(sam.id);
       html = await stepThree();
       expect(html).toContain("<dt>Could sign in once sign-ins are on</dt><dd>2 people</dd><dt>Have a passkey</dt><dd>1</dd><dt>Have an authenticator app</dt><dd>1</dd><dt>Have neither</dt><dd>0</dd>");
-      expect(html).toContain("Parent sign-ins are off, so this signs nobody out, and every guardian who could sign in has a passkey or an authenticator app.");
-      expect(html).not.toContain("This signs nobody out:");
+      expect(html).toContain("This signs nobody out, as parent sign-ins are off.");
+      expect(html).not.toMatch(/This signs nobody out\.|Once they're on/);
       // Switched on, every word is as it was.
       await setSigninsAction(true);
       html = await stepThree();
       expect(html).toContain("<dt>Can sign in</dt><dd>2 people</dd>");
-      expect(html).toContain("This signs nobody out: every guardian who can sign in has a passkey or an authenticator app.");
-      expect(html).not.toContain("Parent sign-ins are off");
+      expect(html).toContain("This signs nobody out. Everyone who can sign in has a passkey or an authenticator app.");
+      expect(html).not.toContain("sign-ins are off");
     });
 
     it("the page's own Switch to Strict with parent sign-ins off answers that nobody was signed out, its audit row's after as with them on", async () => {
@@ -462,7 +461,7 @@ describe("the Parent sign-ins settings", () => {
       expect(html).toContain("Guardians with no passkey or app sign in with their password and an emailed code again. Nobody is signed out.");
       expect(html).toContain(">Switch back to Standard</button>");
       expect(html).not.toContain("Switch to Strict");
-      expect(html).not.toContain("Switch once most guardians have one.");
+      expect(html).not.toContain("Switch once most guardians have");
       await db.update(setting).set({ value: { signin: true, level: "relaxed" } }).where(eq(setting.key, PARENTS_KEY));
       html = await stepThree();
       expect(html).toContain(decoded(LEVEL_UNREADABLE));
@@ -501,7 +500,7 @@ describe("the Parent sign-ins settings", () => {
       await seedParentSession(ana.authUserId); await seedParentSession(sam.authUserId);
       let page = await drawn();
       expect(page.html).toContain("<dt>Have neither</dt><dd>2</dd>");
-      expect(page.html).toContain("This signs out the 2 guardians with neither");
+      expect(page.html).toContain("This signs out the 2 guardians with no passkey or authenticator app.");
       const toStrict = page.presses.find((p) => p.label === "Switch to Strict");
       expect(toStrict).toBeDefined();
       expect(await toStrict!.act()).toEqual({ ok: true, message: "The club is at Strict. 2 guardians with neither a passkey nor an authenticator app were signed out." });

@@ -27,7 +27,7 @@ export default async function FilesPage() {
   const last = files.length - 1;
   return (
     <main className="wrap single">
-      <PageAnswer head={<PageHeader title="Files" lede="Papers for every family, or for the groups you choose. Parents open them in the portal." actions={<AddFile families={families} groups={groups} mayAddGroup={mayAddGroup} />} />}>
+      <PageAnswer head={<PageHeader title="Files" actions={<AddFile families={families} groups={groups} mayAddGroup={mayAddGroup} />} />}>
         <Card title="Club files" titleId="files-h">
           {files.length === 0 ? <EmptyState title="No files yet.">Add the papers families look for all season, such as the handbook.</EmptyState> : (
             <DataTable caption="Club files, in the order families see them" captionHidden rows={files.map((f, at) => ({ ...f, at }))} rowKey={(f) => f.id} columns={[

@@ -27,7 +27,7 @@ export default async function SignInSetupPage() {
     <main className="wrap single">
       <BackButton plain href="/staff/settings/sign-in" label="Back to sign-in settings" />
       <h1 className="page-title">Set up staff sign-in</h1>
-      <p className="lede">Set up one way or both. Microsoft sign-in uses a certificate Boosters Rocket made; Google uses a client secret, which is never shown again once saved.</p>
+      <p className="lede">Set up one way or both.</p>
       {PROVIDER_KEYS.map((key) => {
         const s = summaries.find((x) => x.key === key);
         return (

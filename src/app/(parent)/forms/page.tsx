@@ -73,8 +73,8 @@ export default async function FormsPage() {
         : !forms || forms.groups.length === 0 ? <p className="lede">There&apos;s nothing for {family.name} to sign right now.</p>
         : (
           <>
-            <p className="lede">{forms.seasonName}: the forms for {family.name}, and where each one stands.</p>
-            {!forms.ready && stillToSign(forms.groups) && <p className="help" role="status">Some forms aren&apos;t ready to sign yet. You can sign them here once they are.</p>}
+            <p className="lede">{forms.seasonName}</p>
+            {!forms.ready && stillToSign(forms.groups) && <p className="help" role="status">Some forms aren&apos;t ready to sign yet.</p>}
             {forms.groups.map((group, i) => (
               <Card key={group.key} title={group.who === "family" ? "Your family" : group.name} titleId={`forms-${i}`}
                 description={group.who === "family" ? <>Signed once for {group.name}</> : undefined}>

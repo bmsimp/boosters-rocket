@@ -53,7 +53,7 @@ describe("setup asks for the club first on a new installation", () => {
     expect(await saveSetupClubAction({ ...CLUB, timeZone: "+05:00" })).toEqual({ ok: false, errors: ["Choose a time zone from the list."] });
     expect(await saveSetupClubAction({ ...CLUB, name: 42 })).toEqual({ ok: false, errors: ["That didn't go through. Reload the page and try again."] });
     expect((await getClubSettings()).name).toBe("Boosters Rocket");
-    expect(await saveSetupClubAction(CLUB)).toEqual({ ok: true, message: "Saved. Go on to staff sign-in when you're ready." });
+    expect(await saveSetupClubAction(CLUB)).toEqual({ ok: true, message: "Saved." });
     expect(await getClubSettings()).toMatchObject({ ...CLUB, treasurerEmail: null });
     const [row] = await db.select().from(auditLog).where(eq(auditLog.action, "settings.club.save"));
     expect(row).toMatchObject({ door: "system", actorLabel: "setup", after: { ...CLUB, treasurerEmail: null } });

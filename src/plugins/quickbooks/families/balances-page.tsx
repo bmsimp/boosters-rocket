@@ -56,7 +56,7 @@ export async function quickbooksBalancesPage({ ctx, searchParams }: { ctx: Staff
   return (
     <main className="wrap single">
       <PageHeader title="Balances"
-        lede={<>What each family owes, from the figures QuickBooks last gave. Opening this page asks QuickBooks nothing. The worker reads every family&apos;s invoices once a day, and a parent opening their page reads theirs again. <RunWords run={run} /></>}
+        lede={<RunWords run={run} />}
         actions={!run.running && !run.asked && <OneButton label="Read every family now" pendingLabel="Asking…" act={askForMoneyRunAction} />} />
 
       <Card title="Families" titleId="families-h">

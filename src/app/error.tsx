@@ -7,7 +7,7 @@ export default function ErrorPage({ reset }: { error: Error & { digest?: string 
     <main className="wrap signin">
       <BackButton href="/" label="Back to the home page" />
       <h1 className="page-title">Something went wrong on our side</h1>
-      <p className="lede">This page didn&apos;t load just now. Nothing you did caused it. Please try again in a moment.</p>
+      <p className="lede">Please try again in a moment.</p>
       <button type="button" className="btn" onClick={reset}>Try again</button>
     </main>
   );

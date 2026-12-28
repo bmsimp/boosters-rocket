@@ -32,7 +32,7 @@ export default async function LentItemsPage() {
   ) : undefined;
   return (
     <main className="wrap single">
-      <PageHeader title="Lent items" lede="What the club lends to students, and what is still out."
+      <PageHeader title="Lent items"
         actions={mayChange && (ready || out) ? <>
           {ready && <LinkButton href="/staff/lent/out" size="lg">Hand out</LinkButton>}
           {out && <LinkButton href="/staff/lent/in" size="lg" variant={ready ? "outlined" : "filled"}>Take back</LinkButton>}
@@ -47,7 +47,7 @@ export default async function LentItemsPage() {
         )}
       </Card>
       {retired.length > 0 && (
-        <Card title="Retired items" titleId="retired-h" description="Kept for the record. The club no longer lends them.">
+        <Card title="Retired items" titleId="retired-h">
           <DataTable caption="Retired items, by name" captionHidden rows={retired} rowKey={(i) => i.id} columns={[nameColumn, count("pieces", "Pieces", (i) => i.counts.pieces + i.counts.retired)]} />
         </Card>
       )}

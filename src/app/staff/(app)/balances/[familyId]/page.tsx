@@ -74,9 +74,9 @@ export default async function FamilyBalancePage({ params }: { params: Promise<{ 
       )}
 
       <Card title={<>QuickBooks&apos; own balances</>} titleId="check-h">
-        {family.check === null ? <p>Not compared with its invoices yet. The worker does that at its daily read.</p> : (
+        {family.check === null ? <p>Not checked yet.</p> : (
           <>
-            <p>Each customer&apos;s balance in QuickBooks beside what its open invoices add up to, checked <LocalTime iso={family.check.at} />.</p>
+            <p>Checked <LocalTime iso={family.check.at} />.</p>
             <List>{family.check.customers.map((c) => (
               <ListRow key={c.customerQboId} status={{ tone: c.balanceCents === c.invoicesCents ? "done" : "due" }} title={c.name ?? "The family itself"}
                 meta={c.balanceCents === c.invoicesCents ? "The same" : `Different: its open invoices add up to ${formatMoney(c.invoicesCents, c.currency)}`}

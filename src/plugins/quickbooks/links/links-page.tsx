@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { StaffCtx } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
-import { filterLinkRows, filtersOf, givenUpCustomersOf, loadAccountingLinks, REVIEW_LEFT_WORDS, SEND_ALL_MAX, statusCounts, type ConfirmStep, type GuardianSendOffer, type GuardianShown, type InactiveRow, type KeptOffer, KEPT_ASK, KEPT_GONE, KEPT_GONE_ASK, type LinkMade, type LinkOffer, type LinkRow, type LinkStatus, type LinksState, type LinksView, type OwnLink, type SendAllOffer, type SendOffer, type TakeOffer } from "@/plugins/quickbooks/links/mapping";
+import { filterLinkRows, givenUpCustomersOf, loadAccountingLinks, REVIEW_LEFT_WORDS, SEND_ALL_MAX, statusCounts, type ConfirmStep, type GuardianSendOffer, type GuardianShown, type InactiveRow, type KeptOffer, KEPT_ASK, KEPT_GONE, KEPT_GONE_ASK, type LinkMade, type LinkOffer, type LinkRow, type LinkStatus, type LinksState, type LinksView, type OwnLink, type SendAllOffer, type SendOffer, type TakeOffer } from "@/plugins/quickbooks/links/mapping";
 import { CONTACT_NEXT, differenceWords, guardianDifferenceNext, noteSentence, type Difference } from "@/plugins/quickbooks/links/differences";
 import { NOT_A_FAMILY_WORDS, parseLinksFilter, searchMatches, SEARCH_MAX, STATUS_KEYS, STATUS_WORDS, type LinksFilter, type StatusKey } from "@/plugins/quickbooks/links/status";
 import { quickbooks } from "@/plugins/quickbooks/plugin";
@@ -279,8 +279,8 @@ function StudentProposalsShown({ proposals }: { proposals: Proposals }) {
 
 /** What a link does on the parents' side, said once in the Families card and again by each Drawer's Confirm (the owner's decision of 2026-11-27). */
 const linkEffect = (customer: string) => `Its guardians will see ${customer}'s invoices, so check it's the right household.`;
-/** The rule that stops a wrong link, said once at the top of each Review drawer. */
-const safetyRule = (w: AccountingWords) => `A family is suggested only when a guardian's sign-in email is exactly on a ${w.customerNoun}, never by a name. Confirming sends nothing to the books.`;
+/** Said once at the top of each Review drawer. */
+const SENDS_NOTHING = "Confirming sends nothing to the books.";
 
 /** The address of a family's Pick drawer, or of its confirm step for one record. */
 const pickHref = (familyId: string, customerId?: string) => `/staff/links?pick=${encodeURIComponent(familyId)}${customerId ? `&customer=${encodeURIComponent(customerId)}` : ""}`;
@@ -340,7 +340,7 @@ function ReviewDrawer({ row, tag, maySend, w }: { row: LinkRow; tag: string; may
       <LinkAnswersShown />
       <Match row={row} />
       <p className="sheet-desc"><StatusDetail status={row.status} row={row} w={w} /></p>
-      <Notice tone="info" live="none">{safetyRule(w)}</Notice>
+      <Notice tone="info" live="none">{SENDS_NOTHING}</Notice>
       {row.confirm !== null && <ProposalsShown proposals={row.confirm.proposals} />}
       {row.review !== null && row.review.leaves.length > 0 && <><p>Left carried over, as the portal and the books don&apos;t agree on them:</p>
         <ul>{row.review.leaves.map((l) => <li key={l.linkId}>{l.name} ({REVIEW_LEFT_WORDS[l.why]})</li>)}</ul></>}
@@ -386,9 +386,7 @@ function SendAllPress({ offer, filter, tag }: { offer: SendAllOffer; filter: Lin
   return (
     <div className="stack">
       {notes}
-      <p>Queues the portal&apos;s value for each of the {plural(offer.count, "name and student's family", "names and students' families")} shown, as each Send would.
-        They go within a few minutes. One the books changed since this page loaded is kept, not sent over, and shows on Reconciliation.
-        If the list changes before you press, nothing is queued.</p>
+      <p>Sends the portal&apos;s value for each of the {offer.count} shown. Any the books changed since are kept on Reconciliation.</p>
       <div className="row-actions">
         <LinkPress label={`Send the portal's values for all (${offer.count})`} busy="Queueing…" about="Send the portal's values for all"
           act={sendAllAction.bind(null, filter.status ?? "", filter.q, offer.count, tag, offer.stamp)} />
@@ -540,8 +538,6 @@ export async function quickbooksLinksPage({ ctx, searchParams }: { ctx: StaffCtx
   // Give up, beside a change kept in the portal (slice M5c), needs the permission that changes families, as giveUpAction() checks.
   const view = await loadAccountingLinks({ mayChange: maySend });
   const counts = statusCounts(view.rows);
-  // A carried-over family with differences is found under two filters (filtersOf()), so the counts overlap by this many.
-  const overlap = view.rows.filter((r) => filtersOf(r).length > 1).length;
   const rows = filterLinkRows(view.rows, filter);
   // Send the portal's values for all (slice M5b), over the sends this filter shows, by the press's own rule (sendAllShown()), for a reader who may change families.
   const sendAll = maySend ? view.sendAll(filter) : null;
@@ -571,7 +567,7 @@ export async function quickbooksLinksPage({ ctx, searchParams }: { ctx: StaffCtx
   return (
     <main className="wrap single">
       <LinkAnswers><BulkResults>
-        <PageHeader title="Accounting links" lede={`Link each family to its ${w.customerNoun} in your books. Linking sends nothing to the books.`}
+        <PageHeader title="Accounting links" lede="Linking sends nothing to the books."
           actions={<Connected view={view} w={w} />} />
         <LinkAnswersShown />
 
@@ -592,8 +588,6 @@ export async function quickbooksLinksPage({ ctx, searchParams }: { ctx: StaffCtx
               {filtered && <LinkButton variant="text" href="/staff/links">Show every family</LinkButton>}
             </Toolbar>
           </form>
-          {overlap > 0 && <p className="hint">{overlap === 1 ? "1 family whose link was carried over has differences, so it is counted under both Carried over and Linked, with differences."
-            : `${overlap} families whose links were carried over have differences, so each is counted under both Carried over and Linked, with differences.`}</p>}
           {sendAll !== null && <SendAllPress offer={sendAll} filter={filter} tag={tag} />}
           {filter.tooLong && <Notice tone="warning" live="none">That search was too long, so nothing was searched for. Try a shorter part of a name or an address, up to {SEARCH_MAX} characters.</Notice>}
           {view.rows.length === 0 ? <EmptyState title="The portal has no active families yet." />
@@ -602,7 +596,7 @@ export async function quickbooksLinksPage({ ctx, searchParams }: { ctx: StaffCtx
                 caption={filtered ? `${plural(rows.length, "family", "families")} of ${view.rows.length} shown` : `Every family, by name: ${plural(rows.length, "family", "families")}`} /></LinkDetailsProvider>}
         </Card>
 
-        <CustomersWithNoFamily view={view} mayChangeFamilies={maySend} words={w}>
+        <CustomersWithNoFamily view={view} words={w}>
           <ImportOffer proposable={proposable} mayChangeFamilies={maySend} />
         </CustomersWithNoFamily>
 

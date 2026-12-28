@@ -9,7 +9,7 @@ const ABOUT: Record<string, string> = {
   "/staff/roster": "Every family and member, their students and guardians, and what can be changed.",
   "/staff/parents": "Everyone who can sign in, or once could, and their families.",
   "/staff/groups": "Groups of students, for events, requirements, messages and files.",
-  "/staff/roster/requests": "Parents asking the club to add another guardian.",
+  "/staff/roster/requests": "Families asking to join, and parents asking to add a guardian.",
   "/staff/messages": "News for every family or for chosen groups, read in the portal.",
   "/staff/files": "The handbook and other papers, for every family or for chosen groups.",
   "/staff/seasons": "The season's steps and what each asks of families.",
@@ -26,14 +26,14 @@ const ABOUT: Record<string, string> = {
  * shows nothing they couldn't reach from the menu; someone with no page in the group is refused, as the menu would not
  * offer it. A plugin's pages are on it only while the plugin is on.
  */
-export async function HubPage({ ctx, label, lede }: { ctx: StaffCtx; label: string; lede: string }) {
+export async function HubPage({ ctx, label }: { ctx: StaffCtx; label: string }) {
   const plugin = await staffEntries(ctx.staffUserId);
   const links = groupLinks(ctx.effective, label, plugin);
   if (links.length === 0) redirect("/refused");
   const about = { ...ABOUT, ...pluginAbout(plugin) };
   return (
     <main className="wrap single hub-page">
-      <PageHeader title={label} lede={lede} />
+      <PageHeader title={label} />
       <List label={label}>
         {links.map((l) => <ListRow key={l.href} href={l.href} title={l.label} meta={about[l.href]} />)}
       </List>

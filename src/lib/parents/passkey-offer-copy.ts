@@ -9,11 +9,10 @@ export const PASSKEY_OFFER_COPY = {
    * device", never "your phone" (the owner's approved words, 2026-11-21).
    */
   phoneTitle: "Sign in with Face ID or your fingerprint next time?",
-  phoneBody: "This device can keep a passkey for the portal. Next time, sign in with a tap. No password or code to type.",
+  phoneBody: "This device can keep a passkey for the portal. No password or code to type.",
   /** On a computer, a tablet that isn't Apple's included. */
   computerTitle: "Sign in with a passkey next time?",
-  computerBody: "A passkey signs you in with Face ID, your fingerprint, Windows Hello or your password manager. No password or code to type.",
-  removeAnyTime: "You can remove it any time under Sign-in settings.",
+  computerBody: "A passkey signs you in with Face ID, your fingerprint, Windows Hello or your password manager.",
   turnOn: "Turn on",
   turnOnBusy: "Turning on…",
   notNow: "Not now",
@@ -22,7 +21,7 @@ export const PASSKEY_OFFER_COPY = {
    * How to keep the backup codes a first passkey makes, shown here in place of Sign-in settings' words (which say "this
    * page", and Home never asks the parent to show it's them).
    */
-  backupCodesKeep: "Each code works once, in place of your passkey, when you sign in or when Sign-in settings checks it's you. If you lose the device with your passkey, they're how you get in, so keep them safe somewhere else, like on paper. We won't show them again.",
+  backupCodesKeep: "Each code works once, if you don't have your passkey. Keep them safe somewhere else, like on paper. We won't show them again.",
   /**
    * Turn on refused because the session may no longer add a passkey from here (most often: the ten minutes after
    * signing in have passed). Home has no way to show it's you again, so this points to Sign-in settings, which has.

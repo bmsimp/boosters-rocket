@@ -10,7 +10,7 @@ export async function storeHomeLines(): Promise<HomeLine[]> {
   const [handOut, ship] = await Promise.all([(await storeWhere()).kind === "none" ? 0 : ordersToHandOut(), ordersToShip()]);
   const orders = (n: number) => `${n} store ${n === 1 ? "order" : "orders"}`;
   return [
-    ...(handOut > 0 ? [{ key: "store-orders", words: `${orders(handOut)} to hand out`, detail: "Paid and waiting at the booster table.", href: "/staff/store/orders", link: "See store orders" }] : []),
-    ...(ship > 0 ? [{ key: "store-orders-to-ship", words: `${orders(ship)} to ship`, detail: "Paid and waiting to be sent.", href: "/staff/store/orders?show=ship", link: "See orders to ship" }] : []),
+    ...(handOut > 0 ? [{ key: "store-orders", words: `${orders(handOut)} to hand out`, detail: "", href: "/staff/store/orders", link: "See store orders" }] : []),
+    ...(ship > 0 ? [{ key: "store-orders-to-ship", words: `${orders(ship)} to ship`, detail: "", href: "/staff/store/orders?show=ship", link: "See orders to ship" }] : []),
   ];
 }

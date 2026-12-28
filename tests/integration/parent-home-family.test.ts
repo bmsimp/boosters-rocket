@@ -300,10 +300,9 @@ describe("Home", () => {
     for (const words of moneyMarkers(FAMILY_A, "open").filter((w) => w !== "$14,283.16")) expect(todo).toContain(words);
     expect(todo).toContain(`href="https://connect.intuit.com/t/scs-v1-alderquist-7101"`);
     expect(todo).toMatch(/<a class="btn btn-sm pay" href="https:\/\/connect\.intuit\.com\//);
-    // The total is said once, beside its heading, with where and when the figures are from.
+    // The total is said once, beside its heading; where and when the figures are from is on the Payments page.
     expect(html).toContain(`<section class="box money" aria-labelledby="money-h"><div class="card-head"><div><h2 id="money-h">Total owed</h2></div><div class="card-actions"><span class="amt num">$14,283.16</span></div></div>`);
     expect(html.split("$14,283.16")).toHaveLength(2);
-    expect(html).toMatch(/Owed now\. From QuickBooks, as of <time/);
     // What was paid is on the Payments page, which the box leads to.
     expect(html).not.toContain("INV-ALDERQUIST-7103");
     expect(html).toContain(`<a class="btn btn-outlined" href="/payments">See your payments</a>`);
@@ -561,7 +560,7 @@ describe("Family", () => {
     // The sign-in email is shown once on the page, in Your account beside how it is used; Your details has the name.
     expect(html).toContain(`<dt>Name</dt><dd>Ansgar Alderquist</dd><dt>Phone</dt>`);
     expect(html.match(/<dt>Email<\/dt>/g)).toHaveLength(1);
-    expect(html).toContain(`How you sign in to the portal</p><dl class="details"><dt>Email</dt><dd>${FAMILY_A.parent.email}</dd></dl>`);
+    expect(html).toContain(`<dl class="details"><dt>Email</dt><dd>${FAMILY_A.parent.email}</dd></dl>`);
     expect(html).not.toContain("roster-asof");
     // One family: nothing about switching.
     expect(html).not.toMatch(/Your families|choose-family/);
@@ -583,8 +582,8 @@ describe("Family", () => {
     asParent(all);
     const html = await renderPage(FamilyPage);
     expect(html).toContain("Your families");
-    // The family being viewed, then the others in the chooser's order, as text.
-    expect(html).toMatch(/looking at Alderquist Family now\. You(&#x27;|')re also a guardian in (Cedarholm Family and Birchwood Family|Birchwood Family and Cedarholm Family)\./);
+    // The others in the chooser's order, as text: the frame's Viewing line names the one being viewed.
+    expect(html).toMatch(/You(&#x27;|')re also a guardian in (Cedarholm Family and Birchwood Family|Birchwood Family and Cedarholm Family)\./);
     expect(html).toContain(`<a class="btn btn-outlined" href="/choose-family">Switch family</a>`);
     // Nothing of the other families but their names; nothing of the closed one at all.
     expect(html).not.toMatch(/Cosima|Bertil|CEDAR-|BIRCH-|Dunmore|Dagny|DUNE-/);
@@ -631,9 +630,9 @@ describe("Family", () => {
     expect(frame).toContain(`Viewing ${unknown} (2). `);
     expect(frame).not.toContain(`${unknown} (1)`);
     expect(frame).not.toMatch(/ZZ-UNNAMED/);
-    // The Family page names them with the chooser's words: the one being viewed, then the others.
+    // The Family page names the others with the chooser's words.
     const page = await renderPage(FamilyPage);
-    expect(page).toMatch(new RegExp(`looking at ${unknown} \\(2\\) now\\. You(&#x27;|')re also a guardian in Alderquist Family and ${unknown} \\(1\\)\\.`));
+    expect(page).toMatch(new RegExp(`You(&#x27;|')re also a guardian in Alderquist Family and ${unknown} \\(1\\)\\.`));
   });
 });
 

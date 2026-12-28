@@ -97,7 +97,7 @@ describe("a parent's page for staff", () => {
     asStaff(await seedStaff({ email: "admin@example.org", name: "Dana", admin: true }));
     const open = async () => { const o = await pageOutcome(PersonPage, { params: { id: a.identity.parentId } }); return text((o as { html: string }).html); };
     let html = await open();
-    expect(html).toContain("Connected account"); expect(html).toContain("the portal remembered for them, and disconnects their Google account. They");
+    expect(html).toContain("Connected account"); expect(html).toContain("and backup codes, and disconnects their Google account. They");
     expect(html).not.toContain("quillfeather.outside"); expect(html).not.toContain("google-sub-");
     await db.delete(parentConnectedAccount).where(mine(a));
     html = await open();

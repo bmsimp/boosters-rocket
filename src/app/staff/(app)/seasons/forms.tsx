@@ -263,10 +263,10 @@ export function CoverageForm({ covers, chosen, candidates, noun, everyone, group
     <form onSubmit={noSubmit} className="stack">
       <ChoiceGroup name="covers" legend="Asked of" value={mode} cols={1} onChange={(v) => setMode(v === "chosen" || v === "groups" ? v : "everyone")}
         options={[
-          { value: "everyone", label: "Everyone", hint: students ? "Every student in the club." : "Every family in the club." },
+          { value: "everyone", label: "Everyone" },
           { value: "groups", label: "Chosen groups", disabled: groups.length === 0 && mode !== "groups", hint: groups.length === 0 ? "No groups yet."
             : `${students ? "Students in a group you tick" : "Families with a student in a group you tick"}. It follows the group as students join and leave.` },
-          { value: "chosen", label: `Only the ${noun} I choose`, hint: "A list you tick by name." },
+          { value: "chosen", label: `Only the ${noun} I choose` },
         ]} />
       {groups.length === 0 && mayAddGroup && <p><LinkButton variant="outlined" href="/staff/groups?add=group">Add a group</LinkButton></p>}
       {mode === "groups" && groups.length > 0 && <GroupTicks id="cover" groups={groups} ticked={ticked} onChange={setTicked} />}

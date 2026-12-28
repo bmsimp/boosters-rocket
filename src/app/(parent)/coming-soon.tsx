@@ -5,11 +5,11 @@ import { EmptyState } from "../components/ui";
 const WORDS: Record<ComingSoonPart, { title: string; body: string }> = {
   forms: {
     title: "Forms are coming soon",
-    body: "Soon you'll be able to read and sign your club's forms right here. Until then, the club will share them the way it always has.",
+    body: "Until then, the club will share them the way it always has.",
   },
   volunteering: {
     title: "Volunteer sign-ups are coming soon",
-    body: "Soon you'll be able to find shifts and sign up right here. Until then, the club will share volunteer sign-ups the way it always has.",
+    body: "Until then, the club will share volunteer sign-ups the way it always has.",
   },
 };
 

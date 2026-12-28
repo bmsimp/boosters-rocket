@@ -10,7 +10,7 @@ import { Card, List, ListRow, LinkButton, StateWords, type Tone } from "@/app/co
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** `tone`: the ring before the row; due (a clock) unless it needs a person now (late, an alert: a change stuck, which nothing retries). */
-type Item = { key: string; words: string; detail: string | string[]; href: string; link: string; tone?: Tone };
+type Item = { key: string; words: string; detail?: string | string[]; href: string; link: string; tone?: Tone };
 
 /**
  * What needs doing today on the staff home: one line for each thing waiting, as a count in words
@@ -43,12 +43,11 @@ export async function TodayBox({ plugin, requests, forms, shifts, events, messag
   if (chase && chase.sealingLate > 0) items.push({ key: "sealing", words: `${count(chase.sealingLate, "form", "forms")} signed but not yet finished by ${chase.service}`,
     detail: `Everyone signed over an hour ago, but ${chase.service} hasn't sealed it yet. The Health page says what to check.`, href: "/staff/forms", link: "Open Signed forms" });
   if (chase && chase.evidenceLate > 0) items.push({ key: "evidence", words: `${count(chase.evidenceLate, "signed form", "signed forms")} waiting for the signed copy to be kept`,
-    detail: `Sealed over an hour ago. The worker fetches signed copies from ${chase.service} a few at a time.`, href: "/staff/forms", link: "Open Signed forms" });
-  if (fill && fill.shifts > 0) items.push({ key: "shifts", words: `${count(fill.places, "place", "places")} to fill on ${count(fill.shifts, "shift", "shifts")} in the next ${SOON_DAYS} days`,
-    detail: "Families see how many places are left; nobody is told who signed up.", href: "/staff/volunteer", link: "Open Volunteering" });
+    detail: "Sealed over an hour ago.", href: "/staff/forms", link: "Open Signed forms" });
+  if (fill && fill.shifts > 0) items.push({ key: "shifts", words: `${count(fill.places, "place", "places")} to fill on ${count(fill.shifts, "shift", "shifts")} in the next ${SOON_DAYS} days`, href: "/staff/volunteer", link: "Open Volunteering" });
 
   // Today's events that ask, with who can't make them as a count (docs/superpowers/specs/2026-12-22-cant-make-it-design.md).
-  for (const e of out) items.push({ key: `absent-${e.id}`, words: `${e.title} today: ${e.out} can't make it`, detail: "See who on the event's page.", href: `/staff/calendar/${e.id}`, link: "Open the event", tone: "info" });
+  for (const e of out) items.push({ key: `absent-${e.id}`, words: `${e.title} today: ${e.out} can't make it`, href: `/staff/calendar/${e.id}`, link: "Open the event", tone: "info" });
 
   return (
     <Card title="Today" titleId="today-h">

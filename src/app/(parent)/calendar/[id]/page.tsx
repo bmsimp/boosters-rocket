@@ -25,7 +25,7 @@ function Answers({ eventId, a }: { eventId: string; a: MyAnswers }) {
   }
   return (
     <Card title="Who can't make it" titleId="cant-h"
-      description={!a.open ? undefined : a.told ? `Press a button and we'll email ${a.told}.` : "Press a button and staff will see it on the event."}>
+      description={a.open && a.told ? `We'll email ${a.told}.` : undefined}>
       <List label="Your students">{a.students.map((s) => (
         <StudentRow key={s.studentId} eventId={eventId} studentId={s.studentId} name={s.name} out={s.out} reason={s.reason} emailing={s.emailing ? a.told : null}
           dayMoved={s.dayMoved} open={a.open} />))}</List>
@@ -39,7 +39,7 @@ function Answers({ eventId, a }: { eventId: string; a: MyAnswers }) {
  */
 function InOtherFamily({ eventId, f, titleId }: { eventId: string; f: OtherFamily; titleId: string }) {
   return (
-    <Card title={f.name} titleId={titleId} description="To answer for this family, switch to it."
+    <Card title={f.name} titleId={titleId}
       // Both arguments are bound, as the chooser binds them: the form's FormData comes after.
       actions={<form action={chooseFamilyAction.bind(null, f.guardianId, `/calendar/${eventId}`)}><Button type="submit">Switch to {f.name}</Button></form>}>
       <List label={`Students in ${f.name}`}>{f.students.map((s) => (
@@ -70,7 +70,7 @@ export default async function CalendarEventPage({ params }: { params: Promise<{ 
         lede={e.kindWords} />
       {e.cancelled && (
         <Notice tone="warning" live="none" title="Cancelled" titleId="cancelled-h">
-          {e.cancelWords ? `The club says: “${e.cancelWords}”` : "The club has cancelled this event."}
+          {e.cancelWords && `The club says: “${e.cancelWords}”`}
         </Notice>
       )}
       <Card title="When and where" titleId="when-h">

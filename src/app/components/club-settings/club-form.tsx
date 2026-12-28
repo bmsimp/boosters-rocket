@@ -22,7 +22,7 @@ function Preview({ name, shortName, color, logo }: { name: string; shortName: st
         <LogoTile shortName={shortName || "?"} logo={logo} /><span className="club">{name || "Your club"}</span>
         <span className="club-preview-pill">Home</span><span className="club-preview-button">Pay</span>
       </div>
-      <p className="hint">The buttons and tabs this color gives. Whatever color you pick, the portal works out the shades so every page stays easy to read, by day and at night.</p>
+      <p className="hint">The buttons and tabs this color gives.</p>
     </div>
   );
 }

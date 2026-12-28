@@ -127,7 +127,7 @@ describe("the Balances page", () => {
     const stub = await startQboStub();
     try {
       await connectCompany(stub);
-      expect(await askForMoneyRunAction()).toEqual({ ok: true, message: "Asked. The worker starts within a minute and reads one family at a time; this page shows how far it has got." });
+      expect(await askForMoneyRunAction()).toEqual({ ok: true, message: "Asked. This page shows how far it has got." });
       expect(revalidatedPaths()).toContain("/staff/balances");
       expect((await audits("money.read_all.ask")).map((r) => [r.actorId, r.permission])).toEqual([[treasurer.id, "Finance.Balance.Read"]]);
       expect(textOf(await renderPage(BalancesPage))).toContain("A read of every family is asked for. The worker starts it within a minute.");
@@ -192,7 +192,7 @@ describe("one family's money", () => {
     expect(html).toContain("Chen &lt;b&gt;Family&lt;/b&gt;");
     expect(html).toContain("Kai &lt;i&gt;Chen&lt;/i&gt;");
     expect(textOf(html)).toContain("Nothing has been read from QuickBooks for this family yet");
-    expect(textOf(html)).toContain("Not compared with its invoices yet. The worker does that at its daily read.");
+    expect(textOf(html)).toContain("Not checked yet.");
   });
 
   it("shows the last check, customer by customer", async () => {

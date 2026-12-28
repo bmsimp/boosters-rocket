@@ -70,13 +70,12 @@ const PROBLEM_WORDS: Record<QboProblem["kind"], string> = {
   roster_old: "The roster hasn't been read from QuickBooks in over 2 days.",
 };
 
-/** The Configure card's words: what the state is, and what Configure does from it. */
-function configureWords(conn: { configured: boolean; connected: boolean }, problems: QboProblem[], due: boolean): string {
-  if (!conn.configured) return "Not connected yet. Configure how the portal reaches your books.";
-  if (!conn.connected) return "Not connected. Configure to connect the portal to your books again.";
-  if (problems[0]) return `${PROBLEM_WORDS[problems[0].kind]} Configure to change how it connects, renew the connection or choose the shape again.`;
-  if (due) return "Health says the connection needs attention. Configure to change how it connects, renew the connection or choose the shape again.";
-  return "Connected and working. Configure to change how it connects, renew the connection or choose the shape again.";
+/** The Configure card's words: what the state is. */
+function configureWords(conn: { connected: boolean }, problems: QboProblem[], due: boolean): string {
+  if (!conn.connected) return "Not connected.";
+  if (problems[0]) return PROBLEM_WORDS[problems[0].kind];
+  if (due) return "Health says the connection needs attention.";
+  return "Connected and working.";
 }
 
 const FROM_QUICKBOOKS: Record<string, string> = {
@@ -124,7 +123,7 @@ export default async function QuickBooksSettingsPage({ searchParams }: { searchP
             conn.connectMode === "own_app" && { key: "client", label: "Client ID", value: <code>{conn.clientId}</code> },
             conn.connected && { key: "at", label: "Connected", value: when(conn.connectedAt) },
             conn.connected && { key: "renewed", label: "Last renewed", value: when(conn.lastTokenRefreshAt) },
-            conn.connected && { key: "expires", label: "Expires", value: <>{when(conn.refreshExpiresAt)} unless it is renewed first. The worker renews it every day.</> },
+            conn.connected && { key: "expires", label: "Expires", value: when(conn.refreshExpiresAt) },
           ]} />
         </Card>
       )}
@@ -153,7 +152,6 @@ export default async function QuickBooksSettingsPage({ searchParams }: { searchP
       </div>
 
       <Card title="Turn off" titleId="qbo-off-h">
-        <p>For a club that no longer keeps its books in QuickBooks.</p>
         {mayTurnOff
           ? <TurnOff blockers={blockers} hasStore={sourceOf(await storeWhere()) === "quickbooks"} relay={conn.connected && conn.tokenMode === "relay"} drawnFor={conn.connected ? conn.tokenMode ?? "none" : "none"}
               act={turnOffAccountingAction.bind(null, "quickbooks")} />

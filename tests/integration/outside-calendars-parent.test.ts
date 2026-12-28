@@ -151,9 +151,9 @@ describe("the words of an outside event", () => {
       { key: held2, title: "Finished picnic", startsOn: yesterday },
     ] });
     expect(words(await agenda())).toMatch(/Rained out picnic.*Cancelled/);
-    expect(words(await shownEvent(off))).toContain("This calendar says the event is cancelled.");
+    expect(await shownEvent(off)).toContain('id="cancelled-h"');
     expect(await event(over)).toEqual({ notFound: true });
-    expect(await shownEvent(held2)).not.toContain("This calendar says the event is cancelled.");
+    expect(await shownEvent(held2)).not.toContain('id="cancelled-h"');
     for (const html of [await agenda(), await month()]) expect(html).not.toContain("Long gone picnic");
   });
 

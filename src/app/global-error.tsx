@@ -9,7 +9,7 @@ export default function GlobalError({ reset }: { error: Error & { digest?: strin
       <body>
         <main className="wrap signin">
           <h1 className="page-title">The portal is taking a break</h1>
-          <p className="lede">It couldn&apos;t load just now. Nothing you did caused it. Please try again in a few minutes.</p>
+          <p className="lede">It couldn&apos;t load just now. Please try again in a few minutes.</p>
           <button type="button" className="btn" onClick={reset}>Try again</button>
         </main>
       </body>

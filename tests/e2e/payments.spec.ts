@@ -24,7 +24,7 @@ test("a parent sees what the family owes, each open invoice, the total and what 
   const owed = page.getByRole("region", { name: "Quetzalcoatl Family" });
   await expect(owed.locator(".amt")).toHaveText("$185.00");
   // The as-of time is in the viewer's own time once the page is live, not the server's UTC fallback.
-  await expect(owed.locator(".asof")).toContainText("Owed now. From QuickBooks, as of ");
+  await expect(owed.locator(".asof")).toContainText("From QuickBooks, as of ");
   await expect(owed.locator(".asof time")).not.toContainText("UTC");
   await expect(owed.locator(".offline-note")).toHaveCount(0);
 

@@ -293,7 +293,7 @@ describe("the Season page", () => {
     const { b } = await seedTwoFamilies();
     asParent(b.identity);
     const text = textOf(await renderPage(SeasonPage));
-    expect(text).toContain(`${TWO_FAMILY_SEASON} Every step of the season for ${FAMILY_B.family.name}, and what's done so far.`);
+    expect(text).toContain(`${TWO_FAMILY_SEASON} Back to Home`);
     expect(text).toContain("1. Sign-up Done Your family Handbook read Done Trailer key returned QB82 Waived Travel consent (optional) Not signed yet Field trip waiver QB85 (optional) Not ready yet");
     expect(text).toContain(`2. Uniforms The current step 1 thing left to do Your family Band room rules (optional) Signed ${BARNABY!.name} Uniform fitting attended Not done yet Sousaphone harness check QB83 Done `
       + `Uniform agreement (optional) Signed, being finished Photo release (optional) Declined ${BRISEIS!.name} Uniform fitting attended Done Uniform agreement (optional) Signed Photo release (optional) Waiting for another guardian`);

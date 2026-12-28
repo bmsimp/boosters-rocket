@@ -98,8 +98,8 @@ export function BulkAction({ rows, label, confirmLabel, busyLabel = "Working…"
   /** The press inside the Drawer: a verb and its object. */
   confirmLabel: (n: number) => string;
   busyLabel?: string;
-  /** One sentence: what follows, before pressing; by how many when its words change with one. */
-  description: string | ((n: number) => string);
+  /** One sentence: what follows, before pressing; by how many when its words change with one; none when each row's line says it. */
+  description?: string | ((n: number) => string);
   /** The word for a row done ("Linked"). */
   done: string;
   reason?: { label: string; maxLength: number };
@@ -165,7 +165,7 @@ export function BulkAction({ rows, label, confirmLabel, busyLabel = "Working…"
   return (
     <>
       <Button variant={variant === "danger" ? "danger" : "tonal"} size="sm" onClick={openDrawer} aria-disabled={n === 0 || undefined}>{label(n)}</Button>
-      <Sheet open={open} busy={pending} onClose={close} title={title(titleN)} description={typeof description === "string" ? description : description(titleN)} footer={n > 0 && (
+      <Sheet open={open} busy={pending} onClose={close} title={title(titleN)} description={typeof description === "function" ? description(titleN) : description} footer={n > 0 && (
         <>
           <Button variant={pressVariant(variant)} busy={pending} onClick={send}>{pending ? busyLabel : confirmLabel(Math.min(n, cap))}</Button>
           <Button variant="text" onClick={close}>{cancelLabel?.(n) ?? "Cancel"}</Button>

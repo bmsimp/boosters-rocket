@@ -235,7 +235,7 @@ export function ConnectModeForm({ saved, keysSaved, relayConnected, save, relay,
  * Connect draws (../connect/registration-form.tsx), in words about QuickBooks.
  */
 export const QBO_REGISTRATION_WORDS: RegistrationWords = {
-  first: "Boosters Rocket connects the portal to QuickBooks once it knows this portal. First the portal makes its own key: a public half to send to Boosters Rocket, and a private half that never leaves this server.",
+  first: "First, make this portal's key. Its private half never leaves this server.",
   ready: "The portal is registered with Boosters Rocket. Next, connect to QuickBooks in step 2.",
   environments: { production: "to the club's real books", sandbox: "to Intuit sandbox (test) companies" },
   noEnvironment: "Boosters Rocket hasn't allowed it to connect to any QuickBooks yet. Email support@boostersrocket.com.",

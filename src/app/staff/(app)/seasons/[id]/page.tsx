@@ -89,8 +89,8 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
       <section className="box" aria-labelledby="how-h"><h2 id="how-h">Which step is the current one</h2>
         <p>{dated
           ? "By date: the first step that hasn't ended."
-          : "No step has a date, so each family is on the first step that not everyone in it has finished. Give any step a date and the whole club moves through the steps by date instead."}</p>
-        {dated && <p className="hint">A step ends when its end date passes or, with none, when a later step starts or ends, so a step after one with no end date needs a start date. Dates follow the club&apos;s time zone, set under Club.</p>}
+          : "No step has a date, so each family moves on when everyone in it has finished. Add a date to move the whole club by date."}</p>
+        {dated && <p className="hint">A step with no end date ends when a later one starts.</p>}
         {outOfOrder.length > 0 && (
           <Notice tone="warning">
             The dates are out of order: {outOfOrder.length === 1 ? <>{outOfOrder[0]} starts or ends</> : <>{outOfOrder.join(", ")} each start or end</>} before an earlier step.
@@ -105,7 +105,7 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
         <section className="box" key={step.id} aria-labelledby={`step-${step.id}`}>
           <h2 id={`step-${step.id}`}>{i + 1}. {step.name}</h2>
           <p><StepDates startsOn={step.startsOn} endsOn={step.endsOn} /></p>
-          {step.requirements.length === 0 ? <p>Nothing is asked in this step yet, so everyone has finished it.</p> : (
+          {step.requirements.length === 0 ? <p>Nothing is asked in this step yet.</p> : (
             <DataTable caption={`What ${step.name} asks for`} captionHidden rows={step.requirements} rowKey={(r) => r.id} columns={[
               { key: "requirement", header: "Requirement", rowHeader: true, cell: (r) => (
                 <>
@@ -154,8 +154,7 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
       {canChange && (
         <Card title="Delete" titleId="delete-h">
           {kept !== null ? <p>{kept}</p> : (
-            <><p>Nothing is recorded in this season yet, so it can be deleted.</p>
-              <DeleteSeason name={season.name} act={deleteSeasonAction.bind(null, season.id)} /></>
+            <DeleteSeason name={season.name} act={deleteSeasonAction.bind(null, season.id)} />
           )}
         </Card>
       )}

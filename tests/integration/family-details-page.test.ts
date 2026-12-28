@@ -43,11 +43,10 @@ describe("the page where a parent changes their phone and address", () => {
     asParent(r.identity);
     const html = await renderPage(FamilyDetailsPage);
     expect(html).toContain('<h1 class="page-title">Update your details</h1>');
-    expect(html).toContain("These are the details the club uses to reach you.");
     expect(html).not.toMatch(/club&#x27;s books|QuickBooks/);
     expect(html).toContain(`<dt>Name</dt><dd>${RIVERA.parent.name}</dd><dt>Email</dt><dd>${RIVERA.parent.email}</dd></dl>`);
     // Their sign-in email is theirs to change too (tests/integration/email-change.test.ts), from its own page.
-    expect(html).toContain("You can change your sign-in email below. To change your name, ask the club.");
+    expect(html).toContain("To change your name, ask the club.");
     expect(html).toContain(`<a class="btn btn-outlined" href="/family/email">Change my sign-in email</a>`);
     expect(html).toMatch(field("phone", RIVERA.parent.phone));
     expect(html).toMatch(field("line1", "12 Heron Lane"));

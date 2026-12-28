@@ -163,18 +163,18 @@ export function MessageForm({ emailTo, noneGet = false, post, toFamily, edit, sc
 
   const families = forGroups ? reachOf(groups, ticked) : post?.families ?? 0;
   const addresses = forGroups ? reachOf(groups.map((g) => ({ ...g, reaches: g.addresses })), ticked) : emailTo ?? 0;
-  const goesTo = `Goes to ${addresses} ${addresses === 1 ? "address" : "addresses"}.`;
+  const goesTo = `Goes to ${addresses} ${addresses === 1 ? "address" : "addresses"}`;
   const oneFamily = toFamily !== undefined || edit?.toFamily === true;
   const emailLabel = edit ? `Email ${oneFamily ? "this family" : "families"} about this change` : `Also email ${oneFamily ? "this family" : "families"}`;
-  const emailHint = edit ? `${goesTo} The email says the message was updated, and ${oneFamily ? "this family sees" : "families see"} it as new again. Untick it for a small fix.`
-    : oneFamily ? goesTo : `${goesTo} Each parent gets it once at the address they sign in with. Files and pictures stay in the portal; the email links to it.`;
+  const emailHint = edit ? `${goesTo}, and shows as new again. Untick it for a small fix.`
+    : `${goesTo}.`;
   return (
     <form className="stack message-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
       <TextInput id="msg-title" label="Title" required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} hint="Up to 120 characters." />
       <RichTextEditor ref={bodyRef} id="msg-body" label="Message" hint="Some words or a picture. Headings, bold, italic, underline, lists, links and pictures (select one to describe it)."
         initial={edit?.body ?? scheduled?.body ?? null}
         pictures={{ fileHref: staffFileHref, idOf: staffFileIdOf, upload: uploadPicture, onError: onPictureError, accept: PICTURE_ACCEPT }} />
-      <Field id="msg-files" label="Files" hint={`PDF, Word, Excel, PowerPoint or pictures, up to 10 MB each and ${MESSAGE_FILES_MAX} in all, pictures in the message included.`}>
+      <Field id="msg-files" label="Files" hint={`Up to 10 MB each, ${MESSAGE_FILES_MAX} in all.`}>
         {(aria) => <input type="file" multiple accept={FILE_ACCEPT} className="file-input" disabled={uploading} {...aria}
           onChange={async (e) => { const input = e.currentTarget; await addFiles(input.files); input.value = ""; }} />}
       </Field>

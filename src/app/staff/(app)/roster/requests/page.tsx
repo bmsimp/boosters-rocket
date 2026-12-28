@@ -25,9 +25,9 @@ export default async function RequestsPage() {
   ].sort((a, b) => a.at.getTime() - b.at.getTime());
   return (
     <main className="wrap single">
-      <PageHeader title="Requests" lede="Families asking to join, or to add a guardian." />
+      <PageHeader title="Requests" />
       <Card title="Waiting" titleId="waiting-h">
-        {rows.length === 0 ? <EmptyState title="No requests waiting">When a new family registers, or a parent asks the club to add another guardian, it&apos;s listed here.</EmptyState> : (
+        {rows.length === 0 ? <EmptyState title="No requests waiting">New families and guardians to add are listed here.</EmptyState> : (
           <DataTable caption={`${rows.length} ${rows.length === 1 ? "request" : "requests"}, oldest first`} rows={rows} rowKey={(r) => r.id} columns={[
             { key: "asked", header: "Asked", sorted: "ascending", cell: (r) => <LocalTime iso={r.at.toISOString()} dateOnly /> },
             { key: "request", header: "Request", rowHeader: true, cell: (r) => <>{r.kind}<span className="when">{r.about}</span></> },

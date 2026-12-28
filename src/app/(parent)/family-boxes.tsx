@@ -67,7 +67,7 @@ export function DetailsBox({ who, treasurerEmail, showEmail = true }: { who: MyC
   /** False on Family, where the sign-in email is shown once, in Your account, beside how it is used. */
   showEmail?: boolean }) {
   return (
-    <Card className="details-box" title="Your details" titleId="det-h" description="How the club reaches you"
+    <Card className="details-box" title="Your details" titleId="det-h"
       actions={who.edits && <LinkButton plain variant="outlined" href="/family/details">Update my details</LinkButton>}>
       <KeyValue items={[
         { key: "name", label: "Name", value: who.name },
@@ -84,7 +84,7 @@ export function DetailsBox({ who, treasurerEmail, showEmail = true }: { who: MyC
 export function NotSetUpBox({ treasurerEmail }: { treasurerEmail: string | null }) {
   return (
     <Card title={<>Your family isn&apos;t set up here yet</>} titleId="setup-h">
-      <p className="help">The club hasn&apos;t finished setting up your family in the portal. There&apos;s nothing you need to do. Please check back
+      <p className="help">There&apos;s nothing you need to do. Please check back
         soon{treasurerEmail ? <>, or email the treasurer at <a href={`mailto:${treasurerEmail}`}>{treasurerEmail}</a></> : null}.</p>
     </Card>
   );

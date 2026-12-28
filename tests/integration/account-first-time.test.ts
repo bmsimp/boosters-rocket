@@ -193,7 +193,7 @@ describe("the set-up page", () => {
   it("offers each provider that is on and readable, then the password under a heading of its own; opening it writes nothing", async () => {
     const token = await mintLink(ana.id, "setup"); await db.delete(auditLog);
     const html = await page(token);
-    for (const words of ["Set up your sign-in", "Use an account you already have, or choose a password.", "Continue with Google", "Continue with Microsoft"]) expect(html).toContain(words);
+    for (const words of ["Set up your sign-in", "Continue with Google", "Continue with Microsoft"]) expect(html).toContain(words);
     expect(html).toMatch(/<h2[^>]*>Or choose a password<\/h2>/); expect(html).toContain('type="password"');
     expect(html.indexOf("Continue with Microsoft")).toBeLessThan(html.indexOf("Or choose a password"));
     expect(await head(token)).toEqual({ title: "Set up your sign-in", referrer: "no-referrer" });

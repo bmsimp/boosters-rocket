@@ -197,7 +197,7 @@ describe("staff without the permission", () => {
     expect(JSON.stringify(await db.select().from(auditLog))).not.toContain(id);
     // No list, no count, and no word of the page it can't use.
     const list = await renderPage(StaffMessagesPage);
-    expect(list).toContain("News for your families.");
+    expect(list).toContain("No messages yet");
     expect(list).not.toMatch(/Trip deposit|Rivera|To message one family/);
     expect(await overview()).toMatch(/Posted 0 messages/);
     // Someone who may sees it, and counts it.

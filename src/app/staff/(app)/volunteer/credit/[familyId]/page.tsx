@@ -74,7 +74,6 @@ export default async function FamilyCreditPage({ params }: { params: Promise<{ f
               <span className="t-line" key={s.id}>{r.appliesTo === "student" ? `${s.who}: ` : ""}{s.waived ? "Waived" : s.words}</span>)) },
           ]} />
         )}
-        <p className="hint">Credit fills required requirements before optional ones, a student&apos;s own before the family&apos;s, the soonest due first, and never beyond what each needs.</p>
       </section>
 
       <section className="box" aria-labelledby="credit-h"><h2 id="credit-h">Credit</h2>
@@ -83,7 +82,7 @@ export default async function FamilyCreditPage({ params }: { params: Promise<{ f
       </section>
 
       <section className="box" aria-labelledby="outside-h"><h2 id="outside-h">Credit volunteering done outside the portal</h2>
-        <p>For help the club counts that wasn&apos;t a shift here. The family sees &ldquo;Added by the club&rdquo; and the amount; only staff see the note.</p>
+        <p>The family sees &ldquo;Added by the club&rdquo; and the amount.</p>
         <OutsideCreditForm requirements={options} students={family.students.map((s) => ({ value: String(s.id), label: s.name }))} save={addOutsideCreditAction.bind(null, rosterTag, String(family.id))} />
       </section>
 

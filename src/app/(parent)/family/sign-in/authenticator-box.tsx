@@ -11,7 +11,6 @@ import { CodesSaved } from "./passkey-add";
 
 type Result = { ok: true; message: string } | { ok: false; errors: string[] };
 const FAILED = { ok: false as const, errors: [COPY.failed] };
-const Tick = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M4 12.5l5 5 11-11" /></svg>;
 
 // The copy press and the set-up's form live in app-setup.tsx since slice SI-10a, shared with Strict's enrolment.
 export { CopyButton } from "./app-setup";
@@ -132,7 +131,6 @@ export function AuthenticatorBox({ email, app, proved, hasPassword, strict, pass
     <div className="stack">
       {answered}
       <p>{strict ? COPY.appWhatStrict : COPY.appWhat}</p>
-      <p className="help">{COPY.appKeepsDevices}</p>
       {!hasPassword ? <p>{COPY.appNeedsPassword}</p>
         : (
           <AskAgain email={email} proved={proved} section={COPY.appTitle} passkey={passkey} portalOrigin={portalOrigin}>
@@ -150,7 +148,6 @@ function AppOn({ app, email, proved, strict, busy, answered, newCodes, turnOff, 
   busy: Busy; answered: ReactNode; newCodes: () => Promise<void>; turnOff: () => Promise<void>; passkey: boolean; portalOrigin: string }) {
   return (
     <div className="stack">
-      <p className="paid-up"><Tick />{COPY.appOn}</p>
       <KeyValue items={[
         { key: "since", label: COPY.appOnSince, value: <LocalTime iso={app.since} /> },
         { key: "codes", label: COPY.backupCodesLeft, value: app.backupCodesLeft },

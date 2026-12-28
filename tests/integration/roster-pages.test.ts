@@ -343,11 +343,11 @@ describe("the roster pages", () => {
     expect(await list("zzz")).toContain("No family matches &quot;zzz&quot;.");
   });
 
-  it("only promises the daily read while connected", async () => {
+  it("says when it was last read, connected or not", async () => {
     await ready();
-    for (const html of [await list(), await entry("10")]) expect(html).toContain("The worker reads it again every day.");
+    for (const html of [await list(), await entry("10")]) expect(html).toContain("Last read from QuickBooks ");
     await disconnect({ actor: worker.actor, ip: null });
-    for (const html of [await list(), await entry("10")]) expect(html).not.toContain("The worker reads it again every day.");
+    for (const html of [await list(), await entry("10")]) expect(html).toContain("Last read from QuickBooks ");
   });
 
   it("after a disconnect, tells an Admin where to reconnect and anyone else who can, on both pages", async () => {

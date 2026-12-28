@@ -293,7 +293,7 @@ export async function signUpForShift(ctx: ParentCtx, shiftId: unknown, who: unkn
     { event: done.event!, shift: { startsAt: clockOf(done.shift!.startsAt), endsAt: clockOf(done.shift!.endsAt), role: done.shift!.role, revision: done.shift!.revision } }, { zone, cutoffHours, now });
   const sent = await sendMail(mail, { purpose: "volunteer_confirm", actor: { door: "parent", id: ctx.parentId, label: ctx.email }, ip: ctx.ip });
   const whoDone = student ? `${student.name} is signed up` : "You're signed up";
-  return { ok: true, message: sent.ok ? `${whoDone}. Thank you! We've emailed you the details, with a calendar file.` : `${whoDone}. Thank you! We couldn't send the email with the details just now; they're on this page.` };
+  return { ok: true, message: sent.ok ? `${whoDone}. Thank you! We've emailed you the details.` : `${whoDone}. Thank you! We couldn't send the email with the details just now; they're on this page.` };
 }
 
 export const ROSTER_BUSY = "The club is updating its list of families. Please try again in a minute.";
@@ -338,6 +338,6 @@ export async function cancelMySignup(ctx: ParentCtx, signupId: unknown, now: Dat
     await tx.update(volunteerSignup).set({ cancelledAt: now, cancelledByDoor: "parent", cancelledBy: ctx.parentId }).where(eq(volunteerSignup.id, s.id));
     await writeAudit({ actor: { door: "parent", id: ctx.parentId, label: ctx.email }, action: "volunteer.signup.cancel", targetType: "volunteer_signup", targetId: s.id, ip: ctx.ip,
       before: { familyId: String(s.familyId), shiftId: s.shiftId, event: event.name, onDate: event.onDate, fillerName: s.fillerName }, after: { cancelled: true } }, tx);
-    return { ok: true as const, message: `Cancelled, so ${s.fillerKind === "guardian" && s.fillerParentId === ctx.parentId ? "your" : `${s.fillerName}'s`} place is free for someone else. Thanks for letting us know! If it's in your calendar, you can delete it there.` };
+    return { ok: true as const, message: "Cancelled. Thanks for letting us know!" };
   });
 }

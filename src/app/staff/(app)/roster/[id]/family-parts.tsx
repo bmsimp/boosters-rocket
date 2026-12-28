@@ -30,7 +30,7 @@ export function SignIns({ familyId, signins, links, changes, addable, inQuickBoo
     ...(changes ? [{ key: "change", header: "Change", quiet: true, cell: (s: FamilySignin) => <GuardianChange name={s.name} removeLabel={`Remove ${s.name} from this family`} guardianId={s.guardianId} open={s.open} reinstatable={s.reinstatable} /> }] : []),
   ];
   return (
-    <Card title="Portal sign-ins" titleId="entry-signins-h" description={<>The family&apos;s guardians in the portal, and whether each can sign in.</>}>
+    <Card title="Portal sign-ins" titleId="entry-signins-h">
       {signins.length === 0 ? <EmptyState title="Nobody can sign in for it yet." /> : (
         <DataTable caption="Each person, and whether they can sign in" captionHidden rows={signins} rowKey={(s) => s.guardianId} columns={columns} />
       )}

@@ -37,7 +37,7 @@ export default async function StaffHome() {
   return (
     <main className="wrap single staff-home">
       <PageHeader title={<>Hi, {ctx.name.split(/[ @]/)[0]}</>}
-        lede={e.isAdmin ? "You're an admin, so you can open every part of the portal. Start by adding the rest of the board under Staff." : "The menu above shows what you can open."} />
+        lede={e.isAdmin ? "Start by adding the rest of the board under Staff." : undefined} />
       <TodayBox plugin={[...today, ...store, ...lent, ...dues, ...health]} requests={can(e, "Roster.Family.ReadWrite")} forms={can(e, "Forms.Signature.Read")} shifts={can(e, "Volunteer.Event.Read")} events={can(e, "Calendar.Event.Read")}
         messages={can(e, "Messages.Post.ReadWrite") ? { oneFamily: seesOneFamily(e) } : null} />
       {seesMailWarning(e) && <MailWarning canFix={can(e, "Settings.Mail.ReadWrite")} />}

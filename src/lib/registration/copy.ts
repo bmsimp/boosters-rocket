@@ -1,7 +1,7 @@
 /** The words of the two pages a new family registers on, before any sign-in (docs/superpowers/specs/2026-12-21-family-registration-design.md, section 3). Pure. */
 export const REGISTER_COPY = {
   title: (club: string) => `New to ${club}?`,
-  lede: "Start with your email. The club checks each family before it's added.",
+  lede: "The club checks each family before it's added.",
   email: "Your email",
   ask: "Email me a link",
   asking: "Sending…",
@@ -15,7 +15,7 @@ export const REGISTER_COPY = {
   fullTitle: "Registration is full for now",
   full: "The club has to answer the families already waiting. Try again in a few days.",
   formTitle: "Your family",
-  formLede: "Only the club's staff see this. They use it to set up your family.",
+  formLede: "Only the club's staff see this.",
   name: "Your name",
   familyName: "Family name",
   familyNameHint: "Such as Rivera Family.",

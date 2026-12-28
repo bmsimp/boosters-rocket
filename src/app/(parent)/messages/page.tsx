@@ -20,11 +20,11 @@ export default async function MessagesPage({ searchParams }: { searchParams?: Pr
   const rows = await myMessages(ctx.parentId, typed);
   return (
     <main className="wrap single">
-      <PageHeader title="Messages" lede="News from the club." back={{ href: "/", label: "Back to Home" }} />
+      <PageHeader title="Messages" back={{ href: "/", label: "Back to Home" }} />
       <Card>
         {(q !== undefined || rows.length > SEARCH_AFTER) && <FindMessage here="/messages" typed={typed} found={rows.length > 0} />}
         {rows.length > 0 ? <MessageList rows={rows} label={rows[0]!.pinned ? "Messages, the pinned one first, then the newest" : "Messages, the newest first"} />
-          : !typed && <EmptyState title="No messages yet">When the club posts news for families, you&apos;ll read it here.</EmptyState>}
+          : !typed && <EmptyState title="No messages yet" />}
       </Card>
     </main>
   );

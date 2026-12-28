@@ -410,7 +410,7 @@ describe("sales tax (docs/superpowers/specs/2026-12-22-store-sales-tax-design.md
     const bag = await renderPage(BagPage as Page);
     expect(bag).toContain("Total before tax");
     expect(bag).toContain(">Pay on Square<");
-    expect(bag).toContain("which adds any sales tax before you pay. Then you&#x27;ll come back here.");
+    expect(bag).toContain("Square adds any sales tax before you pay.");
     const r = await checkoutBag(who(a), (await myBag(a.identity.familyId, await storeWhere())).stamp);
     if (!r.ok) throw new Error("checkout failed");
     const waiting = await orderPage(r.orderId);

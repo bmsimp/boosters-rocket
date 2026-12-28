@@ -282,6 +282,9 @@ describe("the words staff read", () => {
   it("say a blocked one signs in with it again once unblocked", async () => {
     const p = await someone({ accounts: ["google"] });
     await db.update(parent).set({ blocked: true, blockedReason: "Custody order on file." }).where(eq(parent.id, p.id));
-    expect(textOf(await renderPage(PersonPage, { params: { id: p.id } }))).toContain("They can sign in again with Google, to each family still open to them.");
+    expect(textOf(await renderPage(PersonPage, { params: { id: p.id } }))).toMatch(/They can sign in again\. (?!Then resend)/);
+    // Once Google is off, nothing they have works: the welcome is how they get a link.
+    await switchProviders();
+    expect(textOf(await renderPage(PersonPage, { params: { id: p.id } }))).toContain("They can sign in again. Then resend the welcome, as earlier links don't work.");
   });
 });

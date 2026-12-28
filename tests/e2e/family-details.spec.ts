@@ -62,13 +62,12 @@ test.describe("signed in", () => {
     await expect(page).toHaveURL(/\/family\/details$/);
     await expect(page).toHaveTitle(/^Update your details · /);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Update your details");
-    await expect(page.locator("main .lede")).toHaveText("These are the details the club uses to reach you.");
     // Nothing on the page speaks of the club's books.
     await expect(page.getByRole("main")).not.toContainText(/club's books|QuickBooks/);
     const who = page.getByRole("region", { name: "You", exact: true });
     await expect(who.locator("dd")).toHaveText(["Zelda Quetzalcoatl", "zelda@example.com"]);
     // Her sign-in email is hers to change, though she is in two families (stage 3's slice 11d).
-    await expect(who).toContainText("You can change your sign-in email below. To change your name, ask the club.");
+    await expect(who).toContainText("To change your name, ask the club.");
 
     const edit = page.getByRole("region", { name: "Phone and mailing address" });
     await expect(edit.getByLabel("Phone")).toHaveValue(E2E_DETAILS.phone);
@@ -97,7 +96,7 @@ test.describe("signed in", () => {
     await edit.getByRole("button", { name: "Save my details" }).click();
     // The answer speaks of the portal only.
     const saved = edit.getByRole("status");
-    await expect(saved).toHaveText("Done Saved. These are your details now.");
+    await expect(saved).toHaveText("Done Saved.");
     await expect(edit.getByLabel("Phone")).toHaveValue("505-555-0199");
     const [row] = await sql`SELECT phone, address_city, contact_version FROM parent WHERE email = 'zelda@example.com'`;
     expect(row).toEqual({ phone: "505-555-0199", address_city: "Santa Fe", contact_version: 1 });

@@ -9,7 +9,7 @@ import { auditLog, authProvider, parent, parentAuthSession, parentConnectedAccou
 import { removeProvider } from "@/lib/auth/providers";
 import { accountCountChanged, accountUnreadable, switchAccounts, usingOnly } from "@/lib/parents/account-switch";
 import { ACCOUNTS_ON_KEY, accountsOn } from "@/lib/parents/accounts-on";
-import { ACCOUNT_CANCELLED, ACCOUNT_REFUSED, SIGNIN_LEDE, SIGNIN_LEDE_ACCOUNTS, TOO_MANY_TRIES } from "@/lib/parents/signin-copy";
+import { ACCOUNT_CANCELLED, ACCOUNT_REFUSED, TOO_MANY_TRIES } from "@/lib/parents/signin-copy";
 import { ACCOUNT_COPY } from "@/lib/parents/signin-settings-copy";
 import { healthReport } from "@/lib/health/report";
 import { switchParentProviderAction } from "@/app/staff/(app)/settings/parent-provider-actions";
@@ -145,16 +145,16 @@ describe("who uses only this", () => {
 });
 
 describe("the provider's page, its row and Health", () => {
-  it("off: one button turns it on, and nothing says it comes later; on: says parents see the button", async () => {
+  it("off: one button turns it on, and nothing says it comes later; on: one turns it off", async () => {
     for (const p of [GooglePage, MicrosoftPage]) {
       const html = await renderPage(p), name = p === GooglePage ? "Google" : "Microsoft";
-      expect(textOf(html)).toContain(`Parents don't see a ${name} button on the sign-in page.`);
+      expect(textOf(html)).toMatch(new RegExp(`Parents signing in with ${name}.*\\bOff\\b`));
       expect(textOf(html)).toContain(`Turn on ${name} for parents`);
       expect(textOf(html)).not.toMatch(/later portal update|won't see/);
     }
     await switchProviders("google");
     const html = textOf(await renderPage(GooglePage));
-    expect(html).toContain("Parents see a Google button on the sign-in page.");
+    expect(html).toMatch(/Parents signing in with Google.*\bOn\b/);
     expect(html).toContain("Turn off Google for parents");
     expect((await parentProviderRow("parent-google")).status).toEqual({ tone: "done", words: "On" });
     expect((await parentProviderRow("parent-microsoft")).status).toEqual({ tone: "neutral", words: "Off" });
@@ -210,12 +210,11 @@ describe("the provider's page, its row and Health", () => {
 describe("/sign-in", () => {
   const page = async (query: Record<string, string | string[]> = {}) => { signedOut(); return textOf(await renderPage(SignInPage, { searchParams: query })); };
 
-  it("has a button for each provider that is on and readable, between Sign in and the passkey, and the first line that names accounts", async () => {
+  it("has a button for each provider that is on and readable, between Sign in and the passkey", async () => {
     const off = await page();
-    expect(off).toContain(SIGNIN_LEDE); expect(off).not.toMatch(/Sign in with (Google|Microsoft)/);
+    expect(off).toContain("Password"); expect(off).not.toMatch(/Sign in with (Google|Microsoft)/);
     await switchProviders("google", "microsoft");
     const on = await page();
-    expect(on).toContain(SIGNIN_LEDE_ACCOUNTS); expect(on).not.toContain(SIGNIN_LEDE);
     const at = ["Password", "Sign in with Google", "Sign in with Microsoft", "Sign in with a passkey", "Set up or reset my password"].map((w) => on.indexOf(w));
     expect(at.every((x) => x > 0)).toBe(true); expect([...at].sort((x, y) => x - y)).toEqual(at);
     await db.update(authProvider).set({ secretKeyId: "deadbeef" }).where(eq(authProvider.key, "parent-google"));
@@ -229,7 +228,6 @@ describe("/sign-in", () => {
     expect(refused.split(ACCOUNT_REFUSED)).toHaveLength(2);
     expect(refused.indexOf(ACCOUNT_REFUSED)).toBeLessThan(refused.indexOf("Email"));
     expect(refused.indexOf("Set up or reset my password")).toBeLessThan(refused.indexOf("Sign in with Google"));
-    expect(refused).not.toContain(SIGNIN_LEDE_ACCOUNTS);
     expect(await page({ account: "cancelled" })).toContain(ACCOUNT_CANCELLED);
     expect(await page({ account: "busy" })).toContain(TOO_MANY_TRIES);
     for (const account of ["blocked", "<script>", "", ["refused", "refused"]]) expect(await page({ account })).toBe(await page());

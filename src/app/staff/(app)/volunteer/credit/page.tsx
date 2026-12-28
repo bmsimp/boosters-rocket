@@ -20,8 +20,7 @@ export default async function VolunteerCreditPage() {
   const families = await creditFamilies();
   return (
     <main className="wrap single">
-      <PageHeader title="Volunteer credit"
-        lede={<>Each family&apos;s volunteering credit. Open a family to see how it counts, or to credit help given elsewhere.</>} />
+      <PageHeader title="Volunteer credit" />
       <ComingSoonLine part="volunteering" />
       <section className="box" aria-labelledby="families-h"><h2 id="families-h">Families</h2>
         {families.length === 0 ? <Notice tone="info" live="none">There are no active families on the roster.</Notice> : (

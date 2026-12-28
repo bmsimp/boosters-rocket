@@ -90,7 +90,6 @@ export function PasskeyOffer({ portalOrigin }: { portalOrigin: string }) {
       ) : (
         <>
           <p>{phone ? WORDS.phoneBody : WORDS.computerBody}</p>
-          <p className="help">{WORDS.removeAnyTime}</p>
           {/* Busy is aria-disabled, not disabled: a disabled button drops the focus, and the keyboard's place with it. */}
           <div className="box-foot passkey-offer-buttons">
             <button type="button" className="btn" aria-disabled={busy !== null || undefined} onClick={() => void turnOn()}>

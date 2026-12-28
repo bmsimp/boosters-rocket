@@ -41,11 +41,10 @@ test("Home is headed with the family's name and shows what is to do, its student
   expect((await pay.boundingBox())!.height).toBeGreaterThanOrEqual(48);
   await expect(todo).not.toContainText("QZ-1017"); // what was paid is on the Payments page
 
-  // The total is said once, with where and when it is from, and the way to the Payments page.
+  // The total is said once, with the way to the Payments page, which says where and when it is from.
   const money = page.getByRole("region", { name: "Total owed" });
   await expect(money.locator(".amt")).toHaveText("$185.00");
   await expect(page.getByRole("main").getByText("$185.00", { exact: true })).toHaveCount(1);
-  await expect(money.locator(".asof")).toContainText("Owed now. From QuickBooks, as of ");
   await expect(money.getByRole("link", { name: "See your payments" })).toHaveAttribute("href", "/payments");
 
   // Each student by name; where each stands in the season is tests/e2e/season.spec.ts.

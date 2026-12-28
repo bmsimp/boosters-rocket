@@ -54,7 +54,7 @@ export default async function VolunteerPage() {
   const asked = volunteerLines(season);
   return (
     <main className="wrap single volunteer-page">
-      <PageHeader title="Volunteer" lede={<>Shifts the club needs help with, for {family.name}. Pick one with a free place, then say who will do it.</>} />
+      <PageHeader title="Volunteer" />
 
       {asked.length > 0 && (
         // The family and each student a row, each requirement indented under it with where it stands, as on Home.
@@ -71,8 +71,7 @@ export default async function VolunteerPage() {
       )}
 
       {payInstead.length > 0 && (
-        <Card title="Pay instead of volunteering" titleId="pay-h"
-          description={<>If you can&apos;t make the shifts, you can pay for what&apos;s left instead. The club sends an invoice to your Payments page.</>}>
+        <Card title="Pay instead of volunteering" titleId="pay-h">
           <List>
             {payInstead.map((b) => (
               <ListRow key={`${b.requirementId}-${b.key}`} title={b.title} meta={[b.who, b.standing]}
@@ -95,7 +94,7 @@ export default async function VolunteerPage() {
                 status={s.checkedIn ? { tone: "done", words: "Checked in" } : s.cancel === "cancelled" ? undefined : { tone: "neutral", words: "Signed up" }}
                 meta={[<>{s.dateWords}, {s.timeWords} · {s.location}</>, s.who === "You" ? "You're doing this one" : `${s.who} is doing this one`]}
                 detail={<>
-                  {s.cancel === "cancelled" && <p className="help">The club cancelled this shift. There&apos;s nothing you need to do.</p>}
+                  {s.cancel === "cancelled" && <p className="help">The club cancelled this shift.</p>}
                   {s.cancel === "open" && (
                     <>
                       <span className="hint">You can cancel here until {s.cancelUntil}.</span>
@@ -119,7 +118,7 @@ export default async function VolunteerPage() {
       </Card>
 
       {credit.length > 0 && (
-        <Card title="Done so far" titleId="done-h" description={<>Thank you! Here&apos;s what your family has done so far, newest first.</>}>
+        <Card title="Done so far" titleId="done-h" description="Thank you!">
           <List>
             {credit.map((c) => c.kind === "checkin"
               ? <ListRow key={c.id} status={{ tone: "done", words: c.words }} title={c.event} meta={[c.when, c.who === "You" ? "you" : c.who]} />
@@ -129,7 +128,7 @@ export default async function VolunteerPage() {
       )}
 
       {mine.events.length === 0 ? (
-        <Card title="Upcoming events" titleId="events-h"><EmptyState title="There are no volunteer shifts coming up right now.">Check back soon.</EmptyState></Card>
+        <Card title="Upcoming events" titleId="events-h"><EmptyState title="There are no volunteer shifts coming up right now." /></Card>
       ) : mine.events.map((e) => (
         <Card key={e.id} title={e.name} titleId={`event-${e.id}`} description={<>{e.dateWords} · {e.location}</>}>
           {e.description && <p className="volunteer-about">{e.description}</p>}

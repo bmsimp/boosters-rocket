@@ -15,7 +15,7 @@ export async function HomeStoreCard({ familyId }: { familyId: AppFamilyId }) {
     pieces > 0 && `${piecesWords(pieces)} in your bag.`,
   ].filter(Boolean).join(" ");
   return (
-    <Card title="Club store" titleId="home-store-h" description={said || "Spirit wear, tickets and fundraisers."}>
+    <Card title="Club store" titleId="home-store-h" description={said || undefined}>
       <div className="box-foot"><LinkButton variant="tonal" href="/store">Open the store</LinkButton></div>
     </Card>
   );

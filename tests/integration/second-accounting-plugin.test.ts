@@ -149,7 +149,7 @@ describe("contact details", () => {
     expect(mine?.me).toMatchObject({ phone: "555-0177", edits: "family" });
     // Staff aren't sent to a family page that has no such card, and a save drawn for the person's is refused.
     const person = await renderPage(PersonPage as Page, { params: { id: a.identity.parentId } });
-    expect(person).toContain("They can change it on their Family page.");
+    expect(person).toContain("Shared by the family&#x27;s guardians.");
     expect(person).not.toContain("Change them on the family");
     expect(await savePersonDetailsAction(a.identity.parentId, { phone: "", line1: "", line2: "", city: "", region: "", postalCode: "", country: "", version: "p:0" })).toMatchObject({ ok: false });
   });
