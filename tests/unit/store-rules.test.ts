@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { bagStamp, discountOf, leftOf, offerUpTo, orderWords, priceFrom, sourceText, taxOf, MAX_QUANTITY } from "@/lib/store/rules";
+import { bagStamp, discountOf, leftOf, offerUpTo, orderWords, priceFrom, sourceText, splitDiscount, taxOf, MAX_QUANTITY } from "@/lib/store/rules";
 import { payWords } from "@/lib/store/where";
 import type { Plugin } from "@/plugins/types";
-import { codeSentence, typedOff } from "@/lib/store/code-words";
+import { cantBeFreeWords, codeSentence, typedOff } from "@/lib/store/code-words";
 
 describe("the store's rules", () => {
   it("says what is left of a size, never below 0, and offers no more than that", () => {
@@ -79,6 +79,28 @@ describe("a discount code's arithmetic (the discount codes spec, section 4)", ()
     expect(discountOf(amount(951), [{ itemId: "a", cents: 1000 }])).toBe(1000);
     expect(discountOf(amount(950), [{ itemId: "a", cents: 1000 }])).toBe(950);
   });
+  it("splits its cents over the lines it is on to the cent, by what each costs, the cents left over to the largest remainders", () => {
+    const on = (...cents: number[]) => cents.map((c) => ({ cents: c, on: true }));
+    expect(splitDiscount(500, on(6400, 1200))).toEqual([421, 79]);
+    // Equal lines and a cent over: the first in the bag has it, every time.
+    expect(splitDiscount(100, on(1800, 1800, 1800))).toEqual([34, 33, 33]);
+    expect(splitDiscount(2, on(1800, 1800, 2000))).toEqual([1, 0, 1]);
+    expect(splitDiscount(500, [{ cents: 3800, on: true }, { cents: 600, on: false }, { cents: 3800, on: true }])).toEqual([250, null, 250]);
+    // More than its own lines cost: the rest, under 50 cents, made the order free, so every line goes to nothing.
+    expect(splitDiscount(1230, [{ cents: 1200, on: true }, { cents: 30, on: false }])).toEqual([1200, 30]);
+    expect(() => splitDiscount(1231, [{ cents: 1200, on: true }, { cents: 30, on: false }])).toThrow();
+  });
+  it("splits any bag so the parts add up exactly and none is more than its line", () => {
+    let seed = 7;
+    const next = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+    for (let t = 0; t < 500; t++) {
+      const lines = Array.from({ length: 1 + next(12) }, (_, i) => ({ cents: 1 + next(500_000), on: i === 0 || next(3) > 0 }));
+      const most = lines.reduce((n, l) => n + (l.on ? l.cents : 0), 0), cents = 1 + next(most);
+      const parts = splitDiscount(cents, lines);
+      expect(parts.reduce<number>((n, c) => n + (c ?? 0), 0)).toBe(cents);
+      parts.forEach((c, i) => { expect(c === null).toBe(!lines[i]!.on); expect(c ?? 0).toBeLessThanOrEqual(lines[i]!.cents); expect(c ?? 0).toBeGreaterThanOrEqual(0); });
+    }
+  });
   it("is in the bag's stamp, with its cents, and a bag with none keeps the stamp it had", () => {
     const bag = [{ id: "1", optionId: "o", quantity: 1, forKey: "family", priceCents: 500 }];
     const stamps = [bagStamp(bag), bagStamp(bag, { codeId: "c", cents: 100 }), bagStamp(bag, { codeId: "c", cents: 101 }), bagStamp(bag, { codeId: "d", cents: 100 })];
@@ -96,6 +118,11 @@ describe("a discount code's words", () => {
     for (const raw of ["", "0", "-5", "1000.01", "5.001", "five", "1e3", "10%"]) expect(typedOff("amount", raw), raw).toBeNull();
     for (const [raw, n] of [["10", 10], ["100%", 100], ["1", 1]] as const) expect(typedOff("percent", raw), raw).toBe(n);
     for (const raw of ["", "0", "101", "12.5", "-1", "$5"]) expect(typedOff("percent", raw), raw).toBeNull();
+  });
+  it("says which sizes can't be free, each once, and counts more than two", () => {
+    expect(cantBeFreeWords(["Band hoodie, Medium", "Band hoodie, Medium"])).toBe("Band hoodie, Medium can't be free. Remove the code to pay for it, or ask the club.");
+    expect(cantBeFreeWords(["Band hoodie, Medium", "Cap, One size"])).toBe("Band hoodie, Medium and Cap, One size can't be free. Remove the code to pay for them, or ask the club.");
+    expect(cantBeFreeWords(["A, S", "B, S", "C, S"])).toBe("3 sizes in your bag can't be free. Remove the code to pay for them, or ask the club.");
   });
   it("says what a code will do", () => {
     const say = (kind: "amount" | "percent", off: string, items: string[] | null, onceEach = true) => codeSentence({ kind, off, items, onceEach });

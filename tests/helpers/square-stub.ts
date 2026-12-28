@@ -26,6 +26,8 @@ export type SquareStub = {
   links: Map<string, { id: string; orderId: string; key: string }>;
   /** Cents added to every price Square charges on a new payment link: a price changed at Square since the last read. */
   priceDrift: number;
+  /** What comes off a new payment link's order in all, instead of its discounts: 0 ignores them. */
+  discountOverride: number | null;
   /** The tax a club set on an item in Square, by variation: its percent, and whether it is already in the price. Applied only to an order that asks for it. */
   taxes: Map<string, { percent: number; included?: boolean }>;
   /** A status every Square API request answers instead, once. */
@@ -74,7 +76,7 @@ export function stubCatalog(): Record<string, unknown>[] {
 export async function startSquareStub(): Promise<SquareStub> {
   let n = 0;
   const stub = {
-    calls: [], merchant: {}, locations: [], objects: [], counts: [], orders: new Map(), payments: new Map(), links: new Map(), taxes: new Map(), priceDrift: 0, failNext: null, codes: new Set(),
+    calls: [], merchant: {}, locations: [], objects: [], counts: [], orders: new Map(), payments: new Map(), links: new Map(), taxes: new Map(), priceDrift: 0, discountOverride: null, failNext: null, codes: new Set(),
     relay: { publicKey: null, issued: new Map(), started: [] },
   } as unknown as SquareStub;
   const fill = () => {
@@ -87,7 +89,7 @@ export async function startSquareStub(): Promise<SquareStub> {
     ];
     stub.objects = stubCatalog();
     stub.counts = [{ catalog_object_id: "VARYM", quantity: "12", location_id: STUB_LOCATION }, { catalog_object_id: "VARAL", quantity: "4", location_id: STUB_LOCATION }];
-    stub.orders = new Map(); stub.payments = new Map(); stub.links = new Map(); stub.priceDrift = 0; stub.failNext = null; stub.codes = new Set(["code-from-square-0001"]); stub.beforeSellerRead = null;
+    stub.orders = new Map(); stub.payments = new Map(); stub.links = new Map(); stub.priceDrift = 0; stub.discountOverride = null; stub.failNext = null; stub.codes = new Set(["code-from-square-0001"]); stub.beforeSellerRead = null;
     stub.relay = { publicKey: null, issued: new Map(), started: [] };
   };
   fill();
@@ -150,19 +152,28 @@ export async function startSquareStub(): Promise<SquareStub> {
       if (p === "/v2/online-checkout/payment-links" && req.method === "POST") {
         const key = String(b.idempotency_key);
         const again = [...stub.links.values()].find((l) => l.key === key);
-        const o = b.order as { location_id: string; reference_id: string; line_items: { catalog_object_id: string; quantity: string; note?: string }[]; pricing_options?: { auto_apply_taxes?: boolean } };
+        const o = b.order as { location_id: string; reference_id: string; line_items: { catalog_object_id: string; quantity: string; note?: string; applied_discounts?: { discount_uid: string }[] }[]; discounts?: { uid: string; name: string; type: string; scope: string; amount_money: { amount: number; currency: string } }[]; pricing_options?: { auto_apply_taxes?: boolean } };
         const orderId = again?.orderId ?? `SQORDER${++n}`;
+        // A discount with no catalog object needs a type, and one named on a line must be the order's.
+        const discounts = new Map((o.discounts ?? []).map((d) => [d.uid, d]));
+        if ([...discounts.values()].some((d) => d.type !== "FIXED_AMOUNT" || d.scope !== "LINE_ITEM" || !(d.amount_money.amount > 0) || !/^[A-Za-z0-9_.-]{1,60}$/.test(d.uid) || d.name.length > 255)
+          || o.line_items.some((l) => (l.applied_discounts ?? []).some((a) => !discounts.has(a.discount_uid)))) return json(400, { errors: [{ category: "INVALID_REQUEST_ERROR", code: "BAD_REQUEST" }] });
         if (!again) {
-          const lines = o.line_items.map((l, i) => ({ uid: `L${i}`, catalog_object_id: l.catalog_object_id, quantity: l.quantity, note: l.note, base_price_money: { amount: (priceOf(l.catalog_object_id) ?? 0) + stub.priceDrift, currency: "USD" } }));
+          const lines = o.line_items.map((l, i) => ({ uid: `L${i}`, catalog_object_id: l.catalog_object_id, quantity: l.quantity, note: l.note, applied_discounts: l.applied_discounts, base_price_money: { amount: (priceOf(l.catalog_object_id) ?? 0) + stub.priceDrift, currency: "USD" } }));
           // As Square's guide to orders has it: the catalog's taxes, only when the order asks. That a payment link does the
           // same is for a sandbox order to show (docs/runbooks/before-the-first-family.md, part 9): no test here proves it.
-          let sum = 0, added = 0, tax = 0;
-          for (const l of lines) {
-            const cost = l.base_price_money.amount * Number(l.quantity), t = o.pricing_options?.auto_apply_taxes === true ? stub.taxes.get(l.catalog_object_id) : undefined;
+          let sum = 0, added = 0, tax = 0, off = 0;
+          // A line's fixed discounts come off it once each, whatever its quantity, never below nothing, and before any tax.
+          const offs = lines.map((l) => Math.min(l.base_price_money.amount * Number(l.quantity), (l.applied_discounts ?? []).reduce((n, a) => n + discounts.get(a.discount_uid)!.amount_money.amount, 0)));
+          if (stub.discountOverride !== null) offs[0]! += stub.discountOverride - offs.reduce((n, c) => n + c, 0);
+          for (const [i, l] of lines.entries()) {
+            off += offs[i]!;
+            const cost = l.base_price_money.amount * Number(l.quantity) - offs[i]!, t = o.pricing_options?.auto_apply_taxes === true ? stub.taxes.get(l.catalog_object_id) : undefined;
             const part = !t ? 0 : t.included ? Math.round(cost - cost / (1 + t.percent / 100)) : Math.round((cost * t.percent) / 100);
             sum += cost; tax += part; if (!t?.included) added += part;
           }
-          stub.orders.set(orderId, { id: orderId, location_id: o.location_id, reference_id: o.reference_id, state: "OPEN", line_items: lines, source: { name: "Boosters Rocket" },
+          stub.orders.set(orderId, { id: orderId, location_id: o.location_id, reference_id: o.reference_id, state: "OPEN", line_items: lines, source: { name: "Boosters Rocket" }, discounts: o.discounts,
+            total_discount_money: { amount: off, currency: "USD" },
             total_tax_money: { amount: tax, currency: "USD" }, total_money: { amount: sum + added, currency: "USD" } });
           stub.links.set(`LINK${n}`, { id: `LINK${n}`, orderId, key });
         }

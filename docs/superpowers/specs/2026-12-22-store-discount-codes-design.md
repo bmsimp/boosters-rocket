@@ -1,6 +1,6 @@
 # Discount codes in the store — design
 
-**Status:** approved 2026-12-22 (#362). Slice C1 built; C2 to C4 not. The owner's answers are in section 11.
+**Status:** approved 2026-12-22 (#362). Slices C1 and C2 (Stripe and Square) built; C3 and C4 not. The owner's answers are in section 11.
 **Issue:** [#353](https://github.com/bmsimp/boosters-rocket/issues/353). Research: [#317](https://github.com/bmsimp/boosters-rocket/issues/317), section 3c.
 **Builds on:** `2026-11-29-store-plugin-design.md`, sections 2 to 4 and 9.
 **Changes, once built:** the store spec's rule that an order costs the sum of its lines.

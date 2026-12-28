@@ -12,7 +12,8 @@ import type { AppFamilyId } from "@/lib/families/ids";
 import { sessionFamily } from "@/lib/families/session-family";
 import { firstName } from "@/lib/parents/first-name";
 import { isUuid } from "@/lib/seasons/ids";
-import { anyCodeRunning, codeInBag, codeItemsOf, codesOffered, discountFor } from "./codes";
+import { cantBeFreeWords } from "./code-words";
+import { anyCodeRunning, cantBeFree, codeInBag, codeItemsOf, codesOffered, discountFor } from "./codes";
 import { bagStamp, leftOf, offerUpTo, shipOf, taxOf, type OrderShip, type OrderState } from "./rules";
 import { itemShown, itemsShown, photoShown, type ShopItem } from "./shown";
 import { CARRIER_NAMES, trackingLink, type ItemShips, type ShipAddress } from "./shipping-rules";
@@ -48,9 +49,9 @@ export type ShownDiscount = { words: string; on: string[]; cents: number };
  * The bag: its lines, the total of those that can go less its code's discount, how many pieces, whether all can go, and
  * its stamp (bagStamp()) for the checkout, to pick up, or to ship at a cost (`stampToShip`). `takesCode`: the field for
  * a code is drawn, as one is running and none works for this bag; `stopped` is then the word of the one kept with the
- * bag that doesn't work now.
+ * bag that doesn't work now. `cantBeFree`: why a bag its code leaves nothing to pay on can't be ordered to pick up.
  */
-export type MyBag = { lines: BagLine[]; totalCents: number; pieces: number; ready: boolean; stamp: string; stampToShip: (cents: number) => string; discount: ShownDiscount | null; takesCode: boolean; stopped: string | null };
+export type MyBag = { lines: BagLine[]; totalCents: number; pieces: number; ready: boolean; stamp: string; stampToShip: (cents: number) => string; discount: ShownDiscount | null; takesCode: boolean; stopped: string | null; cantBeFree: string | null };
 
 /**
  * The session family's bag, against the store the club chose now: a line whose item is hidden, gone or of another
@@ -82,10 +83,13 @@ export async function myBag(familyId: AppFamilyId, w: StoreWhere, tx?: Tx): Prom
   const kept = offered ? await codeInBag(familyId, tx) : null;
   const discount = kept ? await discountFor(familyId, kept.codeId, going.map((l) => ({ itemId: l.itemId, itemName: l.itemName, cents: l.priceCents * l.quantity })), { tx }) : null;
   const takesCode = offered && discount === null && (await anyCodeRunning(tx));
+  const totalCents = going.reduce((n, l) => n + l.priceCents * l.quantity, 0) - (discount?.cents ?? 0);
+  const notFree = discount !== null && totalCents === 0 ? rows.filter((r) => going.some((l) => l.id === r.id) && cantBeFree(w, { stock: r.stock, stockAtSource: r.onlineOnly })) : [];
   const stamped = rows.map((r) => ({ id: r.id, optionId: r.optionId, quantity: r.quantity, forKey: r.forStudentId === null ? "family" : String(r.forStudentId), priceCents: r.priceCents }));
   return {
     lines, discount: discount && { words: discount.words, on: discount.on, cents: discount.cents }, takesCode, stopped: takesCode ? (kept?.words ?? null) : null,
-    totalCents: going.reduce((n, l) => n + l.priceCents * l.quantity, 0) - (discount?.cents ?? 0), pieces: lines.reduce((n, l) => n + l.quantity, 0),
+    cantBeFree: notFree.length > 0 ? cantBeFreeWords(notFree.map((r) => `${r.itemName}, ${r.optionName}`)) : null,
+    totalCents, pieces: lines.reduce((n, l) => n + l.quantity, 0),
     ready: lines.length > 0 && going.length === lines.length,
     stamp: bagStamp(stamped, discount), stampToShip: (cents) => bagStamp(stamped, discount, cents),
   };
@@ -93,8 +97,8 @@ export async function myBag(familyId: AppFamilyId, w: StoreWhere, tx?: Tx): Prom
 
 /**
  * The bag for a family that pays at the booster table: a size its source counts can't be paid for there (checkout says
- * the same, src/lib/store/bag.ts), so its line says so first, and is out of the total. A store with such sizes takes no
- * discount code (codesOffered()), so a bag with one is as it was.
+ * the same, src/lib/store/bag.ts), so its line says so first, and is out of the total. Only the books' store has such
+ * sizes, and it takes no discount code (codesOffered()), so a bag with one is as it was.
  */
 export function bagAtTable(bag: MyBag): MyBag {
   if (!bag.lines.some((l) => l.onlineOnly)) return bag;

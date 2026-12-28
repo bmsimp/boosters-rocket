@@ -59,7 +59,7 @@ export default async function BagPage() {
           <BagLines lines={bag.lines.map((l) => ({ id: l.id, itemName: l.itemName, optionName: l.optionName, forName: l.forName, quantity: l.quantity,
             priceCents: l.priceCents, upTo: l.upTo, problem: l.problem }))}
             totalCents={bag.totalCents} stamp={bag.stamp} ready={bag.ready} totalLabel={words.totalLabel} button={words.button} line={words.line} shipping={shipping}
-            code={bag.discount ? { line: codeWords(bag.discount), cents: bag.discount.cents } : null} takesCode={bag.takesCode} stopped={bag.stopped}
+            code={bag.discount ? { line: codeWords(bag.discount), cents: bag.discount.cents } : null} takesCode={bag.takesCode} stopped={bag.stopped} cantBeFree={bag.cantBeFree}
             putCode={putCodeInBagAction} removeCode={removeCodeAction}
             setQuantity={setBagQuantityAction} startShipTo={shipStartAction} checkout={checkoutAction} />
         </Card>

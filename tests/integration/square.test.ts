@@ -246,7 +246,7 @@ describe("checkout", () => {
         { catalog_object_id: "VARYM", quantity: "2", note: `For ${(await firstStudent(a)).name!.split(" ")[0]}` },
         { catalog_object_id: "VARCAP", quantity: "1", note: "For the family" },
       ], pricing_options: { auto_apply_taxes: true } },
-      checkout_options: { redirect_url: `http://localhost:3000/store/orders/${r.orderId}`, ask_for_shipping_address: false, allow_tipping: false },
+      checkout_options: { redirect_url: `http://localhost:3000/store/orders/${r.orderId}`, ask_for_shipping_address: false, allow_tipping: false, enable_coupon: false, enable_loyalty: false },
     });
     // No email, no family name, no last name.
     const sent = JSON.stringify(made.body);

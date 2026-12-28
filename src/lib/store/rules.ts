@@ -64,6 +64,27 @@ export function discountOf(code: { kind: StoreCodeKind; amountCents: number | nu
   return all - off < LEAST_PAID_CENTS ? all : off;
 }
 
+/**
+ * How much of a discount comes off each line, so every payment service is told the same cents: in proportion to what
+ * each line the code is for costs, rounded down, and the cents left over one each to the largest remainders, then in the
+ * lines' order. They add up to `cents` exactly, no line gets more than it costs, and the same lines always split the same
+ * way. `on`: whether the code is for the line. One that takes off more than those lines cost made the whole order free
+ * (discountOf()), so it is split over every line. Null for a line the discount isn't on.
+ */
+export function splitDiscount(cents: number, lines: readonly { cents: number; on: boolean }[]): (number | null)[] {
+  const sum = (ls: typeof lines) => ls.reduce((n, l) => n + l.cents, 0);
+  const every = cents > sum(lines.filter((l) => l.on));
+  const base = every ? sum(lines) : sum(lines.filter((l) => l.on));
+  if (base <= 0 || cents > base) throw new Error("A discount is more than its lines cost");
+  // Whole numbers throughout: a large bag's product is past what a number holds exactly.
+  const parts = lines.map((l, i) => (every || l.on ? { i, exact: BigInt(cents) * BigInt(l.cents) } : null));
+  const out = parts.map((p) => (p === null ? null : Number(p.exact / BigInt(base))));
+  let left = cents - out.reduce<number>((n, c) => n + (c ?? 0), 0);
+  const rest = parts.flatMap((p) => (p === null ? [] : [{ i: p.i, over: p.exact % BigInt(base) }])).sort((a, b) => (a.over === b.over ? a.i - b.i : a.over > b.over ? -1 : 1));
+  for (const r of rest) if (left > 0) { out[r.i]! += 1; left -= 1; }
+  return out;
+}
+
 /** Where an order stands: waiting for its payment page, to pay at the booster table, paid, or closed unpaid or refunded. */
 export const STORE_ORDER_STATES = ["waiting", "table", "paid", "expired", "cancelled", "refunded"] as const;
 export type OrderState = (typeof STORE_ORDER_STATES)[number];

@@ -426,8 +426,8 @@ describe("shipping beside a discount code", () => {
 });
 
 /**
- * No checkout makes an order with a code, shipping and sales tax yet: codes work only at the booster table, and no
- * installed plugin charges for shipping. These are written straight to the table, so what reads one is right before a
+ * No checkout makes an order with a code, shipping and sales tax yet: no installed plugin
+ * charges for shipping, and the booster table adds no tax. These are written straight to the table, so what reads one is right before a
  * checkout can make it: two hoodies ($76.00), less HOODIE5's $5.00, with $5.00 shipping, $76.00 in all.
  */
 describe("an order with a discount code, shipping and sales tax", () => {
