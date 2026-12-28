@@ -20,7 +20,7 @@ import { EXPECTATIONS, notRunWords } from "@/plugins/quickbooks/sandbox-check/ex
 import { lastCheck, lastCheckWords } from "@/plugins/quickbooks/sandbox-check/view";
 import { runSandboxCheck } from "@/plugins/quickbooks/sandbox-check/run";
 import {
-  checkCreateCustomer, checkCreateInvoice, checkMove, checkRename, checkSetActive, checkUpdateContact, checkUpdateEmail, checkVoidInvoice, type CheckRun,
+  checkCreateBillInvoice, checkCreateCustomer, checkCreateInvoice, checkCreateStoreInvoice, checkMove, checkRename, checkSetActive, checkUpdateContact, checkUpdateEmail, checkVoidInvoice, type CheckRun,
 } from "@/plugins/quickbooks/sandbox-check/writes";
 import { healthReport } from "@/lib/health/report";
 import { refreshRoster } from "@/plugins/quickbooks/books/refresh";
@@ -48,6 +48,8 @@ const run = (writes = true) => runSandboxCheck({ staffUserId: admin.id, label: a
 /** The ids of the customers the stub holds that the check made: every one named "Boosters Rocket check". */
 const checkCustomers = () => stub.customers.filter((c) => String(c.DisplayName).startsWith("Boosters Rocket check"));
 const WRITE_KEYS = EXPECTATIONS.filter((x) => x.group === "writes").map((x) => x.key);
+/** The three invoices of a code, shipping and a bill, by the names the page lists them under. */
+const THREE = ["A discount code on a store order's invoice", "Making a shipped store order's invoice", "Making a bill's invoice"];
 const READ_KEYS = EXPECTATIONS.filter((x) => x.group === "reads").map((x) => x.key);
 
 describe("the check of the portal's requests against an Intuit sandbox company (roadmap step 7)", () => {
@@ -119,6 +121,18 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     expect(await audits("quickbooks.check.start")).toHaveLength(1);
     const [end] = await audits("quickbooks.check.end");
     expect(end!.after).toMatchObject({ outcome: "passed", notAsExpected: 0, made: 12, open: 0 });
+  });
+
+  it("shows a discount code's invoice, a shipped order's and a bill's as rows of their own, each answered in a sandbox", async () => {
+    await checkCompany(stub);
+    await run();
+    const { byKey } = await lastRun();
+    asStaff(admin);
+    const html = await renderPage(CheckRequestsPage);
+    for (const title of THREE) {
+      expect(html).toContain(title.replaceAll("'", "&#x27;"));
+      expect(byKey[EXPECTATIONS.find((x) => x.title === title)!.key]!.outcome, title).toBe("as_expected");
+    }
   });
 
   it("sends every write with a request ID, the same one only for the repeat of one request, and learns what QuickBooks does with it", async () => {
@@ -389,6 +403,10 @@ describe("the writes are only for an Intuit sandbox company", () => {
     for (const k of WRITE_KEYS) expect(byKey[k], k).toMatchObject({ outcome: "not_run", code: "production" });
     expect(await recordsOf(last.id)).toEqual([]);
     const html = await renderPage(CheckRequestsPage);
+    for (const title of THREE) {
+      expect(byKey[EXPECTATIONS.find((x) => x.title === title)!.key], title).toMatchObject({ outcome: "not_run", code: "production" });
+      expect(html).toContain(title.replaceAll("'", "&#x27;"));
+    }
     expect(html).toContain("This is the club&#x27;s real books, so the check only reads.");
     expect(html).toContain("The club&#x27;s real books (reads only)");
   });
@@ -649,6 +667,10 @@ function everyWrite(r: CheckRun, family: string, student: string, invoice: strin
     () => checkSetActive(r, t("family", family), "0", false),
     () => checkCreateInvoice(r, { studentQboId: student, itemQboId: "7", units: 1, unitCents: 100, marker: "00000000-0000-4000-8000-000000000000" }),
     () => checkVoidInvoice(r, { qboId: invoice }, "0"),
+    ...[{}, { discountCents: 100 }, { shipped: true }].map((more) => () => checkCreateStoreInvoice(r, { familyQboId: family, itemQboId: "7", unitCents: 100,
+      marker: "00000000-0000-4000-8000-000000000001", billEmail: "check-parent-t@example.com", ...more })),
+    () => checkCreateBillInvoice(r, { familyQboId: family, itemQboId: "7", amountCents: 100, billedOn: "2026-01-01", dueOn: "2026-02-15",
+      marker: "00000000-0000-4000-8000-000000000002", billEmail: "check-parent-t@example.com" }),
   ];
 }
 
