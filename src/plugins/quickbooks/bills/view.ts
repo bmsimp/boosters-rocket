@@ -6,6 +6,7 @@ import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { family, qboBill, qboBillCheck, qboItem, requirement, student, type BillFound } from "@/lib/db/schema";
 import { formatMoney } from "@/lib/cents";
+import { beingPaidWords } from "@/lib/dues/on-lines";
 import type { AppFamilyId } from "@/lib/families/ids";
 import { recordNameWords } from "@/lib/families/words";
 import { getRequirementSetup } from "@/lib/seasons/setup";
@@ -63,6 +64,9 @@ function rowOf(a: Asked, bill: Bill | undefined, check: typeof qboBillCheck.$inf
   // Made since the check, or for someone who has made none.
   if (made) return { ...base, now: { tone: "due", words: `${invoiceWords(made.invoiceNumber)} for ${formatMoney(made.amountCents)}` },
     note: made.lastCode === BILL_CODES.otherTotal ? "QuickBooks made it for a different amount, perhaps with sales tax. Look at it there." : null };
+  // Paid outside QuickBooks, or being paid: an invoice would ask for it a second time.
+  if (a.payingOnline) return { ...base, now: { tone: "info", words: beingPaidWords(a.payingOnline) } };
+  if (a.paidElsewhere?.met) return { ...base, now: { tone: "done", words: a.paidElsewhere.words } };
   if (a.cant !== null) return { ...base, now: { tone: "neutral", words: CANT[a.cant].words }, note: CANT[a.cant].note, fix: CANT[a.cant].fix };
   const refused = bill?.state === "refused" ? { tone: "late" as const, words: "Couldn't be made" } : null, why = refused && whyNotMade(bill!.lastCode);
   const notes = (...n: (string | false | null)[]) => [why, ...n].filter(Boolean).join(" ") || null;
@@ -76,6 +80,8 @@ function rowOf(a: Asked, bill: Bill | undefined, check: typeof qboBillCheck.$inf
     return { ...base, now: refused ?? { tone: "due", words: `On the family: ${heldWords(found as Extract<BillFound, { as: "on_family" }>).words}` }, may: true,
       note: notes("The family itself has an invoice for this. Tick them only if it was for someone else.", noLink) };
   }
+  // A part paid: staff say what is still billed, so nobody starts ticked for the whole amount.
+  if (a.paidElsewhere) return { ...base, now: refused ?? { tone: "due", words: a.paidElsewhere.words }, note: notes(noLink), may: true };
   return { ...base, now: refused ?? { tone: "neutral", words: "Not billed" }, note: notes(noLink), may: true, ticked: refused === null };
 }
 

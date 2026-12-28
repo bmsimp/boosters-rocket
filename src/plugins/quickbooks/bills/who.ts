@@ -6,10 +6,15 @@ import "server-only";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { family, guardian, parent, qboBill, qboCustomer, requirement, student } from "@/lib/db/schema";
+import { duesOnRequirement, type UnderWay } from "@/lib/dues/on-lines";
+import { paidOnline } from "@/lib/dues/standings";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { recordNameWords } from "@/lib/families/words";
+import { creditUsed } from "@/lib/fundraising/standings";
+import { markedStandings, partStanding } from "@/lib/seasons/by-hand";
 import { everyCover, everyRecorded } from "@/lib/seasons/everyone";
-import { isCovered } from "@/lib/seasons/progress";
+import { pairKey } from "@/lib/seasons/kinds";
+import { isCovered, type Standing } from "@/lib/seasons/progress";
 import { toRequirement } from "@/lib/seasons/recorded";
 import { BILL_CODES, endedSince } from "./rules";
 import { isBillEmail } from "@/plugins/quickbooks/connection/client";
@@ -26,6 +31,13 @@ export type Asked = {
   /** The customers whose invoices are the family's, the family's own first: all of them count for a family's payment. */
   familyCustomers: string[];
   waived: boolean;
+  /**
+   * What was paid outside QuickBooks, in the season's own words: marked by hand, paid online or by fundraising credit,
+   * from before QuickBooks was on or beside it. Met, nobody bills them for it again. Null for nothing.
+   */
+  paidElsewhere: Standing | null;
+  /** An online payment for it begun before QuickBooks was on, and not finished: it may still come in, so they can't be billed yet. */
+  payingOnline: UnderWay | null;
   /** The customer's own address in QuickBooks, else the sign-in address of the guardian added first; null for neither, and then no Pay link. */
   email: string | null;
 };
@@ -43,7 +55,13 @@ export async function everyoneAsked(r: typeof requirement.$inferSelect, tx?: Tx,
   const students = r.appliesTo === "family" ? [] : (await q.select({ id: student.id, familyId: student.familyId, name: student.name }).from(student)
     .where(and(eq(student.active, true), isNotNull(student.familyId), only?.studentId ? eq(student.id, only.studentId) : undefined))).filter((s) => familyName.has(String(s.familyId)));
   const covers = await everyCover([r], tx), asked = toRequirement(r, covers);
-  const waived = new Set((await everyRecorded([r.id], tx)).filter((x) => x.waivedAt !== null).map((x) => String(x.subjectId)));
+  const recorded = await everyRecorded([r.id], tx), waived = new Set(recorded.filter((x) => x.waivedAt !== null).map((x) => String(x.subjectId)));
+  // What is under way is read before what is paid, so one that comes in between is seen (docs/agents/dues.md, "Locks").
+  const online = await duesOnRequirement(r.id, tx), paid = await paidOnline([r.id], null, tx), credit = await creditUsed([r.id], null, tx), marked = markedStandings(recorded);
+  const paidElsewhere = (id: AppFamilyId | AppStudentId): Standing | null => {
+    const key = pairKey(r.id, id), off = { paid: paid.get(key), credit: credit.get(key) };
+    return marked.get(key) ?? (off.paid || off.credit ? partStanding(r, off, "staff") : null);
+  };
   const links = await linksOf({ families: families.map((f) => f.id), students: students.map((s) => s.id) }, tx);
   const trees = await familiesCustomers([...links.customerOfFamily.values()], tx);
   const customerIds = [...new Set([...links.customerOfFamily.values(), ...links.customerOfStudent.values()])];
@@ -59,7 +77,7 @@ export async function everyoneAsked(r: typeof requirement.$inferSelect, tx?: Tx,
     const own = who.studentId === null ? familyCustomer : links.customerOfStudent.get(who.studentId) ?? null;
     const cant: CantBill | null = familyCustomer === null || own === null ? "unlinked" : !tree || !customers.get(own)?.active ? "inactive" : !tree.customers.has(own) ? "moved" : null;
     return { id: String(who.id), familyId: who.familyId, studentId: who.studentId, name: who.name, familyName: familyName.get(String(who.familyId))!, customerQboId: cant === null ? own : null, cant,
-      familyCustomers: tree ? [...tree.customers.keys()] : [], waived: waived.has(String(who.id)),
+      familyCustomers: tree ? [...tree.customers.keys()] : [], waived: waived.has(String(who.id)), paidElsewhere: paidElsewhere(who.id), payingOnline: online.get(String(who.id))?.underWay ?? null,
       email: cant === null ? firstUsable(customers.get(own!)?.email) ?? firstGuardian.get(String(who.familyId)) ?? null : null };
   };
   const everyone = r.appliesTo === "family" ? families.map((f) => ({ id: f.id, familyId: f.id, studentId: null, name: familyName.get(String(f.id))! }))

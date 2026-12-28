@@ -14,7 +14,7 @@ import { DataTable, type Column } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
 import { BulkResults, BulkSelect, Card, Drawer, Select } from "@/app/components/ui";
 import { formatMoney } from "@/lib/cents";
-import { paidCentsOf } from "@/lib/dues/on-lines";
+import { beingPaidWords, paidCentsOf } from "@/lib/dues/on-lines";
 import { LENDING_OFF_WORDS } from "@/lib/seasons/kinds";
 import { NOT_TRACKED_WORDS } from "@/lib/settings/payments";
 import { accountingOn } from "@/plugins";
@@ -53,7 +53,7 @@ const PaidOnlineWords = ({ paid }: { paid: LeftRow["online"] }) => paid.map((p) 
 const OnlineWords = ({ online }: { online: ProgressRow["online"] }) => online && (
   <>
     <PaidOnlineWords paid={online.paid} />
-    {online.underWay && <span className="when">{online.underWay.how === "clearing" ? "Bank payment on its way" : online.underWay.how === "short" ? `Only ${formatMoney(online.underWay.takenCents)} of ${formatMoney(online.underWay.totalCents)} came in on ${online.underWay.service}` : `Being paid on ${online.underWay.service} now`}</span>}
+    {online.underWay && <span className="when">{beingPaidWords(online.underWay)}</span>}
   </>
 );
 

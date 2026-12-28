@@ -71,7 +71,7 @@ export async function billThem(requirementId: string, checkId: string, ids: read
     if (c.dueOn < today) return refuse(PRESS_COPY.duePast);
     const asked = new Map((await everyoneAsked(r, tx)).map((a) => [a.id, a]));
     const them = wanted.map((id) => asked.get(id));
-    if (!them.every((a) => a !== undefined && a.cant === null && a.customerQboId !== null && !a.waived)) return refuse(PRESS_COPY.notTheirs);
+    if (!them.every((a) => a !== undefined && a.cant === null && a.customerQboId !== null && !a.waived && !a.paidElsewhere?.met && a.payingOnline === null)) return refuse(PRESS_COPY.notTheirs);
     // What was read was of the customers they were on then.
     if (!them.every((a) => c.found[a!.id]?.read.join() === customersOf(a!).join())) return refuse(PRESS_COPY.relinked);
     const elsewhere = await billedElsewhere({ requirementId: r.id, itemQboId: c.itemQboId, realmId: c.realmId, since: c.readAt }, tx);
