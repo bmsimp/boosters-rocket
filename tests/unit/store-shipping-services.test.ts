@@ -96,8 +96,8 @@ describe("Square", () => {
   });
 });
 
-it("Stripe and Square say they can ship, QuickBooks doesn't, and only Square has a word about it", () => {
+it("Stripe, Square and QuickBooks each say they can ship, and only Square has a word about it", () => {
   const checkout = (key: string) => INSTALLED.find((p) => p.key === key)!.slots["store.checkout"]!;
-  expect(["stripe", "square", "quickbooks"].map((k) => checkout(k).ships)).toEqual([true, true, undefined]);
+  expect(["stripe", "square", "quickbooks"].map((k) => checkout(k).ships)).toEqual([true, true, true]);
   expect(["stripe", "square", "quickbooks"].map((k) => checkout(k).shipsNote)).toEqual([undefined, "Square doesn't change tax by address. Check with Square before shipping to other states.", undefined]);
 });
