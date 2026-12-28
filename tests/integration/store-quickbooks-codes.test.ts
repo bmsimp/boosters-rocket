@@ -72,7 +72,9 @@ beforeEach(async () => {
   tee = await seedStoreItem({ name: "Band T-shirt", place: 1, source: "quickbooks", sourceId: TEE, options: [{ name: "Youth M", priceCents: 1800, stock: 5, sourceId: TEE }] });
   cap = await seedStoreItem({ name: "Club cap", place: 2, source: "quickbooks", sourceId: CAP, options: [{ name: "One size", priceCents: 1200, stock: 10, sourceId: CAP }] });
   hoodie = await seedStoreItem({ name: "Band hoodie", place: 3, source: "quickbooks", sourceId: HOODIE, options: [{ name: "Medium", priceCents: 3000, stock: 4, sourceId: HOODIE, stockAtSource: true }] });
-  stub.items = [{ Id: HOODIE, Name: "Band hoodie", FullyQualifiedName: "Band hoodie", Type: "Inventory", Active: true, UnitPrice: 30, TrackQtyOnHand: true, QtyOnHand: 4, SyncToken: "0" }];
+  stub.items = [{ Id: TEE, Name: "Band T-shirt", FullyQualifiedName: "Band T-shirt", Type: "NonInventory", Active: true, UnitPrice: 18, SyncToken: "0" },
+    { Id: CAP, Name: "Club cap", FullyQualifiedName: "Club cap", Type: "Service", Active: true, UnitPrice: 12, SyncToken: "0" },
+    { Id: HOODIE, Name: "Band hoodie", FullyQualifiedName: "Band hoodie", Type: "Inventory", Active: true, UnitPrice: 30, TrackQtyOnHand: true, QtyOnHand: 4, SyncToken: "0" }];
   keeper = await staffWith("keeper@club.example", ["Store.Codes.ReadWrite", "Store.Orders.ReadWrite"]);
 });
 
@@ -278,7 +280,7 @@ describe("an invoice that comes to another total", () => {
       expect(page).not.toMatch(/Pay \$[0-9.]+ online/);
       // The invoice is made, and is never coming: the page doesn't say it is on its way.
       expect(page).not.toContain("making your invoice");
-      expect(page).toContain("If there&#x27;s still no Pay online button, ask the club.");
+      expect(page).toContain("Please don&#x27;t pay it. If you already have, ask the club.");
     };
     await waits();
     asParent(a.identity);
@@ -429,17 +431,24 @@ describe("an invoice that comes to another total", () => {
     expect((await orderOf(id)).payUrl).toBeNull();
   });
 
-  it("changed in QuickBooks after it was right: its Pay button goes, and it is never read paid for less", async () => {
+  it("changed in QuickBooks after it was right: voided at the next read, once, and the order closes with its code's use back", async () => {
     await seedStoreCode({ words: "SAVE5" });
     const id = await bought(a);
     Object.assign(invoiceIn(id), { TotalAmt: 40, Balance: 40 });
     await readBackOrders(new Date());
-    expect((await orderOf(id)).payUrl).toBeNull();
-    expect((await rowOf(id)).payUrl).toBeNull();
     await readBackOrders(new Date());
-    expect((await orderOf(id)).payUrl).toBeNull();
+    expect(await orderOf(id)).toMatchObject({ state: "expired", payUrl: null });
+    expect(await rowOf(id)).toMatchObject({ state: "voided", payUrl: null });
+    expect(voids()).toHaveLength(1);
     expect(await audits("quickbooks.store_invoice.wrong_total")).toHaveLength(1);
-    Object.assign(invoiceIn(id), { Balance: 0 });
+    expect(await usesOf("SAVE5")).toBe(0);
+  });
+
+  it("lowered and paid in QuickBooks before a read: never read paid for less, and never voided", async () => {
+    await seedStoreCode({ words: "SAVE5" });
+    const id = await bought(a);
+    Object.assign(invoiceIn(id), { TotalAmt: 40, Balance: 0 });
+    await readBackOrders(new Date());
     await readBackOrders(new Date());
     expect((await orderOf(id)).state).toBe("waiting");
     expect(voids()).toHaveLength(0);

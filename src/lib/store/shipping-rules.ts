@@ -34,9 +34,11 @@ export function checkSent(input: { carrier: string; tracking: string }): { ok: t
   return { ok: true, carrier: carrier === "none" ? null : carrier, tracking: tracking || null };
 }
 
-/** `store.shipping`, the club's choice: on or off, the flat amount an order and the extra for each heavy piece. */
+/** The books' product shipping is billed as: its id there, and the books it is of (`scope`: QuickBooks' company), as the slot `store.shippingProduct` answered them. */
+export type ShippingProduct = { id: string; scope: string };
+/** `store.shipping`, the club's choice: on or off, the flat amount an order, the extra for each heavy piece, and the product it is billed as, where the store is paid through books that need one. */
 export const STORE_SHIPPING_KEY = "store.shipping";
-export type ShippingSetting = { on: boolean; flatCents: number; heavyCents: number };
+export type ShippingSetting = { on: boolean; flatCents: number; heavyCents: number; product?: ShippingProduct };
 export const NO_SHIPPING: ShippingSetting = { on: false, flatCents: 0, heavyCents: 0 };
 /** The most either amount may be: $100.00. */
 export const MAX_SHIP_CENTS = 10_000;

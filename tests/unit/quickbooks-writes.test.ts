@@ -287,6 +287,8 @@ const INVOICE_BODY_FIELDS = ["CustomerRef", "Line", "DetailType", "Amount", "Sal
   "CustomerRef", "Line", "DetailType", "Amount", "Description", "SalesItemLineDetail", "ItemRef", "Qty", "UnitPrice",
   "DetailType", "Amount", "Description", "DiscountLineDetail", "PercentBased", "PrivateNote", "AllowOnlineACHPayment", "AllowOnlineCreditCardPayment",
   "EmailStatus", "BillEmail", "Address",
+  // Where a shipped order goes (slice H4 of the shipping spec, named in its brief).
+  "ShipAddr", "Line1", "Line2", "City", "CountrySubDivisionCode", "PostalCode", "Country",
   "Id", "SyncToken"];
 
 /**

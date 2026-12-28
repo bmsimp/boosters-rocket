@@ -73,8 +73,12 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     // The third is the store order's invoice (slice P3): two lines, the check's own address as its bill-to.
     const own = { Address: expect.stringMatching(/^check-parent-[a-z0-9-]+@example\.com$/) };
     // The last two are the check of a repeated request ID: one invoice create sent twice, exactly as it was.
-    expect(invoicePosts.map((b) => b.BillEmail ?? null)).toEqual([null, own, own, own, null, null]);
-    expect(invoicePosts[5]).toEqual(invoicePosts[4]);
+    expect(invoicePosts.map((b) => b.BillEmail ?? null)).toEqual([null, own, own, own, own, null, null]);
+    expect(invoicePosts[6]).toEqual(invoicePosts[5]);
+    // The fifth is a shipped order's (slice H4 of the shipping spec): shipping last, and the check's made-up address.
+    expect((invoicePosts[4]!.Line as { Description: string }[]).at(-1)!.Description).toBe("Shipping");
+    expect(invoicePosts.map((b) => b.ShipAddr !== undefined)).toEqual([false, false, false, false, true, false, false]);
+    expect(byKey.store_invoice_shipped).toMatchObject({ outcome: "as_expected", learned: { wrong: [], found: true, lines: 2, linked: true, beforeTax: 300, tax: 0 } });
     expect((invoicePosts[2]!.Line as unknown[]).length).toBe(2);
     expect(byKey.store_invoice_create).toMatchObject({ outcome: "as_expected", learned: { wrong: [], found: true, linked: true, emailStatus: "NotSet" } });
     // The fourth is the same with a discount code's line, last (issue #467): QuickBooks takes it off, and it is voided with the rest.
@@ -82,14 +86,14 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     expect(byKey.store_invoice_discount).toMatchObject({ outcome: "as_expected", learned: { allowed: "yes", code: "accepted", found: true, line: true, total: "right", taxed: false, linked: true, emailStatus: "NotSet" } });
     expect(invoicePosts.every((b) => b.EmailStatus === "NotSet")).toBe(true);
     expect(r).toMatchObject({ environment: "sandbox", writes: true, realmId: REALM, outcome: "passed", stopCode: null });
-    // Two families, a student and a parent, all named for the check, and four invoices (the buy-out, the Pay link probe, the store order and one with a discount): every one closed.
+    // Two families, a student and a parent, all named for the check, and five invoices (the buy-out, the Pay link probe, the store order, one with a discount and one shipped): every one closed.
     // The name already in use made nothing: its row is closed with no id. So did the parent of the same name under the
     // second family, which this stub (as QuickBooks is understood to) refuses as a name in use (stage 3's slice 9h).
     const all = await recordsOf(r.id), made = all.filter((m) => m.qboId !== null);
     expect(all.filter((m) => m.qboId === null).map((m) => [m.kind, m.lastCode, m.closedAt !== null]).sort()).toEqual([["family", "fault_6240", true], ["parent", "fault_6240", true]]);
     expect(byKey.duplicate_name_other_parent).toMatchObject({ outcome: "learned", learned: { code: "fault_6240" } });
     // This stub, as QuickBooks may, makes a second invoice for the repeat: the check voids both (repeat_request_id).
-    expect(made.map((m) => m.kind).sort()).toEqual(["family", "family", "invoice", "invoice", "invoice", "invoice", "invoice", "invoice", "parent", "student"]);
+    expect(made.map((m) => m.kind).sort()).toEqual(["family", "family", "invoice", "invoice", "invoice", "invoice", "invoice", "invoice", "invoice", "parent", "student"]);
     expect(byKey.repeat_request_id).toMatchObject({ outcome: "learned", code: null, learned: { second: "accepted", sameRecord: false, made: 2 } });
     expect(made.every((m) => m.closedAt !== null)).toBe(true);
     expect(checkCustomers()).toHaveLength(4);
@@ -109,7 +113,7 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     // Audited when it starts and ends, with counts.
     expect(await audits("quickbooks.check.start")).toHaveLength(1);
     const [end] = await audits("quickbooks.check.end");
-    expect(end!.after).toMatchObject({ outcome: "passed", notAsExpected: 0, made: 10, open: 0 });
+    expect(end!.after).toMatchObject({ outcome: "passed", notAsExpected: 0, made: 11, open: 0 });
   });
 
   it("sends every write with a request ID, the same one only for the repeat of one request, and learns what QuickBooks does with it", async () => {
@@ -131,18 +135,18 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     // The second answer named the first invoice: its row is closed with no id, and that invoice is voided once.
     const rows = (await recordsOf(r.id)).filter((m) => m.kind === "invoice");
     expect(rows.filter((m) => m.qboId === null).map((m) => m.lastCode)).toEqual(["same_record"]);
-    expect(rows.filter((m) => m.qboId !== null)).toHaveLength(5);
+    expect(rows.filter((m) => m.qboId !== null)).toHaveLength(6);
     expect(rows.every((m) => m.closedAt !== null)).toBe(true);
   });
 
   it("voids a second invoice of the repeat whose answer was lost, giving its open row the invoice's id first, then stops as for any lost answer", async () => {
     await checkCompany(stub);
-    // The sixth invoice create is the repeat's second: QuickBooks makes it and its answer is lost.
+    // The seventh invoice create is the repeat's second: QuickBooks makes it and its answer is lost.
     let creates = 0;
     stub.onApiRequest = (c) => {
       const create = c.method === "POST" && c.path.endsWith("/invoice") && c.query.get("operation") === null;
       if (create) creates++;
-      stub.loseInvoiceAnswer = create && creates === 6;
+      stub.loseInvoiceAnswer = create && creates === 7;
     };
     expect(await run()).toMatchObject({ ok: true, outcome: "stopped" });
     stub.onApiRequest = null;
@@ -151,7 +155,7 @@ describe("the check of the portal's requests against an Intuit sandbox company (
     expect(byKey.repeat_request_id).toMatchObject({ outcome: "not_run", code: "stopped" });
     // Both of the repeat's invoices were made, and both are voided and closed, the second by the id read back.
     const rows = (await recordsOf(r.id)).filter((m) => m.kind === "invoice");
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(7);
     expect(rows.every((m) => m.qboId !== null && m.closedAt !== null)).toBe(true);
     for (const m of rows) expect(stub.invoices.find((i) => i.Id === m.qboId)).toMatchObject({ TotalAmt: 0, Balance: 0 });
   });

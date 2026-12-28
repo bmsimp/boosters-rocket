@@ -19,7 +19,7 @@ in", as the sign-in release built them; and, for how the portal connects to Quic
 for accounting as a plugin, `docs/superpowers/specs/2026-11-28-accounting-plugin-design.md` (rows A.1 to A.30); and,
 for the club store, `docs/superpowers/specs/2026-11-29-store-plugin-design.md` (the S rows), with its sales tax as
 `docs/superpowers/specs/2026-12-22-store-sales-tax-design.md` has it and its shipping as
-`docs/superpowers/specs/2026-12-22-store-shipping-design.md` has it (slices H1 and H2); for forms signed in
+`docs/superpowers/specs/2026-12-22-store-shipping-design.md` has it (slices H1, H2 and H4); for forms signed in
 the portal, `docs/superpowers/specs/2026-12-21-signing-design.md` (rows F.1 to F.10); and, for students' health details,
 `docs/superpowers/specs/2026-12-21-health-details-design.md` (the H rows); and, for staff who sign in with a passkey or a
 password the portal keeps, `docs/superpowers/specs/2026-12-21-staff-portal-sign-in-design.md` (the SP rows).
@@ -663,15 +663,15 @@ what only the real one can show is an owner check (S.37, S.44 and S.56).
 | S.64 | Uses are counted from the orders: two families can't both take the last, and an order closed unpaid gives its use back (4) | Built | `discountFor()`; `store-codes.test.ts` "two families can't both take the last one…", "an order closed unpaid gives its use back…" |
 | S.65 | Nobody pays a total they weren't shown; one answer for every code that doesn't work, with tries limited; no family sees another's code (7) | Built | `store-codes.test.ts` "is refused at checkout when it ended…", "gives every code that doesn't work the one answer…", "limits a person's tries…", "is never seen by a family…"; `parent-isolation.test.ts` |
 | S.66 | A store paid through Square or Stripe shows no field and no Discount codes page (9) | Built | `codesStanding()`; `store-codes.test.ts` "has no Discount codes page or menu entry…" |
-| S.88 | A code comes off an order paid through QuickBooks: its lines at full price and one discount line, the same at every try, one invoice (5, slice C3) | Built, not yet tried on a real QuickBooks company | `INVOICE_WRITES.storeCreate`; `store-quickbooks-codes.test.ts` "has its lines at full price…", "sends the same discount with the same ID…"; the owner check is `docs/runbooks/before-the-first-family.md`, part 9, check 11 |
-| S.89 | A family is never given a Pay button for an invoice whose total before tax isn't its order's: it is voided and the bag given back with its code, or flagged if paid (5) | Built | `rightTotal()`; `store-quickbooks-codes.test.ts` "an invoice that comes to another total" |
+| S.88 | A code comes off an order paid through QuickBooks: its lines at full price and one discount line, the same at every try, one invoice (5, slice C3) | Built, not yet tried on a real QuickBooks company | `INVOICE_WRITES.storeCreate`; `store-quickbooks-codes.test.ts` "has its lines at full price…", "sends the same discount with the same ID…"; the owner check is `docs/runbooks/before-the-first-family.md`, part 9, checks 11 and 15 |
+| S.89 | A family is never given a Pay button for an invoice whose total before tax isn't its order's: it is voided and the bag given back with its code, or flagged if paid (5) | Built | `billsTheOrder()` (`src/plugins/quickbooks/store/total.ts`); `store-quickbooks-codes.test.ts` "an invoice that comes to another total"; `store-quickbooks-totals.test.ts` |
 | S.90 | While QuickBooks doesn't allow discounts, or hasn't said, no code is taken and Discount codes says why (5, 9) | Built | `discountsNow()`; `store-quickbooks-codes.test.ts` "while QuickBooks doesn't allow discounts…" |
 | S.91 | A free order through QuickBooks has no invoice, and is refused for a size QuickBooks counts (6) | Built | `checkoutBag()`; `store-quickbooks-codes.test.ts` "a code that covers everything" |
 
 ### Shipping
 
-`docs/superpowers/specs/2026-12-22-store-shipping-design.md`, its slices H1 (issue #354) and H2 (issue #407). No installed store
-can charge for shipping yet, so a test plugin pays. Stripe and Square (H3) and QuickBooks (H4) have no rows yet.
+`docs/superpowers/specs/2026-12-22-store-shipping-design.md`, its slices H1 (issue #354), H2 (issue #407) and H4 (issue #469,
+S.92 to S.94). H1's and H2's tests pay through a test plugin. Stripe and Square (H3) have no rows yet.
 
 | # | Requirement | State | Proof |
 |---|---|---|---|
@@ -688,6 +688,9 @@ can charge for shipping yet, so a test plugin pays. Stripe and Square (H3) and Q
 | S.85 | Download addresses, and Shipping and Sent on in Download orders, which never holds an address (3, 7) | Built | `orders/addresses/route.ts`; `store-sending.test.ts` "Download addresses holds each order to send on a line…", "Download orders ends with Shipping and Sent on…" |
 | S.86 | The family reads when it was sent, by whom and its number, linked to USPS, UPS or FedEx alone; no address in any audit row, nor shown to another family (2, 7) | Built | `trackingLink()`; `store-sending.test.ts` "says when, by whom and its number…", "is never another family's…" |
 | S.87 | An order refunded late, its notice missed, leaves To ship, and its address goes as any refunded order's (5) | Built | `readBackOrders()`; `store-sending.test.ts` "is read back while it waits to be sent…" |
+| S.92 | With a store paid through QuickBooks, staff choose the product shipping is billed as, and shipping can't be on without it (3) | Built | `store.shippingProduct`, `shipping-product.ts`, `saveShipping()`; `store-quickbooks-shipping.test.ts` "is needed to turn shipping on…", "gone from the list…", "is named among what the product is used for…" |
+| S.93 | A shipped order's QuickBooks invoice has shipping as its last line and where it goes; an order to pick up is billed as before (6) | Built, not yet tried in a real company (#181) | `beginStoreCheckout()`, `INVOICE_WRITES.storeCreate`; `store-quickbooks-shipping.test.ts` "has the bag's lines, then shipping…", "of an order to pick up is what it was…" |
+| S.94 | A shipped order's invoice whose total before tax isn't the order's is never payable: it is voided, or the treasurer's once anything is paid on it (6) | Built, not yet tried in a real company (#181) | The same check as S.89, `askVoid()`, `unpayableStoreInvoices()`; `store-quickbooks-shipping.test.ts` "made without its shipping line…", "wrong and paid meanwhile…"; `store-quickbooks-totals.test.ts` |
 
 ## Students' health details
 

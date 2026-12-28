@@ -13,8 +13,9 @@
 // Amounts leave the portal only in the invoice's lines. QuickBooks' text is kept as text. It imports no staff-only
 // module: the parent's checkout and Check again reach it (tests/integration/page-guards.test.ts scans this file).
 //
-// An order with a discount code (issue #467) sends one more line, what the code took off, and is held to its total: an
-// invoice that comes to anything else before tax is never the family's to pay from here (rightTotal()), and is voided.
+// An order with a discount code (issue #467) sends one more line, what the code took off; one that ships (issue #469),
+// shipping's own line and its address. Either is held to its total (./total.ts, the one check): an invoice that comes to
+// anything else before tax is never the family's to pay from here, and is voided unless something was paid on it.
 import "server-only";
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
@@ -27,7 +28,7 @@ import { isUuid } from "@/lib/seasons/ids";
 import { toCents } from "@/lib/cents";
 import { pluginOn } from "@/plugins/index";
 import type { StoreCheckoutAnswer, StoreCheckoutOrder, StoreOrderStanding } from "@/plugins/types";
-import { INVOICE_WRITES, isQboId, qboCreateStoreInvoice, qboInvoices, qboVoidInvoice, WORKER_ACTOR } from "@/plugins/quickbooks/connection/client";
+import { INVOICE_WRITES, isQboId, qboCreateStoreInvoice, qboInvoices, qboVoidInvoice, WORKER_ACTOR, type StoreShipTo } from "@/plugins/quickbooks/connection/client";
 import { requestIdOf } from "@/plugins/quickbooks/connection/request-id";
 import { errorNeedsAdmin, QboError } from "@/plugins/quickbooks/connection/endpoints";
 import { getConnection } from "@/plugins/quickbooks/connection/connection";
@@ -35,6 +36,8 @@ import { afterFailedTry, classify } from "@/plugins/quickbooks/writes/write-rule
 import { ROSTER_LOCK, shapeHolds } from "@/plugins/quickbooks/books/shape";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import { customerOfFamily } from "@/plugins/quickbooks/links/links";
+import { sendsShipTo, shippingItem, shipToOf } from "./shipping";
+import { askedVoidOfWrongTotal, billsTheOrder, isHeld, taxIn } from "./total";
 
 const SEND_TIMEOUT_MS = 10_000;
 const READ_TIMEOUT_MS = 8_000;
@@ -58,7 +61,7 @@ export type StoreStep = "done" | "waiting" | "stuck" | "refused" | "kept";
 
 export const isStoreWrite = (w: QueuedWrite): w is StoreInvoiceWrite => w.op === "store_invoice_create" || w.op === "store_invoice_void";
 
-/** An invoice as the portal reads one back: its id, version, customer, amounts in cents (`taxCents` null when it can't be read), private note and Pay online link. */
+/** An invoice as the portal reads one back: its id, version, customer, amounts in cents (`taxCents`: the sales tax in its total, null when it can't be read), private note and Pay online link. */
 type Invoice = { qboId: string; syncToken: string | null; customerQboId: string | null; totalCents: number; taxCents: number | null; balanceCents: number; note: string; link: string | null };
 function invoiceOf(raw: Record<string, unknown>): Invoice | null {
   const qboId = typeof raw.Id === "string" && isQboId(raw.Id) ? raw.Id : null;
@@ -69,22 +72,6 @@ function invoiceOf(raw: Record<string, unknown>): Invoice | null {
   return { qboId, syncToken, customerQboId: typeof customer === "string" ? customer : null, totalCents, taxCents: taxIn(raw.TxnTaxDetail), balanceCents,
     note: typeof raw.PrivateNote === "string" ? raw.PrivateNote : "", link: payLinkOf(raw.InvoiceLink) };
 }
-/** The sales tax QuickBooks says is in an invoice's total: none with no tax detail, or no figure in it; null for one that can't be read. */
-function taxIn(detail: unknown): number | null {
-  if (detail === undefined || detail === null) return 0;
-  if (typeof detail !== "object" || Array.isArray(detail)) return null;
-  const tax = (detail as { TotalTax?: unknown }).TotalTax;
-  if (tax === undefined || tax === null) return 0;
-  const cents = toCents(tax);
-  return cents !== null && cents >= 0 ? cents : null;
-}
-/** The total an order with a discount code must come to before tax; null for one with no code, whose invoice isn't held to it. */
-async function codedTotal(tx: Tx, orderId: string): Promise<number | null> {
-  const [o] = await tx.select({ totalCents: storeOrder.totalCents, discountCents: storeOrder.discountCents }).from(storeOrder).where(eq(storeOrder.id, orderId));
-  return o && o.discountCents !== null ? o.totalCents : null;
-}
-/** Whether an invoice comes to its order's total before QuickBooks' own tax. A tax that can't be read is never right. */
-const rightTotal = (inv: Invoice, coded: number | null): boolean => coded === null || (inv.taxCents !== null && inv.totalCents - inv.taxCents === coded);
 /** Only an https address is ever kept as a Pay online link, and sent to a browser: never a script, a data address or plain http. */
 export function payLinkOf(v: unknown): string | null {
   if (typeof v !== "string" || v.length > 2000) return null;
@@ -239,20 +226,44 @@ async function tryFailed(item: Item, r: Row, code: string, sent: boolean, now: D
   return went ? next.state : "stuck";
 }
 
-/** The invoice is made: the item done, the row invoiced, the family's figures marked behind, in one transaction. */
+/** What an order held to its total (./total.ts) must still be for its invoice to stand, or null for one taken as QuickBooks made it. */
+type Held = { totalCents: number; closed: boolean };
+async function heldOrder(orderId: string, tx?: Tx): Promise<Held | null> {
+  const [o] = await (tx ?? db).select({ totalCents: storeOrder.totalCents, discountCents: storeOrder.discountCents, shipCents: storeOrder.shipCents, state: storeOrder.state }).from(storeOrder).where(eq(storeOrder.id, orderId));
+  // Only a shipped order's invoice falls with its order: nothing is sent for a closed one, and none is left to pay.
+  return o && isHeld(o) ? { totalCents: o.totalCents, closed: o.shipCents !== null && o.state !== "waiting" } : null;
+}
+type VoidWhy = "wrong_total" | "order_closed";
+/** Why a held order's invoice can't stand, or null when it can. */
+const cantStand = (o: Held | null, inv: Invoice): VoidWhy | null => (o === null ? null : !billsTheOrder(inv, o.totalCents) ? "wrong_total" : o.closed ? "order_closed" : null);
+
+/**
+ * Queues the void of an invoice that can't stand, in the caller's transaction, which has just put its row at
+ * `being_voided` with no Pay online link: the order loses its link too, and the audit row holds both totals. Whether
+ * anything was paid on it is read live as the void is sent (sendStoreWrite()): then it is kept, for the treasurer.
+ */
+async function askVoid(tx: Tx, r: Row, inv: Invoice, why: VoidWhy, orderCents: number, was: string, actor: Actor, more: Record<string, unknown> = {}): Promise<Item> {
+  await dropPayLink(tx, r.orderId);
+  await markMoneyStale(tx, r.familyId);
+  const item = await queueItem(tx, { op: "store_invoice_void", orderId: r.orderId, invoiceQboId: inv.qboId, customerQboId: inv.customerQboId !== null && isQboId(inv.customerQboId) ? inv.customerQboId : r.customerQboId, why },
+    { realmId: r.realmId, familyId: r.familyId, label: why === "wrong_total" ? "store invoice with a wrong total" : "store order closed", nextTryAt: new Date(Date.now() + LEASE_MS) });
+  await writeAudit({ actor, action: why === "wrong_total" ? "quickbooks.store_invoice.wrong_total" : "quickbooks.store_invoice.void_asked", targetType: "store_order", targetId: r.orderId,
+    before: { state: was }, after: { state: "being_voided", why, invoiceQboId: inv.qboId, orderCents, totalCents: inv.totalCents, taxCents: inv.taxCents, balanceCents: inv.balanceCents, queueId: item.id, ...more } }, tx);
+  return item;
+}
+
+/** The invoice is made: the item done, the row invoiced, the family's figures marked behind, in one transaction. A held order's that can't stand is voided instead, at once: `refused` once it is, so its bag comes back. */
 async function created(item: Item, w: Extract<StoreInvoiceWrite, { op: "store_invoice_create" }>, r: Row, inv: Invoice, how: "sent" | "found", actor: Actor, mayWait: boolean): Promise<StoreStep> {
   // Kept on the item first, in a statement of its own, so an invoice QuickBooks made is named even when the finish below can't take its lock in time.
   await db.update(writeQueue).set({ resultQboId: inv.qboId, updatedAt: new Date() })
     .where(and(eq(writeQueue.id, item.id), inArray(writeQueue.state, ["waiting", "given_up"]), isNull(writeQueue.resultQboId)));
-  // The void of one that comes to another total, queued with it and tried once this is committed.
-  let toVoid: Item | null = null;
-  const finish = (wait: "10s" | "4min") => db.transaction(async (tx): Promise<StoreStep> => {
-    toVoid = null;
+  const finish = (wait: "10s" | "4min") => db.transaction(async (tx): Promise<StoreStep | Item> => {
     const live = await lockForFinish(tx, item, wait);
     if (live) await itemDone(tx, item, how, inv.qboId, actor);
     const elsewhere = inv.customerQboId !== w.customerQboId;
-    const coded = await codedTotal(tx, r.orderId), right = rightTotal(inv, coded);
-    const [made] = await tx.update(qboStoreInvoice).set({ state: right ? "invoiced" : "being_voided", invoiceQboId: inv.qboId, invoiceSyncToken: inv.syncToken, payUrl: right ? inv.link : null, lastCode: null, updatedAt: new Date(),
+    const order = await heldOrder(r.orderId, tx);
+    const wrong = cantStand(order, inv);
+    const [made] = await tx.update(qboStoreInvoice).set({ state: wrong ? "being_voided" : "invoiced", invoiceQboId: inv.qboId, invoiceSyncToken: inv.syncToken, payUrl: wrong ? null : inv.link, lastCode: null, updatedAt: new Date(),
       ...(elsewhere ? { flag: "other_customer" as const } : {}) })
       .where(and(eq(qboStoreInvoice.orderId, r.orderId), inArray(qboStoreInvoice.state, ["being_invoiced", "stuck"]))).returning({ id: qboStoreInvoice.orderId });
     if (!made) {
@@ -264,41 +275,51 @@ async function created(item: Item, w: Extract<StoreInvoiceWrite, { op: "store_in
       return live ? "done" : "stuck";
     }
     await markMoneyStale(tx, r.familyId);
-    if (!right) {
-      toVoid = await voidWrongTotal(tx, r, inv, coded!, actor, { how, queueId: item.id, ...(elsewhere ? { flag: "other_customer" } : {}), ...(live ? {} : { queue: "given_up" }) });
-      return "done";
-    }
-    if (inv.link) await keepPayLink(tx, r.orderId, inv.link);
+    if (inv.link && !wrong) await keepPayLink(tx, r.orderId, inv.link);
     await writeAudit({ actor, action: "quickbooks.store_invoice.made", targetType: "store_order", targetId: r.orderId,
-      before: { state: r.state }, after: { state: "invoiced", invoiceQboId: inv.qboId, customerQboId: inv.customerQboId, totalCents: inv.totalCents, how, queueId: item.id, payLink: inv.link !== null,
+      before: { state: r.state }, after: { state: wrong ? "being_voided" : "invoiced", invoiceQboId: inv.qboId, customerQboId: inv.customerQboId, totalCents: inv.totalCents, how, queueId: item.id, payLink: inv.link !== null && !wrong,
         ...(elsewhere ? { flag: "other_customer" } : {}), ...(live ? {} : { queue: "given_up" }) } }, tx);
-    return "done";
+    return wrong && order ? askVoid(tx, r, inv, wrong, order.totalCents, "invoiced", actor) : "done";
   });
-  const step = await finish("10s").catch((e: unknown) => {
+  const ended = await finish("10s").catch((e: unknown) => {
     if (!mayWait || codeOf(e) !== "55P03") throw e;
     return finish("4min");
   });
-  await tryVoid(toVoid, actor, mayWait);
-  return step;
+  if (typeof ended === "string") return ended;
+  return (await tryVoidNow(ended, mayWait, actor)) ? "refused" : "done";
 }
 
+/** Tries a void just queued, at once. Whether nothing can be paid on the invoice any more; the worker tries again otherwise. */
+const tryVoidNow = (item: Item, mayWait: boolean, actor?: Actor): Promise<boolean> =>
+  sendStoreWrite(item, new Date(), { mayWait, actor }).then((step) => step === "done", () => false);
+
 /**
- * An invoice that comes to another total than its order, which has a discount code: its void is queued in the
- * transaction that names it on its row (`being_voided`, with no Pay online link), and the order has no link to it. The
- * void is the queue's own, so one with anything paid on it is never voided: it is flagged for the treasurer.
+ * A held order's invoice read later with a total that isn't the order's: its Pay online link goes, and it is voided,
+ * unless its void is under way, the treasurer has it (flagged), or staff gave its void up. One that had a link was right
+ * when it was given (or had anything paid on it since), so it goes this way once more: the void's own live read keeps
+ * one with anything paid on it. Whether it is voided now.
  */
-async function voidWrongTotal(tx: Tx, r: Row, inv: Invoice, orderCents: number, actor: Actor, more: Record<string, unknown>): Promise<Item> {
-  const customer = inv.customerQboId !== null && isQboId(inv.customerQboId) ? inv.customerQboId : r.customerQboId;
-  const queued = await queueItem(tx, { op: "store_invoice_void", orderId: r.orderId, invoiceQboId: inv.qboId, customerQboId: customer, why: "wrong_total" },
-    { realmId: r.realmId, familyId: r.familyId, label: "store order invoice with another total", nextTryAt: new Date(Date.now() + LEASE_MS) });
-  await dropPayLink(tx, r.orderId);
-  await writeAudit({ actor, action: "quickbooks.store_invoice.wrong_total", targetType: "store_order", targetId: r.orderId, before: { state: r.state },
-    after: { state: "being_voided", invoiceQboId: inv.qboId, orderCents, totalCents: inv.totalCents, taxCents: inv.taxCents, voidQueueId: queued.id, ...more } }, tx);
-  return queued;
-}
-/** The try made at once of a void just queued. One that fails here waits for the worker. */
-async function tryVoid(item: Item | null, actor: Actor, mayWait: boolean): Promise<void> {
-  if (item) await sendStoreWrite(item, new Date(), { mayWait, actor }).catch(() => undefined);
+async function voidWrongTotal(r: Row, inv: Invoice, orderCents: number): Promise<boolean> {
+  const item = await db.transaction(async (tx) => {
+    const [now] = await tx.select().from(qboStoreInvoice).where(eq(qboStoreInvoice.orderId, r.orderId)).for("update");
+    if (!now || now.invoiceQboId !== inv.qboId || !["invoiced", "being_voided", "stuck"].includes(now.state)) return null;
+    const had = now.payUrl !== null;
+    const open = await tx.select({ id: writeQueue.id }).from(writeQueue)
+      .where(and(inArray(writeQueue.state, ["waiting", "stuck"]), sql`${writeQueue.request}->>'op' = 'store_invoice_void'`, sql`${writeQueue.request}->>'orderId' = ${r.orderId}`));
+    const asked = await tx.select({ id: writeQueue.id }).from(writeQueue).innerJoin(qboStoreInvoice, eq(qboStoreInvoice.orderId, r.orderId)).where(askedVoidOfWrongTotal(r.orderId)).limit(1);
+    if (open.length || now.state === "being_voided" || (!had && (now.flag !== null || asked.length > 0))) {
+      if (!had) return null;
+      await tx.update(qboStoreInvoice).set({ payUrl: null, updatedAt: new Date() }).where(eq(qboStoreInvoice.orderId, r.orderId));
+      await dropPayLink(tx, r.orderId);
+      await markMoneyStale(tx, r.familyId);
+      await writeAudit({ actor: SYSTEM, action: "quickbooks.store_invoice.wrong_total", targetType: "store_order", targetId: r.orderId, before: { state: now.state, payLink: true },
+        after: { state: now.state, payLink: false, invoiceQboId: inv.qboId, orderCents, totalCents: inv.totalCents, taxCents: inv.taxCents, balanceCents: inv.balanceCents } }, tx);
+      return null;
+    }
+    await tx.update(qboStoreInvoice).set({ state: "being_voided", payUrl: null, updatedAt: new Date() }).where(eq(qboStoreInvoice.orderId, r.orderId));
+    return askVoid(tx, now, inv, "wrong_total", orderCents, now.state, SYSTEM);
+  });
+  return item !== null && tryVoidNow(item, false);
 }
 
 /** The invoice is voided: the item done, the row voided, the family's figures marked behind. */
@@ -349,6 +370,9 @@ async function voidKept(item: Item, r: Row, flag: NonNullable<Row["flag"]> | nul
  * read first, strictly, and one carrying the order's id in its private note is taken as made. What QuickBooks refuses
  * is not queued: the invoice is refused.
  *
+ * A shipped order's create (`shipTo`) carries its address, read from the order's own row as it goes. Once the order has
+ * closed, or its address is gone, none is made.
+ *
  * The void: the invoice is read live before every send and voided only when nothing has been paid on it (its balance is
  * its total), from the version just read. One already voided (a total of 0) is taken as done; one with anything paid,
  * or gone from the customer's invoices, is never voided by the portal: it is flagged for the treasurer. The void of an
@@ -375,6 +399,12 @@ export async function sendStoreWrite(item: Item, now: Date, o: { mayWait: boolea
       // An invoice an earlier try kept on the item, not found on the customer now: never made again. Staff look at it.
       if (item.resultQboId !== null) return tryFailed(item, r, "made_not_found", true, now, actor);
     }
+    let shipTo: StoreShipTo | null = null;
+    if (w.shipTo !== undefined) {
+      const [o] = await db.select({ state: storeOrder.state }).from(storeOrder).where(eq(storeOrder.id, r.orderId));
+      shipTo = await shipToOf(r.orderId);
+      if (o?.state !== "waiting" || shipTo === null) return createRefused(item, r, "order_closed", actor);
+    }
     // Marked as maybe sent before it goes, only while it is still waiting, so whoever takes it next looks for the invoice first.
     const [still] = await db.update(writeQueue).set({ sent: true, updatedAt: new Date() }).where(and(eq(writeQueue.id, item.id), eq(writeQueue.state, "waiting")))
       .returning({ id: writeQueue.id });
@@ -382,8 +412,8 @@ export async function sendStoreWrite(item: Item, now: Date, o: { mayWait: boolea
     let answer: Record<string, unknown>;
     try {
       // The bill-to address is the one the queued create carries: the ordering guardian's own, as it was when they ordered.
-      // So is the discount, whatever became of the code since: with none, the request and its ID are as they always were.
-      const ask = { customerQboId: w.customerQboId, lines: w.lines, discount: w.discount, orderId: r.orderId, billEmail: w.billEmail };
+      // So is the discount, whatever became of the code since. With neither it nor shipping, the request and its ID are as they always were.
+      const ask = { customerQboId: w.customerQboId, lines: w.lines, orderId: r.orderId, billEmail: w.billEmail, ...(w.discount ? { discount: w.discount } : {}), ...(w.shipTo && shipTo ? { shipTo } : {}) };
       answer = await qboCreateStoreInvoice(ask, sendOptions(item, o.mayWait, "invoice.storeCreate", ask));
     } catch (e) {
       if (!(e instanceof QboError)) throw e;
@@ -394,7 +424,8 @@ export async function sendStoreWrite(item: Item, now: Date, o: { mayWait: boolea
     const inv = invoiceOf(answer);
     if (!inv) return tryFailed(item, r, "bad_answer", true, now, actor);
     // A create's answer carries no Pay online link: the invoice is read back with it (include=invoiceLink).
-    const withLink = inv.link ? inv : await invoicesOf([w.customerQboId], item.realmId, o.mayWait).then((all) => all.find((i) => i.qboId === inv.qboId) ?? inv).catch(() => inv);
+    // A held order's that can't stand needs none.
+    const withLink = inv.link || cantStand(await heldOrder(r.orderId), inv) !== null ? inv : await invoicesOf([w.customerQboId], item.realmId, o.mayWait).then((all) => all.find((i) => i.qboId === inv.qboId) ?? inv).catch(() => inv);
     return created(item, w, r, withLink, "sent", actor, o.mayWait);
   }
   // One not found or refused is left standing for the treasurer. But an invoice with another total than its order's must go:
@@ -412,7 +443,8 @@ export async function sendStoreWrite(item: Item, now: Date, o: { mayWait: boolea
   const inv = invoices.find((i) => i.qboId === w.invoiceQboId);
   if (!inv) return leave("missing", "invoice_gone");
   if (inv.totalCents === 0) return voided(item, w, r, "found", actor);
-  if (inv.balanceCents < inv.totalCents) return voidKept(item, r, inv.balanceCents > 0 ? "part_paid" : w.why ?? null, "paid", actor);
+  // A fully paid one reads paid at the order's next read, but one with a wrong total, or whose order closed, is the treasurer's.
+  if (inv.balanceCents < inv.totalCents) return voidKept(item, r, inv.balanceCents > 0 || w.why === "order_closed" ? "part_paid" : w.why ?? null, "paid", actor);
   if (inv.syncToken === null) return tryFailed(item, r, "check_bad_answer", item.sent, now, actor);
   const [current] = await db.select({ state: writeQueue.state }).from(writeQueue).where(eq(writeQueue.id, item.id));
   if (current?.state !== "waiting") return "stuck";
@@ -456,7 +488,7 @@ const lineWords = (l: { itemName: string; optionName: string; forName: string })
 export async function beginStoreCheckout(order: StoreCheckoutOrder): Promise<StoreCheckoutAnswer> {
   if (!isUuid(order.reference)) return { ok: false, words: STORE_INVOICE_COPY.cantNow };
   const orderId = order.reference;
-  let queued: { item: Item; actor: Actor; coded: boolean };
+  let queued: { item: Item; actor: Actor };
   try {
     const made = await db.transaction(async (tx) => {
       await tx.execute(sql`set local lock_timeout = '10s'`);
@@ -476,7 +508,11 @@ export async function beginStoreCheckout(order: StoreCheckoutOrder): Promise<Sto
         .where(eq(storeOrderLine.orderId, o.id)).orderBy(asc(storeOrderLine.itemName), asc(storeOrderLine.optionName), asc(storeOrderLine.forName), asc(storeOrderLine.id)))
         .map((l) => ({ ...l, qboId: itemOfSize(l) }));
       if (lines.length === 0 || !(await allSold(tx, lines, realmId))) return null;
-      if (lines.reduce((n, l) => n + l.quantity * l.priceCents, 0) - (o.discountCents ?? 0) !== o.totalCents) return null;
+      if (lines.reduce((n, l) => n + l.quantity * l.priceCents, 0) - (o.discountCents ?? 0) + (o.shipCents ?? 0) !== o.totalCents) return null;
+      // Shipping's own line, after what was ordered, so the invoice is named by that. An order that ships for nothing has none.
+      const shipItem = o.shipCents ? await shippingItem(realmId, tx) : null;
+      if (o.shipCents && shipItem === null) return null;
+      const shipLines = shipItem === null ? [] : [{ itemQboId: shipItem, quantity: 1, unitCents: o.shipCents!, description: "Shipping" }];
       const [who] = await tx.select({ email: parent.email }).from(parent).where(eq(parent.id, o.placedBy));
       if (!who || who.email.length > 100) return null;
       const actor: Actor = { door: "parent", id: o.placedBy, label: who.email };
@@ -484,13 +520,14 @@ export async function beginStoreCheckout(order: StoreCheckoutOrder): Promise<Sto
       // The plugin's reference for the order is the order's own id, kept in this transaction, so an order whose invoice is on its way always names it.
       await tx.update(storeOrder).set({ providerRef: o.id, updatedAt: new Date() }).where(eq(storeOrder.id, o.id));
       const w: StoreInvoiceWrite = { op: "store_invoice_create", orderId: o.id, customerQboId: customer,
-        lines: lines.map((l) => ({ itemQboId: l.qboId!, quantity: l.quantity, unitCents: l.priceCents, description: lineWords(l) })),
-        ...(o.discountCents === null ? {} : { discount: { cents: o.discountCents, description: o.codeWords! } }), billEmail: who.email };
+        lines: [...lines.map((l) => ({ itemQboId: l.qboId!, quantity: l.quantity, unitCents: l.priceCents, description: lineWords(l) })), ...shipLines],
+        ...(o.discountCents === null ? {} : { discount: { cents: o.discountCents, description: o.codeWords! } }),
+        ...(o.shipCents === null ? {} : { shipTo: await sendsShipTo(realmId, tx) }), billEmail: who.email };
       const item = await queueItem(tx, w, { realmId, familyId: o.familyId, label: who.email, nextTryAt: new Date(Date.now() + LEASE_MS) });
       await writeAudit({ actor, action: "quickbooks.store_invoice.asked", targetType: "store_order", targetId: o.id,
         after: { state: "being_invoiced", family: String(o.familyId), customerQboId: customer, totalCents: o.totalCents, ...(o.discountCents === null ? {} : { discountCents: o.discountCents, codeWords: o.codeWords }),
-          lines: w.lines.map((l) => ({ itemQboId: l.itemQboId, quantity: l.quantity, unitCents: l.unitCents })), queueId: item.id } }, tx);
-      return { item, actor, coded: o.discountCents !== null };
+          lines: w.lines.map((l) => ({ itemQboId: l.itemQboId, quantity: l.quantity, unitCents: l.unitCents })), ...(o.shipCents === null ? {} : { shipCents: o.shipCents, shipTo: w.shipTo }), queueId: item.id } }, tx);
+      return { item, actor };
     });
     if (!made) return { ok: false, words: STORE_INVOICE_COPY.cantNow };
     queued = made;
@@ -500,13 +537,9 @@ export async function beginStoreCheckout(order: StoreCheckoutOrder): Promise<Sto
   }
   let step: StoreStep = "waiting";
   try { step = await sendStoreWrite(queued.item, new Date(), { mayWait: false, actor: queued.actor }); } catch { step = "waiting"; }
+  // Refused by QuickBooks, or made wrong and voided there and then: nothing stands, so the family's bag goes back to it.
+  // One not voided yet leaves the order waiting: a bag is never given back beside an invoice.
   if (step === "refused") return { ok: false, words: STORE_INVOICE_COPY.refused };
-  if (queued.coded && step === "done") {
-    // Made with another total and voided there and then: nothing stands, so the family's bag goes back to it. One not
-    // voided yet, or a row that can't be read now, leaves the order waiting: a bag is never given back beside an invoice.
-    const [now] = await db.select({ state: qboStoreInvoice.state }).from(qboStoreInvoice).where(eq(qboStoreInvoice.orderId, orderId)).catch(() => []);
-    if (now?.state === "voided") return { ok: false, words: STORE_INVOICE_COPY.refused };
-  }
   // No page is handed to the browser: QuickBooks' Pay online page never brings the family back, so the order's own page
   // is the step, with its Pay online button once the invoice is made (kept on the order by created()).
   return { ok: true, url: null, providerRef: orderId };
@@ -519,10 +552,9 @@ async function keepPayLink(tx: Tx, orderId: string, link: string): Promise<void>
   if (kept) await writeAudit({ actor: SYSTEM, action: "store.order.payment_page", targetType: "store_order", targetId: orderId, after: { plugin: "quickbooks", providerRef: orderId } }, tx);
 }
 
-/** The order has no Pay online link to an invoice that isn't its own total. Whether it had one. */
-async function dropPayLink(tx: Tx, orderId: string): Promise<boolean> {
-  const had = await tx.update(storeOrder).set({ payUrl: null, updatedAt: new Date() }).where(and(eq(storeOrder.id, orderId), eq(storeOrder.state, "waiting"), isNotNull(storeOrder.payUrl))).returning({ id: storeOrder.id });
-  return had.length > 0;
+/** The order has no Pay online link to an invoice that isn't its own to pay. */
+async function dropPayLink(tx: Tx, orderId: string): Promise<void> {
+  await tx.update(storeOrder).set({ payUrl: null, updatedAt: new Date() }).where(and(eq(storeOrder.id, orderId), eq(storeOrder.state, "waiting"), isNotNull(storeOrder.payUrl)));
 }
 
 /** The audit action of each thing a live read may find. */
@@ -533,7 +565,7 @@ const READ_ACTIONS = {
 } as const;
 /** One row's change from a live read, with its audit row: paid, voided in QuickBooks, a flag, or the Pay online link. */
 async function noteRead(r: Row, to: { state?: StoreInvoiceState; flag?: NonNullable<Row["flag"]>; link?: string | null; why: keyof typeof READ_ACTIONS; inv: Invoice;
-  /** The order's total, when it has a discount code and the invoice doesn't come to it (rightTotal()): no link to it is kept, and one there was goes. */
+  /** The order's total, when it is held to it and the paid invoice doesn't come to it: no link to it is kept, and one there was goes. */
   wrong?: number }): Promise<void> {
   await db.transaction(async (tx) => {
     const [now] = await tx.select().from(qboStoreInvoice).where(eq(qboStoreInvoice.orderId, r.orderId)).for("update");
@@ -542,8 +574,6 @@ async function noteRead(r: Row, to: { state?: StoreInvoiceState; flag?: NonNulla
     if (wrong && now.payUrl !== null) {
       await tx.update(qboStoreInvoice).set({ payUrl: null, updatedAt: new Date() }).where(eq(qboStoreInvoice.orderId, r.orderId));
       await dropPayLink(tx, r.orderId);
-      if (!to.state && !to.flag) await writeAudit({ actor: SYSTEM, action: READ_ACTIONS.wrong_total, targetType: "store_order", targetId: r.orderId,
-        before: { state: now.state, payLink: true }, after: { state: now.state, payLink: false, invoiceQboId: to.inv.qboId, orderCents: to.wrong, totalCents: to.inv.totalCents, taxCents: to.inv.taxCents } }, tx);
     }
     const link = !wrong && to.link && !now.payUrl ? to.link : null;
     // One known to be on another customer is never on this one: it stays named so, and isn't called missing.
@@ -572,16 +602,17 @@ async function noteRead(r: Row, to: { state?: StoreInvoiceState; flag?: NonNulla
  * strictly, once for all their customers, and only in the company the roster was read from; while QuickBooks is off
  * nothing is asked and nothing answered. A read QuickBooks fails throws, so the worker's store job counts it.
  *
- * An order with a discount code is judged by the invoice before tax: paid for less is answered as that lesser figure,
- * which the core refuses as short, and one whose tax can't be read stays open, for the treasurer. One paid for more
- * reads paid and is flagged.
+ * An order held to its total (./total.ts) whose invoice isn't that total is voided while nothing was paid on it, and is
+ * the treasurer's once anything was. Fully paid, with a discount code alone, it is judged by what was paid before tax:
+ * paid for less is answered as that lesser figure, which the core refuses as short, one whose tax can't be read stays
+ * open, and one paid for more reads paid and is flagged. A shipped order's never reads paid until its total is right.
  */
 export async function storeInvoiceStates(refs: readonly string[]): Promise<Map<string, StoreOrderStanding>> {
   const out = new Map<string, StoreOrderStanding>();
   const ids = [...new Set(refs.filter(isUuid))];
   if (ids.length === 0 || !(await pluginOn("quickbooks"))) return out;
   const rows = await db.select().from(qboStoreInvoice).where(inArray(qboStoreInvoice.orderId, ids));
-  const orders = new Map((await db.select({ id: storeOrder.id, totalCents: storeOrder.totalCents, discountCents: storeOrder.discountCents }).from(storeOrder).where(inArray(storeOrder.id, ids))).map((o) => [o.id, o]));
+  const orders = new Map((await db.select({ id: storeOrder.id, totalCents: storeOrder.totalCents, discountCents: storeOrder.discountCents, shipCents: storeOrder.shipCents }).from(storeOrder).where(inArray(storeOrder.id, ids))).map((o) => [o.id, o]));
   const realmId = await writableCompany();
   const toRead = rows.filter((r) => r.invoiceQboId !== null && ["invoiced", "being_voided", "stuck"].includes(r.state));
   const readable = toRead.filter((r) => r.realmId === realmId && isQboId(r.customerQboId));
@@ -597,27 +628,32 @@ export async function storeInvoiceStates(refs: readonly string[]): Promise<Map<s
       out.set(r.orderId, { state: "open", paidCents: null });
       continue;
     }
-    const o = orders.get(r.orderId), coded = o && o.discountCents !== null ? o.totalCents : null;
-    const wrong = rightTotal(inv, coded) ? {} : { wrong: coded! };
-    if (r.flag === "missing" || r.flag === "other_customer") await noteRead(r, { why: "found", inv, ...wrong });
+    const o = orders.get(r.orderId), held = o !== undefined && isHeld(o);
+    const wrong = held && inv.totalCents > 0 && !billsTheOrder(inv, o.totalCents);
+    if (r.flag === "missing" || r.flag === "other_customer") await noteRead(r, { why: "found", inv });
     if (inv.totalCents === 0 && r.state !== "being_voided") {
       await noteRead(r, { state: "voided", why: "voided_in_quickbooks", inv });
       out.set(r.orderId, { state: "expired", paidCents: null });
+    } else if (wrong && (inv.balanceCents > 0 || o.shipCents !== null)) {
+      // Never a Pay online link: voided, or the treasurer's once anything is paid on it.
+      out.set(r.orderId, { state: (await voidWrongTotal(r, inv, o.totalCents)) ? "expired" : "open", paidCents: null });
     } else if (inv.totalCents > 0 && inv.balanceCents <= 0) {
       // An invoice lowered below the order's total is never read as paid: the core refuses it as short (store.order.paid_short), every time.
       // What was paid towards the order: with a code, all but QuickBooks' own tax, which would else hide what is missing.
-      const towards = coded === null ? inv.totalCents : inv.taxCents === null ? null : inv.totalCents - inv.taxCents;
+      const towards = !held ? inv.totalCents : inv.taxCents === null ? null : inv.totalCents - inv.taxCents;
       if (towards === null) {
-        await noteRead(r, { flag: "wrong_total", why: "wrong_total", inv, ...wrong });
+        await noteRead(r, { flag: "wrong_total", why: "wrong_total", inv, wrong: o!.totalCents });
         out.set(r.orderId, { state: "open", paidCents: null });
         continue;
       }
       const enough = towards >= (o?.totalCents ?? Number.MAX_SAFE_INTEGER);
-      if (enough) await noteRead(r, { state: "paid", ...("wrong" in wrong ? { flag: "wrong_total" as const } : {}), why: "paid", inv, ...wrong });
+      if (enough) await noteRead(r, { state: "paid", ...(wrong ? { flag: "wrong_total" as const, wrong: o!.totalCents } : {}), why: "paid", inv });
       out.set(r.orderId, { state: "paid", paidCents: enough ? inv.totalCents : towards });
     } else {
-      if (inv.balanceCents < inv.totalCents) await noteRead(r, { flag: "part_paid", link: inv.link, why: "part_paid", inv, ...wrong });
-      else if (inv.link || "wrong" in wrong) await noteRead(r, { link: inv.link, why: "link", inv, ...wrong });
+      // A held order's being voided learns no link, even if its total reads right now: the void is on its way.
+      const link = held && r.state === "being_voided" ? null : inv.link;
+      if (inv.balanceCents < inv.totalCents) await noteRead(r, { flag: "part_paid", link, why: "part_paid", inv });
+      else if (link) await noteRead(r, { link, why: "link", inv });
       out.set(r.orderId, { state: "open", paidCents: null });
     }
   }
@@ -715,22 +751,19 @@ export async function lookForStoreInvoice(orderId: string, actor: Actor): Promis
 
 /**
  * An invoice found for the order is the order's from now on, its Pay online link too: read, paid and voided as any other,
- * and voided at once when it comes to another total than a discounted order's. It took a missing one's place, or was made
+ * and voided at once when it is a held order's that can't stand (cantStand()). It took a missing one's place, or was made
  * by a create the queue no longer holds.
  */
 async function keepFound(r: Row, inv: Invoice, actor: Actor): Promise<void> {
-  const toVoid = await db.transaction(async (tx): Promise<Item | null> => {
+  const wrongOne = await db.transaction(async (tx): Promise<Item | null> => {
     await tx.execute(sql`set local lock_timeout = '10s'`);
     await tx.execute(sql`select pg_advisory_xact_lock_shared(${ROSTER_LOCK})`);
-    const coded = await codedTotal(tx, r.orderId), right = rightTotal(inv, coded);
-    const [kept] = await tx.update(qboStoreInvoice).set({ state: right ? "invoiced" : "being_voided", invoiceQboId: inv.qboId, invoiceSyncToken: inv.syncToken, payUrl: right ? inv.link : null, flag: null, lastCode: null, updatedAt: new Date() })
+    const order = await heldOrder(r.orderId, tx), wrong = cantStand(order, inv);
+    const [kept] = await tx.update(qboStoreInvoice).set({ state: wrong ? "being_voided" : "invoiced", invoiceQboId: inv.qboId, invoiceSyncToken: inv.syncToken, payUrl: wrong ? null : inv.link, flag: null, lastCode: null, updatedAt: new Date() })
       .where(and(eq(qboStoreInvoice.orderId, r.orderId), ...(r.invoiceQboId === null ? [isNull(qboStoreInvoice.invoiceQboId), eq(qboStoreInvoice.state, "stuck")]
         : [eq(qboStoreInvoice.flag, "missing"), eq(qboStoreInvoice.invoiceQboId, r.invoiceQboId), inArray(qboStoreInvoice.state, ["invoiced", "stuck"])]))).returning({ id: qboStoreInvoice.orderId });
     if (!kept) return null;
-    if (!right) {
-      await markMoneyStale(tx, r.familyId);
-      return voidWrongTotal(tx, r, inv, coded!, actor, { how: "found", replaces: r.invoiceQboId });
-    }
+    if (wrong && order) return askVoid(tx, r, inv, wrong, order.totalCents, r.state, actor, { how: "found", replaces: r.invoiceQboId });
     // The order's old link pays nothing any more: the new one takes its place, or none does until a read brings it.
     await tx.update(storeOrder).set({ payUrl: inv.link, updatedAt: new Date() }).where(and(eq(storeOrder.id, r.orderId), eq(storeOrder.state, "waiting")));
     await markMoneyStale(tx, r.familyId);
@@ -738,5 +771,5 @@ async function keepFound(r: Row, inv: Invoice, actor: Actor): Promise<void> {
       after: { state: "invoiced", flag: null, invoiceQboId: inv.qboId, totalCents: inv.totalCents, balanceCents: inv.balanceCents } }, tx);
     return null;
   });
-  await tryVoid(toVoid, actor, false);
+  if (wrongOne) await tryVoidNow(wrongOne, false, actor);
 }

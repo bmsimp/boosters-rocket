@@ -16,10 +16,11 @@ import { CONTACT_FIELDS } from "@/lib/parents/contact-fields";
 import { safePayLink } from "@/plugins/quickbooks/money/pay-link";
 import { toCents } from "@/lib/cents";
 import { allAsExpected, EXPECTATIONS, untriedChanges, type ExpectationKey } from "./expectations";
+import { taxIn } from "@/plugins/quickbooks/store/total";
 import { checkReadiness } from "./view";
 import { newRequestKey } from "@/plugins/quickbooks/connection/request-id";
 import {
-  checkCreateCustomer, checkCreateInvoice, checkCreateStoreInvoice, checkMove, checkRename, checkSetActive, checkUpdateContact, checkUpdateEmail, checkVoidInvoice,
+  checkCreateCustomer, checkCreateInvoice, checkCreateStoreInvoice, CHECK_SHIP_TO, checkMove, checkRename, checkSetActive, checkUpdateContact, checkUpdateEmail, checkVoidInvoice,
   closeLostCreate, noteCloseFailed, recordClosed, recordMade, type CheckKind, type CheckRun,
 } from "./writes";
 
@@ -445,7 +446,7 @@ class Check {
     // The invoice: on the check's m.student, with an active product or service from the company's own list.
     const item = this.items.find((i) => i.Active === true && idOf(i) && (i.Type === "Service" || i.Type === "NonInventory"));
     const itemId = item ? idOf(item)! : null;
-    if (!itemId) for (const k of ["invoice_create", "invoice_note", "invoice_no_email", "pay_link_probe", "store_invoice_create", "store_invoice_discount", "repeat_request_id", "void_stale", "invoice_void"] as const) this.set(k, "not_run", {}, "no_item");
+    if (!itemId) for (const k of ["invoice_create", "invoice_note", "invoice_no_email", "pay_link_probe", "store_invoice_create", "store_invoice_discount", "store_invoice_shipped", "repeat_request_id", "void_stale", "invoice_void"] as const) this.set(k, "not_run", {}, "no_item");
     const studentInvoice = async (): Promise<Raw | null> => {
       const rows = invoiceRows(await this.get({ query: INVOICE_QUERIES.oneForm(m.student!.id, 1), include: INVOICE_INCLUDE })) ?? [];
       return rows.find((r) => r.Id === m.invoice!.id) ?? null;
@@ -542,13 +543,37 @@ class Check {
       if (id && back && toCents(back.TotalAmt) !== 0) await checkVoidInvoice(run, { qboId: id }, tokenOf(back));
       const read = back ?? sent.inv;
       const line = (Array.isArray(read.Line) ? read.Line : []).find((l): l is Raw => isRow(l) && l.DetailType === "DiscountLineDetail");
-      const tax = isRow(read.TxnTaxDetail) ? toCents(read.TxnTaxDetail.TotalTax ?? 0) : 0, all = toCents(read.TotalAmt), full = 3 * CHECK_UNIT_CENTS;
+      const tax = taxIn(read.TxnTaxDetail), all = toCents(read.TotalAmt), full = 3 * CHECK_UNIT_CENTS;
       const total = all === null || tax === null ? "unread" : all - tax === full - CHECK_DISCOUNT_CENTS ? "right" : all - tax === full ? "full" : "other";
       const link = typeof back?.InvoiceLink === "string" && back.InvoiceLink.trim() ? back.InvoiceLink.trim() : null;
       const emailStatus = typeof back?.EmailStatus === "string" && /^[A-Za-z]{1,20}$/.test(back.EmailStatus) ? back.EmailStatus : "";
       const odd = !back || emailStatus !== "NotSet" || (link !== null && safePayLink(link) === null) || (allowed === "yes" && (!line || total !== "right"));
       this.set("store_invoice_discount", odd ? "not_as_expected" : allowed === "yes" ? "as_expected" : "learned",
         { allowed, code, found: back !== null, line: line !== undefined, total, taxed: tax !== null && tax > 0, linked: link !== null, emailStatus });
+    });
+    // A shipped store order's invoice (slice H4 of the shipping spec): one line and shipping, to a made-up address. It
+    // notes the lines, the total before tax and the tax, in cents, whether the address came back, and a Pay link; voided at once.
+    if (itemId) await this.step("store_invoice_shipped", [m.famA], async () => {
+      const inv = await checkCreateStoreInvoice(run, { familyQboId: m.famA!.id, itemQboId: itemId, unitCents: CHECK_UNIT_CENTS, marker: randomUUID(), billEmail: `check-parent-${mark}@example.com`, shipped: true });
+      const id = idOf(inv);
+      const rows = invoiceRows(await this.get({ query: INVOICE_QUERIES.oneForm(m.famA!.id, 1), include: INVOICE_INCLUDE })) ?? [];
+      const back = id ? rows.find((r) => r.Id === id) ?? null : null;
+      if (id && back && toCents(back.TotalAmt) !== 0) await checkVoidInvoice(run, { qboId: id }, tokenOf(back));
+      const figures = (i: Raw | null) => {
+        const total = toCents(i?.TotalAmt), tax = taxIn(i?.TxnTaxDetail);
+        return { tax, before: total === null || tax === null ? null : total - tax };
+      };
+      const made = figures(inv), read = figures(back), sum = 3 * CHECK_UNIT_CENTS;
+      const lines = (Array.isArray(inv.Line) ? inv.Line : []).filter((l): l is Raw => isRow(l) && isRow(l.SalesItemLineDetail));
+      const to = isRow(inv.ShipAddr) ? inv.ShipAddr : {};
+      const link = typeof back?.InvoiceLink === "string" && back.InvoiceLink.trim() ? back.InvoiceLink.trim() : null;
+      const wrong = [
+        ...(id ? [] : ["Id"]), ...(lines.length === 2 && lines.at(-1)?.Description === "Shipping" ? [] : ["Line"]),
+        ...(to.PostalCode === CHECK_SHIP_TO.zip && to.CountrySubDivisionCode === CHECK_SHIP_TO.state ? [] : ["ShipAddr"]),
+        ...(made.tax === null || (back !== null && read.tax === null) ? ["TxnTaxDetail"] : []), ...(made.before === sum && (back === null || read.before === sum) ? [] : ["TotalAmt"]),
+      ];
+      this.set("store_invoice_shipped", wrong.length || !back || (link !== null && safePayLink(link) === null) ? "not_as_expected" : "as_expected",
+        { wrong, found: back !== null, lines: lines.length, linked: link !== null, beforeTax: made.before ?? -1, tax: made.tax ?? -1 });
     });
     // A repeated request ID (Intuit's `requestid`, docs/agents/quickbooks-writes.md): one invoice on the student, then
     // the very same request with the same ID. Kept: whether the second answer named the first invoice, its code when it

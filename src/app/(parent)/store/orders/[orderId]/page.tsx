@@ -34,10 +34,11 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ ord
   const checker = payPlugin?.name ?? (way ? checkerName(way) : null) ?? "the club";
   // Paid through the books (QuickBooks' invoice, slice P3): its Pay online page doesn't bring the family back, so this page is the step.
   const byInvoice = payPlugin?.kind === "accounting";
-  // With a discount code, its invoice may be made already, but for another total, and waiting to be voided: never said to be on its way.
+  // With a discount code, its invoice is never said to be on its way: QuickBooks may not take the discount.
   const mayNotCome = order.discount !== null;
   const free = order.discount !== null && order.totalCents === 0;
   const books = payPlugin?.nouns?.books ?? checker;
+  const wrong = order.state === "waiting" && !order.payUrl && ((await payPlugin?.slots["store.orders"]?.wrong?.(order.id)) ?? false);
   const settled = order.state === "paid" || order.state === "refunded";
   const tax = settled ? order.tax : null;
   const beforeTax = order.state === "waiting" && (await mayAddTax(payPlugin));
@@ -60,13 +61,19 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ ord
           </div>
         </Notice>
       )}
-      {order.state === "waiting" && byInvoice && !order.payUrl && mayNotCome && (
+      {wrong && (
+        <Notice tone="warning" live="none" title="Your invoice isn't right" titleId="pay-h">
+          Please don&apos;t pay it. If you already have, ask the club.
+          <div className="box-foot"><CheckAgain check={checkOrderAction.bind(null, order.id)} /></div>
+        </Notice>
+      )}
+      {order.state === "waiting" && byInvoice && !order.payUrl && !wrong && mayNotCome && (
         <Notice tone="info" live="none" title="Your invoice isn't ready" titleId="pay-h">
           Check again in a moment. If there&apos;s still no Pay online button, ask the club.
           <div className="box-foot"><CheckAgain check={checkOrderAction.bind(null, order.id)} /></div>
         </Notice>
       )}
-      {order.state === "waiting" && byInvoice && !order.payUrl && !mayNotCome && (
+      {order.state === "waiting" && byInvoice && !order.payUrl && !wrong && !mayNotCome && (
         <Notice tone="info" live="none" title="Making your invoice" titleId="pay-h">
           We&apos;re making your invoice in {books}. It takes a moment; check again to get its Pay online button.
           <div className="box-foot"><CheckAgain check={checkOrderAction.bind(null, order.id)} /></div>

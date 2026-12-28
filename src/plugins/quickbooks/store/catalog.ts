@@ -24,6 +24,7 @@ import { BOOKS_KEY } from "./discounts";
 export const SOLD_TYPES = ["Service", "NonInventory", "Inventory"] as const;
 /** Where QuickBooks' own item list is, for staff changing an item's name, price or tax. */
 export const ITEMS_URL = "https://qbo.intuit.com/app/items";
+export { BOOKS_KEY };
 export const INCOME_KEY = "quickbooks.store.income";
 
 const ACTOR = { door: "system" as const, id: null, label: "store" };
