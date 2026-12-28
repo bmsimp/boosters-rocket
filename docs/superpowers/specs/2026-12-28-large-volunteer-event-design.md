@@ -117,7 +117,7 @@ always its block's.
 ### 3.3 A square, opened
 
 A Drawer, or a pane beside the grid from 1600px: the position, the time, who is on it, who is waiting, and **Add
-someone**. Each person has **Remove**, as today. The people are read only when the square is opened.
+someone**. Each person has **Take off this shift**, as today. The people are read only when the square is opened.
 
 **Add someone** offers two ways:
 
@@ -130,10 +130,11 @@ active family); otherwise nobody could be told or could cancel, and the page say
 The rules staff meet are the parent's own: never past the places, never two shifts at once for one person, never a
 student on an adults-only shift. There is no "add anyway". To fit one more person, staff raise the places first.
 
-**When people are waiting, they come first.** Before the turnover a free place already belongs to the next in line, so
-Add someone is refused, for families and helpers alike: "Two people are waiting. The next one gets a place that opens
-before Wednesday at 9:00 am." After the turnover everyone waiting has been emailed and the first to act gets it; staff
-can act too. Staff who need a place now raise the places by enough for the line and the person they have in mind.
+**When people are waiting, they come first.** Before the turnover a place that opens goes to the next in line, so a
+full shift with a line has no Add someone, for families and helpers alike. It says instead: "To fit more people,
+change how many are needed. The people waiting get those places first." The save checks this again. After the turnover
+everyone waiting has been emailed and the first to act gets the place; staff can act too. Staff who need a place now
+raise the places by enough for the line and the person they have in mind.
 
 Staff can add someone until the shift ends, so a person who walks up on the day can be written down.
 
@@ -181,8 +182,9 @@ new code. The copy is hidden.
 ### 4.1 Finding a shift
 
 On Volunteer, a large event is one card: its name, its days, how many places are open, and **Find a shift**. That
-opens the event's page (`/volunteer/events/[id]`), with two ways to look, **By time** and **By position**. On a phone,
-By time shows one block and By position one position, each chosen from a labelled list.
+opens the event's page (`/volunteer/events/[id]`), with two ways to look, **By time** and **By position**. By time
+shows one time and By position one position, each chosen from a labelled list, at every width: 132 shifts in one list
+help nobody.
 
 Each shift says the position, the time, where, and how many places are filled. Adults only is said where it applies. A
 position's page part has its instructions and who to report to. A full shift says Full, with **Join the waitlist** as
@@ -207,8 +209,8 @@ Nothing is held for a parent while they choose.
 
 ### 4.3 Their own shifts
 
-**Your shifts** lists each one with its day, time, position, area, where to report and to whom, and **Cancel**, until
-the cut-off. A place staff gave reads the same, with "The club put you on this shift."
+**Your sign-ups**, today's card, lists each one with its day, time, position, where to report and to whom, and
+**Cancel my sign-up** until the cut-off. A place staff gave reads the same, with "The club put you on this shift."
 
 On the calendar, the Agenda, the Month view and the private feed each of the family's shifts is on its own day. The
 event itself isn't added for anyone else. A shift past midnight shows as issue #510 has it: once, on its start day.
@@ -221,13 +223,13 @@ A guardian checks in themselves and their students, never another guardian.
 
 | What they scan | What they read |
 | --- | --- |
-| One shift open | The shift, and **Check in** |
-| Several people open | A **Check in** for each, and **Check in all 3 people** |
-| Two shifts back to back, the first open | The first only. Then: "Your next shift here is Drinks at 2:00 pm. Check in from 1:30 pm." |
+| One shift open | The shift, and **Check me in** or **Check in Maya** |
+| Several people open | A button for each, and **Check everyone in**, as today |
+| Two shifts back to back, the first open | A button for the first only. The second says "Check in from 11:00 am" |
 | Two shifts of one person, both open | Both, the earlier first, each with its own button. The button for everyone takes only the earlier. |
-| Nothing open yet | "Your shift here starts at 2:00 pm. Check in from 1:30 pm." Nothing is recorded. |
+| Nothing open yet | "Your shift here is Grill at 9:00 am. Check in from 8:30 am." Nothing is recorded. |
 | A shift in another area | "Your shift is in Parking and gates. Scan the code there." |
-| No shift today | "You have no shift here today." Nothing is recorded. |
+| No shift today | "Nobody in your family has a shift here today." Nothing is recorded. |
 | A code staff replaced, or a hidden event's when the family has no shift in it | Not found |
 
 Back-to-back shifts are two check-ins. One for both would credit a shift the person might leave before.
