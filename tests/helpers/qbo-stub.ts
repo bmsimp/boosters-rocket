@@ -155,6 +155,8 @@ export type StubQuirks = {
    */
   linkNeedsEmail: boolean;
   keepPrivateNote: boolean;           // a made invoice keeps the PrivateNote sent
+  termDays: number;                   // the days an invoice made with no DueDate is due after its TxnDate (its terms)
+  keepDueDate: boolean;               // a made invoice keeps the DueDate sent; false gives it its terms' day whatever was sent
   invoiceEmailStatus: string | null;  // a made invoice's EmailStatus, whatever was sent ("EmailSent"); null keeps what was sent
   createDrops: string[];              // fields a customer create leaves out of what it makes ("CustomerTypeRef", "BillWithParent")
   emailFirstOnly: boolean;            // an email field of several addresses is stored as its first address alone
@@ -190,7 +192,10 @@ export type StubQuirks = {
 export const defaultQuirks = (): StubQuirks => ({ emptyKeeps: false, limits: {}, limitCode: "6000", checkEmail: false, staleCode: "5010", duplicateCode: "6240", fullNames: false,
   balances: false, inactiveWithBalance: "6220", inactiveWithActiveUnder: "800", parentVersionFollows: false, copyFamilyContact: false, invoiceLinkHost: "connect.intuit.com", linkNeedsEmail: true, keepPrivateNote: true,
   invoiceEmailStatus: null, createDrops: [], emailFirstOnly: false, namesUnderParent: false, requireRequestId: true, replayRequestIds: false,
-  invoiceTaxCents: null, discountLine: "takes", invoiceTotalCents: null, invoiceTaxDetail: undefined });
+  termDays: 30, keepDueDate: true, invoiceTaxCents: null, discountLine: "takes", invoiceTotalCents: null, invoiceTaxDetail: undefined });
+
+/** A calendar date some days after another (YYYY-MM-DD). */
+const daysAfter = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 /** The first field of a write's body longer than its limit, as "Object.Field" or "Field". */
 function overLimit(sent: Record<string, unknown>, limits: Record<string, number>): boolean {
@@ -292,7 +297,7 @@ export async function startQboStub(): Promise<QboStub> {
       res.once("close", () => { if (born === generation) answering--; });
       if (stub.apiDelayMs) await new Promise((r) => setTimeout(r, stub.apiDelayMs));
       if (stale()) return;
-      if (stub.rateLimitNext > 0) { stub.rateLimitNext--; return json(429, { Fault: { Error: [{ Message: "a throttling message the portal must never store" }] } }); }
+      if (stub.rateLimitNext > 0) { stub.rateLimitNext--; return json(429, { Fault: { Error: [{ Message: "a throttling message the portal must never store", code: "3001" }] } }); }
       if (stub.failNext > 0) { stub.failNext--; return json(500, { Fault: { Error: [{ Message: "a message the portal must never store" }] } }); }
       if (call.method === "POST" && /\/item$/.test(url.pathname)) {
         if (stub.itemFault) return json(400, fault(stub.itemFault));
@@ -361,11 +366,15 @@ export async function startQboStub(): Promise<QboStub> {
         const line = { Amount: (invoiceTotalCents ?? cents(lines) + (taxCents ?? 0)) / 100 };
         const next = String(Math.max(5000, ...stub.invoices.map((i) => Number(i.Id)).filter((n) => !Number.isNaN(n))) + 1);
         const today = new Date().toISOString().slice(0, 10);
+        // As Intuit's Invoice reference says (read 2026-12-24): today when no TxnDate is sent, and with no DueDate the
+        // terms' days after it. One sent is kept, which the page doesn't say in words: the sandbox check's step finds out.
+        const txnDate = typeof sent.TxnDate === "string" ? sent.TxnDate : today;
         const billed = typeof (sent.BillEmail as { Address?: unknown } | undefined)?.Address === "string" && (sent.BillEmail as { Address: string }).Address !== "";
         const payable = sent.AllowOnlineACHPayment === true || sent.AllowOnlineCreditCardPayment === true;
         const linked = stub.quirks.invoiceLinkHost !== null && (!stub.quirks.linkNeedsEmail || (billed && payable));
         const made: Record<string, unknown> = { ...sent, Line: lines, ...(taxCents === null ? {} : { TxnTaxDetail: { TotalTax: taxCents / 100 } }),
-          ...(invoiceTaxDetail === undefined ? {} : { TxnTaxDetail: invoiceTaxDetail }), Id: next, SyncToken: "0", DocNumber: next, TxnDate: today, DueDate: today, TotalAmt: line.Amount, Balance: line.Amount,
+          ...(invoiceTaxDetail === undefined ? {} : { TxnTaxDetail: invoiceTaxDetail }), Id: next, SyncToken: "0", DocNumber: next, TxnDate: txnDate, DueDate: (stub.quirks.keepDueDate ? sent.DueDate : undefined) ?? daysAfter(txnDate, stub.quirks.termDays),
+           TotalAmt: line.Amount, Balance: line.Amount,
           ...(linked ? { InvoiceLink: `https://${stub.quirks.invoiceLinkHost}/t/scs-v1-stub-${next}` } : {}), MetaData: { CreateTime: new Date().toISOString() } };
         if (!stub.quirks.keepPrivateNote) delete made.PrivateNote;
         if (stub.quirks.invoiceEmailStatus !== null) made.EmailStatus = stub.quirks.invoiceEmailStatus;

@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, lt, ne, not, notExists, notInArray, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { absenceMail, accountingLink, backupRequest, buyout, calendarMail, clubEvent, eventAbsence, eventAttendance, familyMoney, formReminderClaim, formReminderRound, guardianRequest, jobRun, messageFile, messageMail, messageScheduled, messageVersion, messageVersionFile, parent, parentAuthSession, parentAuthUser, parentAuthVerification, parentDevice, parentEmailChange, parentSigninToken, qboCallCount, rateLimitEvent, registration, registrationAsk, requirementReminder, setting, signinCode, staffAuthSession, staffAuthVerification, staffSigninToken, storeItem, storeOrder, storeOrderAddress, storeOrderMail, storePhoto, writeQueue } from "@/lib/db/schema";
+import { absenceMail, accountingLink, backupRequest, buyout, calendarMail, clubEvent, eventAbsence, eventAttendance, familyMoney, formReminderClaim, formReminderRound, guardianRequest, jobRun, messageFile, messageMail, messageScheduled, messageVersion, messageVersionFile, parent, parentAuthSession, parentAuthUser, parentAuthVerification, parentDevice, parentEmailChange, parentSigninToken, qboBillCheck, qboCallCount, rateLimitEvent, registration, registrationAsk, requirementReminder, setting, signinCode, staffAuthSession, staffAuthVerification, staffSigninToken, storeItem, storeOrder, storeOrderAddress, storeOrderMail, storePhoto, writeQueue } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { QUICKBOOKS } from "@/lib/families/ids";
 import { RATE_LIMITS, type RateLimitKind } from "@/lib/parents/rate-limit";
@@ -58,7 +58,7 @@ export const RETIRED_SETTINGS: readonly string[] = [];
 export type CleanupCounts = {
   staffSessions: number; parentSessions: number; signinCodes: number; signinLinks: number; staffLinks: number; unfinishedAuthenticators: number; spentBackupCodes: number; rememberedDevices: number; rateLimitEvents: number;
   emailChanges: number; familyMoney: number; jobRuns: number; reminderClaims: number; writeQueue: number; verifications: number; retiredSettings: number;
-  heldMessageFiles: number; messageMail: number; calendarMail: number; absenceReasons: number; absences: number; attendance: number; absenceMail: number; backupRequests: number; heldStorePhotos: number; shipAddresses: number; storeMail: number; callCounts: number; guardianRequests: number; registrationAsks: number; registrations: number;
+  heldMessageFiles: number; messageMail: number; calendarMail: number; absenceReasons: number; absences: number; attendance: number; absenceMail: number; backupRequests: number; heldStorePhotos: number; shipAddresses: number; storeMail: number; callCounts: number; billChecks: number; guardianRequests: number; registrationAsks: number; registrations: number;
 };
 const WORDS: Record<keyof CleanupCounts, [string, string]> = {
   staffSessions: ["expired staff session", "expired staff sessions"], parentSessions: ["expired parent session", "expired parent sessions"],
@@ -87,6 +87,7 @@ const WORDS: Record<keyof CleanupCounts, [string, string]> = {
   shipAddresses: ["shipped store order's address, sent or refunded over 90 days ago", "shipped store orders' addresses, sent or refunded over 90 days ago"],
   storeMail: ["record of an email about a store order sent over 90 days ago", "records of emails about store orders sent over 90 days ago"],
   callCounts: ["count of calls to QuickBooks older than 90 days", "counts of calls to QuickBooks older than 90 days"],
+  billChecks: ["check of who to bill from over a day ago", "checks of who to bill from over a day ago"],
   guardianRequests: ["request for another guardian answered over 90 days ago", "requests for another guardian answered over 90 days ago"],
   registrationAsks: ["old link to register a family", "old links to register a family"],
   registrations: ["registration answered over 30 days ago", "registrations answered over 30 days ago"],
@@ -97,7 +98,7 @@ const WORDS: Record<keyof CleanupCounts, [string, string]> = {
  * leaves alone, with why. A new table must join one list (tests/integration/cleanup.test.ts fails until it does); one
  * whose rows expire gets its delete below and a boundary test.
  */
-export const CLEANED_TABLES = ["staff_auth_session", "parent_auth_session", "signin_code", "parent_signin_token", "staff_signin_token", "parent_authenticator", "parent_backup_code", "parent_device", "rate_limit_event", "parent_email_change", "family_money", "job_run",
+export const CLEANED_TABLES = ["qbo_bill_check", "staff_auth_session", "parent_auth_session", "signin_code", "parent_signin_token", "staff_signin_token", "parent_authenticator", "parent_backup_code", "parent_device", "rate_limit_event", "parent_email_change", "family_money", "job_run",
   "form_reminder_claim", "form_reminder_round", "requirement_reminder", "write_queue", "staff_auth_verification", "parent_auth_verification",
   "message_file", "message_mail", "calendar_mail", "event_absence", "event_attendance", "absence_mail", "backup_request", "store_photo", "store_order_address", "store_order_mail", "qbo_call_count", "guardian_request", "registration_ask", "registration", "registration_student"] as const;
 export const KEPT_TABLES: Record<string, string> = {
@@ -125,6 +126,7 @@ export const KEPT_TABLES: Record<string, string> = {
   volunteer_reminder: "one row per reminder email, so none goes twice: kept, a change of company included",
   qbo_store_item: "the QuickBooks product each store item sells to, staff's choice: kept while the item is; cleared at a change of company",
   qbo_store_invoice: "a store order's QuickBooks invoice, the record of what the family was billed and whether it was paid: kept with its order; a change of company ends an unpaid one",
+  qbo_bill: "an invoice the portal made for a payment: the record of who was billed, how much and by whom, never expires; a change of company ends a live one and keeps it",
   buyout: "a family's choice to pay instead of volunteering, and its invoice: the record a requirement is met by, never expires; a change of company ends an unpaid one and keeps it",
   signature_request: "a form's record of signing: evidence, never expires", signature_consent: "a guardian's consent to sign electronically: evidence, never expires",
   form_version: "the words of forms signed in the portal: every saved state, never changed; an unsigned form's go with its requirement",
@@ -267,6 +269,7 @@ export function describeCleanup(c: CleanupCounts): string {
  * - Requests to the backup service finished more than BACKUP_REQUEST_DAYS ago: the page shows only the latest of each
  *   kind, and the audit log keeps who asked. One not finished stays.
  * - The counts of calls to QuickBooks of UTC days more than CALL_COUNT_DAYS ago, whether QuickBooks is on or not.
+ * - Checks of who to bill (`qbo_bill_check`) read more than a day ago: one is good for 15 minutes.
  * - Parents' requests for another guardian answered or taken back more than GUARDIAN_REQUEST_DAYS ago: the audit log
  *   keeps what happened. A waiting one stays until someone answers.
  * - Better Auth's verification rows of both doors (a staff sign-in's state while it is at Microsoft or Google) whose
@@ -381,12 +384,13 @@ export async function cleanUp(tx: Tx, now: Date = new Date()): Promise<CleanupCo
     .returning({ id: backupRequest.id }));
 
   const callCounts = n(await tx.delete(qboCallCount).where(lt(qboCallCount.day, new Date(now.getTime() - CALL_COUNT_DAYS * 86_400_000).toISOString().slice(0, 10))).returning({ day: qboCallCount.day }));
+  const billChecks = n(await tx.delete(qboBillCheck).where(lt(qboBillCheck.readAt, new Date(now.getTime() - 86_400_000))).returning({ id: qboBillCheck.id }));
   const guardianRequests = n(await tx.delete(guardianRequest).where(and(ne(guardianRequest.state, "waiting"),
     lt(guardianRequest.answeredAt, new Date(now.getTime() - GUARDIAN_REQUEST_DAYS * 86_400_000)))).returning({ id: guardianRequest.id }));
   const registrationAsks = n(await tx.delete(registrationAsk).where(lt(registrationAsk.expiresAt, new Date(now.getTime() - REGISTRATION_ASK_DAYS * 86_400_000))).returning({ id: registrationAsk.id }));
   const registrations = n(await tx.delete(registration).where(and(ne(registration.state, "waiting"),
     lt(registration.answeredAt, new Date(now.getTime() - REGISTRATION_DAYS * 86_400_000)))).returning({ id: registration.id }));
-  return { staffSessions, parentSessions, signinCodes, signinLinks, staffLinks, unfinishedAuthenticators, spentBackupCodes, rememberedDevices, rateLimitEvents, emailChanges, familyMoney: money, jobRuns, reminderClaims, writeQueue: writes, verifications, retiredSettings, heldMessageFiles, messageMail: mailGone, calendarMail: calendarMailGone, absenceReasons, absences, attendance, absenceMail: absenceMailGone, backupRequests, heldStorePhotos, shipAddresses, storeMail, callCounts, guardianRequests, registrationAsks, registrations };
+  return { staffSessions, parentSessions, signinCodes, signinLinks, staffLinks, unfinishedAuthenticators, spentBackupCodes, rememberedDevices, rateLimitEvents, emailChanges, familyMoney: money, jobRuns, reminderClaims, writeQueue: writes, verifications, retiredSettings, heldMessageFiles, messageMail: mailGone, calendarMail: calendarMailGone, absenceReasons, absences, attendance, absenceMail: absenceMailGone, backupRequests, heldStorePhotos, shipAddresses, storeMail, callCounts, billChecks, guardianRequests, registrationAsks, registrations };
 }
 
 /**

@@ -11,7 +11,7 @@ import { E2E_REQUEST } from "./guardian-request-seed";
 import { E2E_REGISTRATION } from "./registration-seed";
 import { E2E_HEALTH } from "./health-seed";
 import { parentRoutes } from "./parent-routes";
-import { familyPages } from "./family-records";
+import { billsPageOf, familyPages } from "./family-records";
 
 // Every staff page, opened as the seeded Admin (scripts/seed-e2e.ts) on a phone and on a laptop. The pages are read from
 // disk (src/app/staff/(app)), so a new one fails here until it has a way in below. Each must fit its width without the
@@ -21,10 +21,10 @@ import { familyPages } from "./family-records";
 // are reached by the first link to one, from the page that lists them; a family's pages, addressed by the app's own
 // family record, by that record's id read from the seed (./family-records.ts). Nothing here changes data.
 /**
- * A page at its address, a family's page at the address `family` gives for the customer the seed gave it, or reached
+ * A page at its address, one whose address `find` reads from the seed, a family's page at the address `family` gives for the customer the seed gave it, or reached
  * from `from` by following the first link matching each of `links` in turn.
  */
-type Visit = { path: string; store?: string } | { family: (customerId: string) => Promise<string>; customer: string } | { from: string; links: string[] };
+type Visit = { path: string; store?: string } | { find: () => Promise<string> } | { family: (customerId: string) => Promise<string>; customer: string } | { from: string; links: string[] };
 const STAFF_DIR = "src/app/staff/(app)";
 const SEASON = 'main a[href^="/staff/seasons/"]:not([href^="/staff/seasons/progress"])';
 
@@ -37,6 +37,7 @@ const VISITS: Record<string, Visit[]> = {
   "/staff/roster/[id]/buyouts": [{ family: familyPages.buyouts, customer: "E2E-10" }],
   "/staff/roster/requests/[id]": [{ path: `/staff/roster/requests/${E2E_REQUEST.id}` }],
   "/staff/roster/requests/new-family/[id]": [{ path: `/staff/roster/requests/new-family/${E2E_REGISTRATION.id}` }],
+  "/staff/bills/[requirementId]": [{ find: () => billsPageOf("Band fee") }],
   "/staff/balances/[familyId]": [{ family: familyPages.balance, customer: "E2E-FAMILY" }],
   "/staff/seasons/[id]": [{ from: "/staff/seasons", links: [SEASON] }],
   "/staff/seasons/[id]/requirements/[requirementId]": [{ from: "/staff/seasons", links: [SEASON, 'main a[href*="/requirements/"]'] }],
@@ -109,8 +110,8 @@ const CONTROLS = "button|link|textbox|searchbox|checkbox|radio|combobox|listbox|
 const UNNAMED = new RegExp(`^\\s*- (${CONTROLS})(?: \\[[^\\]]*\\])*:?\\s*$`);
 
 async function open(page: Page, visit: Visit): Promise<string> {
-  if ("path" in visit || "family" in visit) {
-    const path = "path" in visit ? visit.path : await visit.family(visit.customer);
+  if (!("from" in visit)) {
+    const path = "path" in visit ? visit.path : "find" in visit ? await visit.find() : await visit.family(visit.customer);
     const res = await page.goto(path);
     expect(res?.status(), path).toBe(200);
     return path;

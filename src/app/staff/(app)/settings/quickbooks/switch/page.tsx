@@ -46,6 +46,7 @@ export default async function SwitchCompanyPage({ searchParams }: { searchParams
         <p>{SWITCH_WORDS.backup}</p>
         {p.connected
           ? <Notice tone="warning">{SWITCH_WORDS.disconnectFirst} <LinkButton variant="tonal" size="sm" href="/staff/settings/quickbooks">QuickBooks settings</LinkButton></Notice>
+          : p.halfDoneBills > 0 ? <Notice tone="warning">{SWITCH_WORDS.billsUnderWay} <LinkButton variant="tonal" size="sm" href="/staff/reconciliation">Open Reconciliation</LinkButton></Notice>
           : (
             <form action={switchConnectAction} className="stack">
               {notConfirmed && <Notice tone="problem">{SWITCH_WORDS.notConfirmed}</Notice>}
