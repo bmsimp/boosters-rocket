@@ -102,6 +102,7 @@ const PARAMS: Record<string, (family: SeededParent) => Record<string, string | s
 /** Pages that show nothing about the family, and why. Everything else must show at least one of its own family's markers. */
 const NO_FAMILY_DATA: Record<string, string> = {
   "/display": "Display settings kept on the device, and the sign-out button.",
+  "/more": "Where each area is, with counts alone and no name. That another family's never count: tests/integration/parent-more.test.ts.",
   "/calendar/outside/[key]": "An event of a calendar outside the portal, the same for every family.",
 };
 
@@ -684,7 +685,7 @@ describe("with no accounting system on, a parent sees no money and nothing of an
       return outcome.html;
     };
     const off = await render();
-    expect(off).toContain('href="/forms"');
+    expect(off).toContain('href="/more"');
     expect(off).not.toContain('href="/payments"');
     expect(off).not.toContain("Questions about a charge");
     // With QuickBooks on, both are there, so the checks above can fail.

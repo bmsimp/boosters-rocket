@@ -9,7 +9,7 @@ import type { AppFamilyId } from "@/lib/families/ids";
 import { activeFamilyOf } from "@/lib/families/session-family";
 import { countMyClubFiles } from "@/lib/files/club-parent";
 import { formsToSign } from "@/lib/forms/to-sign";
-import { myMessagesSummary } from "@/lib/messages/parent";
+import { countMyNewMessages } from "@/lib/messages/parent";
 import { storeWhere } from "@/lib/store/where";
 
 /** Whether the club has a store this family can open: its pages are Not found for a family whose record isn't active. */
@@ -20,6 +20,6 @@ const storeOpen = async (familyId: AppFamilyId) => (await storeWhere()).kind !==
  * More page asks too, so the reads are made once.
  */
 export const myMore = cache(async (familyId: AppFamilyId, parentId: string): Promise<MoreFacts> => {
-  const [messages, forms, files, store] = await Promise.all([myMessagesSummary(parentId), formsToSign(familyId, parentId), countMyClubFiles(familyId), storeOpen(familyId)]);
-  return { newMessages: messages.fresh, formsToSign: forms.toSign, season: forms.season, files, store };
+  const [newMessages, forms, files, store] = await Promise.all([countMyNewMessages(parentId), formsToSign(familyId, parentId), countMyClubFiles(familyId), storeOpen(familyId)]);
+  return { newMessages, formsToSign: forms.toSign, season: forms.season, files, store };
 });

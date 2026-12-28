@@ -2,9 +2,9 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { asParent, atPath, renderPage, signedOut } from "../helpers/signed-in";
 
 import { createElement } from "react";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { family, season, seasonStep, setting } from "@/lib/db/schema";
+import { family, messageRead, messageVersion, season, seasonStep, setting } from "@/lib/db/schema";
 import FormsPage from "@/app/(parent)/forms/page";
 import ParentLayout from "@/app/(parent)/layout";
 import MessagePage from "@/app/(parent)/messages/[id]/page";
@@ -12,6 +12,7 @@ import MorePage from "@/app/(parent)/more/page";
 import type { ParentCtx } from "@/lib/guards";
 import { countMyClubFiles, myClubFiles } from "@/lib/files/club-parent";
 import { loadMyForms } from "@/lib/forms/my-forms";
+import { myMessages } from "@/lib/messages/parent";
 import { signMyForm } from "@/lib/forms/sign-here";
 import { agreeToSign } from "@/lib/forms/signing";
 import { newestVersion } from "@/lib/forms/words";
@@ -102,7 +103,22 @@ describe("the count", () => {
     html = await frame(a);
     expect(html).not.toContain("nav-count");
     expect(hidden(button(html))).toBeNull();
-    expect((await rows(a)).slice(0, 2)).toEqual([["/messages", "Messages No new messages"], ["/forms", "Forms Nothing to sign"]]);
+    expect((await rows(a)).slice(0, 2)).toEqual([["/messages", "Messages No new messages"], ["/forms", "Forms Forms to sign, and the ones you've signed"]]);
+  });
+
+  it("of new messages is the list's: unread ones, and a read one whose later edit was emailed, never a quiet edit or a deleted one", async () => {
+    const { a, staff } = await waiting();
+    const post = async (titles: string[], emailed = false) => {
+      const id = await seedMessage({ postedBy: staff.id, titles });
+      await db.insert(messageRead).values({ messageId: id, parentId: a.identity.parentId, versionN: 1 });
+      if (emailed) await db.update(messageVersion).set({ emailed: true }).where(and(eq(messageVersion.messageId, id), eq(messageVersion.n, 2)));
+    };
+    await post(["Read"]);
+    await post(["Read, then emailed", "Changed"], true);
+    await post(["Read, then quiet", "Quietly changed"]);
+    await seedMessage({ postedBy: staff.id, titles: ["Gone"], deleted: { by: staff.id } });
+    expect((await facts(a)).newMessages).toBe(2);
+    expect((await myMessages(a.identity.parentId)).filter((m) => m.isNew).map((m) => m.title).sort()).toEqual(["Changed", "Practice moved"]);
   });
 
   it("counts a form asked of each student once for each", async () => {

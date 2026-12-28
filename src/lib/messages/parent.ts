@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { clubMessage, messageFile, messageRead, messageVersion, messageVersionFile, staffUser } from "@/lib/db/schema";
 import { isUuid } from "@/lib/seasons/ids";
@@ -79,9 +79,20 @@ export async function myMessages(parentId: string, typed = ""): Promise<ParentMe
 }
 
 /**
- * Home's card and More's count: how many messages there are, how many this parent hasn't read, and the newest of those, a
- * pinned one or not. Kept for the one request, since the frame around Home asks too.
+ * How many messages are new to this parent, for More's count: the frame around every parent page asks, so the database
+ * counts and no message is read. The rule is stillNew()'s (./read-state.ts), said in SQL, and agrees with their list
+ * (tests/integration/parent-more.test.ts).
  */
+export async function countMyNewMessages(parentId: string): Promise<number> {
+  const editSince = db.select({ n: messageVersion.n }).from(messageVersion)
+    .where(and(eq(messageVersion.messageId, clubMessage.id), eq(messageVersion.emailed, true), gt(messageVersion.n, 1), gt(messageVersion.n, messageRead.versionN)));
+  const [row] = await db.select({ n: count() }).from(clubMessage)
+    .leftJoin(messageRead, and(eq(messageRead.messageId, clubMessage.id), eq(messageRead.parentId, parentId)))
+    .where(and(isNull(clubMessage.deletedAt), await seenByParent(parentId), or(isNull(messageRead.versionN), exists(editSince))));
+  return row!.n;
+}
+
+/** Home's card: how many messages there are, how many this parent hasn't read, and the newest of those, a pinned one or not. */
 export const myMessagesSummary = cache(async (parentId: string): Promise<{ total: number; fresh: number; newest: { id: string; title: string } | null }> => {
   const rows = await messageRows(parentId);
   const fresh = rows.filter((r) => r.isNew);

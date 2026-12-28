@@ -21,7 +21,7 @@ export default async function MorePage() {
   const [season, formsInUse, ready] = await Promise.all([facts.season ? loadMySeason(ctx) : null, partInUse("forms"), facts.store ? readyToPickUp(ctx.familyId) : 0]);
   const stands: Record<string, ReactNode> = {
     "/messages": "No new messages",
-    "/forms": formsInUse ? "Nothing to sign" : "Coming soon",
+    "/forms": formsInUse ? "Forms to sign, and the ones you've signed" : "Coming soon",
     "/season": season ? seasonStands(season) : undefined,
     "/files": facts.files === 1 ? "1 file" : `${facts.files} files`,
     "/store": ready > 0 ? `${ready} ${ready === 1 ? "order" : "orders"} ready to pick up` : "Spirit wear, tickets and fundraisers",

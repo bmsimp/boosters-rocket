@@ -50,6 +50,8 @@ export function MoreMenu({ menu }: { menu: Menu }) {
     if (e.key === "Escape") { e.preventDefault(); close(); return; }
     // The focus goes back to the button first, so Tab goes on from there: to the account, or back along the bar.
     if (e.key === "Tab") { close(); return; }
+    // A link takes no Space of its own, and a menu's entry is expected to.
+    if (e.key === " " && document.activeElement?.getAttribute("role") === "menuitem") { e.preventDefault(); (document.activeElement as HTMLElement).click(); return; }
     const all = items(), at = all.indexOf(document.activeElement as HTMLElement);
     const to = e.key === "ArrowDown" ? (at + 1) % all.length : e.key === "ArrowUp" ? (at <= 0 ? all.length : at) - 1
       : e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : null;
@@ -66,7 +68,7 @@ export function MoreMenu({ menu }: { menu: Menu }) {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>
       </button>
       {open && (
-        <div className="more-menu" id="more-menu" role="menu" aria-labelledby="more-button">
+        <div className="more-menu" id="more-menu" role="menu" tabIndex={-1} aria-labelledby="more-button">
           {menu.entries.map((e) => (
             <Link key={e.href} role="menuitem" tabIndex={-1} href={e.href} aria-current={isCurrent(path, e.href) ? "page" : undefined} onClick={close}>
               {e.label}{e.says && <> <StatusDot tone="due" words={e.says} /></>}

@@ -56,7 +56,7 @@ test("the menu by keyboard: arrows move, Escape closes it and gives the focus ba
   await expect(entry("Family")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(menu).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /^Your account and display settings/ })).toBeFocused();
+  await expect(page.getByRole("link", { name: /Your account and display settings/ })).toBeFocused();
 
   await page.keyboard.press("Shift+Tab");
   await expect(more).toBeFocused();
@@ -66,6 +66,12 @@ test("the menu by keyboard: arrows move, Escape closes it and gives the focus ba
   await expect(page).toHaveURL(/\/forms$/);
   await expect(menu).toHaveCount(0);
   await expect(more).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Space"); // an entry takes Space as it takes Enter
+  await expect(page).toHaveURL(/\/family$/);
+  await expect(menu).toHaveCount(0);
 });
 
 test("the menu by pointer: a second press, a press outside and any change of page close it, and each entry is 48px tall", async ({ page }) => {
@@ -78,6 +84,11 @@ test("the menu by pointer: a second press, a press outside and any change of pag
   expect(at.x).toBeGreaterThanOrEqual(0);
   expect(at.x + at.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   await more.click();
+  await expect(menu).toHaveCount(0);
+  await more.click();
+  await menu.click({ position: { x: at.width / 2, y: 3 } }); // its own edge, on no entry: it stays open, and Escape still closes it
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   await more.click();
   await page.getByRole("heading", { level: 1 }).click();
