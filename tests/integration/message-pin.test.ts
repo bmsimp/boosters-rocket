@@ -92,7 +92,7 @@ describe("pinning a message", () => {
     expect(staffList).toContain(withPin);
     expect(staffList).not.toContain("aria-sort");
     expect(order(staffList, TITLES)).toEqual(["Band camp packing", "Concert tickets", "Uniform day"]);
-    expect(staffList.split("Pinned</span>")).toHaveLength(2);
+    expect(staffList.match(/<span class="badge[^"]*">(?:<svg[\s\S]*?<\/svg>)?Pinned<\/span>/g)).toHaveLength(1); // the label, not its column's own name
     expect(await renderPage(StaffMessagePage, params(oldest))).toContain("Take down from the top");
     await unpinMessageAction(oldest);
     const unpinned = await renderPage(StaffMessagesPage);
