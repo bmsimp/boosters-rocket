@@ -21,6 +21,7 @@ const CORE_MAY_IMPORT = ["src/plugins/index.ts", "src/plugins/types.ts"];
 const PLUGIN_ROUTES = [
   "src/app/staff/(app)/settings/quickbooks/",
   "src/app/staff/(app)/balances/",
+  "src/app/staff/(app)/bills/",
   "src/app/staff/(app)/reconciliation/",
   "src/app/staff/(app)/links/",
   "src/app/staff/(app)/money/",

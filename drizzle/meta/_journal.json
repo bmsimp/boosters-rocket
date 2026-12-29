@@ -834,6 +834,41 @@
       "when": 1798162884574,
       "tag": "0118_withdrawal_reason",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1798486208730,
+      "tag": "0119_stripe_sales_tax",
+      "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1798486279723,
+      "tag": "0120_square_dues_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1798486470016,
+      "tag": "0121_dues_payment_mail",
+      "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1798486619549,
+      "tag": "0122_public_shop_buyer",
+      "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1798497321984,
+      "tag": "0123_qbo_bill",
+      "breakpoints": true
     }
   ]
 }

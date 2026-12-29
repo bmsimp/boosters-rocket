@@ -1,6 +1,7 @@
 import { bigCode, esc, lineHtml, lines, mailHtml, mailText, PARAGRAPH, type Block, type Brand, type Line } from "./frame";
 import { checkTemplate, doc, field, fixedPart, para, renderBody, renderSubject, type TemplateDoc, type TemplateRules } from "./body";
 import type { MailAttachment, MailMessage } from "@/lib/mail/types";
+import { FEE_WORDS } from "@/lib/dues/rules";
 import { MESSAGE_EMAILS_COPY } from "@/lib/parents/message-emails-copy";
 import { QUESTIONS, requestAddedWords, requestDeclinedWords, WRITE_TO_THE_CLUB } from "@/lib/parents/guardian-request-words";
 
@@ -718,7 +719,7 @@ export const volunteerDue: EmailDef<VolunteerDueData> = {
   sample: (b) => ({ familyName: FAMILY_NAME.sample, dueWords: DUE.sample, daysLeft: 7, items: [{ title: "Volunteer 6 hours", standing: "2 of 6 hours done", whoMust: "Any guardian can help" }], link: sampleLink(b, "/volunteer") }),
 };
 
-type RequirementDueData = FamilyNamed & { dueWords: string; daysLeft: number; items: RequirementDueWords[]; /** Null when only lent pieces are due: the season page shows none. */ season: string | null; payments: string | null; /** The Family page, when a lent piece is among them. */ family?: string | null };
+type RequirementDueData = FamilyNamed & { dueWords: string; daysLeft: number; items: RequirementDueWords[]; /** Null when only lent pieces are due: the season page shows none. */ season: string | null; payments: string | null; /** Where a payment among them can be paid online, with no accounting system on. */ pay?: string | null; /** The Family page, when a lent piece is among them. */ family?: string | null };
 export const requirementDue: EmailDef<RequirementDueData> = {
   key: "requirement_due", group: "Season and messages", title: "Something's due", sentWhen: "Before a payment, checklist item, question or lent piece is due.",
   fields: [...COMMON, FAMILY_NAME, DUE, DAYS_LEFT, { id: "whatsDue", label: "What's due", sample: "Band fee" }],
@@ -729,8 +730,9 @@ export const requirementDue: EmailDef<RequirementDueData> = {
       return lines([`A friendly reminder: ${one ? "something" : "a few things"} the club asks of your family ${one ? "is" : "are"} due ${o.dueWords}, ${o.daysLeft} days from now.`]);
     } },
     { id: "items", label: "the list of what's due", render: (o) => lines(o.items.map((i) => i.lent ? `${i.title}, for ${i.forName}: bring it back.` : `${i.title}${i.forName ? ` for ${i.forName}` : ""}: ${i.standing}.`)) },
-    { id: "links", label: "the links to Payments, Family and the season", render: (o) => lines([
+    { id: "links", label: "the links to pay, Family and the season", render: (o) => lines([
       ...(o.payments ? [`You can see what's owed and pay on the Payments page: ${o.payments}`] : []),
+      ...(o.pay ? [`You can pay online here: ${o.pay}`] : []),
       ...(o.family ? [`You can see what your students have here: ${o.family}`] : []),
       ...(o.season ? [`Everything the club asks this season is here: ${o.season}`] : []),
     ]) },
@@ -857,6 +859,26 @@ export const absenceDayMoved: EmailDef<AbsenceMovedData> = {
   sample: (b) => ({ student: "Maya Ortiz", event: CLUB_EVENT.sample, day: "Thursday, January 14", link: sampleLink(b, "/calendar") }),
 };
 
+/* ---- A dues payment is in (docs/superpowers/specs/2026-12-21-online-dues-payment-design.md, slice D2) ---- */
+
+/** `left`: what this family still owes on the line now; null when nothing, or when it isn't theirs any more, and then nothing is said. */
+export type DuesPaidWords = { familyName?: string | null; lines: { what: string; amount: string; left: string | null }[]; fee: string | null; total: string; link: string };
+export const duesPaymentPaid: EmailDef<DuesPaidWords> = {
+  key: "dues_payment_paid", group: "Season and messages", title: "Payment received", sentWhen: "To the guardian who paid dues online, once the payment is in.",
+  fields: [...COMMON, FAMILY_NAME], values: (d, b) => ({ ...common(b), familyName: familyNameOf(d) }),
+  fixed: [
+    { id: "lines", label: "what it was for", render: (o) => lines(["What it was for:", ...o.lines.map((l) => `${l.what}: ${l.amount}`)]) },
+    { id: "fee", label: "the online payment fee", render: (o) => lines(o.fee ? [`${FEE_WORDS}: ${o.fee}`] : []) },
+    { id: "total", label: "the amount paid", render: (o) => lines([`Total paid: ${o.total}`]) },
+    { id: "left", label: "what is still left", render: (o) => lines(o.lines.flatMap((l) => (l.left ? [`Still left on ${l.what}: ${l.left}`] : []))) },
+    { id: "link", label: "the link to the payment", render: (o) => lines([`See your payment: ${o.link}`]) },
+  ],
+  links: true,
+  subject: { default: "Your payment to {Club name} is in" },
+  body: doc(para("Thank you. Your payment to ", f("clubName"), " is in."), fixedPart("lines"), fixedPart("fee"), fixedPart("total"), fixedPart("left"), fixedPart("link"), questions()),
+  sample: (b) => ({ familyName: FAMILY_NAME.sample, lines: [{ what: "Band camp fee, for Maya", amount: "$150.00", left: null }, { what: "Band camp fee, for Leo", amount: "$50.00", left: "$40.00" }], fee: "$4.00", total: "$204.00", link: sampleLink(b, "/season") }),
+};
+
 /* ---- A store order on its way (docs/superpowers/specs/2026-12-22-store-shipping-design.md, slice H2) ---- */
 
 type OrderSentData = { items: string[]; address: string[] | null; carrier: string | null; tracking: string | null; link: string };
@@ -875,14 +897,32 @@ export const storeOrderSent: EmailDef<OrderSentData> = {
   sample: (b) => ({ items: ["Band hoodie, Medium, 2 for Maya"], address: ["Ana Ortiz", "12 Example Street", "Springfield, IL 62701"], carrier: "USPS", tracking: "9400 1000 0000 0000 0000 00", link: sampleLink(b, "/store") }),
 };
 
+/* ---- A buyer's receipt (docs/superpowers/specs/2026-12-22-public-shop-design.md, section 6) ---- */
+
+type ShopReceiptData = { number: string; items: string[]; tax: { amount: string; added: boolean } | null; total: string; pickUp: string; link: string };
+export const shopReceipt: EmailDef<ShopReceiptData> = {
+  key: "shop_receipt", group: "Store", title: "Shop receipt", sentWhen: "To someone who bought from the public shop, once their order is paid.",
+  fields: COMMON, values: (_d, b) => common(b),
+  fixed: [
+    { id: "items", label: "the order's number and what was bought", render: (o) => lines([`Order ${o.number}`, ...o.items]) },
+    { id: "total", label: "the total paid", render: (o) => lines([...(o.tax?.added ? [`Sales tax: ${o.tax.amount}`] : []), `Total paid: ${o.total}`, ...(o.tax && !o.tax.added ? [`Includes ${o.tax.amount} sales tax.`] : [])]) },
+    { id: "pickUp", label: "how to pick up", render: (o) => lines(o.pickUp ? ["How to pick up:", ...o.pickUp.split("\n").filter((l) => l.trim() !== "")] : []) },
+    { id: "link", label: "the link to the order", render: (o) => lines([`See your order: ${o.link}`]) },
+  ],
+  links: true,
+  subject: { default: "Your {Club name} shop receipt" },
+  body: doc(para("Thank you for your order from ", f("clubName"), ". It's paid."), fixedPart("items"), fixedPart("total"), fixedPart("pickUp"), fixedPart("link"), questions()),
+  sample: (b) => ({ number: "7f3a91c2", items: ["Band hoodie, Medium: 1 at $38.00"], tax: null, total: "$38.00", pickUp: "At the booster table, any home game.", link: sampleLink(b, "/shop") }),
+};
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Every email, in the list's order. */
 export const EMAILS = [
   signinCode, changeCode, welcome, choosePassword, passwordSetup, passwordReset, signinReset, passwordChanged, accountConnected, accountsDisconnected, emailChangeConfirm, emailChangeNotice, staffEmailConfirm, staffEmailNotice, guardianRequestAnswered, registrationContinue, registrationHasSignIn, registrationAdded, registrationDeclined, staffSetup, staffPasswordReset, staffSigninReset, certificateExpiring,
   formReminder, formCopy, formCopyWords,
   volunteerSignup, volunteerChange, volunteerCancel, volunteerRemoved, waitlistPlace, waitlistOpened, waitlistEnded, volunteerReminder, volunteerDue,
-  requirementDue, clubMessage, calendarEventCancelled, calendarEventChanged, absenceNotice, absenceDayMoved,
-  storeOrderSent,
+  requirementDue, duesPaymentPaid, clubMessage, calendarEventCancelled, calendarEventChanged, absenceNotice, absenceDayMoved,
+  storeOrderSent, shopReceipt,
 ] as const satisfies readonly EmailDef<any>[];
 /* eslint-enable @typescript-eslint/no-explicit-any */
 type AnyEmail = EmailDef<unknown>;

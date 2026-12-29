@@ -15,10 +15,32 @@ import { payWayOf, type StoreWhere } from "./where";
 /** The orders that count as a use of their code: one closed unpaid stops counting by itself, and a refund gives none back. */
 export const USED_IN: OrderState[] = ["waiting", "table", "paid", "refunded"];
 
-/** Whether the club's store takes codes: only the portal's own, paid at the booster table (the spec's slice C1). */
-export async function codesOffered(w: StoreWhere, tx?: Tx): Promise<boolean> {
-  return w.kind === "portal" && (await payWayOf(w, tx))?.kind === "table";
+/**
+ * Whether a size can't be part of a free order: its source keeps its count, which moves only with an order the source
+ * hears of, and it is told nothing of a free one. The next read would offer the pieces again.
+ */
+export function cantBeFree(w: StoreWhere, size: { stock: number | null; stockAtSource: boolean }): boolean {
+  return size.stockAtSource || (size.stock !== null && w.kind === "provider" && w.plugin.slots["store.catalog"]?.keepsCount === true);
 }
+
+/**
+ * How the club's store stands with codes: the portal's own takes them at the booster table, and any store does while
+ * the plugin it is paid through can charge the lower total (`takesCodes`) and says it can now (`codesNow`: QuickBooks,
+ * whose company may not allow discounts, or may not have been asked). `none`: it has no codes at all.
+ */
+export type CodesStanding = "none" | "yes" | "off" | "unknown";
+export async function codesStanding(w: StoreWhere, tx?: Tx): Promise<CodesStanding> {
+  const way = await payWayOf(w, tx);
+  if (!way) return "none";
+  if (way.kind === "table") return w.kind === "portal" ? "yes" : "none";
+  const checkout = way.plugin.slots["store.checkout"];
+  if (!checkout?.takesCodes) return "none";
+  return checkout.codesNow ? checkout.codesNow(tx) : "yes";
+}
+/** Whether the club's store has codes, for staff: they make them even while the books don't allow one to be used. */
+export const codesOffered = async (w: StoreWhere, tx?: Tx): Promise<boolean> => (await codesStanding(w, tx)) !== "none";
+/** Whether a family can use a code now, however it pays: at the booster table too, for a family with no link to the books. */
+export const codesTaken = async (w: StoreWhere, tx?: Tx): Promise<boolean> => (await codesStanding(w, tx)) === "yes";
 
 /** Whether any code is running: all a parent's page is told of the club's codes. */
 export async function anyCodeRunning(tx?: Tx): Promise<boolean> {
@@ -29,8 +51,8 @@ export async function anyCodeRunning(tx?: Tx): Promise<boolean> {
 
 /** A line of the bag that can be checked out, as a code is worked out on it. */
 export type CodeLine = { itemId: string; itemName: string; cents: number };
-/** What a code takes off a bag: its word, the items of the bag it is for (none named for the whole bag), and the cents. */
-export type Discount = { codeId: string; words: string; on: string[]; cents: number };
+/** What a code takes off a bag: its word, the items of the bag it is for (none named for the whole bag), the ids of all it is for (null for the whole bag), and the cents. */
+export type Discount = { codeId: string; words: string; on: string[]; itemIds: string[] | null; cents: number };
 
 const names = (lines: readonly CodeLine[]) => [...new Set(lines.map((l) => l.itemName))];
 
@@ -53,7 +75,7 @@ export async function discountFor(familyId: AppFamilyId, codeId: string, lines: 
   const itemIds = code.chosenItems ? (await q.select({ id: storeCodeItem.itemId }).from(storeCodeItem).where(eq(storeCodeItem.codeId, code.id))).map((r) => r.id) : null;
   const cents = discountOf({ kind: code.kind, amountCents: code.amountCents, percent: code.percent, itemIds }, lines);
   if (cents === 0) return null;
-  return { codeId: code.id, words: code.words, on: itemIds === null ? [] : names(lines.filter((l) => itemIds.includes(l.itemId))), cents };
+  return { codeId: code.id, words: code.words, on: itemIds === null ? [] : names(lines.filter((l) => itemIds.includes(l.itemId))), itemIds, cents };
 }
 
 /** The code kept with this family's bag, whether it works now or not: its id and word. */

@@ -8,7 +8,7 @@
 // Staff and worker code only (STAFF_ONLY_IMPORTS in tests/integration/page-guards.test.ts): it holds the club's tokens.
 import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, notLike, or, sql } from "drizzle-orm";
 import { env } from "@/env";
 import { db, type Tx } from "@/lib/db/client";
 import { squareConnection, storeOrder } from "@/lib/db/schema";
@@ -88,9 +88,10 @@ export type SquareView = {
 
 export async function squareView(): Promise<SquareView> {
   const [r, registered] = await Promise.all([squareRow(), relayRegistered()]);
+  const kept = r !== null && r !== undefined && appIsFor(r.applicationId, r.environment);
   return {
     mode: r?.connectMode ?? "relay", environment: r?.environment ?? "production", registered,
-    ownApp: { applicationId: r?.applicationId ?? null, secretSaved: Boolean(r?.applicationSecretCiphertext), webhookKeySaved: Boolean(r?.webhookKeyCiphertext) },
+    ownApp: { applicationId: kept ? r.applicationId : null, secretSaved: kept && Boolean(r.applicationSecretCiphertext), webhookKeySaved: kept && Boolean(r.webhookKeyCiphertext) },
     connected: r?.tokenMode && r.merchantId ? {
       mode: r.tokenMode, environment: r.tokenEnvironment ?? r.environment, merchant: r.merchantName || "Your Square account", location: r.locationName || "Your location",
       at: r.connectedAt, by: r.connectedBy,
@@ -124,26 +125,40 @@ export async function saveConnectWay(mode: SquareMode, environment: SquareEnviro
 /** The club's own Square app, as typed: its application id, and its secret and webhook signature key (blank keeps the saved one). */
 export type OwnApp = { applicationId: string; applicationSecret: string; webhookKey: string };
 
-/** Checks the typed keys: an application id as Square writes one, and secrets of a sane size. */
-export function parseOwnApp(raw: { applicationId: unknown; applicationSecret: unknown; webhookKey: unknown }): { ok: true; app: OwnApp } | { ok: false; errors: string[] } {
+/**
+ * How Square writes an app's id and secret, which differ by environment (Square's "OAuth Walkthrough: Test Authorization with
+ * a Web Server", read 2026-12-28). Its table shows sandbox-sq0idb- and sandbox-sq0csb- values under the words "Prefixed with
+ * sandbox-sq0idp" and "sandbox-sq0csp", so the sandbox takes either; staff are told the one its examples have.
+ */
+const APP_KEYS: Record<SquareEnvironment, { id: RegExp; idStart: string; secret: RegExp; secretStart: string }> = {
+  production: { id: /^sq0idp-[A-Za-z0-9_-]{10,64}$/, idStart: "sq0idp-", secret: /^sq0csp-[A-Za-z0-9_-]{10,128}$/, secretStart: "sq0csp-" },
+  sandbox: { id: /^sandbox-sq0id[bp]-[A-Za-z0-9_-]{10,64}$/, idStart: "sandbox-sq0idb-", secret: /^sandbox-sq0cs[bp]-[A-Za-z0-9_-]{10,128}$/, secretStart: "sandbox-sq0csb-" },
+};
+/** Whether the saved keys are for this Square: an app has other keys in the sandbox, so none carries over when that choice changes. */
+const appIsFor = (applicationId: string | null, environment: SquareEnvironment): boolean => applicationId !== null && APP_KEYS[environment].id.test(applicationId);
+
+/** Checks the typed keys: an application id and secret as Square writes them in this environment, and a signature key of a sane size. */
+export function parseOwnApp(raw: { applicationId: unknown; applicationSecret: unknown; webhookKey: unknown }, environment: SquareEnvironment): { ok: true; app: OwnApp } | { ok: false; errors: string[] } {
   const s = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const app = { applicationId: s(raw.applicationId), applicationSecret: s(raw.applicationSecret), webhookKey: s(raw.webhookKey) };
-  const errors: string[] = [];
-  if (!/^(sandbox-)?sq0idp-[A-Za-z0-9_-]{10,64}$/.test(app.applicationId)) errors.push("Enter the Application ID from your app's Credentials page in Square's Developer Console. It starts with sq0idp-.");
-  if (app.applicationSecret && !/^(sandbox-)?sq0csp-[A-Za-z0-9_-]{10,128}$/.test(app.applicationSecret)) errors.push("Enter the Application secret from the same page. It starts with sq0csp-.");
+  const errors: string[] = [], as = APP_KEYS[environment];
+  if (!as.id.test(app.applicationId)) errors.push(`Enter the Application ID from your app's Credentials page in Square's Developer Console. It starts with ${as.idStart}.`);
+  if (app.applicationSecret && !as.secret.test(app.applicationSecret)) errors.push(`Enter the Application secret from the same page. It starts with ${as.secretStart}.`);
   if (app.webhookKey && !/^[A-Za-z0-9_\-+/=]{8,128}$/.test(app.webhookKey)) errors.push("Enter the webhook subscription's Signature key, from your app's Webhooks page.");
   return errors.length ? { ok: false, errors } : { ok: true, app };
 }
 
 /** Saves the club's own app's keys, sealed. Refused while connected, since a connect made with them holds their tokens. */
-export async function saveOwnApp(app: OwnApp, op: SquareOp): Promise<Done> {
-  const secret = app.applicationSecret ? seal(app.applicationSecret, SQUARE_AAD.secret) : null;
-  const hook = app.webhookKey ? seal(app.webhookKey, SQUARE_AAD.webhookKey) : null;
+export async function saveOwnApp(typed: { applicationId: unknown; applicationSecret: unknown; webhookKey: unknown }, op: SquareOp): Promise<Done> {
   return db.transaction(async (tx) => {
-    const r = await lockedRow(tx);
+    const r = await lockedRow(tx), parsed = parseOwnApp(typed, r.environment);
+    if (!parsed.ok) return parsed;
+    const { app } = parsed, kept = appIsFor(r.applicationId, r.environment);
+    const secret = app.applicationSecret ? seal(app.applicationSecret, SQUARE_AAD.secret) : null;
+    const hook = app.webhookKey ? seal(app.webhookKey, SQUARE_AAD.webhookKey) : null;
     if (r.tokenMode === "own_app") return { ok: false as const, errors: ["Square is connected with these keys. Disconnect it first, then change them."] };
-    if (!secret && !r.applicationSecretCiphertext) return { ok: false as const, errors: ["Enter the Application secret."] };
-    if (!hook && !r.webhookKeyCiphertext) return { ok: false as const, errors: ["Enter the webhook subscription's Signature key."] };
+    if (!secret && !(kept && r.applicationSecretCiphertext)) return { ok: false as const, errors: ["Enter the Application secret."] };
+    if (!hook && !(kept && r.webhookKeyCiphertext)) return { ok: false as const, errors: ["Enter the webhook subscription's Signature key."] };
     await tx.update(squareConnection).set({
       applicationId: app.applicationId, updatedAt: new Date(),
       ...(secret ? { applicationSecretCiphertext: secret.ciphertext, applicationSecretKeyId: secret.keyId } : {}),
@@ -165,7 +180,7 @@ export async function beginSquareConnect(op: SquareOp): Promise<{ ok: true; url:
   const state = randomBytes(32).toString("base64url");
   const begun = await db.transaction(async (tx) => {
     const r = await lockedRow(tx);
-    if (r.connectMode === "own_app" && !(r.applicationId && r.applicationSecretCiphertext && r.webhookKeyCiphertext)) return { ok: false as const, reason: "no_app" as const };
+    if (r.connectMode === "own_app" && !(appIsFor(r.applicationId, r.environment) && r.applicationSecretCiphertext && r.webhookKeyCiphertext)) return { ok: false as const, reason: "no_app" as const };
     await tx.update(squareConnection).set({ stateHash: sha256(state), stateMode: r.connectMode, stateEnvironment: r.environment, stateStaffUserId: op.staffUserId,
       stateExpiresAt: new Date(Date.now() + STATE_MS), updatedAt: new Date() });
     return { ok: true as const, mode: r.connectMode, environment: r.environment, applicationId: r.applicationId };
@@ -175,7 +190,8 @@ export async function beginSquareConnect(op: SquareOp): Promise<{ ok: true; url:
     const u = new URL(squareHosts(begun.environment).authorize);
     u.searchParams.set("client_id", begun.applicationId!);
     u.searchParams.set("scope", SQUARE_SCOPES.join(" "));
-    u.searchParams.set("session", "false");
+    // Always ask who is signing in, but in the sandbox, whose sign-in Square says takes no such choice (the same guide).
+    if (begun.environment === "production") u.searchParams.set("session", "false");
     u.searchParams.set("state", state);
     u.searchParams.set("redirect_uri", callbackUrl());
     return { ok: true, url: u.toString() };
@@ -391,6 +407,20 @@ async function renew(r: Row, now: Date): Promise<SquareSession> {
 /** Records a failed call's code for Health; cleared by the next connect or refresh. Never throws. */
 export async function markSquareFailure(code: string, now = new Date()): Promise<void> {
   await db.update(squareConnection).set({ lastError: code.slice(0, 40), lastErrorAt: now }).catch(() => {});
+}
+
+/** The mark for a dues payment whose answer couldn't be read, with the order it was, so reading that one takes it back. */
+export const UNREAD_DUES = "unread_dues:";
+/**
+ * Notes a dues payment Square answered for in a way the portal can't read, and takes the note back once it is read. A
+ * failed renewal's code, or a refused access, is never written over: it says what an Admin must do, and the first paces
+ * the next try.
+ */
+export async function markUnreadDues(unread: string | null, read: readonly string[], now = new Date()): Promise<void> {
+  if (unread === null && read.length === 0) return;
+  await db.update(squareConnection).set(unread ? { lastError: UNREAD_DUES + unread, lastErrorAt: now } : { lastError: null, lastErrorAt: null })
+    .where(unread ? or(isNull(squareConnection.lastError), and(...["refresh_%", "%_unauthorized", "%_forbidden"].map((c) => notLike(squareConnection.lastError, c)))) : inArray(squareConnection.lastError, read.map((r) => UNREAD_DUES + r)))
+    .catch(() => {});
 }
 
 /** The club's own app's webhook signature key, opened to check a notice; null when none is saved. */

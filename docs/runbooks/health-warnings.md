@@ -85,7 +85,8 @@ installation with. `docker compose ps` shows what is running, and `docker compos
     8 times or for 24 hours, or QuickBooks may already have it. Open **Reconciliation** (the line's link). For each,
     look at the customer in QuickBooks, then **Try again now** if it isn't there, or **Give up** if it is (or isn't
     wanted any more). A stuck buy-out invoice: look in QuickBooks for an invoice whose private note reads "Booster
-    Rocket buy-out" on that family or student. The **Volunteer buy-outs** list on the same page shows each buy-out
+    Rocket buy-out" on that family or student. A stuck bill for a payment: the note reads "Boosters Rocket bill"; after
+    **Give up**, the next **Check who to bill** finds its invoice if QuickBooks made it. The **Volunteer buy-outs** list on the same page shows each buy-out
     that needs a look (an invoice QuickBooks no longer shows, one on another customer, a student who moved, one
     QuickBooks refused); the treasurer sorts those out in QuickBooks.
   - "N changes are kept in the portal that QuickBooks didn't take": a rename, or a student added to a family, was saved
@@ -225,6 +226,17 @@ families see the copy. After a failure it tries again in 1 hour, then in 6, then
     old key back as `SETTINGS_ENCRYPTION_KEY_PREVIOUS`, or give the calendar's address again.
   - "The last read didn't finish", "Something went wrong in the portal": wait a day. If it stays, tell whoever maintains
     the portal.
+
+## Stripe
+
+Shown only while the club's store is in Stripe, Stripe Tax is on and Stripe says its tax setup isn't finished. There is
+no line when all is well, when Stripe doesn't answer within 3 seconds, or when the club's Stripe key can't read the tax
+setup, which Stripe's card on Settings, Store says.
+
+- **"Needs attention"**, "Stripe can't work out sales tax, so families can't check out.": press **Open Settings, Store**,
+  then **Open tax setup in Stripe** on Stripe's card. Finish what Stripe asks for, often the club's address, and press
+  **Check again**. To let families check out meanwhile, press **Turn off Stripe Tax**: orders then carry no sales tax,
+  so ask the treasurer first.
 
 ## Outgoing mail
 

@@ -37,6 +37,7 @@ const REFUSED: Record<string, string> = {
   roster_company: ROSTER_COMPANY_REFUSED,
   intuit: "Intuit refused the request. Check the Client ID, the Client secret and the choice of sandbox or production in step 1, and that the redirect address is on the Intuit app.",
   // Through Boosters Rocket (spec §5, Connect).
+  bills_under_way: SWITCH_WORDS.billsUnderWay,
   environment: CHOOSE_QUICKBOOKS,
   environment_locked: "QuickBooks is connected to the other one. Disconnect first, from QuickBooks settings, to connect this one.",
   relay_refused: "Boosters Rocket didn't accept this portal's request. In step 1, select Check the registration; if the id and key are right, check that the server's clock is right, then email support@boostersrocket.com.",

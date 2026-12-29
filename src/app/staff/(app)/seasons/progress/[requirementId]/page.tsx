@@ -13,9 +13,10 @@ import { DataTable, type Column } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
 import { BulkResults, BulkSelect, Card, Drawer, LinkButton, PageHeader, Select } from "@/app/components/ui";
 import { formatMoney } from "@/lib/cents";
-import { paidCentsOf } from "@/lib/dues/on-lines";
+import { beingPaidWords, paidCentsOf } from "@/lib/dues/on-lines";
 import { LENDING_OFF_WORDS } from "@/lib/seasons/kinds";
 import { NOT_TRACKED_WORDS } from "@/lib/settings/payments";
+import { accountingOn } from "@/plugins";
 import { DownloadListButton } from "@/app/staff/(app)/download-list-button";
 import { familyProgressPage } from "@/app/staff/(app)/family-pages";
 import { AnswerForForm, OneButton, TextAction } from "../../forms";
@@ -51,7 +52,7 @@ const PaidOnlineWords = ({ paid }: { paid: LeftRow["online"] }) => paid.map((p) 
 const OnlineWords = ({ online }: { online: ProgressRow["online"] }) => online && (
   <>
     <PaidOnlineWords paid={online.paid} />
-    {online.underWay && <span className="when">{online.underWay.how === "clearing" ? "Bank payment on its way" : online.underWay.how === "short" ? `Only ${formatMoney(online.underWay.takenCents)} of ${formatMoney(online.underWay.totalCents)} came in on ${online.underWay.service}` : `Being paid on ${online.underWay.service} now`}</span>}
+    {online.underWay && <span className="when">{beingPaidWords(online.underWay)}</span>}
   </>
 );
 
@@ -129,6 +130,8 @@ export default async function RequirementProgressPage({ params, searchParams }: 
     const closes = open && `, and ${open.familyId === String(row.familyId) ? "their" : "another family's"} open payment on ${open.service} closes.${open.others.length > 0 ? ` It was also for ${open.others.join(" and ")}, which they can pay again.` : ""}`;
     return `The family sees it as paid at once${closes ?? "."}`;
   };
+  // What a waiver leaves in the books: an invoice already made for them.
+  const billed = r.kind === "payment" && payments === "books" && canChange && can(ctx.effective, "Finance.Balance.Read") ? await (await accountingOn())?.slots["seasons.waiveNotes"]?.(r.id) : undefined;
   // Money paid online has nothing to press here, so a list of it alone has no column for that.
   const leftOnline = left.some((row) => row.online.length > 0);
   const acts = canChange || (canPutBack && rows.some((row) => row.credit.length > 0));
@@ -165,6 +168,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
                 </Drawer>)}
               {!untracked && !row.waivedAt && (
                 <Drawer param="waive" value={id} trigger={false} returnFocusId={menuId} label={`Waive for ${row.name}`} description="The family reads only “Waived”, never your reason.">
+                  {billed?.has(id) && <Notice tone="warning" live="none">{billed.get(id)}</Notice>}
                   <TextAction field="Why? (kept in the audit log; the family doesn't see it)" label="Waive" pendingLabel="Waiving…" maxLength={500} multiline act={waiveAction.bind(null, r.id, rosterTag, id)} />
                 </Drawer>)}
             </>}

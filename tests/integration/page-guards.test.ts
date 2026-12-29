@@ -174,6 +174,8 @@ const OTHER_PAGES: Record<string, string> = {
   "src/app/one-more-step/page.tsx": "requireEnrolmentPage() (src/lib/guards.ts), its first line: only an enrolling session under Strict (the gate's `enrol`) sees it; a whole session goes home and none to /sign-in. It shows nothing of a person or a family, and its actions (enrolmentAction, src/app/one-more-step/actions.ts) only set up the session's own person's first second factor (tests/integration/enrolment.test.ts, tests/integration/parent-isolation.test.ts).",
   "src/app/shop/page.tsx": "Public on purpose: the public shop (docs/superpowers/specs/2026-12-22-public-shop-design.md), for anyone with no sign-in. While it is closed, one fixed line; while open, only the items staff chose for it (publicItems()). It reads no session, family, student or guardian, and writes nothing (tests/integration/public-shop.test.ts, tests/integration/doors.test.ts).",
   "src/app/shop/[itemId]/page.tsx": "Public on purpose, as the shop: the id is looked for only among the items staff chose for the open shop (publicItem()); a hidden or unchosen item's and an unknown one are the same Not found, and while the shop is closed every id gets the same line (tests/integration/public-shop.test.ts, tests/integration/doors.test.ts).",
+  "src/app/shop/bag/page.tsx": "Public on purpose, as the shop: the same page for everyone, whose bag is the browser's own. It reads whether the shop is open and no more; its actions (beforeSignInAction ones in src/app/shop/actions.ts) price the bag from the items staff chose, and check it out, limited per IP address and to 30 buyers' orders waiting. No session, family, student or guardian is read, whatever is typed (tests/integration/public-shop-checkout.test.ts).",
+  "src/app/shop/order/[link]/page.tsx": "No session: the order's signed link in its address is the guard (shopOrderAt(), src/lib/store/shop-order.ts), for the page and for Check again. A forged link, an unknown order's, a family's and one whose buyer's details are removed are the same Not found. Opening it writes nothing and asks no service; it shows no name or email, and marks nothing paid (tests/integration/public-shop-checkout.test.ts).",
   "src/app/setup/page.tsx": "Answers 404 once setup is finished; while it is open, everything past the unlock form needs the setup session cookie (tests/integration/setup-state.test.ts, tests/e2e/setup.spec.ts).",
   "src/app/setup/back-in/page.tsx": "Setup's own guard: 404 once setup is finished, and to /setup without the setup session cookie, or while portal sign-in is off or there is no Admin. It names nobody; its actions (setupAction, src/app/setup/back-in/actions.ts) are bound to that session and one Admin (tests/integration/staff-back-in.test.ts).",
 };
@@ -247,6 +249,11 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/lib/store/staff", names: "all", why: "every family's store orders with their families' names, and the store's settings (the store spec, section 3)" },
   { module: "@/lib/store/sending", names: "all", why: "every family's shipping addresses, and Mark as sent, its undo and Change the address for any order (the shipping spec, slice H2)" },
   { module: "@/lib/store/sent-mail", names: "all", why: "the email that an order was sent: any family's order, its address and the sign-in address it goes to (the shipping spec, slice H2)" },
+  { module: "@/lib/store/receipt-mail", names: "all", why: "a buyer's receipt: the name and address of anyone who bought in the public shop, and staff's Send the receipt again (the public shop spec, slice S3)" },
+  { module: "@/lib/store/buyers", names: "all", why: "the clean-up's removal of buyers' details, for any order of the public shop" },
+  { module: "@/lib/store/public-shop-staff", names: "all", why: "opening and closing the public shop, an Admin's alone (the public shop spec, slice S3)" },
+  { module: "@/lib/store/shipping-off", names: "all", why: "shipping turned off as the store or its books change (the shipping spec, slice H4)" },
+  { module: "@/plugins/quickbooks/store/shipping-product", names: "all", why: "staff choose the QuickBooks product shipping is billed as (the shipping spec, slice H4)" },
   { module: "@/lib/store/shipping-staff", names: "all", why: "whether the club ships store orders, what it charges, and which items can go (the shipping spec, slice H1)" },
   { module: "@/lib/store/sync", names: "all", why: "the copy of a store plugin's whole catalog into the core's tables, for the worker and staff" },
   { module: "@/lib/store/photo-copy", names: "all", why: "the copy of a store plugin's item photos, hidden items' too, for the worker (issue #334)" },
@@ -261,8 +268,11 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/quickbooks/store/item-retire", names: "all", why: "Retire and Bring back: a write to the books, through the queue (the item changes spec's slice I2)" },
   { module: "@/plugins/stripe/connection", names: "all", why: "the Stripe store's connection opens the club's sealed Stripe key and its webhook secret (the store spec's slice P2)" },
   { module: "@/plugins/stripe/stock", names: "all", why: "staff set the stock of the Stripe store's sizes" },
+  { module: "@/plugins/stripe/health", names: "all", why: "the Stripe store's Health line is for Admins" },
   { module: "@/lib/store/job", names: "all", why: "the worker's store job: the catalog read and every family's waiting orders read back" },
   { module: "@/lib/dues/set-service", names: "all", why: "which payment service takes dues, a setting (the online dues spec, slice D1)" },
+  { module: "@/lib/dues/paid-mail", names: "all", why: "the email that a dues payment is in: any family's payment and the sign-in address it goes to (slice D2)" },
+  { module: "@/plugins/stripe/use", names: "all", why: "what the club uses Stripe for, for its Connect step: a setting" },
   { module: "@/lib/dues/under-way", names: "all", why: "it counts every family's dues payments under way" },
   { module: "@/lib/dues/read-back", names: "all", why: "the read-back of every family's dues payments, for the webhook and the worker" },
   { module: "@/lib/dues/job", names: "all", why: "the worker's dues job: every family's payments read back" },
@@ -284,6 +294,8 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/square/connection", names: "all", why: "the club's Square connection: it opens the seller's sealed tokens and the club's own app's secret (the store spec's slice P1)" },
   { module: "@/plugins/square/relay", names: "all", why: "Square's signed calls to Boosters Rocket Connect: they open the portal's private key and carry the club's refresh token" },
   { module: "@/plugins/square/orders", names: "all", why: "the read-back of every family's Square orders, for the webhook and the worker" },
+  { module: "@/plugins/square/dues", names: "all", why: "dues on Square: any family's payment by Square's id, reached only through the plugin's slots (the online dues spec's slice D3)" },
+  { module: "@/lib/dues/service-use", names: "all", why: "what the club uses a payment service for, in the words staff read (the online dues spec's slice D3)" },
   { module: "@/plugins/square/catalog", names: "all", why: "the read of the club's whole Square catalog, for the worker and staff" },
   { module: "@/plugins/square/webhook", names: "all", why: "the check of Square's notices, for the store's webhook route" },
   { module: "@/lib/store/catalog", names: "all", why: "the portal's own store's item form: photos still held by a staff member's form, and the items every family can buy (the store spec, slice C2)" },
@@ -335,6 +347,13 @@ const STAFF_ONLY_IMPORTS: { module: string; names: string[] | "all"; why: string
   { module: "@/plugins/quickbooks/buyouts/daily-check", names: "all", why: "the worker's check of every family's buy-out invoices" },
   { module: "@/plugins/quickbooks/buyouts/setup", names: "all", why: "the staff choice of a requirement's buy-out price and item" },
   { module: "@/plugins/quickbooks/buyouts/moved", names: "all", why: "it is a roster write's: a moved student's buy-outs" },
+  { module: "@/plugins/quickbooks/bills/who", names: "all", why: "everyone a payment is asked of, with their customers and the addresses their invoices would carry (issue #468)" },
+  { module: "@/plugins/quickbooks/bills/check", names: "all", why: "staff's check who to bill: it reads every family's invoices from QuickBooks" },
+  { module: "@/plugins/quickbooks/bills/press", names: "all", why: "staff's Bill: it queues an invoice for any family or student a payment is asked of" },
+  { module: "@/plugins/quickbooks/bills/view", names: "all", why: "the Bill families page: every family's bills and links" },
+  { module: "@/plugins/quickbooks/bills/writes", names: "all", why: "the worker's sends of any family's bill, and what staff do about a stuck one" },
+  { module: "@/plugins/quickbooks/bills/waive-notes", names: "all", why: "the progress page's words on every billed family's invoice" },
+  { module: "@/plugins/quickbooks/bills/company-change", names: "all", why: "the change of company ends every family's bills" },
   { module: "@/lib/staff-home/today", names: "all", why: "the staff home's counts read every family's forms and every shift's sign-ups" },
   { module: "@/plugins/quickbooks/sandbox-check/run", names: "all", why: "the Admin's check of the portal's requests reads every customer and some families' invoices" },
   { module: "@/plugins/quickbooks/sandbox-check/writes", names: "all", why: "the check's writes to QuickBooks, for an Intuit sandbox company only" },
@@ -626,8 +645,14 @@ const PARENT_CODE_ELSEWHERE = [
   // family's checkout and Check again reach through the store's slots (the store spec's slice P2): no family's data.
   "src/plugins/stripe/keys.ts",
   "src/plugins/stripe/checkout.ts",
+  // The coupon it makes for an order with a discount code, and deletes once the order is over: it reads no family.
+  "src/plugins/stripe/coupon.ts",
+  "src/plugins/stripe/customer.ts",
+  "src/plugins/stripe/shipping.ts",
   "src/plugins/stripe/orders.ts",
+  "src/plugins/stripe/dues.ts",
   "src/plugins/stripe/api.ts",
+  "src/plugins/stripe/tax-setup.ts",
   "src/lib/push/mine.ts",
   "src/lib/push/keys.ts",
   "src/lib/push/rules.ts",
@@ -726,8 +751,17 @@ const PARENT_CODE_ELSEWHERE = [
   "src/plugins/quickbooks/buyouts/standing.ts",
   "src/plugins/quickbooks/buyouts/my-buyouts.ts",
   "src/plugins/quickbooks/buyouts/writes.ts",
+  // Which invoices the portal made for a payment (issue #468): asked about the session's family, it answers ids alone.
+  "src/plugins/quickbooks/bills/made-invoices.ts",
+  "src/plugins/quickbooks/bills/rules.ts",
   // The portal store's QuickBooks checkout (the store spec, slice P3): reached by the parent's checkout and Check again.
   "src/plugins/quickbooks/store/writes.ts",
+  // Whether QuickBooks allows discounts, as last read, for the discount code in a family's bag (issue #467): one setting, no family.
+  "src/plugins/quickbooks/store/discounts.ts",
+  // The product shipping is billed as and an order's ship-to, for its invoice (the shipping spec, slice H4).
+  "src/plugins/quickbooks/store/shipping.ts",
+  // Whether a store invoice comes to its order's total, and which of one family's Payments offers no way to pay (issues #467 and #469).
+  "src/plugins/quickbooks/store/total.ts",
   "src/plugins/quickbooks/store/counts.ts",
   "src/app/components/parent-frame.tsx",
   "src/app/not-found.tsx",
@@ -815,6 +849,11 @@ const PARENT_CODE_ELSEWHERE = [
   // The items a store page shows, for a family or the public, and the public shop (docs/superpowers/specs/2026-12-22-public-shop-design.md).
   "src/lib/store/shown.ts",
   "src/lib/store/public-shop.ts",
+  // A buyer's bag and checkout there, the order's signed link and its page, and the one placing of an order, a family's or a buyer's.
+  "src/lib/store/shop-checkout.ts",
+  "src/lib/store/shop-link.ts",
+  "src/lib/store/shop-order.ts",
+  "src/lib/store/place.ts",
   "src/lib/store/bag.ts",
   "src/lib/store/where.ts",
   "src/lib/store/rules.ts",
@@ -908,7 +947,7 @@ describe("parent code never imports the staff-only queries", () => {
       "src/app/sign-in/password-actions.ts", "src/app/sign-in/set-up/[token]/page.tsx", "src/app/sign-in/reset/[token]/page.tsx",
       "src/app/sign-in/password/page.tsx", "src/app/sign-in/password-request-form.tsx"]));
     expect(parentCode).toEqual(expect.arrayContaining(["src/app/one-more-step/page.tsx", "src/app/one-more-step/actions.ts", "src/app/one-more-step/enrolment-steps.tsx"]));
-    expect(parentCode).toEqual(expect.arrayContaining(["src/app/shop/page.tsx", "src/app/shop/[itemId]/page.tsx", "src/app/shop/photos/[id]/route.ts", "src/app/shop/layout.tsx"]));
+    expect(parentCode).toEqual(expect.arrayContaining(["src/app/shop/page.tsx", "src/app/shop/[itemId]/page.tsx", "src/app/shop/photos/[id]/route.ts", "src/app/shop/layout.tsx", "src/app/shop/actions.ts", "src/app/shop/bag/page.tsx", "src/app/shop/order/[link]/page.tsx"]));
     // read() throws for a file that is gone, so a module renamed or removed can't stay listed and unscanned.
     for (const file of PARENT_CODE_ELSEWHERE) expect(read(file).length, file).toBeGreaterThan(0);
   });

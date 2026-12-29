@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, lt, ne, not, notExists, notInArray, or, sql } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { absenceMail, accountingLink, backupRequest, buyout, calendarMail, clubEvent, eventAbsence, eventAttendance, familyMoney, formReminderClaim, formReminderRound, guardianRequest, jobRun, messageFile, messageMail, messageScheduled, messageVersion, messageVersionFile, parent, parentAuthSession, parentAuthUser, parentAuthVerification, parentDevice, parentEmailChange, parentSigninToken, qboCallCount, rateLimitEvent, registration, registrationAsk, requirementReminder, setting, signinCode, staffAuthSession, staffAuthVerification, staffSigninToken, storeItem, storeOrder, storeOrderAddress, storeOrderMail, storePhoto, writeQueue } from "@/lib/db/schema";
+import { absenceMail, accountingLink, backupRequest, buyout, calendarMail, clubEvent, eventAbsence, eventAttendance, familyMoney, formReminderClaim, formReminderRound, guardianRequest, jobRun, messageFile, messageMail, messageScheduled, messageVersion, messageVersionFile, parent, parentAuthSession, parentAuthUser, parentAuthVerification, parentDevice, parentEmailChange, parentSigninToken, qboBillCheck, qboCallCount, rateLimitEvent, registration, registrationAsk, requirementReminder, setting, signinCode, staffAuthSession, staffAuthVerification, staffSigninToken, storeItem, storeOrder, storeOrderAddress, storeOrderMail, storePhoto, writeQueue } from "@/lib/db/schema";
 import { writeAudit, type Actor } from "@/lib/audit/log";
 import { QUICKBOOKS } from "@/lib/families/ids";
 import { RATE_LIMITS, type RateLimitKind } from "@/lib/parents/rate-limit";
@@ -9,6 +9,7 @@ import { clubToday } from "@/lib/settings/club";
 import { daysAfter } from "@/lib/volunteer/clock";
 import { CODE_TTL_MS, RESEND_AFTER_MS } from "@/lib/parents/signin-codes";
 import { waitsWithCreate } from "@/lib/store/catalog";
+import { removeBuyers } from "@/lib/store/buyers";
 import { removeAddresses } from "@/lib/store/shipping";
 import { cleanUpSecondSteps, secondStepPeopleToClean } from "@/lib/parents/authenticator";
 
@@ -58,7 +59,7 @@ export const RETIRED_SETTINGS: readonly string[] = [];
 export type CleanupCounts = {
   staffSessions: number; parentSessions: number; signinCodes: number; signinLinks: number; staffLinks: number; unfinishedAuthenticators: number; spentBackupCodes: number; rememberedDevices: number; rateLimitEvents: number;
   emailChanges: number; familyMoney: number; jobRuns: number; reminderClaims: number; writeQueue: number; verifications: number; retiredSettings: number;
-  heldMessageFiles: number; messageMail: number; calendarMail: number; absenceReasons: number; absences: number; attendance: number; absenceMail: number; backupRequests: number; heldStorePhotos: number; shipAddresses: number; storeMail: number; callCounts: number; guardianRequests: number; registrationAsks: number; registrations: number;
+  heldMessageFiles: number; messageMail: number; calendarMail: number; absenceReasons: number; absences: number; attendance: number; absenceMail: number; backupRequests: number; heldStorePhotos: number; shipAddresses: number; storeMail: number; shopBuyers: number; callCounts: number; billChecks: number; guardianRequests: number; registrationAsks: number; registrations: number;
 };
 const WORDS: Record<keyof CleanupCounts, [string, string]> = {
   staffSessions: ["expired staff session", "expired staff sessions"], parentSessions: ["expired parent session", "expired parent sessions"],
@@ -86,7 +87,9 @@ const WORDS: Record<keyof CleanupCounts, [string, string]> = {
   heldStorePhotos: ["photo uploaded for a store item and never saved", "photos uploaded for store items and never saved"],
   shipAddresses: ["shipped store order's address, sent or refunded over 90 days ago", "shipped store orders' addresses, sent or refunded over 90 days ago"],
   storeMail: ["record of an email about a store order sent over 90 days ago", "records of emails about store orders sent over 90 days ago"],
+  shopBuyers: ["public shop buyer's name and email", "public shop buyers' names and emails"],
   callCounts: ["count of calls to QuickBooks older than 90 days", "counts of calls to QuickBooks older than 90 days"],
+  billChecks: ["check of who to bill from over a day ago", "checks of who to bill from over a day ago"],
   guardianRequests: ["request for another guardian answered over 90 days ago", "requests for another guardian answered over 90 days ago"],
   registrationAsks: ["old link to register a family", "old links to register a family"],
   registrations: ["registration answered over 30 days ago", "registrations answered over 30 days ago"],
@@ -97,9 +100,9 @@ const WORDS: Record<keyof CleanupCounts, [string, string]> = {
  * leaves alone, with why. A new table must join one list (tests/integration/cleanup.test.ts fails until it does); one
  * whose rows expire gets its delete below and a boundary test.
  */
-export const CLEANED_TABLES = ["staff_auth_session", "parent_auth_session", "signin_code", "parent_signin_token", "staff_signin_token", "parent_authenticator", "parent_backup_code", "parent_device", "rate_limit_event", "parent_email_change", "family_money", "job_run",
+export const CLEANED_TABLES = ["qbo_bill_check", "staff_auth_session", "parent_auth_session", "signin_code", "parent_signin_token", "staff_signin_token", "parent_authenticator", "parent_backup_code", "parent_device", "rate_limit_event", "parent_email_change", "family_money", "job_run",
   "form_reminder_claim", "form_reminder_round", "requirement_reminder", "write_queue", "staff_auth_verification", "parent_auth_verification",
-  "message_file", "message_mail", "calendar_mail", "event_absence", "event_attendance", "absence_mail", "backup_request", "store_photo", "store_order_address", "store_order_mail", "qbo_call_count", "guardian_request", "registration_ask", "registration", "registration_student"] as const;
+  "message_file", "message_mail", "calendar_mail", "event_absence", "event_attendance", "absence_mail", "backup_request", "store_photo", "store_order_address", "store_order_mail", "store_buyer", "store_receipt_mail", "qbo_call_count", "guardian_request", "registration_ask", "registration", "registration_student"] as const;
 export const KEPT_TABLES: Record<string, string> = {
   staff_auth_user: "Better Auth's staff accounts", staff_auth_account: "Better Auth's staff accounts",
   staff_auth_passkey: "a staff member's passkeys, gone with their sign-in account when portal sign-in is turned off; the passkey library's challenges live in staff_auth_verification, deleted when expired",
@@ -125,6 +128,7 @@ export const KEPT_TABLES: Record<string, string> = {
   volunteer_reminder: "one row per reminder email, so none goes twice: kept, a change of company included",
   qbo_store_item: "the QuickBooks product each store item sells to, staff's choice: kept while the item is; cleared at a change of company",
   qbo_store_invoice: "a store order's QuickBooks invoice, the record of what the family was billed and whether it was paid: kept with its order; a change of company ends an unpaid one",
+  qbo_bill: "an invoice the portal made for a payment: the record of who was billed, how much and by whom, never expires; a change of company ends a live one and keeps it",
   buyout: "a family's choice to pay instead of volunteering, and its invoice: the record a requirement is met by, never expires; a change of company ends an unpaid one and keeps it",
   signature_request: "a form's record of signing: evidence, never expires", signature_consent: "a guardian's consent to sign electronically: evidence, never expires",
   form_version: "the words of forms signed in the portal: every saved state, never changed; an unsigned form's go with its requirement",
@@ -168,7 +172,8 @@ export const KEPT_TABLES: Record<string, string> = {
   store_option: "each store item's sizes, prices and stock: kept, marked gone, as items are",
   dues_payment: "a family's dues payments made online, its record of what it paid: kept",
   dues_payment_line: "what each dues payment was for: kept with the payment, and counted toward its requirement",
-  store_order: "a family's store orders, its record of what it bought and paid: kept",
+  dues_payment_mail: "whether the guardian who made a dues payment was emailed that it is in, one row a payment: kept with it, so no second email is ever sent",
+  store_order: "the store's orders, a family's or a public shop buyer's, the record of what was bought and paid: kept",
   store_order_line: "each store order's lines, as they were when it was placed: kept with the order",
   stripe_connection: "the Stripe store's connection to the club's account: kept, cleared by Disconnect",
   store_code: "the store's discount codes: one that ended is kept, so the orders that used it still name it",
@@ -179,7 +184,7 @@ export const KEPT_TABLES: Record<string, string> = {
   outside_calendar_event: "the copy of an outside calendar's events, a cache: replaced whole at each read, and gone with its calendar",
   outside_calendar_left_out: "the titles staff leave out of an outside calendar, kept until they are put back, and gone with their calendar",
   square_connection: "the Square store plugin's one connection row, replaced in place; its tokens are cleared at Disconnect",
-  square_payment_link: "each Square payment link the portal made for a store order: kept with the order, so its read-back only ever asks about orders the portal made",
+  square_payment_link: "each Square payment link the portal made, for a store order or for a dues payment: kept with it, so the read-back only ever asks about orders the portal made",
   calendar_feed: "a guardian's private calendar link for a family: kept while it stands (a new link takes its place in the row), gone when turned off or ended with their guardian row or a sign-in reset",
 };
 
@@ -256,6 +261,9 @@ export function describeCleanup(c: CleanupCounts): string {
  *   leaves its own audit row, without the address. One not sent yet stays; one that closed unpaid went with the closing.
  * - The mail rows of store orders marked sent, queued more than STORE_MAIL_DAYS ago, sent or not: the order says when it
  *   was sent, and its audit rows who marked it.
+ * - The name, email and pickup name of a buyer in the public shop, BUYER_MONTHS after their order was paid or
+ *   BUYER_UNPAID_DAYS after it closed unpaid, each with an audit row that names the order alone. The row stays, empty,
+ *   beside the order and its figures.
  * - A staff set-up link STAFF_LINK_DAYS past its expiry.
  * - The mail rows of a message's version saved more than MESSAGE_MAIL_DAYS ago: staff read who a version was emailed
  *   to, and what failed, while it is news. The message and its versions stay.
@@ -267,6 +275,7 @@ export function describeCleanup(c: CleanupCounts): string {
  * - Requests to the backup service finished more than BACKUP_REQUEST_DAYS ago: the page shows only the latest of each
  *   kind, and the audit log keeps who asked. One not finished stays.
  * - The counts of calls to QuickBooks of UTC days more than CALL_COUNT_DAYS ago, whether QuickBooks is on or not.
+ * - Checks of who to bill (`qbo_bill_check`) read more than a day ago: one is good for 15 minutes.
  * - Parents' requests for another guardian answered or taken back more than GUARDIAN_REQUEST_DAYS ago: the audit log
  *   keeps what happened. A waiting one stays until someone answers.
  * - Better Auth's verification rows of both doors (a staff sign-in's state while it is at Microsoft or Google) whose
@@ -364,6 +373,7 @@ export async function cleanUp(tx: Tx, now: Date = new Date()): Promise<CleanupCo
     .where(or(lt(storeOrder.sentAt, addressGone), and(eq(storeOrder.state, "refunded"), lt(storeOrder.closedAt, addressGone)))).orderBy(storeOrder.id).for("update", { of: storeOrder });
   const shipAddresses = past.length === 0 ? 0 : await removeAddresses(tx, inArray(storeOrderAddress.orderId, past.map((o) => o.id)), "past_its_time", CLEANUP_ACTOR);
   const storeMail = n(await tx.delete(storeOrderMail).where(lt(storeOrderMail.createdAt, new Date(now.getTime() - STORE_MAIL_DAYS * 86_400_000))).returning({ id: storeOrderMail.id }));
+  const shopBuyers = await removeBuyers(tx, now, CLEANUP_ACTOR);
   const mailGone = n(await tx.delete(messageMail).where(inArray(messageMail.versionId,
     tx.select({ id: messageVersion.id }).from(messageVersion).where(lt(messageVersion.savedAt, new Date(now.getTime() - MESSAGE_MAIL_DAYS * 86_400_000)))))
     .returning({ id: messageMail.id }));
@@ -381,12 +391,13 @@ export async function cleanUp(tx: Tx, now: Date = new Date()): Promise<CleanupCo
     .returning({ id: backupRequest.id }));
 
   const callCounts = n(await tx.delete(qboCallCount).where(lt(qboCallCount.day, new Date(now.getTime() - CALL_COUNT_DAYS * 86_400_000).toISOString().slice(0, 10))).returning({ day: qboCallCount.day }));
+  const billChecks = n(await tx.delete(qboBillCheck).where(lt(qboBillCheck.readAt, new Date(now.getTime() - 86_400_000))).returning({ id: qboBillCheck.id }));
   const guardianRequests = n(await tx.delete(guardianRequest).where(and(ne(guardianRequest.state, "waiting"),
     lt(guardianRequest.answeredAt, new Date(now.getTime() - GUARDIAN_REQUEST_DAYS * 86_400_000)))).returning({ id: guardianRequest.id }));
   const registrationAsks = n(await tx.delete(registrationAsk).where(lt(registrationAsk.expiresAt, new Date(now.getTime() - REGISTRATION_ASK_DAYS * 86_400_000))).returning({ id: registrationAsk.id }));
   const registrations = n(await tx.delete(registration).where(and(ne(registration.state, "waiting"),
     lt(registration.answeredAt, new Date(now.getTime() - REGISTRATION_DAYS * 86_400_000)))).returning({ id: registration.id }));
-  return { staffSessions, parentSessions, signinCodes, signinLinks, staffLinks, unfinishedAuthenticators, spentBackupCodes, rememberedDevices, rateLimitEvents, emailChanges, familyMoney: money, jobRuns, reminderClaims, writeQueue: writes, verifications, retiredSettings, heldMessageFiles, messageMail: mailGone, calendarMail: calendarMailGone, absenceReasons, absences, attendance, absenceMail: absenceMailGone, backupRequests, heldStorePhotos, shipAddresses, storeMail, callCounts, guardianRequests, registrationAsks, registrations };
+  return { staffSessions, parentSessions, signinCodes, signinLinks, staffLinks, unfinishedAuthenticators, spentBackupCodes, rememberedDevices, rateLimitEvents, emailChanges, familyMoney: money, jobRuns, reminderClaims, writeQueue: writes, verifications, retiredSettings, heldMessageFiles, messageMail: mailGone, calendarMail: calendarMailGone, absenceReasons, absences, attendance, absenceMail: absenceMailGone, backupRequests, heldStorePhotos, shipAddresses, storeMail, shopBuyers, callCounts, billChecks, guardianRequests, registrationAsks, registrations };
 }
 
 /**

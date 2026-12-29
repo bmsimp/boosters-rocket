@@ -433,7 +433,7 @@ describe("a student moves to another family", () => {
   /** Aurelio, of family A until now, is one of family B's. */
   const moved = async () => { const [id] = await studentsOf(a); await db.update(student).set({ familyId: b.identity.familyId }).where(eq(student.id, id!)); return id!; };
   const words = async (id: AppStudentId) => (await loadMySeason(b.identity))!.steps.flatMap((s) => s.students).find((s) => String(s.id) === String(id))!.lines.find((l) => l.title === CAMP)!.words;
-  const HELD = "We can&#x27;t take this one online today. You can try tomorrow, or ask the club.";
+  const HELD = "We can&#x27;t take this one online right now. Try again in a few days, or ask the club.";
 
   it("while a payment is open: the new family reads what is owed, can't pay that line, and reads nothing of why", async () => {
     const p = await started(a, [{ key: await keyOf(a, CAMP), amount: "60" }]);
@@ -590,7 +590,7 @@ describe("which service takes dues", () => {
   it("is a plugin that fills both slots, chosen in one audited write", async () => {
     await db.update(setting).set({ value: [] }).where(eq(setting.key, PLUGINS_ON_KEY));
     await db.delete(setting).where(eq(setting.key, "dues.service"));
-    for (const no of ["stripe", "square", "quickbooks", "nothing-here"]) expect(await change(no)).toEqual({ ok: false, errors: ["Families can't pay their dues on that service."] });
+    for (const no of ["documenso", "quickbooks", "nothing-here"]) expect(await change(no)).toEqual({ ok: false, errors: ["Families can't pay their dues on that service."] });
     expect(await audits("dues.service.changed")).toEqual([]);
     expect((await change(TEST_DUES)).ok).toBe(true);
     const [on] = await db.select().from(setting).where(eq(setting.key, PLUGINS_ON_KEY));

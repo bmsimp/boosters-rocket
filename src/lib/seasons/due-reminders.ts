@@ -15,6 +15,7 @@ import { currentBrand, sendMail } from "@/lib/mail/send";
 import { requirementDueMessage } from "@/lib/mail/messages";
 import { mailWorking } from "@/lib/mail/settings";
 import type { AppFamilyId } from "@/lib/families/ids";
+import { duesToPay } from "@/lib/dues/my-dues";
 import { piecesDueBack } from "@/lib/lent/due-back";
 import { getParentSettings } from "@/lib/parents/settings";
 import { guardianRowCounts, studentsRuleInForce } from "@/lib/parents/sessions";
@@ -181,11 +182,13 @@ export async function sendDueReminders(now: Date = new Date()): Promise<{ sent: 
     // The season page shows no lent piece, so an email about pieces alone leads to Family, and so does its push. One with
     // a requirement to bring them back has both ways, since Family names what it counts.
     const pieces = e.items.some((i) => i.kind === "lent" || i.kind === "return"), onlyPieces = e.items.every((i) => i.kind === "lent");
+    // The Payments page is the books'. By hand, a payment is on the season page, and Pay your dues while one of these can be paid online.
+    const dues = tracking === "byHand" && e.items.some((i) => i.kind === "payment") ? await duesToPay(e.familyId) : null;
+    const pay = dues?.button && dues.lines.some((l) => e.items.some((i) => i.kind === "payment" && i.requirementId === l.requirementId)) ? `${base()}${dues.button.href}` : null;
     const message = requirementDueMessage(brand!, e.email, {
       familyName: names.get(String(e.familyId)) ?? null,
       dueWords: dateWords(e.dueOn), daysLeft: e.days, items: e.items.map((i) => (i.kind === "lent" ? { title: i.title, forName: i.forName, lent: true as const } : { title: i.title, forName: i.forName, standing: i.words })),
-      // The Payments page is the books': by hand, a payment is on the season page alone.
-      season: onlyPieces ? null : `${base()}/season`, family: pieces ? `${base()}/family` : null, payments: tracking === "books" && e.items.some((i) => i.kind === "payment") ? `${base()}/payments` : null,
+      season: onlyPieces ? null : `${base()}/season`, family: pieces ? `${base()}/family` : null, payments: tracking === "books" && e.items.some((i) => i.kind === "payment") ? `${base()}/payments` : null, pay,
     });
     const out = await sendMail(message, { purpose: "due_reminder", actor: ACTOR });
     await settle(id, out.ok);

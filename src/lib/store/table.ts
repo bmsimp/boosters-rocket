@@ -7,7 +7,7 @@
 import "server-only";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
-import { family, storeOrder, storeOrderLine } from "@/lib/db/schema";
+import { family, storeBuyer, storeOrder, storeOrderLine } from "@/lib/db/schema";
 import { writeAudit } from "@/lib/audit/log";
 import { csvLine } from "@/lib/audit/csv";
 import type { AppFamilyId } from "@/lib/families/ids";
@@ -16,10 +16,10 @@ import { formatMoney } from "@/lib/cents";
 import { isCalendarDate } from "@/lib/seasons/progress";
 import { typedCents } from "@/lib/seasons/setup";
 import { clubToday } from "@/lib/settings/club";
-import { holdAgain, moveStock } from "./apply";
+import { familyOf, holdAgain, moveStock } from "./apply";
 import { orderWords, shipOf, sourceText, STORE_NOTE_MAX, taxOf, type OrderShip, type OrderState } from "./rules";
 import { removeAddressOf } from "./shipping";
-import { ORDERS_SHOWN_MAX, ordersWhere, type Done, type OrdersShown, type StaffOp } from "./staff";
+import { buyerWords, ORDERS_SHOWN_MAX, ordersWhere, type Done, type OrdersShown, type SoldTo, type StaffOp } from "./staff";
 import { holdStoreWhere, sourceOf, storeWhere } from "./where";
 
 /** Mark paid's three fields, as the Drawer sends them (the same as payments by hand: src/app/staff/(app)/seasons/paid-forms.tsx). */
@@ -57,7 +57,7 @@ export async function markPaidAtTable(orderId: string, input: PaidInput, staffUs
     await tx.update(storeOrder).set({ state: "paid", paidAt: now, paidBy: staffUserId, paidCents: checked.cents, paidOn: checked.paidOn, staffNote: checked.note, updatedAt: now })
       .where(eq(storeOrder.id, o.id));
     await writeAudit({ actor: op.actor, action: "store.order.paid_by_hand", permission: op.permission, targetType: "store_order", targetId: o.id,
-      before: { state: o.state }, after: { state: "paid", family: String(o.familyId), amountCents: checked.cents, paidOn: checked.paidOn, ...(checked.note ? { note: checked.note } : {}) }, ip: op.ip }, tx);
+      before: { state: o.state }, after: { state: "paid", ...familyOf(o), amountCents: checked.cents, paidOn: checked.paidOn, ...(checked.note ? { note: checked.note } : {}) }, ip: op.ip }, tx);
     return { ok: true as const, message: "Marked paid. The family sees it as ready to pick up." };
   });
 }
@@ -82,7 +82,7 @@ export async function undoPaidAtTable(orderId: string, op: StaffOp): Promise<Don
     await tx.update(storeOrder).set({ state: "table", paidAt: null, paidBy: null, paidCents: null, paidOn: null, staffNote: null, updatedAt: new Date() }).where(eq(storeOrder.id, o.id));
     await writeAudit({ actor: op.actor, action: "store.order.unmarked_paid", permission: op.permission, targetType: "store_order", targetId: o.id,
       before: { state: o.state, amountCents: o.paidCents, paidOn: o.paidOn, markedAt: o.paidAt?.toISOString(), markedBy: o.paidBy, ...(o.staffNote ? { note: o.staffNote } : {}) },
-      after: { state: "table", family: String(o.familyId) }, ip: op.ip }, tx);
+      after: { state: "table", ...familyOf(o) }, ip: op.ip }, tx);
     return { ok: true as const, message: "Payment undone. The order is waiting to be paid at the booster table again." };
   });
 }
@@ -106,7 +106,7 @@ export async function cancelIn(tx: Tx, o: Pick<typeof storeOrder.$inferSelect, "
   await moveStock(tx, o.id, false);
   await tx.update(storeOrder).set({ state: "cancelled", closedAt: now, cancelledBy: staffUserId, updatedAt: now }).where(eq(storeOrder.id, o.id));
   await writeAudit({ actor: op.actor, action: "store.order.cancelled", permission: op.permission, targetType: "store_order", targetId: o.id,
-    before: { state: o.state }, after: { state: "cancelled", why: "by_staff", family: String(o.familyId), ...extra }, ip: op.ip }, tx);
+    before: { state: o.state }, after: { state: "cancelled", why: "by_staff", ...familyOf(o), ...extra }, ip: op.ip }, tx);
   await removeAddressOf(tx, o.id, op.actor);
   return { ok: true, message: "Cancelled. Its items are back in the store." };
 }
@@ -127,30 +127,30 @@ export async function familyOrdersForStaff(familyId: AppFamilyId): Promise<Famil
 }
 
 /** The CSV's columns: one line for each order's line, so the pickup table can bag each piece for whom it is for. */
-export const ORDERS_CSV_HEADER = ["Order", "Placed", "Family", "For", "Item", "Size", "Quantity", "Price", "Order total", "State", "Paid on", "Staff note", "Code", "Discount", "Sales tax", "Amount taken", "Shipping", "Sent on"];
+export const ORDERS_CSV_HEADER = ["Order", "Placed", "Family", "For", "Item", "Size", "Quantity", "Price", "Order total", "State", "Paid on", "Staff note", "Code", "Discount", "Sales tax", "Amount taken", "Shipping", "Sent on", "Email", "Sold in"];
 
 /**
  * Every order Store orders shows for `show` (at most ORDERS_SHOWN_MAX), oldest first, as CSV lines: a line for each
  * order line, the family by its record's name. Cells are made safe for a spreadsheet by csvLine() (a cell that would run
  * as a formula starts with an apostrophe). Sales tax and Amount taken, as the store service gave them, are on an order's
  * first line only, so a column adds up; empty when they aren't known. So are Shipping and the club's date it was sent on,
- * for an order to ship; its address is never here (addressesCsv(), ./sending.ts). The caller audits the download.
+ * for an order to ship. Email is a public shop buyer's, as they typed it, and Sold in says which orders are theirs; an order's address is never here (addressesCsv(), ./sending.ts). The caller audits the download.
  */
-export async function ordersCsv(show: OrdersShown): Promise<{ lines: string[]; orders: number }> {
-  const orders = await db.select({ o: storeOrder, familyName: family.name }).from(storeOrder).innerJoin(family, eq(family.id, storeOrder.familyId))
-    .where(ordersWhere(show)).orderBy(asc(storeOrder.createdAt), asc(storeOrder.id)).limit(ORDERS_SHOWN_MAX);
+export async function ordersCsv(show: OrdersShown, to: SoldTo = "everyone"): Promise<{ lines: string[]; orders: number }> {
+  const orders = await db.select({ o: storeOrder, familyName: family.name, b: storeBuyer }).from(storeOrder).leftJoin(family, eq(family.id, storeOrder.familyId)).leftJoin(storeBuyer, eq(storeBuyer.orderId, storeOrder.id))
+    .where(ordersWhere(show, to)).orderBy(asc(storeOrder.createdAt), asc(storeOrder.id)).limit(ORDERS_SHOWN_MAX);
   const lines = orders.length ? await db.select().from(storeOrderLine).where(inArray(storeOrderLine.orderId, orders.map((r) => r.o.id))).orderBy(asc(storeOrderLine.id)) : [];
   const out: string[] = [];
-  for (const { o, familyName } of orders) {
-    const name = recordNameWords(familyName, "family");
+  for (const { o, familyName, b } of orders) {
+    const bought = o.familyId === null, name = bought ? buyerWords(b?.name ?? null) : recordNameWords(familyName ?? "", "family");
     const state = orderWords(o.state, o.pickedUpAt !== null, shipOf(o)).words;
     const placed = await clubToday(o.createdAt);
     const sentOn = o.sentAt ? await clubToday(o.sentAt) : "";
     // The code, its discount, the tax, what was taken, the shipping and the day it was sent are the order's, so on its first line only: a column of them adds up.
     for (const [i, l] of lines.filter((x) => x.orderId === o.id).entries()) {
       const once = (cents: number | null) => (i === 0 && cents !== null ? formatMoney(cents) : "");
-      out.push(csvLine([o.id.slice(0, 8), placed, name, l.forName, l.itemName, l.optionName, l.quantity, formatMoney(l.priceCents), formatMoney(o.totalCents), state, o.paidOn ?? "", o.staffNote ?? "",
-        i === 0 ? o.codeWords ?? "" : "", once(o.discountCents), once(o.taxCents), once(o.takenCents), once(o.shipCents), i === 0 ? sentOn : ""]));
+      out.push(csvLine([o.id.slice(0, 8), placed, name, bought ? (b?.pickupName ?? "") : l.forName, l.itemName, l.optionName, l.quantity, formatMoney(l.priceCents), formatMoney(o.totalCents), state, o.paidOn ?? "", o.staffNote ?? "",
+        i === 0 ? o.codeWords ?? "" : "", once(o.discountCents), once(o.taxCents), once(o.takenCents), once(o.shipCents), i === 0 ? sentOn : "", b?.email ?? "", bought ? "Public shop" : "Store"]));
     }
   }
   return { lines: out, orders: orders.length };

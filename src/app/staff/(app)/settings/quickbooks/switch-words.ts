@@ -9,7 +9,7 @@ export const LINKS_PAGE = "/staff/links";
 
 export type SwitchCounts = {
   links: { families: number; students: number; guardians: number };
-  waitingRequests: number; unpaidBuyouts: number; paidBuyouts: number;
+  waitingRequests: number; unpaidBuyouts: number; paidBuyouts: number; madeBills: number;
   kept: { families: number; students: number; guardians: number };
 };
 
@@ -26,6 +26,7 @@ export const SWITCH_WORDS = {
     "What each family owes, as the portal last read it. Families see that their balance isn't available until they are linked and the new company is read.",
     `${plural(c.waitingRequests, "request", "requests")} still waiting to be sent to the earlier company. ${c.waitingRequests === 1 ? "It is" : "They are"} given up, and nothing more is sent there.`,
     `${plural(c.unpaidBuyouts, "unpaid volunteer buy-out", "unpaid volunteer buy-outs")}. Each one ends, and any that may leave something to settle is listed for the treasurer on Reconciliation; any invoice made for one stays in the earlier company's books, to settle there.`,
+    ...(c.madeBills > 0 ? [`${plural(c.madeBills, "bill", "bills")} the portal made for payments. Each invoice stays in the earlier company's books, to settle there.`] : []),
     "The product or service chosen for each payment and buy-out requirement. You choose each one again from the new company's list on the requirement's page in Seasons; until then, a payment requirement has no invoice to show and families can't choose to pay instead of volunteering.",
     "The membership shape. You choose it again for the new company in step 3.",
   ],
@@ -40,6 +41,8 @@ export const SWITCH_WORDS = {
   backupTitle: "Before you start",
   backup: "Take a backup first: on the server, in ~/booster-rocket/deploy, run docker compose run --rm backup --now.",
   disconnectFirst: "QuickBooks is connected now. Disconnect it first, from QuickBooks settings, then come back here.",
+  /** Bills still on their way: the switch waits for them. */
+  billsUnderWay: "Bills are still being made in QuickBooks, so the company can't be changed yet. Wait for them to finish, or give them up on Reconciliation, then come back here.",
   confirm: "I understand that every family's link to the books ends, and that each family is linked to the new company again on Accounting links.",
   press: "Switch companies: sign in to Intuit",
   notConfirmed: "Check the box to say you understand what a switch ends, then try again.",

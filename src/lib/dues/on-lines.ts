@@ -5,6 +5,7 @@ import "server-only";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db, type Tx } from "@/lib/db/client";
 import { duesPayment, duesPaymentLine } from "@/lib/db/schema";
+import { formatMoney } from "@/lib/cents";
 import type { SubjectId } from "@/lib/seasons/progress";
 import { subjectOf } from "@/lib/seasons/season-rows";
 import { cameInShort, serviceNameOf } from "./looks";
@@ -15,6 +16,10 @@ export type PaidOnLine = { id: string; service: string; cents: number; refundedC
 /** The payment under way on a line. `others`: what else it is for, which closes with it. */
 export type UnderWay = { id: string; service: string; how: "open" | "clearing" | "short"; takenCents: number; totalCents: number; others: string[]; /** Whose it is: a student may have moved to another family since. */ familyId: string };
 export type OnLine = { subjectId: SubjectId; paid: PaidOnLine[]; underWay: UnderWay | null };
+
+/** How a payment under way reads to staff. */
+export const beingPaidWords = (u: Pick<UnderWay, "service" | "how" | "takenCents" | "totalCents">): string => (u.how === "clearing" ? "Bank payment on its way"
+  : u.how === "short" ? `Only ${formatMoney(u.takenCents)} of ${formatMoney(u.totalCents)} came in on ${u.service}` : `Being paid on ${u.service} now`);
 
 /** What was paid online on a line and not given back. */
 export const paidCentsOf = (on: OnLine | null): number => (on?.paid ?? []).reduce((n, p) => n + p.cents - p.refundedCents, 0);

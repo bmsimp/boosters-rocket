@@ -13,6 +13,7 @@ import { qboCustomer, requirement, type StoredInvoice } from "@/lib/db/schema";
 import { linksOf, linksOfCustomers, type LinkMaps } from "@/plugins/quickbooks/links/links";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import type { RequirementFields, Standing, SubjectId, SubjectsAsked } from "@/lib/seasons/progress";
+import { madeInvoices } from "../bills/made-invoices";
 import { invoicesFor, paymentStanding, type Whose } from "./payment-rule";
 import { getMoneySettings } from "./settings";
 import { familiesCustomers, knowsItems, mayShow, moneyRows } from "./stored";
@@ -81,10 +82,11 @@ export async function figuresBySubject(asked: SubjectsAsked | null): Promise<Sub
 export async function paymentStandings(requirements: readonly RequirementFields[], asked: SubjectsAsked | null, amounts: AmountsShown):
   Promise<{ requirementId: string; subjectId: SubjectId; standing: Standing }[]> {
   if (requirements.length === 0) return [];
-  const [items, subjects, { freshSeconds }] = await Promise.all([
+  const [items, subjects, { freshSeconds }, made] = await Promise.all([
     db.select({ id: requirement.id, itemQboId: requirement.itemQboId, countFrom: requirement.countInvoicesFrom }).from(requirement).where(inArray(requirement.id, requirements.map((r) => r.id))),
     figuresBySubject(asked),
     getMoneySettings(),
+    madeInvoices(requirements.map((r) => r.id), asked),
   ]);
   const now = Date.now();
   const sayAmount = (readAt: Date) => amounts === "all" || (amounts === "fresh" && now - readAt.getTime() < freshSeconds * 1000);
@@ -94,7 +96,7 @@ export async function paymentStandings(requirements: readonly RequirementFields[
     const by = paidBy.get(r.id);
     for (const s of subjects) {
       if (s.whose.appliesTo !== r.appliesTo) continue;
-      out.push({ requirementId: r.id, subjectId: s.subjectId, standing: paymentStanding(by?.itemQboId ?? null, invoicesFor(s.whose, s.invoices), { amount: sayAmount(s.readAt), countFrom: by?.countFrom ?? null }) });
+      out.push({ requirementId: r.id, subjectId: s.subjectId, standing: paymentStanding(by?.itemQboId ?? null, invoicesFor(s.whose, s.invoices), { amount: sayAmount(s.readAt), countFrom: by?.countFrom ?? null, made: made.get(r.id) }) });
     }
   }
   return out;

@@ -196,7 +196,9 @@ describe("checking out the portal's store through QuickBooks", () => {
     const r = await buy(a);
     expect(r.ok).toBe(true);
     expect((await orderOf(r.orderId!)).payUrl).toBeNull();
-    expect(await renderPage(StoreOrderPage, { params: { orderId: r.orderId! } })).toContain("Making your invoice");
+    const making = await renderPage(StoreOrderPage, { params: { orderId: r.orderId! } });
+    expect(making).toContain("Making your invoice");
+    expect(making).not.toContain("Any sales tax was added"); // there is no page to pay on yet
     stub.loseInvoiceAnswer = false;
     await db.update(writeQueue).set({ nextTryAt: new Date() });
     await runWriteQueue(new Date());

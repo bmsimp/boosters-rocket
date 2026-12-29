@@ -2,7 +2,7 @@
 // seller's items with their variations (the sizes), prices and stock at the connected location, and each item's first
 // photo, read from Square's Catalog and Inventory APIs. The core copies them into its own tables (src/lib/store/sync.ts),
 // tidying the words and starting new items hidden, so no parent page asks Square anything. Square's words are handed
-// on as text only. Worker and staff code only.
+// on as text only. Worker and staff code only, but for `atLocation()`, which a checkout's shipping uses (./shipping.ts).
 import "server-only";
 import type { StoreCatalogItem } from "@/plugins/types";
 import { field, list, squareCall, SquareError, squareId, usdCents, type SquareEnvironment } from "./api";
@@ -16,7 +16,7 @@ const STOCK_AT_ONCE = 500;
 type Session = { environment: SquareEnvironment; token: string; locationId: string };
 
 /** Whether a catalog object is sold at this location: everywhere unless left out here, or only where it is named. */
-function atLocation(o: unknown, locationId: string): boolean {
+export function atLocation(o: unknown, locationId: string): boolean {
   const absent = list(field(o, "absent_at_location_ids")), present = list(field(o, "present_at_location_ids"));
   if (absent.includes(locationId)) return false;
   return field(o, "present_at_all_locations") === true || present.includes(locationId);

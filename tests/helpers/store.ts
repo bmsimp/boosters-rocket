@@ -1,5 +1,5 @@
 import { db } from "@/lib/db/client";
-import { setting, staffUser, storeBagCode, storeBagLine, storeCode, storeCodeItem, storeItem, storeOption, storeOrder, storeOrderAddress, storeOrderLine } from "@/lib/db/schema";
+import { setting, staffUser, storeBuyer, storeBagCode, storeBagLine, storeCode, storeCodeItem, storeItem, storeOption, storeOrder, storeOrderAddress, storeOrderLine } from "@/lib/db/schema";
 import { seedStaff } from "./db";
 import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import { STORE_WHERE_KEY } from "@/lib/store/rules";
@@ -85,12 +85,13 @@ export type FamilyStore = { itemId: string; orderId: string; markers: string[]; 
  * same for both (a scarf at $10.11 and a cap at $12.07). Each family has a paid order and a bag of its own, whose totals
  * are its markers: A ordered 3 scarves ($30.33 on its line; $36.50 taken on Square, its code's $1.13 off, $5.00 shipping and
  * $2.30 sales tax added) and has 2 caps in its bag ($24.14); B ordered 4 caps ($48.28; $55.83 taken, $1.17 off, $5.00
- * shipping and $3.72 tax) and has 5 scarves in its bag ($50.55), each on its line. No checkout makes an order with a code,
- * shipping and tax yet: it is here for what its pages show. Each order is shipped to an address of the family's own
+ * shipping and $3.72 tax) and has 5 scarves in its bag ($50.55), each on its line. No checkout makes an order with both a code
+ * and shipping yet: it is here for what its pages show. Each order is shipped to an address of the family's own
  * (markers too). Each family also has a discount code of its own on its order and in its
- * bag (a word each, a marker; codes work only with no books, so a bag shows its code in one of the two). Each order carries a note for staff (`staffOnly`), which no parent page may show, not even
+ * bag (a word each, a marker; no code is taken while QuickBooks hasn't said it allows discounts, so a bag shows its code with the books off alone). Each order carries a note for staff (`staffOnly`), which no parent page may show, not even
  * to its own family (tests/integration/parent-isolation.test.ts). Each family's item param is the item it ordered: the catalog is shared, so its page is
- * the same for both, and shows neither family's order.
+ * the same for both, and shows neither family's order. A stranger bought seven caps in the public shop too: what they typed,
+ * their order's id and its total are for staff (`staffOnly` of both), and no parent page of either family shows them.
  */
 export async function seedTwoFamilyStore(a: { familyId: AppFamilyId; parentId: string }, b: { familyId: AppFamilyId; parentId: string }): Promise<{ a: FamilyStore; b: FamilyStore }> {
   await seedStoreWhere("portal");
@@ -110,9 +111,13 @@ export async function seedTwoFamilyStore(a: { familyId: AppFamilyId; parentId: s
   await seedBagCode({ familyId: b.familyId, codeId: bCode.id, addedBy: b.parentId });
   await seedBagLine({ familyId: a.familyId, optionId: cap.optionIds[0]!, quantity: 2, addedBy: a.parentId });
   await seedBagLine({ familyId: b.familyId, optionId: scarf.optionIds[0]!, quantity: 5, addedBy: b.parentId });
+  const [bought] = await db.insert(storeOrder).values({ familyId: null, placedBy: null, source: "stripe", state: "paid", totalCents: 8449, takenCents: 8449, payPlugin: "stripe", providerRef: "cs_twofamilies", paidAt: new Date() }).returning({ id: storeOrder.id });
+  await db.insert(storeOrderLine).values({ ...capLine(7), forName: "", orderId: bought!.id });
+  await db.insert(storeBuyer).values({ orderId: bought!.id, name: "Wilhelmina Strangeways", email: "wilhelmina@strangeways.example", pickupName: "Ferdinand Strangeways", pressId: crypto.randomUUID() });
+  const stranger = [bought!.id, "$84.49", "Strangeways", "strangeways.example"];
   return {
-    a: { itemId: scarf.itemId, orderId: aOrder, markers: ["$30.33", "$36.50", "$24.14", aOrder, aCode.words, ...Object.values(aTo).filter((v) => v.length > 2)], staffOnly: [aNote] },
-    b: { itemId: cap.itemId, orderId: bOrder, markers: ["$48.28", "$55.83", "$50.55", bOrder, bCode.words, ...Object.values(bTo).filter((v) => v.length > 2)], staffOnly: [bNote] },
+    a: { itemId: scarf.itemId, orderId: aOrder, markers: ["$30.33", "$36.50", "$24.14", aOrder, aCode.words, ...Object.values(aTo).filter((v) => v.length > 2)], staffOnly: [aNote, ...stranger] },
+    b: { itemId: cap.itemId, orderId: bOrder, markers: ["$48.28", "$55.83", "$50.55", bOrder, bCode.words, ...Object.values(bTo).filter((v) => v.length > 2)], staffOnly: [bNote, ...stranger] },
   };
 }
 
@@ -123,7 +128,7 @@ export async function seedTwoFamilyStore(a: { familyId: AppFamilyId; parentId: s
  */
 export type TestStore = {
   plugin: Plugin;
-  /** Whether it can charge for shipping, as no installed plugin says yet. */
+  /** Whether it can charge for shipping. */
   ships: boolean;
   /** Whether its page may add sales tax. */
   taxes: boolean;

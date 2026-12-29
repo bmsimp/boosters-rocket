@@ -5,7 +5,7 @@ import { E2E_STORE } from "./store-seed";
 // The pages a set-up or reset link opens, with a token that names no link (tests/e2e/password-links.spec.ts opens a live one).
 const PUBLIC = ["/sign-in", "/staff/sign-in", "/refused", `/sign-in/set-up/${NO_SUCH_LINK}`, `/sign-in/reset/${NO_SUCH_LINK}`, `/sign-in/email/${NO_SUCH_LINK}`, `/sign-in/stop-emails/${NO_SUCH_LINK}`, `/sign-in/register/${NO_SUCH_LINK}`, `/sign-in/register/continue/${NO_SUCH_LINK}`, "/sign-in/password", `/staff/sign-in/set-up/${NO_SUCH_LINK}`, `/staff/sign-in/reset/${NO_SUCH_LINK}`, "/staff/sign-in/password",
   // The public shop, closed in the seed: one line, whatever the item (tests/e2e/screenshots.spec.ts opens it).
-  "/shop", `/shop/${E2E_STORE.shirt}`];
+  "/shop", `/shop/${E2E_STORE.shirt}`, "/shop/bag", "/shop/order/no-such-link"];
 
 for (const path of PUBLIC) {
   test(`${path} shows no family data to an anonymous visitor`, async ({ page }) => {

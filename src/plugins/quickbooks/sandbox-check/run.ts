@@ -8,7 +8,7 @@ import { getConnection } from "@/plugins/quickbooks/connection/connection";
 import { QboError } from "@/plugins/quickbooks/connection/endpoints";
 import {
   CUSTOMER_UPDATE, CUSTOMER_WRITES, EMAIL_UPDATE, INVOICE_INCLUDE, INVOICE_QUERIES, INVOICE_WRITES, isQboId,
-  qboCustomerById, qboCustomerTypes, qboGet, qboInvoices, qboItems, qboQueryAll, type CustomerAddress,
+  qboCustomerById, qboCustomerTypes, qboGet, qboInvoices, qboItems, qboPreferences, qboQueryAll, type CustomerAddress,
 } from "@/plugins/quickbooks/connection/client";
 import { getShape, ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import { clubToday } from "@/lib/settings/club";
@@ -16,10 +16,11 @@ import { CONTACT_FIELDS } from "@/lib/parents/contact-fields";
 import { safePayLink } from "@/plugins/quickbooks/money/pay-link";
 import { toCents } from "@/lib/cents";
 import { allAsExpected, EXPECTATIONS, untriedChanges, type ExpectationKey } from "./expectations";
+import { taxIn } from "@/plugins/quickbooks/store/total";
 import { checkReadiness } from "./view";
 import { newRequestKey } from "@/plugins/quickbooks/connection/request-id";
 import {
-  checkCreateCustomer, checkCreateInvoice, checkCreateStoreInvoice, checkMove, checkRename, checkSetActive, checkUpdateContact, checkUpdateEmail, checkVoidInvoice,
+  checkCreateBillInvoice, checkCreateCustomer, checkCreateInvoice, checkCreateStoreInvoice, CHECK_SHIP_TO, checkMove, checkRename, checkSetActive, checkUpdateContact, checkUpdateEmail, checkVoidInvoice,
   closeLostCreate, noteCloseFailed, recordClosed, recordMade, type CheckKind, type CheckRun,
 } from "./writes";
 
@@ -50,6 +51,10 @@ const RUN_DEADLINE_MS = 5 * 60_000;
 const CLEANUP_MS = 2 * 60_000;
 /** The amount of the check's invoice, in cents: one unit at $1.00. */
 const CHECK_UNIT_CENTS = 100;
+/** What its discounted store invoice takes off, in cents. */
+const CHECK_DISCOUNT_CENTS = 50;
+/** How far ahead the check's bill is due: a number of days no usual terms give. */
+const BILL_DUE_DAYS = 45;
 
 export type CheckAsk = { staffUserId: string; label: string | null; ip: string | null; writes: boolean };
 export type CheckAnswer = { ok: true; runId: string; outcome: "passed" | "not_as_expected" | "incomplete" | "stopped" } | { ok: false; reason: "running" | "not_ready" };
@@ -443,7 +448,7 @@ class Check {
     // The invoice: on the check's m.student, with an active product or service from the company's own list.
     const item = this.items.find((i) => i.Active === true && idOf(i) && (i.Type === "Service" || i.Type === "NonInventory"));
     const itemId = item ? idOf(item)! : null;
-    if (!itemId) for (const k of ["invoice_create", "invoice_note", "invoice_no_email", "pay_link_probe", "store_invoice_create", "repeat_request_id", "void_stale", "invoice_void"] as const) this.set(k, "not_run", {}, "no_item");
+    if (!itemId) for (const k of ["invoice_create", "invoice_note", "invoice_no_email", "pay_link_probe", "store_invoice_create", "store_invoice_discount", "store_invoice_shipped", "bill_invoice_create", "repeat_request_id", "void_stale", "invoice_void"] as const) this.set(k, "not_run", {}, "no_item");
     const studentInvoice = async (): Promise<Raw | null> => {
       const rows = invoiceRows(await this.get({ query: INVOICE_QUERIES.oneForm(m.student!.id, 1), include: INVOICE_INCLUDE })) ?? [];
       return rows.find((r) => r.Id === m.invoice!.id) ?? null;
@@ -521,6 +526,77 @@ class Check {
       const emailStatus = typeof back?.EmailStatus === "string" && /^[A-Za-z]{1,20}$/.test(back.EmailStatus) ? back.EmailStatus : "";
       const unsafe = link !== null && safePayLink(link) === null;
       this.set("store_invoice_create", wrong.length || !back || unsafe || emailStatus !== "NotSet" ? "not_as_expected" : "as_expected",
+        { wrong, found: back !== null, linked: link !== null, emailStatus });
+    });
+    // The same with a discount code's line (issue #467), an amount off the whole invoice, which Intuit's pages show only
+    // as a percentage. Whether the company allows discounts, and what QuickBooks did with the line, are noted either way;
+    // with discounts allowed, anything but the lower total is not as expected. Voided at once.
+    if (itemId) await this.step("store_invoice_discount", [m.famA], async () => {
+      const prefs = await qboPreferences({ reason: "check", signal: this.run.signal, realmId: this.run.realmId });
+      const said = isRow(prefs.SalesFormsPrefs) ? prefs.SalesFormsPrefs.AllowDiscount : undefined;
+      const allowed = said === true ? "yes" : said === false ? "no" : "unknown";
+      const sent: { inv: Raw | null } = { inv: null };
+      const code = await this.answerTo(async () => { sent.inv = await checkCreateStoreInvoice(run, { familyQboId: m.famA!.id, itemQboId: itemId, unitCents: CHECK_UNIT_CENTS, marker: randomUUID(),
+        billEmail: `check-parent-${mark}@example.com`, discountCents: CHECK_DISCOUNT_CENTS }); });
+      if (!sent.inv) return this.set("store_invoice_discount", allowed === "yes" ? "not_as_expected" : "learned", { allowed, code }, code);
+      const id = idOf(sent.inv);
+      const rows = invoiceRows(await this.get({ query: INVOICE_QUERIES.oneForm(m.famA!.id, 1), include: INVOICE_INCLUDE })) ?? [];
+      const back = id ? rows.find((r) => r.Id === id) ?? null : null;
+      if (id && back && toCents(back.TotalAmt) !== 0) await checkVoidInvoice(run, { qboId: id }, tokenOf(back));
+      const read = back ?? sent.inv;
+      const line = (Array.isArray(read.Line) ? read.Line : []).find((l): l is Raw => isRow(l) && l.DetailType === "DiscountLineDetail");
+      const tax = taxIn(read.TxnTaxDetail), all = toCents(read.TotalAmt), full = 3 * CHECK_UNIT_CENTS;
+      const total = all === null || tax === null ? "unread" : all - tax === full - CHECK_DISCOUNT_CENTS ? "right" : all - tax === full ? "full" : "other";
+      const link = typeof back?.InvoiceLink === "string" && back.InvoiceLink.trim() ? back.InvoiceLink.trim() : null;
+      const emailStatus = typeof back?.EmailStatus === "string" && /^[A-Za-z]{1,20}$/.test(back.EmailStatus) ? back.EmailStatus : "";
+      const odd = !back || emailStatus !== "NotSet" || (link !== null && safePayLink(link) === null) || (allowed === "yes" && (!line || total !== "right"));
+      this.set("store_invoice_discount", odd ? "not_as_expected" : allowed === "yes" ? "as_expected" : "learned",
+        { allowed, code, found: back !== null, line: line !== undefined, total, taxed: tax !== null && tax > 0, linked: link !== null, emailStatus });
+    });
+    // A shipped store order's invoice (slice H4 of the shipping spec): one line and shipping, to a made-up address. It
+    // notes the lines, the total before tax and the tax, in cents, whether the address came back, and a Pay link; voided at once.
+    if (itemId) await this.step("store_invoice_shipped", [m.famA], async () => {
+      const inv = await checkCreateStoreInvoice(run, { familyQboId: m.famA!.id, itemQboId: itemId, unitCents: CHECK_UNIT_CENTS, marker: randomUUID(), billEmail: `check-parent-${mark}@example.com`, shipped: true });
+      const id = idOf(inv);
+      const rows = invoiceRows(await this.get({ query: INVOICE_QUERIES.oneForm(m.famA!.id, 1), include: INVOICE_INCLUDE })) ?? [];
+      const back = id ? rows.find((r) => r.Id === id) ?? null : null;
+      if (id && back && toCents(back.TotalAmt) !== 0) await checkVoidInvoice(run, { qboId: id }, tokenOf(back));
+      const figures = (i: Raw | null) => {
+        const total = toCents(i?.TotalAmt), tax = taxIn(i?.TxnTaxDetail);
+        return { tax, before: total === null || tax === null ? null : total - tax };
+      };
+      const made = figures(inv), read = figures(back), sum = 3 * CHECK_UNIT_CENTS;
+      const lines = (Array.isArray(inv.Line) ? inv.Line : []).filter((l): l is Raw => isRow(l) && isRow(l.SalesItemLineDetail));
+      const to = isRow(inv.ShipAddr) ? inv.ShipAddr : {};
+      const link = typeof back?.InvoiceLink === "string" && back.InvoiceLink.trim() ? back.InvoiceLink.trim() : null;
+      const wrong = [
+        ...(id ? [] : ["Id"]), ...(lines.length === 2 && lines.at(-1)?.Description === "Shipping" ? [] : ["Line"]),
+        ...(to.PostalCode === CHECK_SHIP_TO.zip && to.CountrySubDivisionCode === CHECK_SHIP_TO.state ? [] : ["ShipAddr"]),
+        ...(made.tax === null || (back !== null && read.tax === null) ? ["TxnTaxDetail"] : []), ...(made.before === sum && (back === null || read.before === sum) ? [] : ["TotalAmt"]),
+      ];
+      this.set("store_invoice_shipped", wrong.length || !back || (link !== null && safePayLink(link) === null) ? "not_as_expected" : "as_expected",
+        { wrong, found: back !== null, lines: lines.length, linked: link !== null, beforeTax: made.before ?? -1, tax: made.tax ?? -1 });
+    });
+    // A bill's invoice (the billing spec, slice B2): on family A, dated the club's today and due in 45 days, which no
+    // usual terms give, so a due date worked out by QuickBooks can't pass for the one sent. Read back, then voided.
+    if (itemId) await this.step("bill_invoice_create", [m.famA], async () => {
+      const marker = randomUUID(), billedOn = await clubToday(), dueOn = new Date(Date.parse(billedOn) + BILL_DUE_DAYS * 86_400_000).toISOString().slice(0, 10);
+      const inv = await checkCreateBillInvoice(run, { familyQboId: m.famA!.id, itemQboId: itemId, amountCents: CHECK_UNIT_CENTS, billedOn, dueOn, marker, billEmail: `check-parent-${mark}@example.com` });
+      const id = idOf(inv);
+      const rows = invoiceRows(await this.get({ query: INVOICE_QUERIES.oneForm(m.famA!.id, 1), include: INVOICE_INCLUDE })) ?? [];
+      const back = id ? rows.find((r) => r.Id === id) ?? null : null;
+      if (id && back && toCents(back.TotalAmt) !== 0) await checkVoidInvoice(run, { qboId: id }, tokenOf(back));
+      const link = typeof back?.InvoiceLink === "string" && back.InvoiceLink.trim() ? back.InvoiceLink.trim() : null;
+      const wrong = back === null ? [] : [
+        ...(ref(back.CustomerRef) === m.famA!.id ? [] : ["CustomerRef"]), ...(back.DueDate === dueOn ? [] : ["DueDate"]), ...(back.TxnDate === billedOn ? [] : ["TxnDate"]),
+        ...(toCents(back.TotalAmt) === CHECK_UNIT_CENTS ? [] : ["TotalAmt"]), ...(back.PrivateNote === `${INVOICE_WRITES.billNotePrefix}${marker}` ? [] : ["PrivateNote"]),
+      ];
+      const emailStatus = typeof back?.EmailStatus === "string" && /^[A-Za-z]{1,20}$/.test(back.EmailStatus) ? back.EmailStatus : "";
+      const unsafe = link !== null && safePayLink(link) === null;
+      // No link where the probe's invoice, made for the same address, had one: the bill's own fields lost it. In a company
+      // that gives no invoice a link, that is the company's setting, as the probe says.
+      const lostLink = link === null && this.results.get("pay_link_probe")?.learned.emailLinked === true;
+      this.set("bill_invoice_create", wrong.length || !back || lostLink || unsafe || emailStatus !== "NotSet" ? "not_as_expected" : "as_expected",
         { wrong, found: back !== null, linked: link !== null, emailStatus });
     });
     // A repeated request ID (Intuit's `requestid`, docs/agents/quickbooks-writes.md): one invoice on the student, then

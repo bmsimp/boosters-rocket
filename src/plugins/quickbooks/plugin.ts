@@ -9,7 +9,7 @@ import { ACCOUNTING_ABILITIES, type Plugin } from "../types";
 import type { GuardianQueued as Queued } from "./writes/writes";
 
 /** The audit actions QuickBooks brings: whole families of them by prefix, and a few of the roster's by name. */
-const ACTION_PREFIXES = ["accounting.", "money.", "quickbooks.", "roster.customer.", "roster.write.", "roster.writes.", "settings.quickbooks.", "volunteer.buyout.", "volunteer.buyouts."];
+const ACTION_PREFIXES = ["accounting.", "bill.", "money.", "quickbooks.", "roster.customer.", "roster.write.", "roster.writes.", "settings.quickbooks.", "volunteer.buyout.", "volunteer.buyouts."];
 const ACTIONS = ["roster.refresh", "roster.refresh.failed", "roster.cleared", "roster.family.created_in_quickbooks", "roster.family.deactivate", "roster.record.follows",
   "roster.student.linked_after_giving_up", "roster.student.move", "settings.membership.save", "season.requirement.buyout"];
 /** The registration with Boosters Rocket Connect's, the core's since it moved there (src/lib/connect/), under the names it had. */
@@ -37,11 +37,12 @@ export const quickbooks = {
   permissions: [
     { name: "Settings.QuickBooks.ReadWrite", adminOnly: true, own: true },
     { name: "Finance.Balance.Read", adminOnly: false, own: true },
+    { name: "Finance.Invoices.ReadWrite", adminOnly: false, own: true },
     { name: "Accounting.Link.ReadWrite", adminOnly: false, own: true },
   ],
   auditActions: Object.fromEntries(Object.entries(ACTION_NAMES).filter(([action]) => ours(action))),
   tables: ["qbo_connection", "qbo_customer_type", "qbo_customer", "qbo_item", "family_money", "write_queue", "qbo_check_run", "qbo_check_record",
-    "accounting_link", "accounting_link_ended", "buyout", "qbo_store_item", "qbo_store_invoice", "qbo_call_count"],
+    "accounting_link", "accounting_link_ended", "buyout", "qbo_store_item", "qbo_store_invoice", "qbo_call_count", "qbo_bill", "qbo_bill_check"],
   settings: "quickbooks",
   pages: [
     { path: "/staff/settings/quickbooks", door: "staff", permission: "Settings.QuickBooks.ReadWrite" },
@@ -51,6 +52,7 @@ export const quickbooks = {
     { path: "/staff/balances", door: "staff", permission: "Finance.Balance.Read" },
     { path: "/staff/balances/[familyId]", door: "staff", permission: "Finance.Balance.Read" },
     { path: "/staff/reconciliation", door: "staff", permission: "Roster.Read" },
+    { path: "/staff/bills/[requirementId]", door: "staff", permission: "Finance.Invoices.ReadWrite" },
     { path: "/staff/links", door: "staff", permission: "Accounting.Link.ReadWrite" },
     { path: "/staff/roster/[id]/buyouts", door: "staff", permission: "Roster.Read" },
     { path: "/payments", door: "parent", permission: null },
@@ -184,6 +186,8 @@ export const quickbooks = {
       payment: async (ask) => (await import("@/plugins/quickbooks/seasons/paid-by-box")).paidByBox(ask),
       volunteer: async (ask) => (await import("@/plugins/quickbooks/seasons/buyout-box")).buyoutBox(ask),
     },
+    // Waiving someone billed (the billing spec, section 7): the invoice stays theirs in QuickBooks, said before the press.
+    "seasons.waiveNotes": async (requirementId) => (await import("@/plugins/quickbooks/bills/waive-notes")).waiveNotes(requirementId),
     // Volunteering's counts (slice P5): a live buy-out's words, and a paid one's credit, which counts while QuickBooks is off too.
     "volunteer.creditSources": {
       bought: async (requirementIds, asked, key, o) => (await import("@/plugins/quickbooks/buyouts/standing")).buyoutCredit(requirementIds, asked, key, o),
@@ -236,11 +240,26 @@ export const quickbooks = {
     "store.checkout": {
       begin: async (order) => (await import("@/plugins/quickbooks/store/writes")).beginStoreCheckout(order),
       offers: async (ask, tx) => (await import("@/plugins/quickbooks/store/writes")).storeOffers(ask, tx),
+      takesCodes: true,
+      codesNow: async (tx) => (await import("@/plugins/quickbooks/store/discounts")).discountsNow(tx),
+      ships: true,
+      shipsNow: async (tx) => (await import("@/plugins/quickbooks/store/shipping")).shipsNow(tx),
+    },
+    // The last line of a shipped order's invoice (the shipping spec, slice H4).
+    "store.shippingProduct": {
+      label: "QuickBooks product",
+      hint: "Shipping is billed as this product. Its sales tax setting in QuickBooks applies.",
+      empty: "QuickBooks has no product shipping can be billed as. Add a service there, then read items from QuickBooks on Store items.",
+      choices: async () => (await import("@/plugins/quickbooks/store/shipping-product")).shippingChoices(),
+      chosen: async (product, tx) => (await import("@/plugins/quickbooks/store/shipping-product")).shippingChosen(product, tx),
+      check: async (value, tx) => (await import("@/plugins/quickbooks/store/shipping-product")).checkShippingProduct(value, tx),
+      note: async () => (await import("@/plugins/quickbooks/store/shipping-product")).shippingNote(),
     },
     "store.orders": {
       states: async (refs) => (await import("@/plugins/quickbooks/store/writes")).storeInvoiceStates(refs),
       cancel: async (ref) => (await import("@/plugins/quickbooks/store/writes")).cancelStoreInvoice(ref),
       waitingMs: 7 * 86_400_000,
+      wrong: async (orderId) => (await import("@/plugins/quickbooks/store/total")).invoiceIsWrong(orderId),
     },
     "store.stuckOrders": async (orders) => (await import("@/plugins/quickbooks/store/close-press")).stuckOrderPresses(orders),
     // Until the portal's own store has moved into QuickBooks (section 9.5), each of its items sells to a product, as before.

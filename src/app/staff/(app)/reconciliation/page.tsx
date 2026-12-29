@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requirePluginPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { loadRosterPage } from "@/plugins/quickbooks/books/queries";
-import { compareContact, compareEmail, isFamilyCreateItem, loadMadeAfterGivingUp, loadOpenWrites, TRY_AGAIN_NEEDS_LINKING, waitingWords, type ContactCompare, type GivenUpMadeView, type QueueView } from "@/plugins/quickbooks/writes/queue";
+import { BILL_NEEDS_BILLING, compareContact, compareEmail, isFamilyCreateItem, loadMadeAfterGivingUp, loadOpenWrites, TRY_AGAIN_NEEDS_LINKING, waitingWords, type ContactCompare, type GivenUpMadeView, type QueueView } from "@/plugins/quickbooks/writes/queue";
 import { isUuid } from "@/lib/seasons/ids";
 import { loadBalances } from "@/plugins/quickbooks/money/balances";
 import { linksOfCustomers } from "@/plugins/quickbooks/links/links";
@@ -16,6 +16,8 @@ import { RowMenu, type RowEntry } from "@/app/components/row-menu";
 import { WorthALook } from "../balances/worth-a-look";
 import { OneButton } from "../seasons/forms";
 import { giveUpAction, giveUpManyAction, linkMadeStudentAction, sendPortalValueAction, tryAgainAction, tryAgainManyAction } from "@/plugins/quickbooks/families/write-actions";
+import { isBillWrite } from "@/plugins/quickbooks/bills/writes";
+import { giveUpBillAction, tryBillAgainAction } from "@/plugins/quickbooks/bills/actions";
 import { BulkSelect } from "@/app/components/ui/bulk-select";
 import { BulkResults } from "@/app/components/ui/bulk-action";
 import { GiveUpBulk, TryAgainBulk, type QueuePick } from "./bulk-presses";
@@ -35,6 +37,8 @@ const CODE_WORDS: Record<string, string> = {
   token_busy: "QuickBooks was busy with another request", http_429: "QuickBooks asked the portal to slow down", unreachable: "QuickBooks couldn't be reached",
   timeout: "QuickBooks didn't answer in time", bad_answer: "QuickBooks' answer couldn't be read", moved_on: "the record changed in QuickBooks since, so it wasn't sent again",
   gone: "the record is no longer on the roster",
+  // The void of a store order's invoice with another total than its order's (src/plugins/quickbooks/store/writes.ts).
+  invoice_gone: "QuickBooks doesn't list this invoice for the family",
   // A new store item (src/plugins/quickbooks/store/item-create.ts): checked just before it goes.
   other_item: "QuickBooks has an item by this name that doesn't match. If it's yours, make it match there and try again; if not, give this up and use another name",
   items_alike: "QuickBooks has more than one item like this by its name. Make all but the right one inactive there, then try again",
@@ -78,13 +82,18 @@ const codeWords = (code: string | null) => (code === null ? null
   : CODE_WORDS[code] ?? (/^http_5\d\d/.test(code) ? "QuickBooks had a problem of its own" : /^token_/.test(code) ? "the portal couldn't get a key to QuickBooks" : "QuickBooks refused it"));
 
 /** Give up, the last entry of a change's menu: the same words as on Accounting links (LinkGiveUp). Its answer is the page's, as the change goes. */
-const giveUpEntry = (i: QueueView): RowEntry => ({ key: "give-up", label: "Give up on this change", danger: true, onPage: true, act: giveUpAction.bind(null, i.id),
+const giveUpEntry = (i: QueueView, off = false): RowEntry => ({ key: "give-up", label: "Give up on this change", danger: true, off, onPage: true, act: (isBillWrite(i.write) ? giveUpBillAction : giveUpAction).bind(null, i.id),
   ask: { title: `Give up on this change: ${i.words}?`, busyLabel: "Giving up…", consequence: "The portal keeps its own value, and the books keep what they have.", reason: { label: "Why? (kept in the audit log)", maxLength: 500 } } });
 
-/** The changes in one state, a row each: what, who asked and when, the tries, the last answer, and what can be done. */
-function Writes({ items, caption, canChange, mayLink }: { items: QueueView[]; caption: string; canChange: boolean; mayLink: boolean }) {
+/**
+ * The changes in one state, a row each: what, who asked and when, the tries, the last answer, and what can be done. A
+ * bill's presses are for staff who may bill families (`mayBill`), whether or not they may change families.
+ */
+function Writes({ items, caption, canChange, mayLink, mayBill }: { items: QueueView[]; caption: string; canChange: boolean; mayLink: boolean; mayBill: boolean }) {
   // A family's create makes its customer and links it: only for staff who may link families to accounting (tryAgainNow()).
   const needsLinking = (i: QueueView) => isFamilyCreateItem(i.write) && !mayLink;
+  const needsBilling = (i: QueueView) => isBillWrite(i.write) && !mayBill;
+  const mayPress = (i: QueueView) => (isBillWrite(i.write) ? mayBill : canChange);
   const columns: Column<QueueView>[] = [
     { key: "what", header: "Change", rowHeader: true, cell: (i) => (
       <>{i.words}<span className="when">{i.state === "stuck" ? "Stuck: it won't be tried again until someone asks" : waitingWords(i)}</span>{i.moneyNote ? <span className="when">{i.moneyNote}</span> : null}
@@ -93,19 +102,20 @@ function Writes({ items, caption, canChange, mayLink }: { items: QueueView[]; ca
     { key: "tries", header: "Tries", cell: (i) => (
       <>{i.tries} {i.tries === 1 ? "time" : "times"}, last <LocalTime iso={i.lastTriedAt} />{i.state === "waiting" && i.nextTryAt ? <span className="when">Next try <LocalTime iso={i.nextTryAt} /></span> : null}</>) },
     { key: "last", header: "Last time", cell: (i) => { const words = codeWords(i.lastCode);
-      return <>{words ? `${words} (${i.lastCode})` : "No answer recorded"}{canChange && needsLinking(i) && <span className="when">{TRY_AGAIN_NEEDS_LINKING}</span>}{i.intuitTid ? <span className="when">Intuit reference: {i.intuitTid}</span> : null}</>; } },
+      return <>{words ? `${words} (${i.lastCode})` : "No answer recorded"}{canChange && (needsLinking(i) || needsBilling(i)) && <span className="when">{needsBilling(i) ? BILL_NEEDS_BILLING : TRY_AGAIN_NEEDS_LINKING}</span>}{i.intuitTid ? <span className="when">Intuit reference: {i.intuitTid}</span> : null}</>; } },
     { key: "family", header: "Family", cell: (i) => (i.familyId ? <LinkButton variant="outlined" size="sm" href={familyPage(i.familyId)}>Open the family</LinkButton> : "None") },
-    ...(canChange ? [{ key: "do", header: "What you can do", quiet: true, cell: (i: QueueView) => (
+    ...(items.some(mayPress) ? [{ key: "do", header: "What you can do", quiet: true, cell: (i: QueueView) => (
       <RowMenu label="Settle this change" context={i.words} entries={[
-        { key: "again", label: "Try again now", off: needsLinking(i), busy: "Asking…", onPage: true, act: tryAgainAction.bind(null, i.id) },
-        giveUpEntry(i),
+        { key: "again", label: "Try again now", off: !mayPress(i) || needsLinking(i), busy: "Asking…", onPage: true, act: (isBillWrite(i.write) ? tryBillAgainAction : tryAgainAction).bind(null, i.id) },
+        giveUpEntry(i, !mayPress(i)),
       ]} />) }] : []),
   ];
   const table = <DataTable caption={caption} captionHidden columns={columns} rows={items} rowKey={(i) => i.id} select={canChange ? { label: (i) => i.words } : undefined} />;
   if (!canChange) return table;
   // Try again and Give up on many (src/lib/bulk.ts): each change ticked goes through the row's own press, in its own transaction.
   const picks: QueuePick[] = items.map((i) => ({ id: i.id, words: i.words,
-    again: needsLinking(i) ? "skipped, as trying it again takes the permission to link families to accounting" : "tried again within a minute" }));
+    again: needsBilling(i) ? "skipped, as trying it again takes the permission to bill families" : needsLinking(i) ? "skipped, as trying it again takes the permission to link families to accounting" : "tried again within a minute",
+    ...(needsBilling(i) ? { giveUp: "skipped, as giving up on it takes the permission to bill families" } : {}) }));
   return (
     <BulkSelect pageIds={items.map((i) => i.id)} noun={{ one: "change", many: "changes" }}
       actions={<><TryAgainBulk rows={picks} act={tryAgainManyAction} /><GiveUpBulk rows={picks} act={giveUpManyAction} /></>}>
@@ -320,7 +330,7 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
   const toCompare = asked ? writes.find((w) => w.id === asked && w.state === "refused" && ((mayCompare && isContact(w)) || emailMayCompare(w, mayCompare))) : undefined;
   const staff = { actor: { door: "staff" as const, id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip };
   const compared = !toCompare ? null : isEmail(toCompare) ? await compareEmail(toCompare.id, { ...staff, mayReadFamilyField: mayCompare }) : await compareContact(toCompare.id, staff);
-  const canChange = can(ctx.effective, "Roster.Family.ReadWrite");
+  const canChange = can(ctx.effective, "Roster.Family.ReadWrite"), mayBill = can(ctx.effective, "Finance.Invoices.ReadWrite");
   // How many customers no family is linked to, said with a link to Accounting links, where they are listed with
   // "Create a family from this" (stage 4's slice M6): only for staff who may link families to accounting.
   const linking = can(ctx.effective, "Accounting.Link.ReadWrite");
@@ -351,8 +361,8 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
             </ul>
             <p className="hint">Before trying again, the worker reads a fresh copy of the roster, so nothing is made twice or overwritten. A phone, mailing address or sign-in email is never sent over details QuickBooks has that the portal didn&apos;t know of: it is kept here instead.</p>
             {refused.length > 0 && <><h3 className="table-head">Not in QuickBooks, kept in the portal ({refused.length})</h3><Refused items={refused} canChange={canChange} compared={compared} mayCompare={mayCompare} onLinks={onLinks} linking={linking} /></>}
-            {stuck.length > 0 && <><h3 className="table-head">Stuck ({stuck.length})</h3><Writes items={stuck} caption="Stuck changes" canChange={canChange} mayLink={linking} /></>}
-            {waiting.length > 0 && <><h3 className="table-head">Waiting ({waiting.length})</h3><Writes items={waiting} caption="Changes waiting" canChange={canChange} mayLink={linking} /></>}
+            {stuck.length > 0 && <><h3 className="table-head">Stuck ({stuck.length})</h3><Writes items={stuck} caption="Stuck changes" canChange={canChange} mayLink={linking} mayBill={mayBill} /></>}
+            {waiting.length > 0 && <><h3 className="table-head">Waiting ({waiting.length})</h3><Writes items={waiting} caption="Changes waiting" canChange={canChange} mayLink={linking} mayBill={mayBill} /></>}
           </>
         )}
       </section>

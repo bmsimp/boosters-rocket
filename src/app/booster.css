@@ -192,9 +192,9 @@ main.wrap.single { display: block; padding-top: var(--s2); }
 :is(main.wrap.single:not(.ds-page), main.wrap.signin, main.wrap.single:not(.ds-page) :is(div, form):has(> .box):where(:not(.stack, .email-edit, .overview-cards, .settings-columns, [data-step-focus]))) > * + :not(dialog) { margin-top: var(--gap-parts); }
 main.wrap:is(.single, .signin):not(.ds-page) > .page-back + .page-title, main.wrap:is(.single, .signin):not(.ds-page) > .page-title + .lede { margin-top: var(--s1); }
 /* Staff pages use the whole content width, so a table or grid has room; prose keeps a readable measure. A parent page
-   (the one with the tab bar) keeps its cards to one 760px column, and so does an item's page in the public shop. */
+   (the one with the tab bar) keeps its cards to one 760px column, and so do an item's page, the bag and an order in the public shop. */
 main.wrap.single > p, .box > p, .box > .help, .notice-body { max-width: 70ch; }
-html:has(nav.tabs:not(.staff-tabs)) main.wrap.single > :is(.box, .notice, p[role="status"]), main.wrap.single.shop > .box { max-width: 760px; }
+html:has(nav.tabs:not(.staff-tabs)) main.wrap.single > :is(.box, .notice, p[role="status"]), main.wrap.single.shop > :is(.box, .notice) { max-width: 760px; }
 .stack { display: grid; gap: var(--s4); margin-top: var(--s3); max-width: 520px; }
 .stack-wide { max-width: none; grid-template-columns: minmax(0, 1fr); } /* a card's own parts, as wide as the card */
 .stack > .btn { justify-self: start; } /* a button in a stack is as wide as its words, not the column */
@@ -340,6 +340,7 @@ footer a { color: var(--primary); }
 .box > h2 + p:not(.card-lede), .box > p + p:not(:first-child) { margin-top: var(--s2); }
 .box h3 { font: var(--title-m); }
 .box-foot { margin-top: var(--gap-things); display: flex; flex-wrap: wrap; gap: var(--gap-buttons); }
+.stack > .box-foot { margin-top: 0; } /* the stack's own gap */
 .card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s2) var(--s4); }
 .card-head > div { min-width: 0; flex: 1 1 14rem; }
 .card-head h2, .card-head h3 { font: var(--title-l); letter-spacing: -0.01em; }
@@ -405,7 +406,7 @@ a.connected-option:focus-visible { outline: var(--ring) solid var(--focus); outl
 @media (max-width: 599.98px) {
   .connected-options { display: grid; }
   .connected-option { padding: 0 10px 0 var(--s1); }
-  .toolbar > .connected { flex: 1 0 100%; }
+  :is(.toolbar, .store-choices) > .connected { flex: 1 0 100%; }
 }
 /* The gallery's swatches, more than three: they wrap, each as wide as its name. */
 .connected-wrap .connected-options { display: flex; flex-wrap: wrap; }
@@ -1331,6 +1332,7 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 .store-description { white-space: pre-line; max-width: 70ch; margin-top: var(--s4); overflow-wrap: anywhere; }
 .store-bag-qty { width: 7rem; }
 .store-row-buttons .btn { white-space: nowrap; }
+.store-choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-things); }
 @media (max-width: 839.98px) { .table .t-quiet .code-row-buttons .btn:not(dialog *) { white-space: nowrap; max-width: none; } }
 /* The field for a discount code parts the bag's list from its total, so the total under it is a tile of its own. */
 .bag-code { margin-block: var(--s4); }
@@ -1338,6 +1340,8 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 /* Pay your dues: the total under the lines to tick is a tile of its own, as wide as the fields over it. */
 .pay-dues { max-width: 760px; } /* as wide as a parent page's other cards: its form is what the page holds */
 .pay-dues > .list-total { margin-top: var(--s4); max-width: 520px; border-radius: var(--shape-l-inc); }
+.pay-dues > .list { margin-top: var(--gap-things); max-width: 520px; } /* the online fee, joined to the total under it */
+.pay-dues > .list + .list-total { margin-top: 2px; border-radius: var(--shape-xs) var(--shape-xs) var(--shape-l-inc) var(--shape-l-inc); }
 .move-locked label { color: var(--on-surface-variant); cursor: not-allowed; } /* its box can't be changed while the store moves */
 .checks.move-locked input { cursor: not-allowed; }
 .checks.move-locked label:hover input:not(:focus-visible) { background: transparent; }
@@ -1658,6 +1662,7 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 .integration-kind h2 { font-size: var(--text-lg); line-height: 1.35; }
 .kind-lede { color: var(--on-surface-variant); font-size: var(--text-control); margin-top: 2px; max-width: 70ch; }
 .integration-kind > .list { margin-top: var(--s3); }
+.integration-kind > .box { margin-top: var(--gap-parts); } /* a service's Connect step, under the form that chose it */
 /* An integration's mark in its tile (IntegrationLogo): the vendor's own file, small and never recolored, or a text tile. */
 .logo-tile { flex: none; display: grid; place-items: center; width: 64px; height: 40px; border: 1px solid var(--outline-variant); border-radius: var(--shape-m);
   background: var(--card); color: var(--on-surface-variant); }

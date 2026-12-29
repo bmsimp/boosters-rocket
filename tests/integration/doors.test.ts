@@ -4,7 +4,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { auditLog, authProvider, parentEmailChange, registrationAsk, role, roleAssignment, roleRule, setting, staffSigninToken, storeItem } from "@/lib/db/schema";
+import { shopOrderPath } from "@/lib/store/shop-link";
+import { auditLog, authProvider, parentEmailChange, registrationAsk, role, roleAssignment, roleRule, setting, staffSigninToken, storeBuyer, storeItem, storeOrder } from "@/lib/db/schema";
 import { stopEmailsLink } from "@/lib/parents/message-emails";
 import { hashEmailLinkToken } from "@/lib/parents/email-link";
 import { hashAskToken } from "@/lib/registration/ask";
@@ -211,18 +212,22 @@ describe("invariant 4: the public pages show no family data", () => {
   // The public shop (docs/superpowers/specs/2026-12-22-public-shop-design.md): every page under src/app/shop, closed and open.
   it("the public shop shows a visitor with no session none of either family's data, closed or open", async () => {
     const pages = filesUnder("src/app/shop").filter((f) => /\/page\.tsx$/.test(f)).sort();
-    expect(pages).toEqual(["src/app/shop/[itemId]/page.tsx", "src/app/shop/page.tsx"]);
+    expect(pages).toEqual(["src/app/shop/[itemId]/page.tsx", "src/app/shop/bag/page.tsx", "src/app/shop/order/[link]/page.tsx", "src/app/shop/page.tsx"]);
     const kept = await db.select().from(setting);
     try {
       await storeIsAt("stripe");
       const { itemId } = await seedStoreItem({ name: "Shop pennant", source: "stripe", options: [{ name: "One size", priceCents: 700 }] });
       await db.update(storeItem).set({ publicShop: true }).where(eq(storeItem.id, itemId));
+      // A buyer's order, opened by its own link, whether or not the shop is.
+      const [order] = await db.insert(storeOrder).values({ familyId: null, placedBy: null, source: "stripe", state: "waiting", totalCents: 700, payPlugin: "stripe" }).returning({ id: storeOrder.id });
+      await db.insert(storeBuyer).values({ orderId: order!.id, name: "A Buyer", email: a.identity.email, pressId: crypto.randomUUID() });
+      const link = shopOrderPath(order!.id).split("/").pop()!;
       for (const open of [false, true]) {
         await openPublicShop({ open });
         for (const file of [...pages, "src/app/shop/not-found.tsx"]) {
-          const outcome = await pageOutcome(await load(file), { params: { itemId } });
+          const outcome = await pageOutcome(await load(file), { params: { itemId, link } });
           if (!("html" in outcome)) expect.fail(`${file} did not render for a visitor with no session: ${JSON.stringify(outcome)}`);
-          if (!file.endsWith("not-found.tsx")) expect(outcome.html.includes("Shop pennant"), `${file}: the item is drawn only while the shop is open`).toBe(open);
+          if (!/not-found|\/bag\/|\/order\//.test(file)) expect(outcome.html.includes("Shop pennant"), `${file}: the item is drawn only while the shop is open`).toBe(open);
           const text = outcome.html.toLowerCase();
           expect(markers().filter((m) => text.includes(m.toLowerCase()))).toEqual([]);
         }

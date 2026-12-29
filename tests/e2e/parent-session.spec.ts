@@ -43,7 +43,7 @@ test("the public shop sends a signed-in parent nothing of theirs, even in the no
   const found = async (address: string) => { const body = await (await context.request.get(address)).text(); return theirs.filter((t) => body.includes(t)); };
   // An address of no page keeps the parent's frame, so what is looked for would be found.
   expect(await found("/no-such-page")).toContain("Your account and display settings");
-  for (const address of ["/shop", "/shop/00000000-0000-4000-8000-000000000000", "/shop/no/such/page"]) expect(await found(address), address).toEqual([]);
+  for (const address of ["/shop", "/shop/00000000-0000-4000-8000-000000000000", "/shop/bag", "/shop/order/no-such-link", "/shop/no/such/page"]) expect(await found(address), address).toEqual([]);
 });
 
 // Every parent page, found on disk: a new page is covered without being listed here.

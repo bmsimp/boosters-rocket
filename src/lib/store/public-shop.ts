@@ -1,27 +1,36 @@
 // The public shop (docs/superpowers/specs/2026-12-22-public-shop-design.md): whether it is open, and what it shows to
 // someone who isn't signed in. It reads no family, student, guardian or session, and imports nothing that does
-// (tests/integration/public-shop.test.ts). One setting, `store.public`, closed until an Admin opens it; the press that
-// opens it is the spec's slice S3, so nothing writes it yet.
+// (tests/integration/public-shop.test.ts). One setting, `store.public`, closed until an Admin opens it on Store settings
+// (./public-shop-staff.ts).
 import "server-only";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "@/lib/db/client";
 import { setting } from "@/lib/db/schema";
-import { PUBLIC_SHOP_KEY } from "./rules";
+import { PICK_UP_MAX, PUBLIC_SHOP_KEY } from "./rules";
 import { itemShown, itemsShown, photoShown, type ShopItem } from "./shown";
 import { storeWhere, type StoreWhere } from "./where";
 
 /** What `store.public` holds: open or closed, and how a buyer picks an order up. */
-const stored = z.object({ open: z.boolean(), pickUp: z.string().max(500) });
+const stored = z.object({ open: z.boolean(), pickUp: z.string().max(PICK_UP_MAX) });
+export type ShopSetting = z.infer<typeof stored>;
 
 /** A store that can sell to the public: a store plugin's (Square, Stripe), never the books' or the portal's own. */
 export const canSellPublicly = (w: StoreWhere): boolean => w.kind === "provider" && w.plugin.kind === "store";
 
-/** The store the public shop sells from while it is open; null while it is closed, or the store can't sell to the public. */
-export async function openShop(tx?: Tx): Promise<StoreWhere | null> {
+/** The setting as stored: closed, with no words, when nothing (or nothing readable) is. */
+export async function shopSetting(tx?: Tx): Promise<ShopSetting> {
   const [row] = await (tx ?? db).select({ value: setting.value }).from(setting).where(eq(setting.key, PUBLIC_SHOP_KEY));
   const s = stored.safeParse(row?.value);
-  if (!s.success || !s.data.open) return null;
+  return s.success ? s.data : { open: false, pickUp: "" };
+}
+
+/** How a buyer picks an order up, in staff's words as they are now, whether or not the shop is open. */
+export const shopPickUp = async (): Promise<string> => (await shopSetting()).pickUp;
+
+/** The store the public shop sells from while it is open; null while it is closed, or the store can't sell to the public. */
+export async function openShop(tx?: Tx): Promise<StoreWhere | null> {
+  if (!(await shopSetting(tx)).open) return null;
   const w = await storeWhere(tx);
   return canSellPublicly(w) ? w : null;
 }

@@ -10,15 +10,15 @@ import { E2E_REQUEST } from "./guardian-request-seed";
 import { E2E_REGISTRATION } from "./registration-seed";
 import { E2E_HEALTH } from "./health-seed";
 import { parentRoutes } from "./parent-routes";
-import { familyPages } from "./family-records";
+import { billsPageOf, familyPages } from "./family-records";
 
 // Every staff page with a way to open it in the seed, for the specs that go through them all (staff-pages.spec.ts,
 // page-layout.spec.ts).
 /**
- * A page at its address, a family's page at the address `family` gives for the customer the seed gave it, or reached
- * from `from` by following the first link matching each of `links` in turn.
+ * A page at its address, one whose address `find` reads from the seed, a family's page at the address `family` gives for
+ * the customer the seed gave it, or reached from `from` by following the first link matching each of `links` in turn.
  */
-export type Visit = { path: string; store?: string } | { family: (customerId: string) => Promise<string>; customer: string } | { from: string; links: string[] };
+export type Visit = { path: string; store?: string } | { find: () => Promise<string> } | { family: (customerId: string) => Promise<string>; customer: string } | { from: string; links: string[] };
 const STAFF_DIR = "src/app/staff/(app)";
 const SEASON = 'main a[href^="/staff/seasons/"]:not([href^="/staff/seasons/progress"])';
 
@@ -31,6 +31,7 @@ export const VISITS: Record<string, Visit[]> = {
   "/staff/roster/[id]/buyouts": [{ family: familyPages.buyouts, customer: "E2E-10" }],
   "/staff/roster/requests/[id]": [{ path: `/staff/roster/requests/${E2E_REQUEST.id}` }],
   "/staff/roster/requests/new-family/[id]": [{ path: `/staff/roster/requests/new-family/${E2E_REGISTRATION.id}` }],
+  "/staff/bills/[requirementId]": [{ find: () => billsPageOf("Band fee") }],
   "/staff/balances/[familyId]": [{ family: familyPages.balance, customer: "E2E-FAMILY" }],
   "/staff/seasons/[id]": [{ from: "/staff/seasons", links: [SEASON] }],
   "/staff/seasons/[id]/requirements/[requirementId]": [{ from: "/staff/seasons", links: [SEASON, 'main a[href*="/requirements/"]'] }],
@@ -87,20 +88,19 @@ export async function withStore<T>(key: string | undefined, measure: () => Promi
 /**
  * Pages that are Not found in the seed: Square settings, there only while the club's store is in Square (opened by
  * tests/e2e/screenshots.spec.ts with the store turned to Square, which checks there that it doesn't scroll sideways), and
- * Add families from a spreadsheet and Discount codes, there only with no books (tests/e2e/roster-import.spec.ts and
- * tests/e2e/screenshots.spec.ts, which check the same), and the QR code of the club's link for new families, there only
+ * Add families from a spreadsheet, there only with no books (tests/e2e/roster-import.spec.ts, which checks the same), and the QR code of the club's link for new families, there only
  * while registration is on (tests/e2e/registration.spec.ts, the same). And Outside calendars and a calendar's page, there
  * only while that plugin is on (tests/e2e/screenshots.spec.ts, the same).
  */
-const OFF_IN_SEED = ["/staff/settings/square", "/staff/roster/import", "/staff/store/codes", "/staff/settings/new-families/code",
+const OFF_IN_SEED = ["/staff/settings/square", "/staff/roster/import", "/staff/settings/new-families/code",
   "/staff/settings/outside-calendars", "/staff/settings/outside-calendars/[id]"];
 
 export const staffRoutes = () => parentRoutes(STAFF_DIR).map((r) => (r === "/" ? "/staff" : `/staff${r}`)).filter((r) => !OFF_IN_SEED.includes(r));
 export const visitsOf = (route: string): Visit[] => VISITS[route] ?? (route.includes("[") ? [] : [{ path: route }]);
 
 export async function open(page: Page, visit: Visit): Promise<string> {
-  if ("path" in visit || "family" in visit) {
-    const path = "path" in visit ? visit.path : await visit.family(visit.customer);
+  if (!("from" in visit)) {
+    const path = "path" in visit ? visit.path : "find" in visit ? await visit.find() : await visit.family(visit.customer);
     const res = await page.goto(path);
     expect(res?.status(), path).toBe(200);
     return path;

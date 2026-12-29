@@ -12,9 +12,12 @@ vi.mock("@/lib/connect/address", () => ({ connectRelayUrl: () => stubBase.url })
 
 import { asParent, asStaff, pageOutcome, redirectOf, renderPage, signedOut, type Page } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
-import { auditLog, setting, squareConnection, squarePaymentLink, storeItem, storeOption, storeOrder, student } from "@/lib/db/schema";
+import { auditLog, setting, squareConnection, squarePaymentLink, storeItem, storeOption, storeOrder, storeOrderAddress, student } from "@/lib/db/schema";
 import { checkoutBag, addToBag, type Shopper } from "@/lib/store/bag";
-import { myBag } from "@/lib/store/my-store";
+import { myBag, myOrder, myOrderAddress } from "@/lib/store/my-store";
+import { storeOrdersForStaff } from "@/lib/store/staff";
+import { saveShipping } from "@/lib/store/shipping-staff";
+import type { ShipAddress } from "@/lib/store/shipping-rules";
 import { storeWhere } from "@/lib/store/where";
 import { syncCatalog } from "@/lib/store/sync";
 import { readBackOrders } from "@/lib/store/read-back";
@@ -36,8 +39,11 @@ import { resetDb, seedStaff } from "../helpers/db";
 import { seedDuesPayment } from "../helpers/dues";
 import { FAMILY_A, FAMILY_B, seedSignedInParent, type SeededParent } from "../helpers/parent";
 import { seedSeason } from "../helpers/season";
-import { seedBagLine, seedStoreItem } from "../helpers/store";
-import { relayForwardHeaders, seedRelayRegistered, seedSquareConnected, startSquareStub, STUB_MERCHANT, type SquareStub } from "../helpers/square-stub";
+import { seedBagLine, seedShipping, seedStoreItem } from "../helpers/store";
+import { openPublicShop } from "../helpers/public-shop";
+import { checkoutShopAction, priceShopBagAction } from "@/app/shop/actions";
+import { shopOrderPath } from "@/lib/store/shop-link";
+import { relayForwardHeaders, seedRelayRegistered, seedSquareConnected, startSquareStub, STUB_MERCHANT, stubTax, type SquareStub } from "../helpers/square-stub";
 
 let stub: SquareStub;
 beforeAll(async () => { stub = await startSquareStub(); stubBase.url = stub.base; });
@@ -73,12 +79,12 @@ describe("connecting with the club's own Square app", () => {
     const way = new FormData(); way.append("mode", "own_app"); way.append("environment", "sandbox");
     expect((await saveSquareWayAction(way)).ok).toBe(true);
     const keys = new FormData();
-    keys.append("applicationId", "sandbox-sq0idp-stubapplication01"); keys.append("applicationSecret", "sandbox-sq0csp-stubsecret0123456789"); keys.append("webhookKey", "stub-signature-key");
+    keys.append("applicationId", "sandbox-sq0idb-stubapplication01"); keys.append("applicationSecret", "sandbox-sq0csb-stubsecret0123456789"); keys.append("webhookKey", "stub-signature-key");
     expect(await saveSquareAppAction(keys)).toEqual({ ok: true, message: "The club's Square app is saved." });
     const go = await redirectOf(beginSquareConnectAction());
     const u = new URL(go!);
     expect(`${u.origin}${u.pathname}`).toBe(`${stub.base}/oauth2/authorize`);
-    expect(u.searchParams.get("client_id")).toBe("sandbox-sq0idp-stubapplication01");
+    expect(u.searchParams.get("client_id")).toBe("sandbox-sq0idb-stubapplication01");
     expect(u.searchParams.get("scope")).toBe("MERCHANT_PROFILE_READ ITEMS_READ INVENTORY_READ ORDERS_READ ORDERS_WRITE PAYMENTS_READ PAYMENTS_WRITE");
     const state = u.searchParams.get("state")!;
     const back = await callback(new Request(`http://localhost/api/square/callback?code=code-from-square-0001&state=${encodeURIComponent(state)}&response_type=code`));
@@ -88,13 +94,34 @@ describe("connecting with the club's own Square app", () => {
     expect(c).toMatchObject({ tokenMode: "own_app", tokenEnvironment: "sandbox", merchantId: STUB_MERCHANT, merchantName: "FZN Band Boosters", locationId: "LSTUBMAIN0001", locationName: "Booster table", stateHash: null });
     // Nothing secret is kept or audited in the clear.
     const rowText = JSON.stringify(c), auditText = JSON.stringify(await db.select().from(auditLog));
-    for (const secret of ["EAAAstub-access-", "EQAAstub-refresh-", "sq0csp-stubsecret", "stub-signature-key"]) {
+    for (const secret of ["EAAAstub-access-", "EQAAstub-refresh-", "sq0csb-stubsecret", "stub-signature-key"]) {
       expect(rowText).not.toContain(secret);
       expect(auditText).not.toContain(secret);
     }
     expect((await audits("store.connected")).map((x) => x.after)).toEqual([{ plugin: "square", mode: "own_app", environment: "sandbox", merchantId: STUB_MERCHANT, locationId: "LSTUBMAIN0001" }]);
     // The token was asked for with the app's own secret, at the portal's redirect address.
-    expect(stub.calls.find((x) => x.path === "/oauth2/token")!.body).toMatchObject({ client_id: "sandbox-sq0idp-stubapplication01", grant_type: "authorization_code", redirect_uri: "http://localhost:3000/api/square/callback" });
+    expect(stub.calls.find((x) => x.path === "/oauth2/token")!.body).toMatchObject({ client_id: "sandbox-sq0idb-stubapplication01", grant_type: "authorization_code", redirect_uri: "http://localhost:3000/api/square/callback" });
+  });
+
+  it("takes the club's own app's keys only as Square writes them for the Square chosen, names the right form, and keeps none across that choice", async () => {
+    asStaff(admin);
+    const choose = async (environment: string) => { const f = new FormData(); f.append("mode", "own_app"); f.append("environment", environment); expect((await saveSquareWayAction(f)).ok).toBe(true); };
+    const save = (id: string, secret: string, hook = "stub-signature-key") => { const f = new FormData(); f.append("applicationId", id); f.append("applicationSecret", secret); f.append("webhookKey", hook); return saveSquareAppAction(f); };
+    const live = ["sq0idp-stubapplication02", "sq0csp-stubsecret9876543210"] as const, sandbox = ["sandbox-sq0idb-stubapplication01", "sandbox-sq0csb-stubsecret0123456789"] as const;
+    const no = (id: string, secret: string) => ({ ok: false, errors: [`Enter the Application ID from your app's Credentials page in Square's Developer Console. It starts with ${id}.`, `Enter the Application secret from the same page. It starts with ${secret}.`] });
+    await choose("sandbox");
+    expect(await save(...live)).toEqual(no("sandbox-sq0idb-", "sandbox-sq0csb-"));
+    expect((await save(...sandbox)).ok).toBe(true);
+    expect(new URL((await beginSquareConnect(op()) as { url: string }).url).searchParams.has("session")).toBe(false);
+    await choose("production");
+    expect(await save(...sandbox)).toEqual(no("sq0idp-", "sq0csp-"));
+    // The sandbox app's keys are nobody's in production: they can't start a connect, nor fill in for ones left blank.
+    expect(await beginSquareConnect(op())).toEqual({ ok: false, reason: "no_app" });
+    expect(await save(live[0], "")).toEqual({ ok: false, errors: ["Enter the Application secret."] });
+    expect(await save(live[0], live[1], "")).toEqual({ ok: false, errors: ["Enter the webhook subscription's Signature key."] });
+    expect((await save(...live)).ok).toBe(true);
+    const u = new URL((await beginSquareConnect(op()) as { url: string }).url);
+    expect([u.searchParams.get("client_id"), u.searchParams.get("session")]).toEqual([live[0], "false"]);
   });
 
   it("spends the state once, and refuses another Admin's, an old one, and a refusal at Square, storing nothing", async () => {
@@ -246,7 +273,7 @@ describe("checkout", () => {
         { catalog_object_id: "VARYM", quantity: "2", note: `For ${(await firstStudent(a)).name!.split(" ")[0]}` },
         { catalog_object_id: "VARCAP", quantity: "1", note: "For the family" },
       ], pricing_options: { auto_apply_taxes: true } },
-      checkout_options: { redirect_url: `http://localhost:3000/store/orders/${r.orderId}`, ask_for_shipping_address: false, allow_tipping: false },
+      checkout_options: { redirect_url: `http://localhost:3000/store/orders/${r.orderId}`, ask_for_shipping_address: false, allow_tipping: false, enable_coupon: false, enable_loyalty: false },
     });
     // No email, no family name, no last name.
     const sent = JSON.stringify(made.body);
@@ -255,6 +282,29 @@ describe("checkout", () => {
     const [order] = await db.select().from(storeOrder).where(eq(storeOrder.id, r.orderId));
     expect(order).toMatchObject({ state: "waiting", payPlugin: "square", familyId: a.identity.familyId });
     expect(await db.select().from(squarePaymentLink)).toEqual([expect.objectContaining({ squareOrderId: order!.providerRef, orderId: r.orderId, merchantId: STUB_MERCHANT })]);
+  });
+
+  it("tells Square nothing of a buyer in the public shop: no note, no name, no email", async () => {
+    await bagged();
+    await db.update(storeItem).set({ publicShop: true });
+    await openPublicShop();
+    signedOut();
+    const [cap] = await db.select().from(storeOption).where(eq(storeOption.sourceId, "VARCAP"));
+    const picks = [{ optionId: cap!.id, quantity: 1 }], bag = await priceShopBagAction(picks);
+    if (!bag.ok || !bag.bag.open) throw new Error("not priced");
+    const r = await checkoutShopAction(picks, bag.bag.stamp, { name: "Dana Ortiz", email: "dana@example.net", pickupName: "Uncle Fennimore" }, crypto.randomUUID());
+    expect(r).toMatchObject({ ok: true });
+    const [o] = await db.select().from(storeOrder), sent = stub.calls.find((c) => c.path === "/v2/online-checkout/payment-links")!.body as { order: object; checkout_options: { redirect_url: string } };
+    expect(sent.order).toMatchObject({ reference_id: o!.id, line_items: [{ catalog_object_id: "VARCAP", quantity: "1" }] });
+    expect(sent.checkout_options.redirect_url).toContain(shopOrderPath(o!.id));
+    expect(JSON.stringify(sent)).not.toMatch(/"note"|Dana|dana|Fennimore/);
+    // Left unpaid, it closes after 30 minutes, once Square says the link and its order are cancelled.
+    const deleted = () => stub.calls.filter((c) => c.method === "DELETE" && c.path.startsWith("/v2/online-checkout/payment-links/"));
+    const state = async () => (await db.select().from(storeOrder))[0]!.state, at = (min: number) => new Date(o!.createdAt.getTime() + min * 60_000);
+    await readBackOrders(at(29));
+    expect([await state(), deleted().length]).toEqual(["waiting", 0]);
+    await readBackOrders(at(31));
+    expect([await state(), deleted().length]).toEqual(["expired", 1]);
   });
 
   it("refuses, closing the link and giving the bag back, when Square would charge another price", async () => {
@@ -446,8 +496,8 @@ describe("sales tax (docs/superpowers/specs/2026-12-22-store-sales-tax-design.md
     }
     const { lines } = await ordersCsv("ready");
     expect(lines).toHaveLength(2);
-    expect(lines[0]!.trim()).toMatch(/\$2\.70"?,"?\$53\.70"?,"","?"?$/);
-    expect(lines[1]!.trim().replaceAll('"', "").split(",").slice(-4)).toEqual(["", "", "", ""]);
+    expect(lines[0]!.trim()).toMatch(/\$2\.70"?,"?\$53\.70"?,"?"?,"?"?,"?"?,"?Store"?$/);
+    expect(lines[1]!.trim().replaceAll('"', "").split(",").slice(-6)).toEqual(["", "", "", "", "", "Store"]);
   });
 
   it("says a tax already in the price is included, and nothing of tax when there was none", async () => {
@@ -516,6 +566,197 @@ describe("sales tax (docs/superpowers/specs/2026-12-22-store-sales-tax-design.md
   });
 });
 
+describe("shipping (docs/superpowers/specs/2026-12-22-store-shipping-design.md, slice H3)", () => {
+  const TO: ShipAddress = { name: "Parcel Person", line1: "12 Example Street", line2: "", city: "Springfield", state: "IL", zip: "62701" };
+  const NOT_NOW = { ok: false, errors: ["Square isn't taking orders just now. Try again in a few minutes. Nothing was charged; your bag is as it was."] };
+  const row = async (id: string) => (await db.select().from(storeOrder).where(eq(storeOrder.id, id)))[0]!;
+  const optionOf = async (id: string) => (await db.select().from(storeOption).where(eq(storeOption.sourceId, id)))[0]!.id;
+  const add = async (p: SeededParent, id: string, quantity: number) => seedBagLine({ familyId: p.identity.familyId, optionId: await optionOf(id), quantity, addedBy: p.identity.parentId });
+  const ship = async (p: SeededParent, cents: number, to = TO) => checkoutBag(who(p), (await myBag(p.identity.familyId, await storeWhere())).stampToShip(cents), to);
+  const linkCalls = () => stub.calls.filter((c) => c.path === "/v2/online-checkout/payment-links");
+  const sentOrder = () => (linkCalls().at(-1)!.body as { order: Record<string, unknown> }).order;
+  /** Shipping on at $8.00 and $3.00 a heavy piece: the cap ($15.00) can ship and the shirt ($18.00) is heavy. */
+  async function shipping() {
+    await seedSquareConnected();
+    await syncCatalog(square);
+    await db.update(storeItem).set({ shown: true, ships: "yes" }).where(eq(storeItem.source, "square"));
+    await db.update(storeItem).set({ ships: "heavy" }).where(eq(storeItem.sourceId, "ITEMSHIRT"));
+    await seedShipping({ on: true, flatCents: 800, heavyCents: 300 });
+  }
+  /** One tax of 10% in Square, on every item but those named. */
+  function taxed(percent = "10", ...but: string[]) {
+    stub.objects.push(stubTax("TAXSTATE", percent));
+    for (const o of stub.objects) if (o.type === "ITEM" && !but.includes(String(o.id))) (o.item_data as { tax_ids?: string[] }).tax_ids = ["TAXSTATE"];
+  }
+  async function shipped(p = a, to = TO) {
+    await add(p, "VARCAP", 1);
+    const r = await ship(p, 800, to);
+    if (!r.ok) throw new Error(r.errors.join(" "));
+    return { id: r.orderId, ref: (await row(r.orderId)).providerRef! };
+  }
+  const refusedWhole = async (orders = 1) => {
+    expect((await db.select().from(storeOrder)).map((o) => o.state)).toEqual(Array(orders).fill("cancelled"));
+    expect(await db.select().from(storeOrderAddress)).toEqual([]);
+    expect(await db.select().from(squarePaymentLink)).toEqual([]);
+    expect(stub.links.size).toBe(0);
+    expect((await myBag(a.identity.familyId, await storeWhere())).lines).toHaveLength(1);
+  };
+
+  it("can be turned on, and Store settings says what Square doesn't do, on or off", async () => {
+    await seedSquareConnected();
+    const words = "Square doesn&#x27;t change tax by address. Check with Square before shipping to other states.";
+    asStaff(admin);
+    expect(await renderPage(StoreSettingsPage as Page)).toContain(words);
+    expect(await saveShipping({ on: true, flat: "8", heavy: "3" }, op())).toMatchObject({ ok: true });
+    expect(await renderPage(StoreSettingsPage as Page)).toContain(words);
+  });
+
+  it.each([["light", [["VARCAP", 2]], 3000, 800], ["heavy", [["VARYM", 2]], 3600, 1400], ["mixed", [["VARCAP", 1], ["VARYM", 1]], 3300, 1100]] as const)(
+    "asks Square for the shipping of a %s bag as one charge, and tells it no address", async (_name, pieces, items, cents) => {
+      await shipping();
+      for (const [id, n] of pieces) await add(a, id, n);
+      const r = await ship(a, cents);
+      if (!r.ok) return expect.fail(r.errors.join(" "));
+      expect(sentOrder().service_charges).toEqual([{ uid: "shipping", name: "Shipping", amount_money: { amount: cents, currency: "USD" }, calculation_phase: "SUBTOTAL_PHASE", treatment_type: "LINE_ITEM_TREATMENT", scope: "ORDER", taxable: false }]);
+      expect(sentOrder()).not.toHaveProperty("taxes");
+      expect(linkCalls().at(-1)!.body).toMatchObject({ checkout_options: { ask_for_shipping_address: false } });
+      const sent = JSON.stringify(stub.calls.map((c) => c.body));
+      for (const part of [TO.name, TO.line1, TO.city, TO.zip]) expect(sent).not.toContain(part);
+      const o = await row(r.orderId);
+      expect(o).toMatchObject({ state: "waiting", totalCents: items + cents, shipCents: cents });
+      expect(stub.dueOn(o.providerRef!)).toBe(items + cents);
+    });
+
+  it("sends a pickup order as before, reading no catalog, and a free shipping as no shipping at all", async () => {
+    await shipping();
+    taxed();
+    stub.calls.length = 0;
+    await add(a, "VARCAP", 1);
+    expect((await checkoutBag(who(a), (await myBag(a.identity.familyId, await storeWhere())).stamp)).ok).toBe(true);
+    await seedShipping({ on: true, flatCents: 0, heavyCents: 300 });
+    await add(a, "VARCAP", 1);
+    expect((await ship(a, 0)).ok).toBe(true);
+    expect(linkCalls()).toHaveLength(2);
+    for (const c of linkCalls()) expect(Object.keys((c.body as { order: object }).order)).toEqual(["location_id", "reference_id", "line_items", "pricing_options"]);
+    expect(stub.calls.filter((c) => c.path.startsWith("/v2/catalog"))).toEqual([]);
+  });
+
+  it("puts a tax that is on every item on the shipping too, no item taxed twice, and the order's page shows it all once paid", async () => {
+    await shipping();
+    taxed();
+    const o = await shipped();
+    expect(sentOrder()).toMatchObject({ taxes: [{ catalog_object_id: "TAXSTATE", scope: "LINE_ITEM" }], service_charges: [{ taxable: true, applied_taxes: [{ tax_uid: "shipping-tax-1" }] }] });
+    // $15.00 and $1.50, $8.00 and $0.80.
+    expect(stub.dueOn(o.ref)).toBe(2530);
+    stub.pay(o.ref, 2530);
+    await readBackOrders();
+    expect(await row(o.id)).toMatchObject({ state: "paid", totalCents: 2300, takenCents: 2530, taxCents: 230 });
+    asParent(a.identity);
+    const page = await renderPage(StoreOrderPage as Page, { params: { orderId: o.id } });
+    for (const words of ["$15.00", "$8.00", "Sales tax", "$2.30", "$25.30"]) expect(page).toContain(words);
+    asStaff(admin);
+    expect(await renderPage(StoreOrdersPage as Page, { searchParams: { show: "all" } })).toContain("$2.30 sales tax");
+  });
+
+  it("leaves a tax only some items have off the shipping", async () => {
+    await shipping();
+    taxed("10", "ITEMSHIRT");
+    const o = await shipped();
+    expect(sentOrder()).not.toHaveProperty("taxes");
+    expect(stub.dueOn(o.ref)).toBe(2450);
+  });
+
+  it.each([["missing", []], ["different", [700]], ["there twice", [800, 800]]] as const)("closes a page whose shipping is %s, even when the tax added covers it, and gives the bag back with no address kept", async (_name, made) => {
+    await shipping();
+    taxed("60"); // $9.00 on the cap: more than the $8.00 of shipping, so the total alone would look paid
+    await add(a, "VARCAP", 1);
+    stub.shippingOverride = [...made];
+    expect(await ship(a, 800)).toEqual(NOT_NOW);
+    await refusedWhole();
+  });
+
+  it("closes a page whose shipping or items lack the tax asked for, and still says when a price changed", async () => {
+    await shipping();
+    taxed();
+    await add(a, "VARCAP", 1);
+    stub.dropShippingTax = true;
+    expect(await ship(a, 800)).toEqual(NOT_NOW);
+    await refusedWhole();
+    stub.dropShippingTax = false; stub.dropItemTax = true;
+    expect(await ship(a, 800)).toEqual(NOT_NOW);
+    await refusedWhole(2);
+    stub.dropItemTax = false; stub.priceDrift = 800; stub.shippingOverride = [];
+    expect(await ship(a, 800)).toMatchObject({ ok: false, errors: [expect.stringContaining("A price just changed in Square.")] });
+  });
+
+  it.each([["at all", () => { stub.failNext = 500; }], ["whole", () => { stub.failSecondPage = true; }]] as const)("isn't sold when the catalog can't be read %s", async (_name, breakIt) => {
+    await shipping();
+    taxed();
+    await add(a, "VARCAP", 1);
+    breakIt();
+    expect(await ship(a, 800)).toEqual(NOT_NOW);
+    expect(linkCalls()).toEqual([]);
+    await refusedWhole();
+  });
+
+  it("reads Paid and is in To ship once paid in full, never when short by the shipping, and leaves it when refunded", async () => {
+    await shipping();
+    const o = await shipped();
+    const toShip = async () => (await storeOrdersForStaff("ship")).map((x) => x.id);
+    const body = notice({ orderId: o.ref });
+    const first = stub.pay(o.ref, 1500);
+    await post(body, { "x-square-hmacsha256-signature": signSquare(body) });
+    expect(await stateOf(o.id)).toBe("waiting");
+    expect(await toShip()).toEqual([]);
+    const second = stub.pay(o.ref, 800);
+    // A forged notice changes nothing, though Square would now say paid.
+    expect((await post(body, { "x-square-hmacsha256-signature": signSquare(body, "another-key") })).status).toBe(404);
+    expect(await stateOf(o.id)).toBe("waiting");
+    await post(body, { "x-square-hmacsha256-signature": signSquare(body) });
+    expect(await row(o.id)).toMatchObject({ state: "paid", takenCents: 2300 });
+    expect(await toShip()).toEqual([o.id]);
+    stub.refund(first, 1500); stub.refund(second, 800);
+    await readBackOrders();
+    expect(await stateOf(o.id)).toBe("refunded");
+    expect(await toShip()).toEqual([]);
+  });
+
+  it("makes one order and one page for two presses at once", async () => {
+    await shipping();
+    await add(a, "VARCAP", 1);
+    const stamp = (await myBag(a.identity.familyId, await storeWhere())).stampToShip(800);
+    const r = await Promise.all([checkoutBag(who(a), stamp, TO), checkoutBag(who(a), stamp, TO)]);
+    expect(r.filter((x) => x.ok)).toHaveLength(1);
+    expect(await db.select().from(storeOrder)).toHaveLength(1);
+    expect(stub.links.size).toBe(1);
+  });
+
+  it("shows each family its own order and address alone", async () => {
+    await shipping();
+    const mine = await shipped(), theirs = await shipped(b, { ...TO, line1: "9 Other Road" });
+    expect(await myOrderAddress(a.identity.familyId, mine.id)).toEqual(TO);
+    expect(await myOrderAddress(a.identity.familyId, theirs.id)).toBeNull();
+    expect(await myOrder(a.identity.familyId, theirs.id)).toBeNull();
+  });
+
+  it("lets Square be disconnected while a paid order waits to be sent, and sees a refund once the same seller is connected again", async () => {
+    await shipping();
+    const o = await shipped();
+    const payment = stub.pay(o.ref, 2300);
+    await readBackOrders();
+    asStaff(admin);
+    const before = await conn();
+    expect((await disconnectSquareAction()).ok).toBe(true);
+    stub.refund(payment, 2300);
+    await db.update(storeOrder).set({ paidAt: new Date(Date.now() - 200 * 86_400_000) }).where(eq(storeOrder.id, o.id));
+    expect(await readBackOrders()).toEqual({ asked: 1, changed: 0, failed: 0 });
+    expect((await storeOrdersForStaff("ship")).map((x) => x.id)).toEqual([o.id]);
+    await db.update(squareConnection).set(before);
+    expect(await readBackOrders()).toEqual({ asked: 1, changed: 1, failed: 0 });
+    expect(await stateOf(o.id)).toBe("refunded");
+  });
+});
+
 describe("disconnect", () => {
   it("is refused while an order waits on Square, then clears the tokens and revokes them", async () => {
     await twoWaiting();
@@ -524,7 +765,7 @@ describe("disconnect", () => {
     await db.update(storeOrder).set({ state: "expired", closedAt: new Date() }).where(eq(storeOrder.payPlugin, "square"));
     expect((await disconnectSquareAction()).ok).toBe(true);
     expect(await conn()).toMatchObject({ tokenMode: null, merchantId: null, accessTokenCiphertext: null, refreshTokenCiphertext: null });
-    expect(stub.calls.find((c) => c.path === "/oauth2/revoke")!.headers.authorization).toBe("Client sq0csp-stub-secret-0123456789");
+    expect(stub.calls.find((c) => c.path === "/oauth2/revoke")!.headers.authorization).toBe("Client sandbox-sq0csb-stub-secret-0123456789");
     expect(await audits("store.disconnected")).toHaveLength(1);
   });
 });
@@ -548,7 +789,7 @@ describe("the screens, and Square off", () => {
     expect(html).toContain("doesn&#x27;t take US dollars");
     // Nothing secret reaches the page.
     expect(html).not.toContain("EAAAstub");
-    expect(html).not.toContain("sq0csp");
+    expect(html).not.toContain("sq0csb");
   });
 
   it("while the store isn't in Square: its page, callback and webhook aren't there, it has no Health line, and Square is asked nothing", async () => {
@@ -586,6 +827,6 @@ async function seedOwnApp(): Promise<void> {
   const way = new FormData(); way.append("mode", "own_app"); way.append("environment", "sandbox");
   await saveSquareWayAction(way);
   const keys = new FormData();
-  keys.append("applicationId", "sandbox-sq0idp-stubapplication01"); keys.append("applicationSecret", "sandbox-sq0csp-stubsecret0123456789"); keys.append("webhookKey", "stub-signature-key");
+  keys.append("applicationId", "sandbox-sq0idb-stubapplication01"); keys.append("applicationSecret", "sandbox-sq0csb-stubsecret0123456789"); keys.append("webhookKey", "stub-signature-key");
   await saveSquareAppAction(keys);
 }

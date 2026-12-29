@@ -848,11 +848,23 @@ export type BuyoutWrite =
 /**
  * A store order's invoice (the store spec, slice P3): one line per order line, each a QuickBooks product, how many, the
  * price of one in cents and the line's words (the item, the size, and for whom), and the ordering guardian's sign-in
- * address as the bill-to, kept with the queued create so every try sends the same one; and its void, after 7 days unpaid.
+ * address as the bill-to, kept with the queued create so every try sends the same one; and its void, after 7 days unpaid,
+ * or at once when it can't stand (`why`, left out for an order not paid in time). `discount`: what the order's code took
+ * off, in cents, with the code's word (issue #467), left out when it has none, as on every one queued before then. A
+ * shipped order's (slice H4 of the shipping spec) has shipping as its last line, and `shipTo`: whether its address goes,
+ * true or false, never the address, which is read from the order's own row as it is sent. An order to pick up has none.
  */
 export type StoreInvoiceWrite =
-  | { op: "store_invoice_create"; orderId: string; customerQboId: string; lines: { itemQboId: string; quantity: number; unitCents: number; description: string }[]; billEmail: string }
-  | { op: "store_invoice_void"; orderId: string; invoiceQboId: string; customerQboId: string };
+  | { op: "store_invoice_create"; orderId: string; customerQboId: string; lines: { itemQboId: string; quantity: number; unitCents: number; description: string }[]; discount?: { cents: number; description: string }; shipTo?: boolean; billEmail: string }
+  | { op: "store_invoice_void"; orderId: string; invoiceQboId: string; customerQboId: string; why?: "wrong_total" | "order_closed" };
+/**
+ * One family's or student's bill (docs/superpowers/specs/2026-12-21-bill-families-design.md, slice B2): one line of the
+ * product at the amount staff confirmed, the day it is due, the club's day it was asked for (the invoice's own date), and
+ * the bill-to address, all kept with the queued create so every try sends the same invoice. No address: none was on
+ * file, and the invoice has no Pay link. `billId` is `qbo_bill.id`, which the invoice carries in its private note.
+ * `onFamily`: a student ticked though the check showed staff an invoice on their family.
+ */
+export type BillWrite = { op: "bill_create"; billId: string; customerQboId: string; itemQboId: string; amountCents: number; dueOn: string; billedOn: string; onFamily?: true; billEmail?: string };
 /**
  * Everything the write queue holds: the staff roster writes, the buy-out invoice writes and the store invoice writes, as
  * they are sent, in QuickBooks ids. Who an item is for in the app is `write_queue.family_id` and `student_id`, never read from here.
@@ -890,7 +902,7 @@ export type StoreItemChange = { op: "store_item_update"; itemQboId: string; was:
  * spec. `active` is what is asked, `name` the item's as the press found it. `sentVersion` and `keptAt` are as a change's.
  */
 export type StoreItemActive = { op: "store_item_active"; itemQboId: string; active: boolean; name: string; sentVersion?: string; keptAt?: string };
-export type QueuedWrite = RosterWrite | BuyoutWrite | StoreInvoiceWrite | StoreItemWrite | StoreItemChange | StoreItemActive;
+export type QueuedWrite = RosterWrite | BuyoutWrite | StoreInvoiceWrite | StoreItemWrite | StoreItemChange | StoreItemActive | BillWrite;
 
 /**
  * Staff roster writes and buy-out invoice writes that QuickBooks didn't take at the time and may take later (v1 spec §4,
@@ -1183,7 +1195,7 @@ export const requirementAnswer = pgTable("requirement_answer", {
  * section 4; docs/agents/dues.md): what it was for is its lines (dues_payment_line). `family_id` is the session's, never
  * a value from a page. `plugin` is the service it was started on, `provider_ref` that service's own id for it once its page
  * is made, and `pay_url` the page (an open payment's way back to it). `total_cents`, what the parent was shown, is
- * the dues and the online fee (0 until the fee is built). Its state moves only forward: open, clearing (a bank payment on its way), then paid or closed
+ * the dues and the online fee (0 for none). Its state moves only forward: open, clearing (a bank payment on its way), then paid or closed
  * unpaid; a paid one may become refunded. `taken_cents` and `refunded_cents` are what the service said it took and gave
  * back when it was last read, never worked out here: an open one with `taken_cents` arrived short, and is never paid.
  * `settled_at` and `settled_by` say who last settled what needed a person on it, and when (src/lib/dues/settle.ts). Kept (KEPT_TABLES); no QuickBooks id is in it.
@@ -1250,6 +1262,33 @@ export const duesPaymentLine = pgTable("dues_payment_line", {
   check("dues_payment_line_one_subject", sql`num_nonnulls(${t.familyId}, ${t.studentId}) = 1`),
   check("dues_payment_line_cents", sql`${t.cents} > 0 and ${t.refundedCents} >= 0 and ${t.refundedCents} <= ${t.cents}`),
   check("dues_payment_line_kept", sql`${t.keptCents} >= 0 and ${t.keptCents} <= ${t.cents}`),
+]);
+
+/**
+ * The email that a dues payment is in (docs/agents/dues.md, "The email"): one row for each payment that was ever paid,
+ * written in the transaction that made it paid, to the guardian who started it. The worker sends it and reads the
+ * payment, what is still left and who may still be told right before (src/lib/dues/paid-mail.ts), so a row holds no
+ * address and no amount. `reason` is why the last try failed, a short sentence. Kept with the payment (KEPT_TABLES).
+ */
+export const duesPaymentMail = pgTable("dues_payment_mail", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  paymentId: uuid("payment_id").notNull().references(() => duesPayment.id, { onDelete: "restrict" }),
+  toParentId: uuid("to_parent_id").notNull().references(() => parent.id, { onDelete: "restrict" }),
+  status: text("status", { enum: ["queued", "sent", "failed"] }).notNull().default("queued"),
+  tries: integer("tries").notNull().default(0),
+  reason: text("reason"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  nextTryAt: timestamp("next_try_at", { withTimezone: true }),
+  /** When a send last failed for a reason that wasn't its address (src/lib/mail/queue.ts): it goes behind the others. */
+  lastTriedAt: timestamp("last_tried_at", { withTimezone: true }),
+  /** That failure hasn't counted a try: it does once an email of any queue goes after it. */
+  tryUncounted: boolean("try_uncounted").notNull().default(false),
+  createdAt: created(),
+}, (t) => [
+  uniqueIndex("dues_payment_mail_payment_uq").on(t.paymentId),
+  index("dues_payment_mail_queued_ix").on(t.createdAt).where(sql`status = 'queued'`),
+  check("dues_payment_mail_status", sql`${t.status} in ('queued', 'sent', 'failed') and (${t.sentAt} is not null) = (${t.status} = 'sent')`),
+  check("dues_payment_mail_reason_length", sql`${t.reason} is null or char_length(${t.reason}) <= 200`),
 ]);
 
 /**
@@ -1496,6 +1535,73 @@ export const buyout = pgTable("buyout", {
   check("buyout_amount", sql`${t.unitCents} > 0 and ${t.units} > 0 and ${t.amountCents} = ${t.unitCents} * ${t.units}`),
 ]);
 export type BuyoutState = (typeof buyout.$inferSelect)["state"];
+
+/**
+ * An invoice the portal makes for a payment, staff having confirmed its amount (docs/superpowers/specs/2026-12-21-bill-families-design.md,
+ * section 5; slice B2): one row a family, or a student for a payment asked of each student. The customer, the product,
+ * the invoice and the company are QuickBooks'; who it is for is the app's own. Whether it is paid isn't kept here: the
+ * invoice says so. At most one live bill a payment and family (`qbo_bill_family_live_uq`) or student
+ * (`qbo_bill_student_live_uq`), so two presses at once make one invoice. A bill ends `refused` (QuickBooks said no, it no
+ * longer fitted when its turn came, or staff gave it up: `last_code`), or `voided` (its invoice was voided in
+ * QuickBooks, or a change of company ended it, its invoice left in the old company's books). A row names its family and
+ * student and is never deleted; it keeps its payment from being removed.
+ */
+export const qboBill = pgTable("qbo_bill", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  requirementId: uuid("requirement_id").references(() => requirement.id, { onDelete: "restrict" }), // the payment; null for a bill to one family (slice B4)
+  familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  studentId: uuid("student_id").references(() => student.id, { onDelete: "restrict" }).$type<AppStudentId>(), // null for the family's own
+  customerQboId: text("customer_qbo_id").notNull(),
+  itemQboId: text("item_qbo_id").notNull(),
+  realmId: text("realm_id").notNull(),                 // the QuickBooks company the invoice is in
+  amountCents: integer("amount_cents").notNull(),
+  dueOn: date("due_on", { mode: "string" }).notNull(),
+  words: text("words"),                                // what it is for, in staff's words (slice B4); null for a payment's, whose title says so
+  state: text("state", { enum: ["being_made", "made", "being_voided", "voided", "refused", "stuck"] }).notNull(),
+  invoiceQboId: text("invoice_qbo_id"),
+  invoiceNumber: text("invoice_number"),               // QuickBooks' DocNumber, as it answered: shown as text only; null when it gave none
+  invoiceSyncToken: text("invoice_sync_token"),
+  askedBy: uuid("asked_by").notNull(),                 // staff_user.id
+  lastCode: text("last_code"),                         // the last short code from QuickBooks or the portal, never QuickBooks' words
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [
+  uniqueIndex("qbo_bill_family_live_uq").on(t.requirementId, t.familyId).where(sql`state not in ('voided', 'refused') and student_id is null`),
+  uniqueIndex("qbo_bill_student_live_uq").on(t.requirementId, t.studentId).where(sql`state not in ('voided', 'refused') and student_id is not null`),
+  index("qbo_bill_requirement_ix").on(t.requirementId),
+  index("qbo_bill_family_id_ix").on(t.familyId),
+  index("qbo_bill_student_id_ix").on(t.studentId),
+  index("qbo_bill_state_ix").on(t.state),
+  check("qbo_bill_amount", sql`${t.amountCents} > 0 and ${t.amountCents} <= 1000000`),
+  check("qbo_bill_made", sql`${t.state} not in ('made', 'being_voided') or ${t.invoiceQboId} is not null`),
+]);
+export type BillState = (typeof qboBill.$inferSelect)["state"];
+
+/**
+ * What QuickBooks held for one family or student when staff last checked who to bill: nothing for this payment, an
+ * invoice that counts (its number, what is left on it, and how many there are), or, for a student, one raised on the
+ * family's own customer instead, which staff look at themselves.
+ */
+export type BillFound = { as: "none" } | { as: "invoiced" | "on_family"; invoices: number; number: string | null; balanceCents: number };
+/**
+ * The last Check who to bill of one staff member for one payment (the billing spec, section 2): what they typed, and what
+ * QuickBooks held for everyone asked then. Kept here, never taken from the browser: Bill names it by its id, new at every
+ * check, and is refused once what it was made from has changed. Replaced by the next check; the daily clean-up deletes it.
+ */
+export const qboBillCheck = pgTable("qbo_bill_check", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  staffUserId: uuid("staff_user_id").notNull().references(() => staffUser.id, { onDelete: "cascade" }),
+  requirementId: uuid("requirement_id").notNull().references(() => requirement.id, { onDelete: "cascade" }),
+  realmId: text("realm_id").notNull(),
+  itemQboId: text("item_qbo_id").notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  dueOn: date("due_on", { mode: "string" }).notNull(),
+  countFrom: date("count_from", { mode: "string" }).notNull(),
+  paymentDueOn: date("payment_due_on", { mode: "string" }), // the payment's own due date then, which a change of refuses Bill
+  readAt: timestamp("read_at", { withTimezone: true }).notNull(), // when the read of QuickBooks began
+  found: jsonb("found").$type<Record<string, BillFound & { read: string[] }>>().notNull(), // by the app's own family or student id; `read`: the customers whose invoices were read for them
+  createdAt: created(),
+}, (t) => [uniqueIndex("qbo_bill_check_uq").on(t.staffUserId, t.requirementId), index("qbo_bill_check_requirement_ix").on(t.requirementId)]);
 
 /* ---- Forms: signed in the portal (docs/superpowers/specs/2026-12-21-signing-design.md) or in a signing service (its section 5; v1 spec §9) ---- */
 
@@ -2769,11 +2875,13 @@ export const storeBagCode = pgTable("store_bag_code", {
  * `ship_cents` is what shipping cost, on an order to ship; no code takes anything off it, and
  * null is an order to pick up. One to ship is never paid at the booster table nor picked up: staff mark it sent
  * (`sent_at`, `sent_by`, with the carrier and tracking number when there are any). Its address is store_order_address.
+ * `family_id` and `placed_by` are both null for one bought in the public shop, by someone with no sign-in: who that was
+ * is its store_buyer row, and no family is ever put on it.
  */
 export const storeOrder = pgTable("store_order", {
   id: uuid("id").primaryKey().defaultRandom(),
-  familyId: uuid("family_id").notNull().references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
-  placedBy: uuid("placed_by").notNull().references(() => parent.id, { onDelete: "restrict" }),
+  familyId: uuid("family_id").references(() => family.id, { onDelete: "restrict" }).$type<AppFamilyId>(),
+  placedBy: uuid("placed_by").references(() => parent.id, { onDelete: "restrict" }),
   source: text("source").notNull(),
   state: text("state", { enum: STORE_ORDER_STATES }).notNull(),
   totalCents: integer("total_cents").notNull(),
@@ -2804,6 +2912,7 @@ export const storeOrder = pgTable("store_order", {
   createdAt: created(),
   updatedAt: updated(),
 }, (t) => [
+  check("store_order_family_with_parent", sql`(${t.familyId} is null) = (${t.placedBy} is null)`),
   uniqueIndex("store_order_provider_ref_uq").on(t.payPlugin, t.providerRef).where(sql`provider_ref is not null`),
   check("store_order_ref_with_plugin", sql`${t.providerRef} is null or ${t.payPlugin} is not null`),
   check("store_order_table_no_plugin", sql`${t.state} <> 'table' or ${t.payPlugin} is null`),
@@ -2876,7 +2985,56 @@ export const storeOrderMail = pgTable("store_order_mail", {
   check("store_order_mail_reason_length", sql`${t.reason} is null or char_length(${t.reason}) <= 200`),
 ]);
 
-/** A line of an order: the size, for whom and the price, with the item's and size's words as they were when it was placed. */
+/**
+ * Who bought an order in the public shop (docs/superpowers/specs/2026-12-22-public-shop-design.md, sections 5 and 6): one
+ * row for each order with no family. The name, the email and the name of anyone else who may collect it are what the
+ * buyer typed, for that order alone: never looked up among the portal's people, never in the audit log, on a line of the
+ * order or told to the payment service. The daily clean-up removes them (`removed_at`) 12 months after the order was
+ * paid, or 7 days after it closed unpaid; the row and the order stay. `press_id` is the bag page's own random id of one
+ * press, so pressing twice makes one order. The email that it is paid is store_receipt_mail's.
+ */
+export const storeBuyer = pgTable("store_buyer", {
+  orderId: uuid("order_id").primaryKey().references(() => storeOrder.id, { onDelete: "restrict" }),
+  name: text("name"),
+  email: text("email"),
+  pickupName: text("pickup_name"),
+  pressId: uuid("press_id").notNull().unique("store_buyer_press_uq"),
+  removedAt: timestamp("removed_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [
+  check("store_buyer_removed", sql`(${t.removedAt} is null) = (${t.name} is not null) and (${t.removedAt} is null) = (${t.email} is not null) and (${t.removedAt} is null or ${t.pickupName} is null)`),
+  check("store_buyer_name_length", sql`char_length(${t.name}) between 1 and 100`),
+  check("store_buyer_email_length", sql`char_length(${t.email}) between 3 and 254`),
+  check("store_buyer_pickup_name_length", sql`char_length(${t.pickupName}) between 1 and 100`),
+]);
+
+/**
+ * The one receipt of a buyer's order in the public shop: a row from the transaction that marks it paid, sent by the
+ * worker (src/lib/store/receipt-mail.ts) on every mail queue's rule (src/lib/mail/queue.ts). It holds no address: the
+ * worker reads store_buyer's right before. Send the receipt again queues the same row once more. Deleted when the order
+ * is refunded before it goes, and when the buyer's details are removed, since `reason` may quote the address.
+ */
+export const storeReceiptMail = pgTable("store_receipt_mail", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: uuid("order_id").notNull().unique("store_receipt_mail_order_uq").references(() => storeOrder.id, { onDelete: "restrict" }),
+  status: text("status", { enum: ["queued", "sent", "failed"] }).notNull().default("queued"),
+  tries: integer("tries").notNull().default(0),
+  reason: text("reason"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  nextTryAt: timestamp("next_try_at", { withTimezone: true }),
+  lastTriedAt: timestamp("last_tried_at", { withTimezone: true }),
+  tryUncounted: boolean("try_uncounted").notNull().default(false),
+  /** When it was queued, the last time it was. */
+  createdAt: created(),
+}, (t) => [
+  check("store_receipt_mail_status", sql`${t.status} in ('queued', 'sent', 'failed') and (${t.sentAt} is not null) = (${t.status} = 'sent')`),
+  check("store_receipt_mail_reason_length", sql`${t.reason} is null or char_length(${t.reason}) <= 200`),
+]);
+
+/**
+ * A line of an order: the size, for whom and the price, with the item's and size's words as they were when it was placed.
+ * `for_name` is empty on a line bought in the public shop: who may collect it is store_buyer's, removed on its day.
+ */
 export const storeOrderLine = pgTable("store_order_line", {
   id: uuid("id").primaryKey().defaultRandom(),
   orderId: uuid("order_id").notNull().references(() => storeOrder.id, { onDelete: "restrict" }),
@@ -2901,6 +3059,8 @@ export const storeOrderLine = pgTable("store_order_line", {
  * The club's key is sealed under `stripe:key`, and the signing secret of the webhook endpoint the portal made on the
  * account under `stripe:webhook`; neither is ever shown, returned by a view, logged or audited. `state_hash` and
  * `refusal` were the relay connect's, no longer written: a connect clears them.
+ * `sales_tax` is the club's choice to have Stripe add sales tax to its orders (the store sales tax spec, slice T2). It
+ * belongs to the account: a connect and Disconnect both leave it off.
  * Not keyed by a QuickBooks id. Kept (KEPT_TABLES): it is the connection, cleared by Disconnect.
  */
 export const stripeConnection = pgTable("stripe_connection", {
@@ -2914,6 +3074,7 @@ export const stripeConnection = pgTable("stripe_connection", {
   webhookEndpointId: text("webhook_endpoint_id"),
   webhookSecretCiphertext: text("webhook_secret_ciphertext"),
   webhookSecretKeyId: text("webhook_secret_key_id"),
+  salesTax: boolean("sales_tax").notNull().default(false), // an Admin's choice: orders ask Stripe Tax for sales tax
   connectedAt: timestamp("connected_at", { withTimezone: true }),
   connectedBy: uuid("connected_by"),                 // staff_user.id
   stateHash: text("state_hash"),
@@ -2980,19 +3141,23 @@ export const squareConnection = pgTable("square_connection", {
 ]);
 
 /**
- * A Square payment link the portal made for one store order (slice P1): Square's order id (the order's `provider_ref`),
- * the link's id (to close it), the portal's order and the location and seller it was made at. A notice or a read-back
+ * A Square payment link the portal made, for one store order (slice P1) or one dues payment (the online dues spec's slice
+ * D3), never both: Square's order id (the `provider_ref` of either), the link's id (to close it), which of the portal's
+ * records it is for, and the location and seller it was made at. A notice or a read-back
  * is believed only for an order named here, at the seller and location it was made at.
  */
 export const squarePaymentLink = pgTable("square_payment_link", {
   squareOrderId: text("square_order_id").primaryKey(),
   paymentLinkId: text("payment_link_id").notNull(),
-  orderId: uuid("order_id").notNull().references(() => storeOrder.id, { onDelete: "restrict" }),
+  orderId: uuid("order_id").references(() => storeOrder.id, { onDelete: "restrict" }),
+  duesPaymentId: uuid("dues_payment_id").references(() => duesPayment.id, { onDelete: "restrict" }),
   merchantId: text("merchant_id").notNull(),
   locationId: text("location_id").notNull(),
   createdAt: created(),
 }, (t) => [
   uniqueIndex("square_payment_link_order_uq").on(t.orderId),
+  uniqueIndex("square_payment_link_dues_uq").on(t.duesPaymentId),
+  check("square_payment_link_one_use", sql`(${t.orderId} is null) <> (${t.duesPaymentId} is null)`),
 ]);
 
 /**
@@ -3018,7 +3183,8 @@ export type StoreInvoiceState = (typeof STORE_INVOICE_STATES)[number];
  * the order's. `order_id` is the order the core made from the session's family's bag, and `family_id` that order's
  * family, never a value from a page. What it bills is QuickBooks': the customer, the invoice, its version, its Pay
  * online link (`pay_url`, https only) and the company (`realm_id`). `flag` is for the treasurer: something was paid on
- * an invoice the portal would have voided, it is gone from the customer's invoices, or it landed on another customer.
+ * an invoice the portal would have voided, it is gone from the customer's invoices, it landed on another customer, or an
+ * invoice whose total isn't its order's was paid before it could be voided.
  * A change of company ends a live one (`ended`), its invoice left in the old company's books.
  */
 export const qboStoreInvoice = pgTable("qbo_store_invoice", {
@@ -3030,7 +3196,7 @@ export const qboStoreInvoice = pgTable("qbo_store_invoice", {
   invoiceQboId: text("invoice_qbo_id"),
   invoiceSyncToken: text("invoice_sync_token"),
   payUrl: text("pay_url"),
-  flag: text("flag", { enum: ["missing", "part_paid", "void_refused", "other_customer"] }),
+  flag: text("flag", { enum: ["missing", "part_paid", "void_refused", "other_customer", "wrong_total"] }),
   lastCode: text("last_code"),
   createdAt: created(),
   updatedAt: updated(),

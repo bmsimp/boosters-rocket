@@ -2,6 +2,7 @@ import { db } from "@/lib/db/client";
 import { qboConnection, type QboCallReason, type QboEnvironment, type QboMode, type QboWriteReason } from "@/lib/db/schema";
 import { secretBox, SecretBoxError } from "@/lib/crypto/secret-box";
 import { writeAudit } from "@/lib/audit/log";
+import { LEAST_PAID_CENTS } from "@/lib/store/rules";
 import { errorNeedsAdmin, failureWords, intuitTid, qboEndpoints, QboError, QBO_MINOR_VERSION } from "./endpoints";
 import { counted, readKind } from "./call-counts";
 import { oauthEndpoints } from "./discovery";
@@ -466,7 +467,8 @@ export const faultCodeOf = (e: QboError): string | null => /^fault_(\d{1,6})$/.e
  * `Fault.Error[0].code`, else `http_<status>`. A 5xx is not a refusal, whatever is in it. QuickBooks sends its system
  * errors as a 500 or a 503 with a Fault inside, and after one nobody can say the change wasn't made. So the status
  * comes first there, `http_<status>` or `http_<status>_fault_<code>`, and no caller reads that Fault code as "stale"
- * or "a value it won't take", or tells a parent that nothing was changed.
+ * or "a value it won't take", or tells a parent that nothing was changed. A 401 and a 429 are the connection's trouble,
+ * not the change's, and keep their status whatever Fault comes with them: the change waits, and isn't refused.
  */
 async function refusalCode(res: Response): Promise<string> {
   const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
@@ -474,6 +476,7 @@ async function refusalCode(res: Response): Promise<string> {
   const errors = fault?.Error ?? fault?.error;
   const first = (Array.isArray(errors) ? errors[0] : undefined) as { code?: unknown } | null | undefined;
   const code = typeof first?.code === "string" && /^\d{1,6}$/.test(first.code) ? first.code : null;
+  if (res.status === 401 || res.status === 429) return `http_${res.status}`;
   if (res.status >= 400 && res.status < 500) return code === null ? `http_${res.status}` : `fault_${code}`;
   return code === null ? `http_${res.status}` : `http_${res.status}_fault_${code}`;
 }
@@ -815,10 +818,19 @@ export type InvoiceCreate = {
 export type StoreInvoiceCreate = {
   customerQboId: string;
   lines: readonly { itemQboId: string; quantity: number; unitCents: number; description: string }[];
+  /** What the order's discount code took off, in cents, and the code's word (issue #467). Left out for an order with none. */
+  discount?: { cents: number; description: string };
   /** The portal's own order id (a uuid). */
   orderId: string;
   billEmail: string;
+  /** Where a shipped order goes, so QuickBooks can work out its sales tax by it; left out of an order to pick up. */
+  shipTo?: StoreShipTo;
 };
+/** A US address as a store invoice carries it (`ShipAddr`): never the name on the parcel. */
+export type StoreShipTo = { line1: string; line2?: string; city: string; state: string; zip: string };
+
+/** One bill's invoice as it is asked for (the billing spec, slice B2): what BillWrite in src/lib/db/schema.ts holds. */
+export type BillInvoiceCreate = { customerQboId: string; itemQboId: string; amountCents: number; dueOn: string; billedOn: string; billId: string; billEmail?: string };
 
 /** A count of cents as QuickBooks writes an amount: dollars, as a number with at most two decimals. The one place cents leave the portal. */
 const qboAmount = (cents: number): number => cents / 100;
@@ -872,14 +884,48 @@ export const INVOICE_WRITES = {
    * requests makes one with two lines (`store_invoice_create`, src/plugins/quickbooks/sandbox-check/run.ts), to confirm
    * that each line keeps its product, quantity, price and words, that `TotalAmt` is their sum before any sales tax
    * QuickBooks adds, and that `AllowOnlineCreditCardPayment` beside ACH is taken and gives the Pay online link.
+   * A shipped order's (the shipping spec, slice H4) has shipping as its last line and `ShipAddr`, read from Intuit's
+   * invoice reference on 2026-12-24 (state as two letters, country as "USA", as its samples write them) and not tried
+   * either. No line carries a tax code and no `ShipFromAddr` is sent.
+   *
+   * An order with a discount code carries one more line, last: an amount off the whole invoice (issue #467), NOT YET
+   * TRIED EITHER: the check makes one (`store_invoice_discount`). Intuit's pages (read 2026-12-24) show the line last
+   * and with a percentage alone, and a forum report has QuickBooks ignore the amount, so an order with a code never
+   * takes an invoice whose total isn't its own (src/plugins/quickbooks/store/writes.ts). No account is named, so
+   * QuickBooks uses the company's own, and nothing is said of `ApplyTaxAfterDiscount`, which leaves tax to QuickBooks.
    */
   storeCreate: (c: StoreInvoiceCreate) => ({
     CustomerRef: { value: c.customerQboId },
-    Line: c.lines.map((l) => ({ DetailType: "SalesItemLineDetail", Amount: qboAmount(l.quantity * l.unitCents), Description: l.description,
+    Line: [...c.lines.map((l) => ({ DetailType: "SalesItemLineDetail", Amount: qboAmount(l.quantity * l.unitCents), Description: l.description,
       SalesItemLineDetail: { ItemRef: { value: l.itemQboId }, Qty: l.quantity, UnitPrice: qboAmount(l.unitCents) } })),
+    ...(c.discount ? [{ DetailType: "DiscountLineDetail", Amount: qboAmount(c.discount.cents), Description: c.discount.description, DiscountLineDetail: { PercentBased: false } }] : [])],
     PrivateNote: `Boosters Rocket store order ${c.orderId}`,
     AllowOnlineACHPayment: true, AllowOnlineCreditCardPayment: true, EmailStatus: "NotSet",
     BillEmail: { Address: c.billEmail },
+    ShipAddr: c.shipTo === undefined ? undefined : { Line1: c.shipTo.line1, Line2: c.shipTo.line2, City: c.shipTo.city, CountrySubDivisionCode: c.shipTo.state, PostalCode: c.shipTo.zip, Country: "USA" },
+  }),
+  /**
+   * A bill's invoice (the billing spec, slice B2), NOT YET TRIED AGAINST A REAL QUICKBOOKS COMPANY. From Intuit's own
+   * pages, read on 2026-12-24 (developer.intuit.com, the Invoice reference and "Create basic invoices"); the check of the
+   * portal's requests makes one (`bill_invoice_create`) to confirm, with `minorversion` 75:
+   *   1. `DueDate` comes back as sent. The page says only what happens without one (the terms' days after the
+   *      transaction date), never that one sent is kept;
+   *   2. `TxnDate` comes back as sent, the club's day; without one QuickBooks uses its own server's;
+   *   3. `InvoiceLink` comes back: "generated only for invoices with online payment enabled and having a valid customer
+   *      email address". Both `AllowOnline...` flags are true when left out, where the company allows them, so a card
+   *      payment is refused by name: bank payment only, as a buy-out's;
+   *   4. `EmailStatus` stays NotSet and nothing is emailed. The page says invoices "are automatically sent to the
+   *      customer" for a US company that takes online payments and has turned on "Automatically send imported invoices"
+   *      (Account Settings, Sales): the portal can't see or stop that setting, so the runbook has a person look at it;
+   *   5. an inactive customer or product answers with a Fault, code "2500".
+   */
+  billCreate: (c: BillInvoiceCreate) => ({
+    CustomerRef: { value: c.customerQboId },
+    Line: [{ DetailType: "SalesItemLineDetail", Amount: qboAmount(c.amountCents), SalesItemLineDetail: { ItemRef: { value: c.itemQboId }, Qty: 1, UnitPrice: qboAmount(c.amountCents) } }],
+    TxnDate: c.billedOn, DueDate: c.dueOn,
+    PrivateNote: `Boosters Rocket bill ${c.billId}`,
+    AllowOnlineACHPayment: true, AllowOnlineCreditCardPayment: false, EmailStatus: "NotSet",
+    BillEmail: c.billEmail === undefined ? undefined : { Address: c.billEmail },
   }),
   void: (invoiceId: string, syncToken: string) => ({ Id: invoiceId, SyncToken: syncToken }),
   /** The query parameter that makes a POST of `void`'s body a void (`operation=void`). */
@@ -888,6 +934,8 @@ export const INVOICE_WRITES = {
   notePrefix: "Booster Rocket buy-out ",
   /** What a store order's private note starts with; the order's id follows it. */
   storeNotePrefix: "Boosters Rocket store order ",
+  /** What a bill's private note starts with; the bill's id follows it. */
+  billNotePrefix: "Boosters Rocket bill ",
   faults: { stale: "5010" },
 } as const;
 
@@ -948,14 +996,33 @@ export async function qboCreateInvoice(c: InvoiceCreate, o: QboRosterWriteOption
   return sendInvoiceWrite(INVOICE_WRITES.create(c), false, o);
 }
 
-/** The most lines one store invoice carries: a bag holds no more (MAX_BAG_LINES, src/lib/store/rules.ts). */
-const STORE_LINES_MAX = 30;
+/** An address QuickBooks can take as an invoice's bill-to: one address, of 100 characters at most. */
+export const isBillEmail = (v: unknown): v is string => typeof v === "string" && v.length <= 100 && /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(v);
+/** The most one bill may ask for: $10,000.00, so a slip of the finger is caught (the billing spec, section 6). */
+export const BILL_MAX_CENTS = 1_000_000;
+/** Makes one bill's invoice (the billing spec, slice B2): one line of the product, due on the day staff chose, carrying the bill's id in its private note. */
+export async function qboCreateBillInvoice(c: BillInvoiceCreate, o: QboRosterWriteOptions): Promise<Record<string, unknown>> {
+  if (!isQboId(c.customerQboId) || !isQboId(c.itemQboId) || !isUuidText(c.billId)) throw badInvoiceId();
+  if (!Number.isSafeInteger(c.amountCents) || c.amountCents < 1 || c.amountCents > BILL_MAX_CENTS) throw new QboError("That amount can't be sent.", "bad_amount");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(c.dueOn) || !/^\d{4}-\d{2}-\d{2}$/.test(c.billedOn)) throw new QboError("That date can't be sent.", "bad_date");
+  if (c.billEmail !== undefined && !isBillEmail(c.billEmail)) throw new QboError("That email address can't be sent.", "bad_email");
+  return sendInvoiceWrite(INVOICE_WRITES.billCreate(c), false, o);
+}
+
+/** The most lines one store invoice carries: a full bag's (MAX_BAG_LINES, src/lib/store/rules.ts) and shipping. */
+const STORE_LINES_MAX = 31;
+/** The fields an address may be sent with, as the order's own row holds them (`store_order_address`). */
+const shipToHolds = (a: StoreShipTo) => [a.line1, a.city].every((v) => typeof v === "string" && v.length >= 1 && v.length <= 100)
+  && (a.line2 === undefined || (a.line2.length >= 1 && a.line2.length <= 100)) && /^[A-Z]{2}$/.test(a.state) && /^\d{5}(-\d{4})?$/.test(a.zip);
 /** Makes one store order's invoice: a line per order line, for the family's customer, carrying the order's id in its private note. */
 export async function qboCreateStoreInvoice(c: StoreInvoiceCreate, o: QboRosterWriteOptions): Promise<Record<string, unknown>> {
   if (!isQboId(c.customerQboId) || !isUuidText(c.orderId) || c.lines.length < 1 || c.lines.length > STORE_LINES_MAX || !c.lines.every((l) => isQboId(l.itemQboId))) throw badInvoiceId();
   if (!c.lines.every((l) => Number.isSafeInteger(l.quantity) && l.quantity >= 1 && l.quantity <= 20 && Number.isSafeInteger(l.unitCents) && l.unitCents >= 0 && l.unitCents <= 10_000_000
     && typeof l.description === "string" && l.description.length >= 1 && l.description.length <= 400)) throw new QboError("That amount can't be sent.", "bad_amount");
+  if (c.discount !== undefined && !(Number.isSafeInteger(c.discount.cents) && c.discount.cents > 0 && c.lines.reduce((n, l) => n + l.quantity * l.unitCents, 0) - c.discount.cents >= LEAST_PAID_CENTS
+    && typeof c.discount.description === "string" && c.discount.description.length >= 1 && c.discount.description.length <= 400)) throw new QboError("That amount can't be sent.", "bad_amount");
   if (typeof c.billEmail !== "string" || c.billEmail.length > 100 || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(c.billEmail)) throw new QboError("That email address can't be sent.", "bad_email");
+  if (c.shipTo !== undefined && !shipToHolds(c.shipTo)) throw new QboError("That address can't be sent.", "bad_address");
   return sendInvoiceWrite(INVOICE_WRITES.storeCreate(c), false, o);
 }
 

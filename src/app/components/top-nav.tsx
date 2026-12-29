@@ -40,8 +40,9 @@ export function AccountLink({ href, initials, label }: { href: string; initials:
 
 /** The address that marks an entry current: its section's where it has one (Settings, for every page under it), else its own. */
 const currentKey = (l: MenuLink): string => l.section ?? l.href;
-/** What marks each entry current: its section where it has one (Settings), else its address. */
-const hrefsOf = (menu: MenuEntry[]) => menu.flatMap((m) => (m.kind === "link" ? [currentKey(m)] : m.links.map(currentKey)));
+/** What marks an entry current: that address, and the other one whose pages belong to it, where it has one. */
+const currentKeys = (l: MenuLink): string[] => (l.also ? [currentKey(l), l.also] : [currentKey(l)]);
+const hrefsOf = (menu: MenuEntry[]) => menu.flatMap((m) => (m.kind === "link" ? currentKeys(m) : m.links.flatMap(currentKeys)));
 
 /** Each page's icon in the rail, by address: line icons in the tab bar's style. A page with none is drawn without one. */
 const RAIL_ICONS: Record<string, ReactNode> = {
@@ -74,7 +75,7 @@ const RAIL_ICONS: Record<string, ReactNode> = {
 
 function RailLink({ link, current, icon }: { link: MenuLink; current: string | null; icon?: ReactNode }) {
   return (
-    <Link href={link.href} aria-current={currentKey(link) === current ? "page" : undefined}>
+    <Link href={link.href} aria-current={current !== null && currentKeys(link).includes(current) ? "page" : undefined}>
       {icon && <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{icon}</svg>}
       {link.label}
     </Link>
@@ -123,8 +124,8 @@ type Destination = { key: string; label: string; href: string; icon: ReactNode; 
 /** The compact rail's destinations for one menu: one for each entry, a group's leading to its first page. */
 export function compactDestinations(menu: MenuEntry[]): Destination[] {
   return menu.map((m): Destination => m.kind === "link"
-    ? { key: m.label, label: m.label, href: m.href, icon: RAIL_ICONS[m.label === "Settings" ? "settings" : m.href], owns: [currentKey(m)] }
-    : { key: m.label, label: m.label, href: m.links[0]!.href, icon: RAIL_ICONS[GROUP_ICONS[m.label] ?? ""], owns: m.links.map(currentKey) });
+    ? { key: m.label, label: m.label, href: m.href, icon: RAIL_ICONS[m.label === "Settings" ? "settings" : m.href], owns: currentKeys(m) }
+    : { key: m.label, label: m.label, href: m.links[0]!.href, icon: RAIL_ICONS[GROUP_ICONS[m.label] ?? ""], owns: m.links.flatMap(currentKeys) });
 }
 
 /**

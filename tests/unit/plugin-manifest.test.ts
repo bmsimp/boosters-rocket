@@ -26,7 +26,7 @@ const CORE_TABLES = [
   "setting", "club_logo", "auth_provider", "provider_certificate", "staff_user", "staff_auth_user", "staff_auth_session", "staff_auth_account", "staff_auth_verification", "staff_auth_passkey", "staff_signin_token", "staff_authenticator", "staff_backup_code", "role", "role_rule", "role_assignment", "audit_log", "job_run", "rate_limit_event",
   "parent", "family", "student", "guardian", "guardian_request", "registration", "registration_ask", "registration_student", "signin_code", "parent_signin_token", "parent_device", "parent_authenticator", "parent_backup_code", "parent_email_change",
   "parent_auth_user", "parent_auth_session", "parent_auth_account", "parent_auth_verification", "parent_auth_passkey", "parent_connected_account",
-  "season", "season_step", "requirement", "requirement_cover", "requirement_cover_group", "requirement_progress", "requirement_answer", "requirement_reminder", "dues_payment", "dues_payment_line",
+  "season", "season_step", "requirement", "requirement_cover", "requirement_cover_group", "requirement_progress", "requirement_answer", "requirement_reminder", "dues_payment", "dues_payment_line", "dues_payment_mail",
   "volunteer_event", "volunteer_shift", "volunteer_shift_requirement", "volunteer_signup", "volunteer_waitlist", "volunteer_credit", "volunteer_reminder",
   "form_version", "form_signature", "signature_request", "signature_consent", "signed_form_evidence", "signed_form_file", "signed_form_copy", "form_reminder_claim", "form_reminder_round", "form_withdrawal",
   "message", "message_group", "message_version", "message_file", "message_version_file", "message_read", "message_mail", "message_scheduled", "message_scheduled_group", "club_file", "club_file_group",
@@ -40,7 +40,7 @@ const CORE_TABLES = [
   // QuickBooks' until it moved into the core, under the name it had, so no club registers again.
   "qbo_relay",
   // The club store's own tables, whichever store the club chose (docs/superpowers/specs/2026-11-29-store-plugin-design.md).
-  "store_item", "store_option", "store_photo", "store_bag_line", "store_bag_code", "store_code", "store_code_item", "store_order", "store_order_line", "store_order_address", "store_order_mail",
+  "store_item", "store_option", "store_photo", "store_bag_line", "store_bag_code", "store_code", "store_code_item", "store_order", "store_order_line", "store_order_address", "store_buyer", "store_receipt_mail", "store_order_mail",
 ];
 
 const tables: PgTable[] = (Object.values(schema) as unknown[]).filter((t): t is PgTable => is(t, PgTable));

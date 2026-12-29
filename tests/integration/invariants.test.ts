@@ -40,6 +40,8 @@ const otherModules = modules.filter((f) => !staffModules.includes(f) && !parentM
 const BEFORE_SIGN_IN_FILE = "src/app/sign-in/password-actions.ts";
 /** The staff door's one such file: the passkey a staff set-up link adds (issue #312). */
 const STAFF_BEFORE_SIGN_IN_FILE = "src/app/staff/sign-in/actions.ts";
+/** The public shop's, for anyone with no sign-in (docs/superpowers/specs/2026-12-22-public-shop-design.md, section 4: a named decision). */
+const SHOP_FILE = "src/app/shop/actions.ts";
 /** The one file whose actions an enrolling session takes (Strict's /one-more-step, the sign-in release's slice SI-10a). */
 const ENROLMENT_FILE = "src/app/one-more-step/actions.ts";
 
@@ -107,9 +109,9 @@ describe("every server action is guarded (spec §7, §12)", () => {
       const g = guardOf(value);
       expect(g, `${file} → ${name} is guarded by neither staffAction nor parentAction`).toBeDefined();
       if (g?.door === "staff") expect(g.permission, `${file} → ${name} declares no permission`).toBeTruthy();
-      // An action with no session at all (beforeSignInAction, src/lib/guards.ts) is allowed in these two files, one a door:
-      // its guard is the link it is given. A new one is a decision, with the checklist in AGENTS.md ("Page or action before sign-in").
-      if (g?.door === "before-sign-in") expect(file, `${file} → ${name} uses beforeSignInAction outside ${BEFORE_SIGN_IN_FILE} and ${STAFF_BEFORE_SIGN_IN_FILE}`).toMatch(/^src\/app\/(sign-in\/password-actions|staff\/sign-in\/actions)\.ts$/);
+      // An action with no session at all (beforeSignInAction, src/lib/guards.ts) is allowed in these three files, one a door and
+      // the public shop's: its guard is the link it is given, or the shop's limits. A new one is a decision, with the checklist in AGENTS.md ("Page or action before sign-in").
+      if (g?.door === "before-sign-in") expect(file, `${file} → ${name} uses beforeSignInAction outside ${BEFORE_SIGN_IN_FILE}, ${STAFF_BEFORE_SIGN_IN_FILE} and ${SHOP_FILE}`).toMatch(/^src\/app\/(sign-in\/password-actions|staff\/sign-in\/actions|shop\/actions)\.ts$/);
       // An enrolling session's action (enrolmentAction, src/lib/guards.ts) is allowed in this one file: it reaches only
       // the setting up of a first second factor. A new one is a decision.
       if (g?.door === "enrolment") expect(file, `${file} → ${name} uses enrolmentAction outside ${ENROLMENT_FILE}`).toBe(ENROLMENT_FILE);
@@ -136,5 +138,8 @@ describe("every server action is guarded (spec §7, §12)", () => {
     for (const [, value] of exported) expect(guardOf(value)?.door).toBe("before-sign-in");
     const staff = await exportedFunctions(STAFF_BEFORE_SIGN_IN_FILE);
     expect(staff.map(([name, value]) => [name, guardOf(value)?.door])).toEqual(["addStaffPasskeyAction", "chooseStaffPasswordAction", "finishStaffPasswordAction", "askStaffResetAction", "resetStaffPasswordAction"].map((name) => [name, "before-sign-in"]));
+    // The public shop (docs/superpowers/specs/2026-12-22-public-shop-design.md): price the bag, check it out, and Check again.
+    const shop = await exportedFunctions(SHOP_FILE);
+    expect(shop.map(([name, value]) => [name, guardOf(value)?.door]).sort()).toEqual(["checkShopOrderAction", "checkoutShopAction", "priceShopBagAction"].map((name) => [name, "before-sign-in"]));
   });
 });

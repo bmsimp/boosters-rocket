@@ -9,7 +9,7 @@ import { MIN_TARGET, focusStop, layoutProblems } from "./a11y-checks";
 import { mintZeldaLink, NO_SUCH_LINK, removeZeldaLinks, resetPasskeyOffer, takeZeldaPassword, type LinkPurpose } from "./signin-links";
 import { E2E_SIGNIN } from "./signin-seed";
 import { clearRegistrations, mintAskLink, registrationOn } from "./registration-seed";
-import { openShop } from "./shop-seed";
+import { E2E_SHOP_ORDERS, openShop, SHOP_BAG, shopOrderAddress } from "./shop-seed";
 import { openOutsideCalendars } from "./outside-calendars-seed";
 import { googleOnForParents, microsoftOnToo } from "./accounts-seed";
 import { E2E_STORE } from "./store-seed";
@@ -75,6 +75,8 @@ const summary = (text: string | undefined) => (text ?? "").replace(/\s+/g, " ").
  */
 type Target = { label: string; address: string; signedIn: boolean; deviceStore?: Record<string, string>; status?: number; link?: LinkPurpose | "email" | "stop-emails" | "register" | "register-continue"; app?: AppState;
   offer?: true; enrol?: EnrolState; notify?: "turn-on" | "steps"; shop?: true; accounts?: true;
+  /** What this tab alone keeps (sessionStorage), and words the page draws once it has read it. */
+  tabStore?: Record<string, string>; says?: string;
   /** Added to the address after a link's token. */
   query?: string;
   /** With outside calendars on and one shown (tests/e2e/outside-calendars-seed.ts), for the opening alone. */
@@ -151,6 +153,12 @@ const BEFORE_SIGN_IN: Target[] = [
   { label: "/shop/[itemId]", address: `/shop/${E2E_STORE.shirt}`, signedIn: false, shop: true },
   { label: "/shop/[itemId], not sold there", address: `/shop/${E2E_STORE.hidden}`, signedIn: false, shop: true, status: 404 },
   { label: "/shop, closed", address: "/shop", signedIn: false },
+  // Slice S2: the bag, empty and with two lines, and an order in each state a buyer comes back to, with a link nobody signed.
+  { label: "/shop/bag", address: "/shop/bag", signedIn: false, shop: true, says: "In your bag", tabStore: { "shop-bag": SHOP_BAG } },
+  { label: "/shop/bag, empty", address: "/shop/bag", signedIn: false, shop: true, says: "Your bag is empty." },
+  { label: "/shop/bag, closed", address: "/shop/bag", signedIn: false },
+  ...Object.entries(E2E_SHOP_ORDERS).map(([state, id]): Target => ({ label: `/shop/order/[link], ${state}`, address: shopOrderAddress(id), signedIn: false, shop: true })),
+  { label: "/shop/order/[link], a link that opens nothing", address: "/shop/order/no-such-link", signedIn: false, shop: true, status: 404 },
   { label: "/offline.html", address: "/offline.html", signedIn: false },
   // An address with no page: a signed-in parent keeps the frame around it (src/app/not-found.tsx), anyone else gets it plain.
   { label: "not found, signed in", address: "/no-such-page", signedIn: true, status: 404 },
@@ -315,6 +323,7 @@ async function open(browser: Browser, target: Target, width: number): Promise<{ 
       }
     }, target.deviceStore);
   }
+  if (target.tabStore) await context.addInitScript((store) => { for (const [k, v] of Object.entries(store)) window.sessionStorage.setItem(k, v); }, target.tabStore);
   const closeShop = target.shop ? await openShop(sql) : null;
   const closeOutside = target.outside ? await openOutsideCalendars(sql) : null;
   const google = target.accounts ? await googleOnForParents(sql) : null, microsoft = google ? await microsoftOnToo(sql) : null;
@@ -331,6 +340,7 @@ async function open(browser: Browser, target: Target, width: number): Promise<{ 
   expect(res?.status(), `${target.label} answered ${res?.status()} at ${address}: it can't be checked with the seeded data. `
     + `A dynamic parent page needs its ids in PARAMS (tests/e2e/parent-params.ts).`).toBe(target.status ?? 200);
   if (target.app) await prepareApp(page, target.app);
+  if (target.says) await expect(page.getByText(target.says, { exact: true }).first()).toBeVisible();
   // The box is drawn once the page has read the browser (WebAuthn, the address, a phone or a computer).
   if (target.offer) await expect(page.locator('[data-passkey-offer="shown"]')).toBeVisible();
   if (target.notify) await expect(page.getByRole("region", { name: "Want notifications on this device?" })).toBeVisible();

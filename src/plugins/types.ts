@@ -12,6 +12,7 @@ import type { AppFamilyId, AppStudentId } from "@/lib/families/ids";
 import type { ReactNode } from "react";
 import type { Viewing } from "@/lib/seasons/kinds";
 import type { Requirement, RequirementFields, Standing, SubjectId, SubjectsAsked } from "@/lib/seasons/progress";
+import type { ShippingProduct } from "@/lib/store/shipping-rules";
 
 /** The setting that says which installed plugins are on: a list of their keys (read through ./index.ts). */
 export const PLUGINS_ON_KEY = "plugins.on";
@@ -261,7 +262,9 @@ export type SettingsStatus = { status: { tone: "done" | "due" | "neutral"; words
  * requirement's id and who it is asked of, its unit, the tag of the books' company the page was drawn with, and whether
  * the person may change the season.
  */
-export type RequirementBoxAsk = { requirementId: string; appliesTo: "family" | "student"; unit: "shifts" | "hours" | null; rosterTag: string; canChange: boolean };
+export type RequirementBoxAsk = { requirementId: string; appliesTo: "family" | "student"; unit: "shifts" | "hours" | null; rosterTag: string; canChange: boolean;
+  /** Whether the person may bill families in the books (Finance.Invoices.ReadWrite). */
+  mayBill: boolean };
 
 /**
  * A date a plugin puts on a family's calendar (slot `calendar.items`, the calendar spec's slice C6): a day, words and
@@ -327,23 +330,46 @@ export type StoreCatalogItem = {
  * One order, as the core hands it to the store's plugin to be paid (slot `store.checkout`): the portal's reference (an
  * opaque id), its lines (each with the source's id of its size, or null for the portal's own store, its words, quantity
  * and price) and the total, and where the payment page sends the family back. `forName` is a student's first name, or
- * "The family". Never a family id, a name of the family or an email: the family types its own on the payment page.
+ * "The family"; null for a buyer in the public shop, of whom the plugin is told nothing, so it writes no note. Never a family id, a name of the family or an email: the family types its own on the payment page.
  */
 export type StoreCheckoutOrder = {
   reference: string;
-  lines: readonly { optionSourceId: string | null; itemName: string; optionName: string; quantity: number; priceCents: number; forName: string }[];
+  lines: readonly { optionSourceId: string | null; itemName: string; optionName: string; quantity: number; priceCents: number; forName: string | null }[];
   totalCents: number;
+  /** What a discount code takes off its lines, already off `totalCents`; null for none. Only a plugin that `takesCodes` is given one. */
+  discount: StoreCheckoutDiscount | null;
   /** What shipping it costs, in `totalCents` with the lines; null for an order to pick up. Only a plugin that `ships` is given one. */
   shipCents: number | null;
+  /**
+   * Where the parcel goes, for an order to ship whose sales tax the plugin works out by it (`taxesByAddress`); null for
+   * every other. For the tax alone: never kept by the plugin, logged, or put in an error.
+   */
+  shipTo: { name: string; line1: string; line2: string; city: string; state: string; zip: string } | null;
   returnUrl: string;
+  /**
+   * How long the payment page may be paid on, in milliseconds, for a buyer in the public shop, whose order holds its
+   * stock for minutes; null for the plugin's own day. A plugin whose service can't end a page by itself passes it over:
+   * the core closes the order through `store.orders`' `cancel`.
+   */
+  holdMs: number | null;
 };
+
+/**
+ * What a discount code takes off an order, as its plugin is told: the code's word, to name it by on the payment page, the
+ * cents in all, and how they split over the lines it is for (splitDiscount(), src/lib/store/rules.ts), which add up to
+ * them: `line` is the line's place in the order's `lines`, `itemSourceId` its item's id at the source, and `cents` may be
+ * 0. Never the code's id, its rules or its uses.
+ */
+export type StoreCheckoutDiscount = { words: string; cents: number; on: readonly { line: number; itemSourceId: string | null; cents: number }[] };
 
 /**
  * What the store's plugin answers a checkout with: its payment page and its own id for the order, or why not, in words.
  * `url` null: the page is still being made (QuickBooks' invoice, made through its write queue), so the family goes to
- * the order's own page, which shows the page once the plugin has it.
+ * the order's own page, which shows the page once the plugin has it. `because`: a fixed word for the audit log, when
+ * the club must change something at the source; for a code, the family is then told the core's own words for it,
+ * not `words` (CODE_CANT_BE_USED, src/lib/store/code-words.ts).
  */
-export type StoreCheckoutAnswer = { ok: true; url: string | null; providerRef: string } | { ok: false; words: string };
+export type StoreCheckoutAnswer = { ok: true; url: string | null; providerRef: string } | { ok: false; words: string; because?: "key_cannot_make_discounts" | "key_cannot_make_customers" };
 
 /** How often a catalog is read by the worker, for a source whose reads are metered. Each is the least time between tries. */
 export type StorePace = {
@@ -605,6 +631,12 @@ export type Slots = {
     volunteer(ask: RequirementBoxAsk): Promise<ReactNode>;
   };
   /**
+   * What waiving a payment leaves behind in the books (the billing spec, section 7), for staff: one plain sentence for
+   * each family or student it is so for, by the app's own id, said in the waiver's Drawer before the press. For the
+   * progress page alone, which shows it to staff who may see amounts owed.
+   */
+  "seasons.waiveNotes": (requirementId: string) => Promise<ReadonlyMap<string, string>>;
+  /**
    * Volunteering's counts (slice P5): what an outside source says of volunteer requirements, keyed by `key`. Read from
    * every installed plugin that fills it, on or not (section 5: a paid buy-out is a settled fact in the plugin's own
    * table, still counted while it is off); `on` says whether this plugin is on, and while it isn't it answers only what
@@ -703,6 +735,12 @@ export type Slots = {
     /** For a source that takes an order's pieces out of its count before the portal lets go of them (QuickBooks): how its counts and the portal's holds fit together. Left out: `stock` as given. */
     counts?: StoreCounts;
     /**
+     * Set when a size's `stock` is the source's own count, which moves only with an order the source hears of (Square).
+     * It never hears of an order a discount code left nothing to pay on, so such an order of a counted size is refused.
+     * Left out: the count is the portal's to move (Stripe keeps none).
+     */
+    keepsCount?: true;
+    /**
      * The items the store took from the source one at a time since `at` (Change in QuickBooks), as the source answered:
      * their words and price stand over those of a read asked for before then, which may be the old ones, and one with a
      * price isn't gone for being missing from that read. One retired there since stays gone, whatever that read says.
@@ -786,13 +824,38 @@ export type Slots = {
      */
     mayAddTax?(): Promise<boolean>;
     /**
+     * Whether it works out an order's sales tax by the address it is handed (Stripe, only while the club's Stripe Tax is
+     * on). True: `begin()` is given a shipped order's address (`shipTo`), and must see that the tax goes by it or refuse.
+     * Left out or false: it is never told an address. Asks the source nothing.
+     */
+    taxesByAddress?(): Promise<boolean>;
+    /**
+     * Whether it can charge an order that a discount code makes cheaper (docs/superpowers/specs/2026-12-22-store-discount-codes-design.md,
+     * section 6). Left out: it can't, so a store paid through it takes no codes. One that says so takes `discount` off what
+     * it makes, checks there that what came off is the order's, and never lets the order be paid for another total than its own.
+     */
+    takesCodes?: true;
+    /**
+     * With `takesCodes`: whether it takes them now, where the source may say no (QuickBooks, whose company may not
+     * allow discounts). `unknown`: the source hasn't been asked. Only `yes` lets a family use one. Left out: always
+     * `yes`. Asks the source nothing: a parent's page calls it.
+     */
+    codesNow?(tx?: Tx): Promise<"yes" | "off" | "unknown">;
+    /**
      * Whether it can charge an order's shipping (docs/superpowers/specs/2026-12-22-store-shipping-design.md, section 6).
-     * Left out: it can't, so a club paid through it is offered no shipping. No installed plugin says so yet: Square and
-     * Stripe do in slice H3, QuickBooks in H4. One that says so checks, in `begin()`, that the shipping on what the source
+     * Left out: it can't, so a club paid through it is offered no shipping. Square, Stripe and QuickBooks say so. One that
+     * says so checks, in `begin()`, that the shipping on what the source
      * made is the portal's, and closes the page when it isn't: added sales tax can hide a missing amount from the check of
      * what was paid.
      */
     ships?: true;
+    /**
+     * Whether it can charge for shipping just now, for one that `ships` but needs something chosen first (QuickBooks: the
+     * product shipping is billed as, still in its list). Left out: always. Asks the source nothing: a parent's page calls it.
+     */
+    shipsNow?(tx?: Tx): Promise<boolean>;
+    /** One sentence or two an Admin should know before shipping through it, drawn on Store settings' Shipping card. Left out: none. */
+    shipsNote?: string;
   };
   /**
    * Where orders stand at the source (the store spec, section 4), by its own ids: each id it knows, with its state.
@@ -804,6 +867,17 @@ export type Slots = {
     cancel(providerRef: string): Promise<boolean>;
     /** How long an order waits for payment before the core asks `cancel` (QuickBooks' invoice: 7 days). Left out: a day. */
     waitingMs?: number;
+    /**
+     * Tidies away what `begin` made at the source for one order's discount, by the order's reference (Stripe's coupon).
+     * Asked once, after an order with a code is saved as paid, expired or cancelled. It may fail, and changes nothing here.
+     */
+    discountOver?(reference: string): Promise<void>;
+    /**
+     * Whether what this waiting order would be paid on came out wrong, so its family must not pay it (QuickBooks: an
+     * order's invoice being voided, or the treasurer's). Given the order's own id, one of the session family's; it asks the
+     * source nothing: the order's page calls it, and says so in place of its Pay button. Left out: never.
+     */
+    wrong?(orderId: string): Promise<boolean>;
   };
   /**
    * Waiting orders that can never close by themselves, for Store orders (QuickBooks: nothing there is left to pay or
@@ -823,6 +897,23 @@ export type Slots = {
     choices(): Promise<StoreItemProduct[]>;
     chosen(itemIds: readonly string[], tx?: Tx): Promise<Map<string, StoreItemProduct>>;
     save(tx: Tx, itemId: string, value: string | null): Promise<{ ok: true; before: string | null; after: string | null } | { ok: false; error: string }>;
+  };
+  /**
+   * The product of the books shipping is billed as (the shipping spec, slice H4: QuickBooks'), drawn as one more field of
+   * Store settings' Shipping card while the accounting plugin that fills it pays for the store, and needed before Ship
+   * orders is turned on. The core keeps the choice in `store.shipping`. `choices` offers only what an invoice line may be;
+   * `chosen` names the one kept, `active` false once it can't be billed any more, null for one of another company's;
+   * `check` looks a choice from the page up again and answers it as the core keeps it, or a refusal in words. `empty` is
+   * said when there is nothing to choose. `note`: what staff should know of where a shipping address goes, or null.
+   */
+  "store.shippingProduct": {
+    label: string;
+    hint: string;
+    empty: string;
+    choices(): Promise<StoreItemProduct[]>;
+    chosen(product: ShippingProduct, tx?: Tx): Promise<StoreItemProduct | null>;
+    check(value: string, tx: Tx): Promise<{ ok: true; product: ShippingProduct; name: string } | { ok: false; error: string }>;
+    note(): Promise<string | null>;
   };
   /**
    * The source's notice that orders changed (the store spec, section 5), served by the core's one route,
@@ -847,11 +938,13 @@ export type Slots = {
   "dues.payments": { states(refs: readonly string[]): Promise<Map<string, DuesPaymentStanding>>; cancel(ref: string): Promise<boolean> };
   /**
    * Connecting the source (the store spec, section 3): whether it is connected, with the account's name as the source
-   * gives it (text only), and the step drawn on Store settings under the choice (Connect, or the connection with
-   * Disconnect). A server component, given only whether the person may change it.
+   * gives it (text only), and the step drawn under the choice on Store settings, and on Integrations when families pay
+   * their dues on it (Connect, or the connection with Disconnect). A server component, given only whether the person may
+   * change it. `status` is asked for a parent's page too (`duesTakenOn()`), and inside a start's transaction, so it reads
+   * only the portal's own tables, on `tx` when it is given one.
    */
   "store.connect": {
-    status(): Promise<{ connected: boolean; account: string | null }>;
+    status(tx?: Tx): Promise<{ connected: boolean; account: string | null }>;
     step(o: { canChange: boolean }): Promise<ReactNode>;
   };
   /** The signing service that is on (the signing spec, section 5). Parent code: what it answers a guardian's page is that guardian's alone. */

@@ -13,7 +13,7 @@ vi.mock("@/lib/mail/senders", async () => {
     },
   };
 });
-// A store plugin for tests, as in store-shipping.test.ts: it can charge for shipping, as no installed plugin says yet.
+// A store plugin for tests, as in store-shipping.test.ts: it can charge for shipping.
 const held = vi.hoisted(() => ({ store: null as null | import("../helpers/store").TestStore }));
 vi.mock("@/plugins/index", async (original) => {
   const real = await original<typeof import("@/plugins/index")>();
@@ -25,6 +25,7 @@ vi.mock("@/plugins/index", async (original) => {
   };
 });
 
+import { inspect } from "node:util";
 import { asc, eq, sql } from "drizzle-orm";
 import { asParent, asStaff, pageOutcome, renderPage, revalidatedPaths, signedOut } from "../helpers/signed-in";
 import { db } from "@/lib/db/client";
@@ -34,7 +35,7 @@ import { cleanUp, SHIP_ADDRESS_DAYS, STORE_MAIL_DAYS } from "@/lib/jobs/cleanup"
 import { runDueJobs } from "@/lib/jobs/runner";
 import { myOrder } from "@/lib/store/my-store";
 import { readBackOrders } from "@/lib/store/read-back";
-import { sentOrders } from "@/lib/store/sending";
+import { changeAddress, sentOrders } from "@/lib/store/sending";
 import { sendOrderSentMail } from "@/lib/store/sent-mail";
 import { ordersToShip } from "@/lib/store/staff";
 import type { ShipAddress } from "@/lib/store/shipping-rules";
@@ -354,6 +355,20 @@ describe("Change the address", () => {
     expect(await addressOf(mine)).toMatchObject({ line1: TO_A.line1 });
   });
 
+  it("never puts an address in the error when the save fails", async () => {
+    await db.execute(sql`ALTER TABLE store_order_address ADD CONSTRAINT test_refuses CHECK (line1 <> '14 Example Street')`);
+    try {
+      const failed: unknown = await changeAddress(mine, fixed, { actor: { door: "staff", id: keeper.id, label: "keeper" }, ip: null, permission: "Store.Orders.ReadWrite" }).then(() => null, (e: unknown) => e);
+      expect(failed).toBeInstanceOf(Error);
+      const said = inspect(failed, { depth: 10, showHidden: true });
+      expect(said).toContain("A store order's address could not be saved");
+      for (const part of [...partsOf(fixed), ...partsOf(TO_A)]) expect(said).not.toContain(part);
+    } finally {
+      await db.execute(sql`ALTER TABLE store_order_address DROP CONSTRAINT test_refuses`);
+    }
+    expect(await addressOf(mine)).toMatchObject({ line1: TO_A.line1 });
+  });
+
   it("is refused once the order is sent, on the server too", async () => {
     await markSentAction(mine, USPS);
     expect((await changeAddressAction(mine, fixed)).ok).toBe(false);
@@ -374,15 +389,15 @@ describe("the downloads", () => {
     expect(cells(await (await get(addressesRoute)).text())).toHaveLength(2);
   });
 
-  it("Download orders ends with Shipping and Sent on, on an order's first line only, and never holds an address", async () => {
+  it("Download orders has Shipping and Sent on before its last two columns, on an order's first line only, and never holds an address", async () => {
     const two = await seedStoreOrder({ familyId: a.identity.familyId, placedBy: a.identity.parentId, source: "teststore", payPlugin: "teststore", providerRef: "ref-two", ship: { cents: 1100, address: TO_A },
       lines: ["Test", "The family"].map((forName) => ({ optionId: sticker, itemName: "Window sticker", optionName: "One size", quantity: 1, priceCents: 400, forName })) });
     await markSentAction(two, USPS);
     const text = await (await get(downloadRoute, "?show=all")).text(), rows = cells(text);
-    expect(rows[0]!.slice(-2)).toEqual(["Shipping", "Sent on"]);
-    const of = rows.filter((r) => r[0] === two.slice(0, 8) || r.includes(two.slice(0, 8))).map((r) => r.slice(-2));
+    expect(rows[0]!.slice(-4, -2)).toEqual(["Shipping", "Sent on"]);
+    const of = rows.filter((r) => r[0] === two.slice(0, 8) || r.includes(two.slice(0, 8))).map((r) => r.slice(-4, -2));
     expect(of).toEqual([["$11.00", expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)], ["", ""]]);
-    expect(rows.find((r) => r.includes(mine.slice(0, 8)))!.slice(-2)).toEqual(["$8.00", ""]);
+    expect(rows.find((r) => r.includes(mine.slice(0, 8)))!.slice(-4, -2)).toEqual(["$8.00", ""]);
     for (const part of [...partsOf(TO_A), ...partsOf(TO_B)]) expect(text).not.toContain(part);
     expect(cells(await (await get(downloadRoute, "?show=ship")).text())).toHaveLength(3);
   });

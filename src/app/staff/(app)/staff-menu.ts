@@ -3,8 +3,9 @@ import type { Permission } from "@/lib/permissions/registry";
 import type { PluginMenuEntry, StaffMenuGroup } from "@/plugins/types";
 import { SETTINGS_ROOT, settingsHome } from "./settings/sections";
 
-/** `section`: the address whose pages all mark this entry current, where it differs from `href` (Settings). */
-export type MenuLink = { href: string; label: string; section?: string };
+/** `section`: the address whose pages all mark this entry current, where it differs from `href` (Settings).
+ * `also`: another address whose pages belong to it (Bill families, opened from a payment of a season). */
+export type MenuLink = { href: string; label: string; section?: string; also?: string };
 /** What the menu offers from the plugins that are on (the `staff.menu` slot, stage 5's slice P3): pluginMenu() in src/plugins. */
 export type PluginEntries = readonly PluginMenuEntry[];
 export type MenuGroup = { label: string; links: MenuLink[] };
@@ -25,7 +26,7 @@ const groups: { label: StaffMenuGroup; links: Rule[] }[] = [
   ] },
   { label: "Season", links: [
     // Two entries: someone who only ticks names off (Season.Progress.*) can't open the set-up pages.
-    { href: "/staff/seasons", label: "Seasons", when: holds("Season.Steps.Read") },
+    { href: "/staff/seasons", label: "Seasons", also: "/staff/bills", when: holds("Season.Steps.Read") },
     { href: "/staff/seasons/progress", label: "Progress", when: holds("Season.Progress.Read") },
     { href: "/staff/forms", label: "Signed forms", when: holds("Forms.Signature.Read") },
     { href: "/staff/calendar", label: "Calendar", when: holds("Calendar.Event.Read") },
@@ -66,7 +67,7 @@ function withPlugins(label: StaffMenuGroup, core: readonly Rule[], plugin: Plugi
 export function staffMenu(e: Effective, plugin: PluginEntries): MenuEntry[] {
   const group = (label: StaffMenuGroup): MenuEntry[] => {
     const g = groups.find((x) => x.label === label)!;
-    const links = withPlugins(label, g.links, plugin).filter((l) => l.when(e)).map(({ href, label: l }) => ({ href, label: l }));
+    const links = withPlugins(label, g.links, plugin).filter((l) => l.when(e)).map(({ href, label: l, also }) => ({ href, label: l, ...(also ? { also } : {}) }));
     return links.length ? [{ kind: "group", label, links }] : [];
   };
   const settings = settingsHome(e);
@@ -98,7 +99,7 @@ export function staffTabs(e: Effective, plugin: PluginEntries): StaffTab[] {
         : { key: "settings", href: m.href, label: m.label, owns: [m.section ?? m.href] };
     }
     const hub = GROUP_HUBS[m.label]!;
-    return { key: m.label.toLowerCase() as StaffTab["key"], href: m.links.length === 1 ? m.links[0]!.href : hub, label: m.label, owns: [hub, ...m.links.map((l) => l.href)] };
+    return { key: m.label.toLowerCase() as StaffTab["key"], href: m.links.length === 1 ? m.links[0]!.href : hub, label: m.label, owns: [hub, ...m.links.flatMap((l) => (l.also ? [l.href, l.also] : [l.href]))] };
   });
 }
 

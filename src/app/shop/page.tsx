@@ -4,6 +4,7 @@ import { ItemPhoto, money } from "@/app/(parent)/store/store-parts";
 import { getClubSettings } from "@/lib/settings/club";
 import { publicItems } from "@/lib/store/public-shop";
 import { priceFrom } from "@/lib/store/rules";
+import { BagLink } from "./bag-link";
 import { ShopClosed } from "./shop-closed";
 
 export const metadata = { title: "Shop" };
@@ -20,7 +21,7 @@ export default async function ShopPage() {
   if (!items) return <ShopClosed clubName={club.name} />;
   return (
     <main className="wrap single">
-      <PageHeader title={`${club.name} shop`} lede={<>Is your student in the club? <Link href="/store" prefetch={false}>Sign in</Link> to shop for them.</>} />
+      <PageHeader title={`${club.name} shop`} lede={<>Is your student in the club? <Link href="/store" prefetch={false}>Sign in</Link> to shop for them.</>} actions={<BagLink />} />
       {items.length === 0 ? <EmptyState title="Nothing in the shop right now.">The club adds items here when it has something to sell.</EmptyState> : (
         <ul className="store-grid" aria-label="Items">
           {items.map((i) => (
