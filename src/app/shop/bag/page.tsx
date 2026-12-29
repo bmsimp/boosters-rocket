@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export default async function ShopBagPage() {
   if (!(await openShop())) return <ShopClosed clubName={(await getClubSettings()).name} />;
   return (
-    <main className="wrap single">
+    <main className="wrap single shop">
       <PageHeader title="Your bag" back={{ href: "/shop", label: "Back to the shop" }} />
       <ShopBag price={priceShopBagAction} checkout={checkoutShopAction} />
     </main>

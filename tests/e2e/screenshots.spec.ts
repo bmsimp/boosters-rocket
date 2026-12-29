@@ -987,6 +987,21 @@ test("billing families for a payment, for the owner to look at", async ({ page }
       await settle(page);
       await page.screenshot(shot(`bill-families-4-after-${scheme}`, info.project.name));
 
+      // One stuck on its way: its row leads to Reconciliation, where its menu settles it.
+      await sql`UPDATE qbo_bill SET state = 'stuck', last_code = 'timeout' WHERE requirement_id = ${feeId} AND family_id = ${lee}`;
+      await sql`INSERT INTO write_queue (realm_id, request, family_id, state, sent, tries, last_code, asked_by_label)
+        SELECT ${realm}, jsonb_build_object('op', 'bill_create', 'billId', id, 'customerQboId', customer_qbo_id, 'itemQboId', item_qbo_id, 'amountCents', amount_cents, 'dueOn', due_on, 'billedOn', '2030-09-01'),
+          family_id, 'stuck', true, 8, 'timeout', 'e2e-admin@example.org' FROM qbo_bill WHERE requirement_id = ${feeId} AND state = 'stuck'`;
+      await page.reload();
+      await expect(page.getByRole("link", { name: "Open Reconciliation: Lee Family" })).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`bill-families-6-stuck-${scheme}`, info.project.name));
+      await page.goto("/staff/reconciliation");
+      await expect(page.getByRole("button", { name: /^Settle this change: / }).first()).toBeVisible();
+      await settle(page);
+      await page.screenshot(shot(`bill-families-7-reconciliation-${scheme}`, info.project.name));
+      await sql`DELETE FROM write_queue WHERE request->>'op' = 'bill_create'`;
+
       await page.goto(`/staff/seasons/progress/${feeId}?waive=${okafor}`);
       const waive = page.getByRole("dialog", { name: /^Waive for / });
       await expect(waive.getByText("Invoice 1187 stays in QuickBooks until you void it.")).toBeVisible();
@@ -996,6 +1011,7 @@ test("billing families for a payment, for the owner to look at", async ({ page }
       await sql`DELETE FROM qbo_bill_check WHERE requirement_id = ${feeId}`;
     }
   } finally {
+    await sql`DELETE FROM write_queue WHERE request->>'op' = 'bill_create'`;
     await sql`DELETE FROM qbo_bill WHERE requirement_id = ${feeId}`;
     await sql`DELETE FROM qbo_bill_check WHERE requirement_id = ${feeId}`;
     await sql`UPDATE requirement SET count_invoices_from = ${fee!.count_invoices_from as string | null} WHERE id = ${feeId}`;

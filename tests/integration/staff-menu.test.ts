@@ -237,6 +237,7 @@ describe("the staff menu", () => {
     await asAdmin();
     expect(await current("/staff/seasons")).toEqual(["/staff/seasons"]);
     expect(await current("/staff/seasons/0b0f2a8e-0000-4000-8000-000000000001")).toEqual(["/staff/seasons"]);
+    expect(await current("/staff/bills/0b0f2a8e-0000-4000-8000-000000000001")).toEqual(["/staff/seasons"]); // Bill families, opened from a season's payment
     expect(await current("/staff/seasons/progress")).toEqual(["/staff/seasons/progress"]);
     expect(await current("/staff/seasons/progress/family/10")).toEqual(["/staff/seasons/progress"]);
     expect(await current("/staff")).toEqual(["/staff"]);

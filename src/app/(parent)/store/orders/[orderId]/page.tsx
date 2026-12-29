@@ -42,8 +42,8 @@ export default async function StoreOrderPage({ params }: { params: Promise<{ ord
   const settled = order.state === "paid" || order.state === "refunded";
   const tax = settled ? order.tax : null;
   const beforeTax = order.state === "waiting" && (await mayAddTax(payPlugin));
-  // The service didn't say what tax it took (or, for the books' invoice, the page to pay on has it): never on an order closed unpaid.
-  const taxNotKnown = order.payPluginKey !== null && !tax && !beforeTax && order.state !== "expired" && order.state !== "cancelled";
+  // The service didn't say what tax it took (or, for the books' invoice, the page to pay on has it): never on an order closed unpaid, nor on one with no page to pay on yet.
+  const taxNotKnown = order.payPluginKey !== null && !tax && !beforeTax && order.state !== "expired" && order.state !== "cancelled" && (settled || order.payUrl !== null);
   return (
     <main className="wrap single">
       <PageHeader title="Your order" back={{ href: "/store", label: "Back to the store" }}

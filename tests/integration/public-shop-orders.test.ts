@@ -108,7 +108,7 @@ describe("Store settings, Public shop", () => {
     html = await renderPage(StoreSettingsPage);
     expect(html).toContain("No item is sold there yet.");
     expect(html).toContain("Choose items");
-    expect(html).not.toContain("Open the shop");
+    for (const w of ["Open the shop", "How to pick up"]) expect(html).not.toContain(w); // no field to type in and lose
     await db.update(storeItem).set({ publicShop: true });
     t.plugin.slots["store.connect"]!.status = async () => ({ connected: false, account: null });
     expect(await openShopAction(PICK_UP)).toEqual({ ok: false, errors: ["The store isn't connected, so nobody could pay. Connect it first."] });

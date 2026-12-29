@@ -350,7 +350,7 @@ describe("the order's page", () => {
     expect(await written()).toBe(before); // opening it writes nothing
     const set = async (v: Partial<typeof storeOrder.$inferInsert>) => { await db.update(storeOrder).set(v).where(eq(storeOrder.id, o.id)); return html(); };
     h = await set({ state: "paid", paidAt: new Date(), takenCents: 8000, taxCents: 400 });
-    for (const w of ["Thank you. Your order is paid.", "How to pick up", "At the booster table, any home game", "Total paid", "$80.00", "Sales tax"]) expect(h).toContain(w);
+    for (const w of ["Back to the shop", "Thank you. Your order is paid.", "How to pick up", "At the booster table, any home game", "Total paid", "$80.00", "Sales tax"]) expect(h).toContain(w);
     expect(h).not.toContain("store.example/pay");
     const staff = await seedStaff({ email: "hands@club.test" });
     h = await set({ pickedUpAt: new Date("2026-12-22T18:00:00Z"), pickedUpBy: staff.id });

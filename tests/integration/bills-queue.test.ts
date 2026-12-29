@@ -329,7 +329,10 @@ describe("a bill that is stuck", () => {
     expect(mine).not.toContain(BILL_NEEDS_BILLING.replace("'", "&#x27;"));
     const registrar = await staffWith("registrar@club.org", ["Roster.Read", "Roster.Family.ReadWrite"]);
     asStaff(registrar);
-    expect(await renderPage(ReconciliationPage as Page)).toContain(BILL_NEEDS_BILLING.replace("'", "&#x27;"));
+    await seedQueued({ op: "rename", role: "parent", qboId: RIVERA.parent.qboId, syncToken: "0", name: "New", was: "Old" }, { state: "stuck", nextTryAt: null });
+    const registrars = await renderPage(ReconciliationPage as Page);
+    expect(registrars).toContain(BILL_NEEDS_BILLING.replace("'", "&#x27;"));
+    expect(registrars.match(/>Settle this change/g)).toHaveLength(2); // the bill's row has the menu too, its entries gray
     // The library refuses them too, whatever page sent the press.
     const theirs = { actor: { door: "staff" as const, id: registrar.id, label: registrar.email }, ip: null, permission: "Roster.Family.ReadWrite" };
     expect(await tryAgainNow(item.id, theirs)).toEqual({ ok: false, errors: [BILL_NEEDS_BILLING] });

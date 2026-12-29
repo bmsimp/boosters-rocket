@@ -192,9 +192,9 @@ main.wrap.single { display: block; padding-top: var(--s2); }
 :is(main.wrap.single:not(.ds-page), main.wrap.signin, main.wrap.single:not(.ds-page) :is(div, form):has(> .box):where(:not(.stack, .email-edit, .overview-cards, .settings-columns, [data-step-focus]))) > * + :not(dialog) { margin-top: var(--gap-parts); }
 main.wrap:is(.single, .signin):not(.ds-page) > .page-back + .page-title, main.wrap:is(.single, .signin):not(.ds-page) > .page-title + .lede { margin-top: var(--s1); }
 /* Staff pages use the whole content width, so a table or grid has room; prose keeps a readable measure. A parent page
-   (the one with the tab bar) keeps its cards to one 760px column, and so does an item's page in the public shop. */
+   (the one with the tab bar) keeps its cards to one 760px column, and so do an item's page, the bag and an order in the public shop. */
 main.wrap.single > p, .box > p, .box > .help, .notice-body { max-width: 70ch; }
-html:has(nav.tabs:not(.staff-tabs)) main.wrap.single > :is(.box, .notice, p[role="status"]), main.wrap.single.shop > .box { max-width: 760px; }
+html:has(nav.tabs:not(.staff-tabs)) main.wrap.single > :is(.box, .notice, p[role="status"]), main.wrap.single.shop > :is(.box, .notice) { max-width: 760px; }
 .stack { display: grid; gap: var(--s4); margin-top: var(--s3); max-width: 520px; }
 .stack-wide { max-width: none; grid-template-columns: minmax(0, 1fr); } /* a card's own parts, as wide as the card */
 .stack > .btn { justify-self: start; } /* a button in a stack is as wide as its words, not the column */
@@ -405,7 +405,7 @@ a.connected-option:focus-visible { outline: var(--ring) solid var(--focus); outl
 @media (max-width: 599.98px) {
   .connected-options { display: grid; }
   .connected-option { padding: 0 10px 0 var(--s1); }
-  .toolbar > .connected { flex: 1 0 100%; }
+  :is(.toolbar, .store-choices) > .connected { flex: 1 0 100%; }
 }
 /* The gallery's swatches, more than three: they wrap, each as wide as its name. */
 .connected-wrap .connected-options { display: flex; flex-wrap: wrap; }

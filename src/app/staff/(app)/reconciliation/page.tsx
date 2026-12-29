@@ -82,7 +82,7 @@ const codeWords = (code: string | null) => (code === null ? null
   : CODE_WORDS[code] ?? (/^http_5\d\d/.test(code) ? "QuickBooks had a problem of its own" : /^token_/.test(code) ? "the portal couldn't get a key to QuickBooks" : "QuickBooks refused it"));
 
 /** Give up, the last entry of a change's menu: the same words as on Accounting links (LinkGiveUp). Its answer is the page's, as the change goes. */
-const giveUpEntry = (i: QueueView): RowEntry => ({ key: "give-up", label: "Give up on this change", danger: true, onPage: true, act: (isBillWrite(i.write) ? giveUpBillAction : giveUpAction).bind(null, i.id),
+const giveUpEntry = (i: QueueView, off = false): RowEntry => ({ key: "give-up", label: "Give up on this change", danger: true, off, onPage: true, act: (isBillWrite(i.write) ? giveUpBillAction : giveUpAction).bind(null, i.id),
   ask: { title: `Give up on this change: ${i.words}?`, busyLabel: "Giving up…", consequence: "The portal keeps its own value, and the books keep what they have.", reason: { label: "Why? (kept in the audit log)", maxLength: 500 } } });
 
 /**
@@ -104,17 +104,18 @@ function Writes({ items, caption, canChange, mayLink, mayBill }: { items: QueueV
     { key: "last", header: "Last time", cell: (i) => { const words = codeWords(i.lastCode);
       return <>{words ? `${words} (${i.lastCode})` : "No answer recorded"}{canChange && (needsLinking(i) || needsBilling(i)) && <span className="when">{needsBilling(i) ? BILL_NEEDS_BILLING : TRY_AGAIN_NEEDS_LINKING}</span>}{i.intuitTid ? <span className="when">Intuit reference: {i.intuitTid}</span> : null}</>; } },
     { key: "family", header: "Family", cell: (i) => (i.familyId ? <LinkButton variant="outlined" size="sm" href={familyPage(i.familyId)}>Open the family</LinkButton> : "None") },
-    ...(items.some(mayPress) ? [{ key: "do", header: "What you can do", quiet: true, cell: (i: QueueView) => mayPress(i) && (
+    ...(items.some(mayPress) ? [{ key: "do", header: "What you can do", quiet: true, cell: (i: QueueView) => (
       <RowMenu label="Settle this change" context={i.words} entries={[
-        { key: "again", label: "Try again now", off: needsLinking(i), busy: "Asking…", onPage: true, act: (isBillWrite(i.write) ? tryBillAgainAction : tryAgainAction).bind(null, i.id) },
-        giveUpEntry(i),
+        { key: "again", label: "Try again now", off: !mayPress(i) || needsLinking(i), busy: "Asking…", onPage: true, act: (isBillWrite(i.write) ? tryBillAgainAction : tryAgainAction).bind(null, i.id) },
+        giveUpEntry(i, !mayPress(i)),
       ]} />) }] : []),
   ];
   const table = <DataTable caption={caption} captionHidden columns={columns} rows={items} rowKey={(i) => i.id} select={canChange ? { label: (i) => i.words } : undefined} />;
   if (!canChange) return table;
   // Try again and Give up on many (src/lib/bulk.ts): each change ticked goes through the row's own press, in its own transaction.
   const picks: QueuePick[] = items.map((i) => ({ id: i.id, words: i.words,
-    again: needsBilling(i) ? "skipped, as trying it again takes the permission to bill families" : needsLinking(i) ? "skipped, as trying it again takes the permission to link families to accounting" : "tried again within a minute" }));
+    again: needsBilling(i) ? "skipped, as trying it again takes the permission to bill families" : needsLinking(i) ? "skipped, as trying it again takes the permission to link families to accounting" : "tried again within a minute",
+    ...(needsBilling(i) ? { giveUp: "skipped, as giving up on it takes the permission to bill families" } : {}) }));
   return (
     <BulkSelect pageIds={items.map((i) => i.id)} noun={{ one: "change", many: "changes" }}
       actions={<><TryAgainBulk rows={picks} act={tryAgainManyAction} /><GiveUpBulk rows={picks} act={giveUpManyAction} /></>}>

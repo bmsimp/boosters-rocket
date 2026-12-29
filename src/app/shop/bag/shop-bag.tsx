@@ -45,7 +45,7 @@ export function ShopBag({ price, checkout }: {
   const look = useCallback(async (quiet: boolean) => {
     const kept = readBag();
     const r = await safely(() => price(asSent(kept)), failed, quiet ? { press: false } : undefined);
-    if (!r.ok) { setAnswer(r); return; }
+    if (!r.ok) { if (quiet) setAnswer(r); else say(r); return; } // after a press, said where the focus goes
     setBag(r.bag);
     // What the shop doesn't sell leaves the browser's bag too, and is said once.
     if (r.bag.open && r.bag.dropped > 0) {

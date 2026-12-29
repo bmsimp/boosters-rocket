@@ -23,8 +23,8 @@ export default async function ShopOrderPage({ params }: { params: Promise<{ link
   const closed = o.state === "expired" || o.state === "cancelled", paid = o.state === "paid" && !o.pickedUpAt;
   const settled = o.state === "paid" || o.state === "refunded";
   return (
-    <main className="wrap single">
-      <PageHeader title="Your order" lede={<>Order <span className="num">{o.number}</span></>} />
+    <main className="wrap single shop">
+      <PageHeader title="Your order" back={{ href: "/shop", label: "Back to the shop" }} lede={<>Order <span className="num">{o.number}</span></>} />
       {paid && <Notice tone="done" live="none">Thank you. Your order is paid.</Notice>}
       {o.state === "paid" && o.pickedUpAt && <Notice tone="done" live="none">Picked up <LocalTime iso={o.pickedUpAt.toISOString()} dateOnly />. Enjoy!</Notice>}
       {o.state === "waiting" && (

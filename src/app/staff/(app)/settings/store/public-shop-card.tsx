@@ -9,7 +9,8 @@ type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 /**
  * The Public shop card on Store settings (docs/superpowers/specs/2026-12-22-public-shop-design.md, section 3): closed,
  * How to pick up and Open the shop, which asks first; open, the address to copy, How to pick up with its own Save, and
- * Close the shop. `missing`: what stops it from opening, said in place of Open the shop.
+ * Close the shop. `missing`: what stops it from opening, said in place of How to pick up and Open the shop, so nobody
+ * types words there and loses them on the way to put it right.
  */
 export function PublicShopCard({ open, pickUp, items, missing, service, address, openShop, save, closeShop }: {
   open: boolean; pickUp: string; items: number; missing: "connection" | "items" | null; service: string; address: string;
@@ -31,13 +32,17 @@ export function PublicShopCard({ open, pickUp, items, missing, service, address,
       <p>{open ? `Open at ${address.replace(/^https?:\/\//, "")}.${items > 0 ? ` ${sold}` : ""}` : "Only signed-in families can buy."}</p>
       {lacks}
       {open && <CopyField label="The shop's address" value={address} button="Copy the address" />}
-      <TextArea id="pick-up" label="How to pick up" hint="Buyers read this on their order and in their receipt. For example: At the booster table, any home game." rows={3} maxLength={500} value={words} onChange={(e) => setWords(e.target.value)} />
-      {open && <p><Button variant="tonal" busy={pending} onClick={() => run(() => save(words))}>{pending ? "Saving…" : "Save how to pick up"}</Button></p>}
+      {(open || missing === null) && <TextArea id="pick-up" label="How to pick up" hint="Buyers read this on their order and in their receipt. For example: At the booster table, any home game." rows={3} maxLength={500} value={words} onChange={(e) => setWords(e.target.value)} />}
       {!open && missing === null && (words.trim() === "" ? <p><Button onClick={() => { say({ ok: false, errors: ["Say how buyers pick up their orders first."] }); }}>Open the shop</Button></p>
         : <ConfirmDialog label="Open the shop" title="Open the public shop?" variant="filled" cancelLabel="Keep it closed" busyLabel="Opening…" answerHere={false}
             consequence="Anyone with the address can buy the items you chose for it." act={() => asked(() => openShop(words))} />)}
-      {open && <ConfirmDialog label="Close the shop" title="Close the public shop?" variant="outlined" cancelLabel="Keep it open" busyLabel="Closing…" answerHere={false}
-        consequence="Nobody can place a new order there. Orders already placed carry on." act={() => asked(closeShop)} />}
+      {open && (
+        <div className="box-foot">
+          <Button variant="tonal" busy={pending} onClick={() => run(() => save(words))}>{pending ? "Saving…" : "Save how to pick up"}</Button>
+          <ConfirmDialog label="Close the shop" title="Close the public shop?" variant="outlined" cancelLabel="Keep it open" busyLabel="Closing…" answerHere={false}
+            consequence="Nobody can place a new order there. Orders already placed carry on." act={() => asked(closeShop)} />
+        </div>
+      )}
       {state && <ActionOutcome state={state} ref={answer} />}
     </div>
   );

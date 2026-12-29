@@ -6,8 +6,8 @@ import { PRESS_MAX } from "@/lib/bulk";
 // changes, and Give up on many, with one note for them all. Each is given only what its Drawer shows (each change's
 // words, and for Try again what happens to it) and the ids, with the server action.
 
-/** A change a press can take: its id, its words (as the row says it), and what Try again does to it. */
-export type QueuePick = { id: string; words: string; again: string };
+/** A change a press can take: its id, its words (as the row says it), what Try again does to it, and why Give up skips it, if it does. */
+export type QueuePick = { id: string; words: string; again: string; giveUp?: string };
 
 export function TryAgainBulk({ rows, act }: { rows: QueuePick[]; act: (ids: string[]) => Promise<BulkAnswer> }) {
   const shown = new Map(rows.map((r) => [r.id, { name: r.words, line: `${r.words}: ${r.again}` }]));
@@ -19,7 +19,7 @@ export function TryAgainBulk({ rows, act }: { rows: QueuePick[]; act: (ids: stri
 }
 
 export function GiveUpBulk({ rows, act }: { rows: QueuePick[]; act: (ids: string[], note: string) => Promise<BulkAnswer> }) {
-  const shown = new Map(rows.map((r) => [r.id, { name: r.words, line: r.words }]));
+  const shown = new Map(rows.map((r) => [r.id, { name: r.words, line: r.giveUp ? `${r.words}: ${r.giveUp}` : r.words }]));
   return (
     <BulkAction rows={shown} cap={PRESS_MAX} variant="danger"
       label={(n) => (n === 1 ? "Give up on 1 change" : `Give up on ${n} changes`)}

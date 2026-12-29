@@ -64,8 +64,8 @@ function Who({ v, today, mayLink, mayReconcile }: { v: BillsView; today: string;
     <>
       <UnderWay v={v} />
       <Card title={r.appliesTo === "family" ? "Families" : "Students"} titleId="who-h" description={v.check ? <>Checked with QuickBooks <LocalTime iso={v.check.readAt} />.</> : "Check who to bill to see what QuickBooks holds now."}
-        actions={v.check && v.check.dueOn >= today ? <CheckAgain check={checkWhoAction.bind(null, r.id, { amount: formatMoney(v.check.amountCents), dueOn: v.check.dueOn, countFrom: r.countFrom })} />
-          : <LinkButton variant="outlined" size="sm" href={billsPage(r.id)}>{v.check ? "Change the due date" : "Check who to bill"}</LinkButton>}>
+        actions={!v.check ? undefined : v.check.dueOn >= today ? <CheckAgain check={checkWhoAction.bind(null, r.id, { amount: formatMoney(v.check.amountCents), dueOn: v.check.dueOn, countFrom: r.countFrom })} />
+          : <LinkButton variant="outlined" size="sm" href={billsPage(r.id)}>Change the due date</LinkButton>}>
         {v.rows.length === 0 ? <EmptyState title="This payment is asked of nobody right now." />
           : can.length === 0 || !v.check ? table : (
             <BulkSelect pageIds={can.map((x) => x.id)} initial={starts} noun={noun}
@@ -91,6 +91,7 @@ export default async function BillsPage({ params, searchParams }: { params: Prom
   return (
     <main className="wrap single">
       <PageAnswer head={<PageHeader back={back} title={who ? "Who to bill" : `Bill ${NOUN[r.appliesTo].many} for ${r.title}`}
+        actions={who && !v.check ? <LinkButton href={billsPage(r.id)}>Check who to bill</LinkButton> : undefined}
         lede={who ? <>{r.title}{v.check && <>, {formatMoney(v.check.amountCents)} each, due <CalendarDate iso={v.check.dueOn} /></>}.</> : undefined} />}>
         {who ? <Who v={v} today={today} mayLink={can(ctx.effective, "Accounting.Link.ReadWrite")} mayReconcile={can(ctx.effective, "Roster.Read")} />
           : <Terms v={v} today={today} maySetCountFrom={maySetUp} mayOpenSeason={maySetUp && maySee} />}
