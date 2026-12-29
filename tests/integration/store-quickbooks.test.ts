@@ -88,7 +88,7 @@ describe("checking out the portal's store through QuickBooks", () => {
     await fill(a);
     const bag = await renderPage(BagPage);
     expect(bag).toContain("Pay $48.00 online");
-    expect(bag).toContain("QuickBooks&#x27; secure page");
+    expect(bag).toContain("We&#x27;ll make an invoice from the club for you to pay.");
     const r = await buy(a, { filled: true });
     expect(r.ok).toBe(true);
     expect(r.go).toBe(`/store/orders/${r.orderId}`);

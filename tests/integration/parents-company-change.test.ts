@@ -223,7 +223,7 @@ describe("a family's guardian, the moment after a change of company", () => {
     // family's own forms are listed by the app's records, and the signed one downloads, its evidence kept as its family's.
     await storeShape();
     const html = await renderPage(FormsPage);
-    expect(textOf(html)).toContain("the forms for Alderquist Family");
+    for (const s of a.spec.students) expect(textOf(html)).toContain(s.name);
     expect(html).toContain(`/forms/${a.forms!.ids.complete}/signed`);
     for (const theirs of Object.values(b.forms!.ids)) expect(html).not.toContain(theirs);
     const own = await parentDownload(new Request(`http://localhost/forms/${a.forms!.ids.complete}/signed`), { params: Promise.resolve({ id: a.forms!.ids.complete }) });

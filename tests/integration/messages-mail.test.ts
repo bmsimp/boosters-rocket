@@ -141,7 +141,7 @@ describe("queueing a message's email", () => {
     asStaff(coach);
     const edit = await renderPage(EditMessagePage, { params: { id } });
     expect(edit).toContain("Email families about this change");
-    expect(edit).toContain("Goes to 4 addresses.");
+    expect(edit).toContain("Goes to 4 addresses, and shows as new again.");
   });
 });
 

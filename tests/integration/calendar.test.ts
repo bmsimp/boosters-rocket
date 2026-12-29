@@ -249,12 +249,12 @@ describe("a family's calendar: myCalendar() and the event page", () => {
     ]);
     expect(mine.filter((i) => i.type === "due").map((i) => i.type === "due" && i.stateWords)).toEqual(["To do", "To do", "Done"]);
     expect(JSON.stringify(mine)).not.toMatch(new RegExp(`${FAMILY_B.parent.name}|Brackenmoor`));
-    // The page draws them, with the family's name, and nothing of the other's.
+    // The page draws them, and nothing of the other's.
     asParent(a.identity);
     const page = await pageOutcome(CalendarPage);
     if (!("html" in page)) expect.fail("/calendar must render");
     expect(page.html).toContain("You&#x27;re signed up: Griddle");
-    expect(page.html).toContain(FAMILY_A.family.name);
+    expect(page.html).toContain("Family checklist");
     expect(page.html).not.toContain("Brackenmoor");
   });
 
