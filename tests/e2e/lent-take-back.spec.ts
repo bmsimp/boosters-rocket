@@ -44,6 +44,39 @@ async function pictures(page: Page, name: string, project: string, fullPage = tr
 }
 const plain = async (page: Page) => expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).disableRules(["color-contrast"]).analyze()).violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
 
+test("what is typed for the next piece is kept while the page's lists are still being read again", async ({ page }) => {
+  const { jacket, pants } = TRIAL.items, [first, second] = [TRIAL_LIST[4]!, TRIAL_LIST[5]!];
+  const [keeper] = await sql`SELECT id FROM staff_user ORDER BY created_at LIMIT 1`;
+  for (const [item, number, student] of [[jacket, first.jacket, first.student], [pants, second.pants, second.student]] as const) {
+    await sql`INSERT INTO lent_loan (piece_id, student_id, lent_on, lent_by) SELECT p.id, s.id, current_date, ${keeper!.id as string} FROM lent_piece p JOIN lent_item i ON i.id = p.item_id, student s
+      WHERE i.id IN ${sql(trial.itemIds)} AND i.name = ${item} AND p.number = ${String(number)} AND s.name = ${student}`;
+  }
+  await page.goto("/staff/lent/in");
+  const box = page.getByRole("textbox", { name: "Number or student" }), said = (words: string) => page.getByRole("status").filter({ hasText: words });
+  await box.fill(String(first.jacket));
+  // The page's lists name families, which taking a piece back never reads: with that table held, the piece is saved and
+  // answered while the lists can't be read again.
+  const hold = await sql.reserve();
+  try {
+    await hold`BEGIN`;
+    await hold`LOCK TABLE family IN ACCESS EXCLUSIVE MODE`;
+    await page.getByRole("button", { name: `Take back ${first.jacket} from ${first.student}, ${jacket}` }).click();
+    await expect(said(`${jacket} ${first.jacket} is back from ${first.student}.`)).toBeVisible();
+    await expect(box).toBeFocused();
+    await page.keyboard.type(String(second.pants));
+    await expect(box).toHaveValue(String(second.pants));
+    // Nor is the next press ignored.
+    await page.getByRole("button", { name: `Take back ${second.pants} from ${second.student}, ${pants}` }).click();
+    await expect(said(`${pants} ${second.pants} is back from ${second.student}.`)).toBeVisible();
+    await expect(box).toHaveValue("");
+  } finally {
+    await hold`ROLLBACK`;
+    hold.release();
+  }
+  await expect(page.getByRole("list", { name: "Just taken back" }).getByRole("listitem")).toHaveCount(2);
+  await sql`DELETE FROM lent_loan WHERE piece_id IN (SELECT id FROM lent_piece WHERE item_id IN ${sql(trial.itemIds)} AND number IN ${sql([String(first.jacket), String(second.pants)])}) AND lent_on = current_date`;
+});
+
 test("pieces are taken back by number and by name, undone, and many at once", async ({ page }, info) => {
   test.setTimeout(180_000);
   const project = info.project.name, { jacket, pants, shako } = TRIAL.items;

@@ -1,8 +1,9 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type Locator } from "@playwright/test";
 import postgres from "postgres";
 import { parentSessionCookie } from "./parent-session";
 import { staffSessionCookie } from "./staff-session";
 import { familyPages } from "./family-records";
+import { pick } from "./row-menu";
 
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
@@ -15,6 +16,8 @@ const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 840;
 const noSidewaysScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), `${page.url()} scrolls sideways`).toBe(false);
 const FITTING = "Uniform fitting attended";
+/** Tick keeps its own button beside the row's menu; its name goes on with the student's. */
+const tick = (row: Locator) => row.getByRole("button", { name: /^Tick\s*:/ });
 
 /** Staff: the fitting's progress page, with Yaretzi as the seed left her (not ticked). */
 async function fittingWithYaretziUnticked(page: Page) {
@@ -23,9 +26,9 @@ async function fittingWithYaretziUnticked(page: Page) {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(FITTING);
   const row = page.locator(".progress-rows tbody tr").filter({ hasText: "Yaretzi Quetzalcoatl" });
   await expect(row).toBeVisible();
-  if (await row.getByRole("button", { name: "Untick", exact: true }).isVisible()) {
-    await row.getByRole("button", { name: "Untick", exact: true }).click();
-    await expect(row.getByRole("button", { name: "Tick", exact: true })).toBeVisible();
+  if (!(await tick(row).isVisible())) {
+    await pick(row, "Untick");
+    await expect(tick(row)).toBeVisible();
   }
   return row;
 }
@@ -107,7 +110,7 @@ test("Home shows the season ruler for the current season, and each student's pro
   await expect(wrap).toContainText("Banquet RSVP");
   await expect(wrap.locator(".when")).toContainText("Due ");
   await expect(page.locator("body")).not.toContainText(/Tuba locker|Percussion truck|Cast on his arm|Wolfgang/);
-  // The Season page has no tab: it is reached from the ruler.
+  // The Season page has no tab: it is reached from the ruler and from More.
   await expect(page.locator(isPhone(page) ? "nav.tabs" : "nav.top-nav").getByRole("link", { name: /season/i })).toHaveCount(0);
   await noSidewaysScroll(page);
 });
@@ -117,7 +120,7 @@ test("staff tick a student off, and the parent then sees it; unticked, the famil
   const who = page.getByRole("region", { name: "Who has done it" });
   await expect(who).toContainText("2 of 4 done, 2 still to do.");
   await expect(row.locator(".state")).toHaveText("Not done yet");
-  await row.getByRole("button", { name: "Tick", exact: true }).click();
+  await tick(row).click();
   await expect(row.locator(".state")).toHaveText("Done");
   await expect(row).toContainText("by E2E Admin");
   await expect(who).toContainText("3 of 4 done, 1 still to do.");
@@ -138,8 +141,8 @@ test("staff tick a student off, and the parent then sees it; unticked, the famil
   await page.goto("/staff/seasons/progress");
   await page.getByRole("link", { name: FITTING }).click();
   const again = page.locator(".progress-rows tbody tr").filter({ hasText: "Yaretzi Quetzalcoatl" });
-  await again.getByRole("button", { name: "Untick", exact: true }).click();
-  await expect(again.getByRole("button", { name: "Tick", exact: true })).toBeVisible();
+  await pick(again, "Untick");
+  await expect(tick(again)).toBeVisible();
   await expect(again.locator(".state")).toHaveText("Not done yet");
   await page.goto("/");
   await expect(page.getByRole("region", { name: /^Fall 2026/ }).locator(".season-title")).toContainText("Step 2 of 4");
@@ -206,7 +209,8 @@ test("staff delete a season nothing is recorded in, and land on Seasons, which s
   await sql`INSERT INTO season_step (season_id, name, position) VALUES (${made!.id}, 'Join', 0)`;
   try {
     await page.goto(`/staff/seasons/${made!.id}`);
-    await page.getByRole("button", { name: "Delete this season" }).click();
+    await page.getByRole("link", { name: "Change this season" }).click();
+    await page.getByRole("dialog", { name: "Change this season" }).getByRole("button", { name: "Delete this season" }).click();
     const dialog = page.getByRole("dialog", { name: `Delete ${name}?` });
     await expect(dialog.getByRole("button", { name: "Keep it" })).toBeFocused();
     await dialog.getByRole("button", { name: "Delete this season" }).click();
@@ -215,9 +219,10 @@ test("staff delete a season nothing is recorded in, and land on Seasons, which s
     await expect(answer).toBeFocused();
     await expect(page.getByRole("link", { name })).toHaveCount(0);
     expect(await sql`SELECT 1 FROM season WHERE id = ${made!.id}`).toHaveLength(0);
-    // The current season has history: its page says why it stays, and offers no button.
+    // The current season has history: its side sheet says why it stays, and offers no button.
     await page.getByRole("link", { name: "Fall 2026" }).click();
-    await expect(page.getByRole("region", { name: "Delete", exact: true })).toContainText("Fall 2026 can't be deleted because it has");
+    await page.getByRole("link", { name: "Change this season" }).click();
+    await expect(page.getByRole("dialog", { name: "Change this season" })).toContainText("Fall 2026 can't be deleted because it has");
     await expect(page.getByRole("button", { name: "Delete this season" })).toHaveCount(0);
     await noSidewaysScroll(page);
   } finally {

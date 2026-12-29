@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Effective } from "@/lib/permissions/effective";
-import { PageHeader } from "@/app/components/ui";
+import { BackButton, PageHeader } from "@/app/components/ui";
 import { settingsHome, SETTINGS_ROOT } from "./sections";
 
 /** Whether the way back to Settings is drawn: left out for someone who may not open the Overview, so it never leads to a refusal. */
@@ -13,7 +13,7 @@ const backTo = (e: Effective) => (settingsHome(e) === SETTINGS_ROOT ? { href: SE
  */
 export function BackToSettings({ effective }: { effective: Effective }) {
   if (!backTo(effective)) return null;
-  return <p className="back-to-settings phone-only"><a href={SETTINGS_ROOT}>Back to Settings</a></p>;
+  return <BackButton className="phone-only" plain href={SETTINGS_ROOT} label="Back to Settings" />;
 }
 
 /**

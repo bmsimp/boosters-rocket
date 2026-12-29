@@ -84,7 +84,7 @@ describe("a parent saves their phone and address in the portal", () => {
     await accountingOff();
     asParent(r.identity);
     expect(await save({ ...SHOWN, phone: NEW_PHONE })).toEqual({ ok: true, message: "Saved.", current: { values: { ...SHOWN, phone: NEW_PHONE }, version: "p:1" } });
-    expect(CONTACT_COPY.savedHere).toBe("Saved.");
+    expect(CONTACT_COPY.saved).toBe("Saved.");
     expect(await personDetails(r.identity.parentId)).toEqual({ values: { ...SHOWN, phone: NEW_PHONE }, version: 1 });
     expect(await db.select().from(writeQueue)).toEqual([]);
     expect(stub.apiCalls()).toEqual([]);
@@ -129,7 +129,6 @@ describe("a parent saves their phone and address in the portal", () => {
     expect(await loadMyContact(ctxOf(added.identity))).toMatchObject({ state: "ok", me: { name: "Hollis Handmade", edits: "own" }, form: { values: NO_DETAILS, version: "p:0" } });
     const page = await renderPage(FamilyDetailsPage);
     expect(page).toContain("<form");
-    expect(page).toContain("These are the details the club uses to reach you.");
     expect(await save({ ...NO_DETAILS, phone: NEW_PHONE, ...NEW_ADDRESS })).toMatchObject({ ok: true, current: { version: "p:1" } });
     expect(await personDetails(added.identity.parentId)).toEqual({ values: { phone: NEW_PHONE, ...NEW_ADDRESS }, version: 1 });
     // The family's own parent keeps theirs.

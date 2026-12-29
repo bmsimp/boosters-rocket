@@ -92,7 +92,7 @@ export const saveSetupClubAction = setupAction(async (fields: unknown): Promise<
   const r = await saveClubSettings({ name, shortName, color, timeZone, treasurerEmail: treasurerEmail ?? "" }, SETUP_ACTOR, await requestIp());
   if (!r.ok) return r;
   revalidatePath("/", "layout"); // the bar, the page titles and the app's name use it at once
-  return { ok: true, message: "Saved. Go on to staff sign-in when you're ready." };
+  return { ok: true, message: "Saved." };
 }, { onExpired: sessionEnded });
 
 export const goToStepAction = setupAction(async (step: SetupStep): Promise<void> => {

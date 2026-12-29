@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { requireParentPage } from "@/lib/guards";
 import { loadMyFamily } from "@/lib/parents/my-family";
 import { formatMoney } from "@/lib/cents";
@@ -10,7 +9,7 @@ import { isClosed } from "@/lib/seasons/question";
 import { getClubSettings } from "@/lib/settings/club";
 import { CalendarDate } from "../../components/calendar-date";
 import { StateWords } from "../../components/state-words";
-import { LinkButton, Notice } from "@/app/components/ui";
+import { LinkButton, Notice, PageHeader } from "@/app/components/ui";
 import { DuesButton } from "../dues-button";
 import { NotSetUpBox } from "../family-boxes";
 import { RequirementLines } from "../season-parts";
@@ -27,7 +26,7 @@ function StepDates({ startsOn, endsOn }: { startsOn: string | null; endsOn: stri
 
 /**
  * The whole season for the signed-in family: every step in order, what each asks of the family and of each student,
- * and how each stands, in words. Reached from the ruler on Home; it has no tab.
+ * and how each stands, in words. Reached from the ruler on Home and from More.
  */
 export default async function SeasonPage() {
   const ctx = await requireParentPage("/season");
@@ -45,14 +44,13 @@ export default async function SeasonPage() {
   const payIn = season?.steps.findIndex((step) => [step.family, ...step.students.map((s) => s.lines)].flat().some((line) => line.state === "todo" && payable.has(line.requirementId))) ?? -1;
   return (
     <main className="wrap single season-page">
-      <h1 className="page-title">{season ? season.name : "Season"}</h1>
+      <PageHeader title={season ? season.name : "Season"} back={{ href: "/", label: "Back to Home" }} />
       {!family ? <NotSetUpBox treasurerEmail={club.treasurerEmail} />
-        : !season ? <><p className="lede">The club hasn&apos;t set up a season here yet. There&apos;s nothing you need to do.</p>{credit}</>
+        : !season ? <><p className="lede">The club hasn&apos;t set up a season here yet.</p>{credit}</>
         : (
           <>
-            <p className="lede">Every step of the season for {family.name}, and what&apos;s done so far. <Link href="/">Back to Home</Link></p>
             {canAnswer ? <p><LinkButton href="/season/questions">Answer the club&apos;s questions</LinkButton></p>
-              : questions.length > 0 && <p><Link className="link-line" href="/season/questions">See your answers to the club&apos;s questions</Link></p>}
+              : questions.length > 0 && <p><LinkButton variant="outlined" href="/season/questions">See your answers to the club&apos;s questions</LinkButton></p>}
             {credit}
             {season.steps.length === 0 && <p className="lede">The club hasn&apos;t added any steps yet.</p>}
             {season.steps.map((step, i) => {

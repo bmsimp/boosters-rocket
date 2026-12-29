@@ -252,7 +252,8 @@ describe("the words a parent with no password reads", () => {
     expect(words.how).toBe("You sign in with your Google account. You haven't chosen a password.");
     for (const p of [FamilyPage, SigninSettingsPage]) {
       const html = textOf(await renderPage(p));
-      expect(html).toContain(words.how); expect(html).not.toContain(COPY.howNoPassword);
+      if (p === SigninSettingsPage) expect(html).toContain(words.how);
+      expect(html).not.toContain(COPY.howNoPassword);
     }
     const page = textOf(await renderPage(SigninSettingsPage));
     expect(page).toContain("Then you sign in again with your Google account.");
@@ -282,6 +283,9 @@ describe("the words staff read", () => {
   it("say a blocked one signs in with it again once unblocked", async () => {
     const p = await someone({ accounts: ["google"] });
     await db.update(parent).set({ blocked: true, blockedReason: "Custody order on file." }).where(eq(parent.id, p.id));
-    expect(textOf(await renderPage(PersonPage, { params: { id: p.id } }))).toContain("They can sign in again with Google, to each family still open to them.");
+    expect(textOf(await renderPage(PersonPage, { params: { id: p.id } }))).toMatch(/They can sign in again\. (?!Then resend)/);
+    // Once Google is off, nothing they have works: the welcome is how they get a link.
+    await switchProviders();
+    expect(textOf(await renderPage(PersonPage, { params: { id: p.id } }))).toContain("They can sign in again. Then resend the welcome, as earlier links don't work.");
   });
 });

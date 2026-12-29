@@ -23,6 +23,7 @@ import RosterPage from "@/app/staff/(app)/roster/page";
 import RosterEntryPage from "@/app/staff/(app)/roster/[id]/page";
 import ReconciliationPage from "@/app/staff/(app)/reconciliation/page";
 import AccountingLinksPage from "@/app/staff/(app)/links/page";
+import { menuIn } from "../helpers/menu";
 import { resetDb } from "../helpers/db";
 import { seedSignedInParent } from "../helpers/parent";
 import { fznCompany, startQboStub, type QboStub } from "../helpers/qbo-stub";
@@ -268,7 +269,7 @@ describe("a family's page brings the portal's own records into line with what Qu
     expect(recon).toContain("Not in QuickBooks, kept in the portal (1)");
     expect(recon).toContain(words);
     // Not offered while the family joined has no customer in QuickBooks: the row says to create it there first.
-    expect(recon).not.toContain("Send the portal&#x27;s value");
+    expect(menuIn(recon)).toEqual(["Send the portal's value (not now)", "Give up on this change"]);
     expect(recon).toContain("Create the family in QuickBooks first, with “Create in QuickBooks and link” on its page; the portal&#x27;s move can be sent from here after that.");
   });
 });
@@ -309,12 +310,10 @@ describe("the roster pages offer the changes the shape allows, to staff who may 
     }
     // A guardian is added under Portal sign-ins, which makes their Parent customer: the QuickBooks-only form is gone.
     expect(html).not.toContain("Add a parent");
-    // What the roster can change is the roster page's card alone: a family's page says it in its own folds.
-    expect(html).not.toContain('id="changes-h"');
+    // This shape allows every change, so nothing says one isn't offered.
+    for (const why of Object.values(NOT_HERE)) expect(html).not.toContain(why.replaceAll("'", "&#x27;"));
     // A guardian's phone and address are the portal's own (stage 3's slice 11a), sent on after each save (slice 11b):
     // nothing says staff change them in QuickBooks.
-    expect(html).toContain(NOT_HERE.contact.replaceAll("'", "&#x27;"));
-    expect(NOT_HERE.contact).toMatch(/A guardian's phone and mailing address are the portal's own\. Guardians change them on their Family page/);
     expect(html).not.toMatch(/phone numbers and mailing addresses are changed in QuickBooks/);
     expect(html).toContain("Phone in QuickBooks");
   });
@@ -377,13 +376,13 @@ describe("the roster pages offer the changes the shape allows, to staff who may 
     expect(posts()).toEqual([]);
   });
 
-  it("with Roster.Read alone: the roster page says what can be changed, and by whom, and neither page has a form", async () => {
+  it("with Roster.Read alone: neither the roster page nor a family's has a form", async () => {
     asStaff(await staffWith("reader@club.org", ["Roster.Read"]));
     const html = await renderPage(RosterEntryPage, { params: { id: await idOf("10") } });
     for (const words of ["Change in QuickBooks", "Add a student", "Make Rivera Family inactive", "Changing the roster"]) expect(html).not.toContain(words);
     const list = await renderPage(RosterPage);
-    expect(list).toContain("Staff who may change the roster can make a family");
-    expect(list).not.toContain("Make a family</h2>");
+    expect(list).toContain("Rivera Family");
+    for (const words of ["Make a family", "Changing the roster"]) expect(list).not.toContain(words);
   });
 
   it("shows what is waiting to reach QuickBooks, and offers nothing for a record with a change waiting", async () => {
@@ -427,9 +426,9 @@ describe("the roster pages offer the changes the shape allows, to staff who may 
     expect(list).toContain("Make a member");
     expect(list).toContain("<option value=\"2\">Parent</option>");
     expect(list).toContain("<option value=\"3\">Student</option>");
-    expect(list).toContain(NOT_HERE.flat.replaceAll("'", "&#x27;"));
     const member = await renderPage(RosterEntryPage, { params: { id: await idOf("11") } });
     expect(member).toContain("Change the member Ana Rivera");
+    expect(member).toContain(NOT_HERE.flat.replaceAll("'", "&#x27;"));
     expect(member).not.toContain("Add a student");
     expect(await createAction(tag, "member", "Sky Lee", "3")).toMatchObject({ ok: true });
   });
@@ -603,7 +602,8 @@ describe("a family with no link on the pages", () => {
     await db.insert(student).values({ name: "Hal Handmade", active: false, familyId: hand!.id });
     await db.update(student).set({ active: false, familyId: hand!.id }).where(eq(student.id, leo));
     asStaff(await staffWith("registrar@club.org", ["Roster.Read", "Roster.Family.ReadWrite"]));
-    expect(rowNamed(await renderPage(RosterPage), "Handmade Family")).toEqual(["Handmade Family", "0", "0", "Not linked: inactive in the portal"]);
+    expect(await renderPage(RosterPage)).not.toContain("Handmade Family");
+    expect(rowNamed(await renderPage(RosterPage, { searchParams: { show: "inactive" } }), "Handmade Family")).toEqual(["Handmade Family", "0", "0", "Not linked: inactive in the portal"]);
     const html = await renderPage(RosterEntryPage, { params: { id: String(hand!.id) } });
     expect(html).toContain("A family that is inactive in the portal, not linked to QuickBooks.");
     const card = sectionOf(html, "make-active-h");
@@ -638,11 +638,10 @@ describe("a family with no link on the pages", () => {
     expect(writes).toContain("(customer_has_family)");
     expect(writes).toContain(`href="/staff/roster/${hand!.id}"`);
     expect(writes).toContain(escaped(TRY_AGAIN_NEEDS_LINKING));
-    expect(writes).not.toContain("Try again now");
-    expect(writes).toContain("Give up");
+    expect(menuIn(writes)).toEqual(["Try again now (not now)", "Give up on this change"]);
     asStaff(await staffWith("treasurer@club.org", ["Roster.Read", "Roster.Family.ReadWrite", "Accounting.Link.ReadWrite"]));
     const linking = sectionOf(await renderPage(ReconciliationPage), "writes-h");
-    expect(linking).toContain("Try again now");
+    expect(menuIn(linking)).toEqual(["Try again now", "Give up on this change"]);
     expect(linking).not.toContain(escaped(TRY_AGAIN_NEEDS_LINKING));
   });
 
@@ -745,21 +744,20 @@ describe("a change QuickBooks refused that the portal kept (stage 3's slice 9e)"
     asStaff(await staffWith("registrar@club.org", ["Roster.Read", "Roster.Family.ReadWrite"]));
     await seedQueued(RENAME, { state: "refused", code: "fault_6240", nextTryAt: null, familyQboId: "10" });
     const taken = sectionOf(await renderPage(ReconciliationPage), "writes-h");
-    expect(taken).not.toContain("Send the portal");
+    expect(menuIn(taken)).toEqual(["Send the portal's value (not now)", "Give up on this change"]);
     expect(taken).toContain("rename the record on its family&#x27;s page to a free name");
-    expect(taken).toContain("Give up");
     await db.delete(writeQueue);
     await refusedRename();
     await db.update(qboCustomer).set({ active: false }).where(eq(qboCustomer.qboId, "12"));
     const inactive = sectionOf(await renderPage(ReconciliationPage), "writes-h");
-    expect(inactive).not.toContain("Send the portal");
+    expect(menuIn(inactive)).toEqual(["Send the portal's value (not now)", "Give up on this change"]);
     expect(inactive).toContain("QuickBooks has this customer inactive, and the portal never makes a customer active again");
-    // Drawn as a notice, never a bare paragraph.
-    expect(inactive).toMatch(/<div class="notice notice-info"><svg[\s\S]*?<\/svg><div class="notice-body"><span class="notice-word">Note<\/span> QuickBooks has this customer inactive/);
+    // Said in the row, under why it didn't go through, not beside its menu.
+    expect(rowNamed(inactive, "Open the family")!.find((c) => c.includes("QuickBooks has this customer inactive"))).toBeDefined();
     // A customer the roster doesn't hold at all is said as that, not as inactive.
     await db.delete(qboCustomer).where(eq(qboCustomer.qboId, "12"));
     const gone = sectionOf(await renderPage(ReconciliationPage), "writes-h");
-    expect(gone).not.toContain("Send the portal");
+    expect(menuIn(gone)).toEqual(["Send the portal's value (not now)", "Give up on this change"]);
     expect(gone).toContain("This customer isn&#x27;t on the roster the portal last read from QuickBooks");
     expect(gone).not.toContain("QuickBooks has this customer inactive");
   });
@@ -782,6 +780,6 @@ describe("a change QuickBooks refused that the portal kept (stage 3's slice 9e)"
     asStaff(await staffWith("registrar@club.org", ["Roster.Read", "Roster.Family.ReadWrite"]));
     const html = sectionOf(await renderPage(RosterEntryPage, { params: { id: await idOf("10") } }), "family-changes-h");
     expect(html).toContain('value="Leo R. Rivera"');
-    expect(html).toContain("They&#x27;re saved in the portal first, then made in QuickBooks under the family.");
+    expect(html).toContain("This also makes them in QuickBooks.");
   });
 });

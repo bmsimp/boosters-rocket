@@ -54,7 +54,7 @@ export default async function SignInSettingsPage({ searchParams }: { searchParam
   const without = me.hasPassword ? null : withoutPassword({ ...factors, passkey: me.passkeyWorks });
   // How a parent signs in again after signing out everywhere: with what they have now; with nothing yet, after choosing one
   // from "Set up or reset my password"; with none under Strict, where nothing is mailed on request, only with the club.
-  const again = me.hasPassword ? { then: words.everywhereThen, next: words.everywhereNext, signIn: { href: "/sign-in", label: COPY.signIn } }
+  const again = me.hasPassword ? { signIn: { href: "/sign-in", label: COPY.signIn } }
     : without ? { then: without.everywhereThen, next: without.everywhereNext, signIn: { href: "/sign-in", label: COPY.signIn } }
     : me.strict ? { then: COPY.everywhereThenStrict, next: COPY.everywhereNextStrict, signIn: null }
     : { then: COPY.everywhereThenNoPassword, next: COPY.everywhereNextNoPassword, signIn: { href: "/sign-in/password", label: COPY.choosePassword } };
@@ -62,7 +62,7 @@ export default async function SignInSettingsPage({ searchParams }: { searchParam
     <main className="wrap single family-page">
       {/* What showing it's you takes is said once, here, while a change would ask it: each box keeps only its field and Continue. */}
       <PageHeader title={COPY.title} back={{ href: "/family", label: "Back to Family" }}
-        lede={me.hasPassword && !me.provedRecently ? <>{COPY.lede} {words.askAgainForPassword}</> : COPY.lede} />
+        lede={me.hasPassword && !me.provedRecently ? words.askAgainForPassword : undefined} />
       <SignInSettingsFrame>
         {/* No id in the link: the page takes whose address it is from the session. */}
         <Card title={COPY.howTitle} titleId="how-h" actions={me.canChangeEmail && <LinkButton variant="outlined" href="/family/email">{COPY.changeEmail}</LinkButton>}>
@@ -76,7 +76,7 @@ export default async function SignInSettingsPage({ searchParams }: { searchParam
           {!me.hasPassword ? <><p>{COPY.noPassword}</p><SetupLinkForm /></>
             : (
               <AskAgain email={me.email} proved={me.provedRecently} section={COPY.passwordTitle} passkey={me.hasPasskey} portalOrigin={portalOrigin}>
-                <ChangePasswordForm email={me.email} app={me.app !== null} passkey={me.hasPasskey} strict={me.strict} />
+                <ChangePasswordForm email={me.email} />
               </AskAgain>
             )}
         </Card>

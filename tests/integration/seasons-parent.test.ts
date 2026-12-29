@@ -161,7 +161,7 @@ describe("Home: the season ruler and the current step's requirements", () => {
     expect(html).toMatch(/<li aria-current="step"><span class="track" aria-hidden="true"><\/span><span class="n">2<\/span><span class="label">Uniforms<\/span><span class="visually-hidden">, current step<\/span>/);
     // Barnaby still has the fitting to do; Briseis has finished the step. The dots are decoration, hidden from a screen reader.
     expect(html).toContain(`<span class="on-set" aria-hidden="true"><i title="Barnaby has more to do">B</i><i class="done" title="Briseis is done">B</i></span>`);
-    expect(html).toContain(`<a href="/season">See the whole season</a>`);
+    expect(html).toContain(`<a class="btn btn-outlined btn-sm" href="/season">See the whole season</a>`);
     expect(html.indexOf(`class="season"`)).toBeLessThan(html.indexOf("<main"));
 
     // The same facts in words, under each student.
@@ -269,7 +269,7 @@ describe("Home: the season ruler and the current step's requirements", () => {
     asParent(a.identity);
     const html = await renderPage(ParentHome);
     expect(html).toMatch(/<li><span class="track" aria-hidden="true"><\/span><span class="n">1<\/span><span class="label">Join<\/span><span class="visually-hidden">, not finished<\/span><\/li>/);
-    expect(textOf(html)).toContain("1 thing from an earlier step is still to do. See the whole season");
+    expect(textOf(html)).toContain("1 thing from an earlier step is still to do.");
     expect(textOf(html)).not.toContain("Membership form"); // it is on the Season page, with the step it belongs to
     expect(textOf(await renderPage(SeasonPage))).toContain("1. Join Ends " + day(-3) + " 1 thing left to do Your family Membership form Not done yet");
   });
@@ -293,7 +293,7 @@ describe("the Season page", () => {
     const { b } = await seedTwoFamilies();
     asParent(b.identity);
     const text = textOf(await renderPage(SeasonPage));
-    expect(text).toContain(`${TWO_FAMILY_SEASON} Every step of the season for ${FAMILY_B.family.name}, and what's done so far.`);
+    expect(text).toContain(`Back to Home ${TWO_FAMILY_SEASON}`);
     expect(text).toContain("1. Sign-up Done Your family Handbook read Done Trailer key returned QB82 Waived Travel consent (optional) Not signed yet Field trip waiver QB85 (optional) Not ready yet");
     expect(text).toContain(`2. Uniforms The current step 1 thing left to do Your family Band room rules (optional) Signed ${BARNABY!.name} Uniform fitting attended Not done yet Sousaphone harness check QB83 Done `
       + `Uniform agreement (optional) Signed, being finished Photo release (optional) Declined ${BRISEIS!.name} Uniform fitting attended Done Uniform agreement (optional) Signed Photo release (optional) Waiting for another guardian`);

@@ -1,9 +1,9 @@
 "use client";
 import { LinkButton, Notice } from "@/app/components/ui";
 import { useEffect, useRef, useState } from "react";
-import { APP_ASKED, APP_CODE_LABEL, APP_REJECTED, APP_STEP_ENDED, APP_STEP_OVER, CODE_SENT, CODE_REJECTED, CODE_STEP_ENDED, PASSWORD_REJECTED, SIGNIN_LEDE, TOO_MANY_TRIES, signinFailure,
+import { APP_ASKED, APP_CODE_LABEL, APP_REJECTED, APP_STEP_ENDED, APP_STEP_OVER, CODE_SENT, CODE_REJECTED, CODE_STEP_ENDED, PASSWORD_REJECTED, TOO_MANY_TRIES, signinFailure,
   PASSKEY_ASKED, PASSKEY_BUTTON, PASSKEY_CANCELLED, PASSKEY_EXPLAINED, PASSKEY_ONLY, PASSKEY_OR_APP, PASSKEY_OR_BACKUP, BACKUP_CODE_LABEL, BACKUP_REJECTED, PASSKEY_REJECTED, PASSKEY_STEP_ENDED, PASSKEY_UNSUPPORTED, PASSKEY_USE,
-  SIGNIN_LEDE_ACCOUNTS, ACCOUNT_APP_REJECTED, ACCOUNT_BACKUP_REJECTED, ACCOUNT_CANCELLED, ACCOUNT_CODE_FAILED, ACCOUNT_REFUSED, ACCOUNT_STEP_ENDED, ACCOUNT_STEP_OVER, accountButton, accountOpening,
+  ACCOUNT_APP_REJECTED, ACCOUNT_BACKUP_REJECTED, ACCOUNT_CANCELLED, ACCOUNT_CODE_FAILED, ACCOUNT_REFUSED, ACCOUNT_STEP_ENDED, ACCOUNT_STEP_OVER, accountButton, accountOpening,
   PASSKEY_STEP_CANCELLED, PASSKEY_STEP_FAILED, PASSKEY_STEP_REJECTED, PASSKEY_STEP_UNSUPPORTED, passkeyElsewhere, passkeyStepElsewhere } from "@/lib/parents/signin-copy";
 import { ACCOUNT_NAMES, SIGNIN_RETURN_PARAM, type AccountProvider, type SigninReturn } from "@/lib/parents/account-providers";
 import { parentAuthClient } from "@/lib/auth/client";
@@ -236,7 +236,6 @@ export function PasswordSignIn({ next, portalOrigin, accounts = [], back: cameBa
         </Notice>
       )}
       <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!busy) void signIn(); }}>
-        {!above && <p className="lede">{accounts.length > 0 ? SIGNIN_LEDE_ACCOUNTS : SIGNIN_LEDE}</p>}
         <label className="field"><span>Email</span>
           <input ref={field} name="email" type="email" required autoComplete="username" maxLength={320} value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>

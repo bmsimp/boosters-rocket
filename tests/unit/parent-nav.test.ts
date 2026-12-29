@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
-import { PARENT_NAV, STORE_TAB, parentNav, phoneTabs, withStore } from "@/app/components/parent-nav";
+import { MORE, MORE_PAGES, PARENT_NAV, countShown, moreMenu, parentNav, type MoreFacts } from "@/app/components/parent-nav";
 import { INSTALLED } from "@/plugins";
 
 /** The page file a parent address is served by: "/" is src/app/(parent)/page.tsx, "/family" is src/app/(parent)/family/page.tsx. */
@@ -13,43 +13,58 @@ describe("PARENT_NAV", () => {
   // The tabs and the top nav list only pages that exist.
   it("is a real array of the core's parent pages, in tab order: no money with no books", () => {
     expect(Array.isArray(PARENT_NAV)).toBe(true);
-    expect(PARENT_NAV.map((n) => n.href)).toEqual(["/", "/calendar", "/forms", "/volunteer", "/family"]);
-    expect(PARENT_NAV.map((n) => n.label)).toEqual(["Home", "Calendar", "Forms", "Volunteer", "Family"]);
+    expect(PARENT_NAV.map((n) => n.href)).toEqual(["/", "/calendar", "/volunteer"]);
+    expect(PARENT_NAV.map((n) => n.label)).toEqual(["Home", "Calendar", "Volunteer"]);
   });
-  it("leaves Family off the phone's bar, where it is on the initials' page, so the bar holds five with Payments on", () => {
-    expect(PARENT_NAV.filter((n) => n.wide).map((n) => n.href)).toEqual(["/family"]);
-    expect(phoneTabs(PARENT_NAV).map((n) => n.href)).toEqual(["/", "/calendar", "/forms", "/volunteer"]);
-    expect(phoneTabs(EVERY_TAB).map((n) => n.label)).toEqual(["Home", "Calendar", "Forms", "Payments", "Volunteer"]);
-    expect(readFileSync("src/app/(parent)/display/page.tsx", "utf8")).toContain('href="/family"');
-  });
-  it("puts QuickBooks' Payments after Forms while it is on", () => {
+  it("puts QuickBooks' Payments after Calendar while it is on", () => {
     const quickbooks = INSTALLED.find((p) => p.key === "quickbooks")!;
     const tabs = parentNav(quickbooks.slots["parent.tabs"] ?? []);
-    expect(tabs.map((n) => n.href)).toEqual(["/", "/calendar", "/forms", "/payments", "/volunteer", "/family"]);
-    expect(tabs.map((n) => n.label)).toEqual(["Home", "Calendar", "Forms", "Payments", "Volunteer", "Family"]);
+    expect(tabs.map((n) => n.href)).toEqual(["/", "/calendar", "/payments", "/volunteer"]);
+    expect(tabs.map((n) => n.label)).toEqual(["Home", "Calendar", "Payments", "Volunteer"]);
+  });
+  it("leaves room for More: with every installed plugin on, the bar holds at most four and More", () => {
+    expect(EVERY_TAB.length).toBeLessThanOrEqual(4);
   });
   it("adds a tab once, and last when the tab it follows is not there", () => {
     expect(parentNav([{ href: "/x", label: "X", after: "/nowhere" }, { href: "/x", label: "X", after: "/" }]).map((n) => n.href))
-      .toEqual(["/", "/calendar", "/forms", "/volunteer", "/family", "/x"]);
-    expect(parentNav([{ href: "/forms", label: "Forms again", after: "/" }])).toEqual(PARENT_NAV);
+      .toEqual(["/", "/calendar", "/volunteer", "/x"]);
+    expect(parentNav([{ href: "/calendar", label: "Calendar again", after: "/" }])).toEqual(PARENT_NAV);
   });
-  it.each(EVERY_TAB)("$label ($href) has a page on disk, so no tab leads to the not-ready page", ({ href }) => {
+  it.each([...EVERY_TAB, MORE, ...MORE_PAGES])("$label ($href) has a page on disk, so no tab leads to the not-ready page", ({ href }) => {
     expect(href).toMatch(/^\/[a-z0-9/-]*$/);
     expect(existsSync(pageFile(href)), `${pageFile(href)} does not exist: take ${href} out of PARENT_NAV until its page is built`).toBe(true);
   });
-  it.each(phoneTabs(EVERY_TAB))("$label ($href) has an icon for the bottom tabs", ({ href }) => {
+  it.each([...EVERY_TAB, MORE])("$label ($href) has an icon for the bottom tabs", ({ href }) => {
     expect(readFileSync("src/app/components/parent-tabs.tsx", "utf8")).toContain(`"${href}": <`);
-  });
-  it("adds the store's link before Family while the club has a store: a top link only, never a phone tab (the store spec, the owner's answer 3)", () => {
-    expect(withStore(PARENT_NAV, false)).toEqual(PARENT_NAV);
-    const tabs = withStore(PARENT_NAV, true);
-    expect(tabs.map((n) => n.href)).toEqual(["/", "/calendar", "/forms", "/volunteer", "/store", "/family"]);
-    expect(phoneTabs(tabs)).toEqual(phoneTabs(PARENT_NAV));
-    expect(STORE_TAB.wide).toBe(true);
-    expect(existsSync(pageFile(STORE_TAB.href))).toBe(true);
-    expect(withStore(tabs, true)).toEqual(tabs);
   });
   it("lives in a module that is not a client module", () => {
     expect(readFileSync("src/app/components/parent-nav.ts", "utf8")).not.toMatch(/["']use client["']/);
+  });
+});
+
+describe("More (issue #511)", () => {
+  const NOTHING: MoreFacts = { newMessages: 0, formsToSign: 0, season: false, files: 0, store: false };
+  const hrefs = (f: Partial<MoreFacts>) => moreMenu({ ...NOTHING, ...f }).entries.map((e) => e.href);
+  it("lists every other area in order, each only when there is something behind it", () => {
+    expect(hrefs({ season: true, files: 2, store: true })).toEqual(["/messages", "/forms", "/season", "/files", "/store", "/family"]);
+    expect(hrefs({})).toEqual(["/messages", "/forms", "/family"]);
+    expect(hrefs({ season: true })).toEqual(["/messages", "/forms", "/season", "/family"]);
+    expect(hrefs({ files: 1 })).toEqual(["/messages", "/forms", "/files", "/family"]);
+    expect(hrefs({ store: true })).toEqual(["/messages", "/forms", "/store", "/family"]);
+  });
+  it("holds no area that is in the bar", () => {
+    expect(MORE_PAGES.filter((p) => EVERY_TAB.some((t) => t.href === p.href))).toEqual([]);
+  });
+  it("counts new messages and forms to sign, and says each in words", () => {
+    expect(moreMenu(NOTHING)).toMatchObject({ count: 0, words: null });
+    expect(moreMenu(NOTHING).entries.some((e) => e.says)).toBe(false);
+    const both = moreMenu({ ...NOTHING, newMessages: 2, formsToSign: 1 });
+    expect(both).toMatchObject({ count: 3, words: "2 new messages, 1 form to sign" });
+    expect(both.entries.slice(0, 2)).toEqual([{ href: "/messages", label: "Messages", says: "2 new" }, { href: "/forms", label: "Forms", says: "1 to sign" }]);
+    expect(moreMenu({ ...NOTHING, newMessages: 1 }).words).toBe("1 new message");
+    expect(moreMenu({ ...NOTHING, formsToSign: 4 }).words).toBe("4 forms to sign");
+  });
+  it("draws at most two figures", () => {
+    expect([1, 99, 100].map(countShown)).toEqual(["1", "99", "99+"]);
   });
 });

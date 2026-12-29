@@ -9,7 +9,7 @@ type Payments = "byHand" | "none";
 
 /** The last choice, after the accounting systems the server lists (booksOffered()), and the default (mock, screen 1). */
 const NO_BOOKS =
-  { value: "none", label: "No accounting system, or one we don't connect to yet", hint: "The club has no accounting system, or uses one Boosters Rocket doesn't connect to yet. Families, students, forms and volunteering work on their own." };
+  { value: "none", label: "No accounting system, or one we don't connect to yet", hint: "Families, students, forms and volunteering work on their own." };
 
 /**
  * "Your books": where the club keeps its books and, with none, how payments are kept track of, shown under it only
@@ -24,7 +24,7 @@ export function BooksForm({ offered, books: initialBooks, payments: initialPayme
     <form action={save} className="stack">
       <ChoiceGroup name="books" legend="Accounting system" legendHidden value={books} options={[...offered, NO_BOOKS]} cols={1} onChange={setBooks} />
       {books === "none" && (
-        <ChoiceGroup name="payments" legend="Payments" hint="How the club keeps track of what families pay, when no accounting system is connected." value={payments}
+        <ChoiceGroup name="payments" legend="Payments" hint="How the club keeps track of what families pay." value={payments}
           options={PAYMENTS_OPTIONS} cols={1} onChange={(v) => setPayments(v === "none" ? "none" : "byHand")} />
       )}
       <div><NextButton /></div>

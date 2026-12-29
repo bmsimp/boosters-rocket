@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
-import { ActionOutcome, Button, Checkbox, LinkButton, Notice, PageHeader } from "@/app/components/ui";
+import { ActionOutcome, BackButton, Button, Checkbox, LinkButton, Notice, PageHeader } from "@/app/components/ui";
 import { MOVE_CONFIRM, MOVE_TOP, MOVE_UNKNOWN, readingAlready, type MoveAnswer } from "../move-words";
 
 /** The portal's own answer, or the one that says we can't tell: a proxy's page, or anything else, is never taken for one. */
@@ -125,8 +125,8 @@ export function MoveConfirm({ books, hides, seen, moving, lede, children }: { bo
   const label = hides > 0 ? `Move this store and hide ${hides} ${hides === 1 ? "item" : "items"}` : `Move this store to ${books}`;
   return (
     <>
-      <div>{/* so the page head keeps no room of its own for the way back, a plain link above it */}
-        <p className="back-to-settings"><a href="/staff/store/items">Back to Store items</a></p>
+      <div>{/* so the page head keeps no room of its own for the way back above it */}
+        <BackButton plain href="/staff/store/items" label="Back to Store items" />
         <PageHeader title={`Move this store to ${books}`} lede={moved ? undefined : lede} />
       </div>
       {!moved && children}

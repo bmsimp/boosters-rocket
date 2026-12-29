@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { staffSessionCookie } from "./staff-session";
 import { familyPages } from "./family-records";
+import { menuButton, menuEntry, pick } from "./row-menu";
 
 const sql = postgres(process.env.DATABASE_URL!);
 test.afterAll(async () => { await sql.end(); });
@@ -52,7 +53,7 @@ test.describe("staff", () => {
       await expect(writes.getByRole("heading", { name: "Not in QuickBooks, kept in the portal (1)" })).toBeVisible();
       const row = writes.getByRole("row").filter({ hasText: "Add the student “Leo Rivera (2)” to Rivera Family" });
       await expect(row).toContainText("It couldn't be sent to QuickBooks");
-      await expect(row.getByRole("button", { name: "Send the portal's value" })).toBeVisible();
+      await expect(menuEntry(row, "Send the portal's value")).not.toHaveAttribute("aria-disabled", "true");
       await noSidewaysScroll(page);
     } finally {
       // Left as the seed was, for the other pass: the kept refusal goes, and the student saved first with it.
@@ -82,7 +83,9 @@ test.describe("staff", () => {
       const students = () => sql`SELECT name, active FROM student WHERE family_id = ${id} ORDER BY name`;
       expect((await students()).map((s) => s.active)).toEqual([true, false]);
 
-      await page.getByRole("button", { name: /^Make active again\s*: Bo Oakhurst$/ }).click();
+      const bo = page.getByRole("row").filter({ hasText: "Bo Oakhurst" }); // one button, or a menu where the club has groups
+      if (await menuButton(bo).count()) await pick(bo, "Make active again");
+      else await bo.getByRole("button", { name: /^Make active again/ }).click();
       await expect(page.getByText("Made Bo Oakhurst active again.")).toBeVisible();
       expect((await students()).map((s) => s.active)).toEqual([true, true]);
 
@@ -100,9 +103,9 @@ test.describe("staff", () => {
     }
   });
 
-  test("a family's page says what can be changed here and what is changed in QuickBooks", async ({ page }) => {
+  test("a family's page says which change is waiting to reach QuickBooks, and what waits for it", async ({ page }) => {
     await page.goto(await familyPages.roster("E2E-40"));
-    await expect(page.getByRole("region", { name: "Change in QuickBooks" })).toContainText("A guardian's phone and mailing address are the portal's own. Guardians change them on their Family page, and staff on the person's page");
+    await expect(page.getByRole("region", { name: "Change in QuickBooks" })).toBeVisible();
     const waiting = page.getByRole("region", { name: "Waiting to reach QuickBooks" });
     await expect(waiting).toContainText("Rename the parent “Sam Okafor” to “Samuel Okafor”");
     await expect(page.getByText("A change to Sam Okafor is waiting to reach QuickBooks, so nothing else can be changed for now.")).toBeVisible();
@@ -119,7 +122,7 @@ test.describe("staff", () => {
     const stuck = writes.getByRole("row").filter({ hasText: "Add the student “Pat Lee” to Lee Family" });
     await expect(stuck).toContainText("Stuck: it won't be tried again until someone asks");
     await expect(stuck).toContainText("QuickBooks asked the portal to slow down (http_429)");
-    await expect(stuck.getByRole("button", { name: "Try again now" })).toBeVisible(); // not selected: the worker would take it up
+    await expect(menuEntry(stuck, "Try again now")).not.toHaveAttribute("aria-disabled", "true"); // not selected: the worker would take it up
     const waitingOne = writes.getByRole("row").filter({ hasText: "Rename the parent “Sam Okafor” to “Samuel Okafor”" });
     await expect(waitingOne).toContainText("e2e-admin@example.org");
     await expect(waitingOne).toContainText("QuickBooks didn't answer in time (timeout)");

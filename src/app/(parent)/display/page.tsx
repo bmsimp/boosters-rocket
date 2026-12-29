@@ -2,7 +2,6 @@ import { requireParentPage } from "@/lib/guards";
 import { DisplaySettings } from "./display-settings";
 import { SignOutButton } from "../../components/sign-out-button";
 import { InstallHint } from "../../components/pwa/install-hint";
-import { List, ListRow } from "../../components/ui";
 import { myPush } from "@/lib/push/mine";
 import { pushPublicKey } from "@/lib/push/keys";
 import { ALL_KINDS } from "@/lib/push/rules";
@@ -26,15 +25,10 @@ export default async function DisplayPage() {
   return (
     <main className="wrap single">
       <h1 className="page-title">Display</h1>
-      <p className="lede">Make the portal easier to see and read, and choose what this device tells you.</p>
-      {/* On a phone Family has no tab (the bar holds five): it is here, under the initials. From 840px it is in the top links. */}
-      <nav className="display-family" aria-label="Your family">
-        <List><ListRow href="/family" title="Family" meta="Your students, guardians and contact details" /></List>
-      </nav>
       <DisplaySettings />
       {/* Left out while the club emails no messages: there is nothing to turn off. */}
       {allowed && <MessageEmails on={emailed} />}
-      {publicKey && <NotificationSettings on={push.on} kinds={push.on ? push.kinds : volunteering ? ALL_KINDS : { ...ALL_KINDS, shifts: false }} publicKey={publicKey} shifts={volunteering} forms={forms} everythingEmailed={emailed} />}
+      {publicKey && <NotificationSettings on={push.on} kinds={push.on ? push.kinds : volunteering ? ALL_KINDS : { ...ALL_KINDS, shifts: false }} publicKey={publicKey} shifts={volunteering} forms={forms} />}
       <InstallHint permanent />
       <section className="box" aria-labelledby="signout-h">
         <h2 id="signout-h">Signing out</h2>

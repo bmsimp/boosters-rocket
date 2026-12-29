@@ -139,9 +139,8 @@ describe("Link this guardian", () => {
     asStaff(linker);
     const r = await linkGuardianAction(meiRow, "21", "suggested", tag, g.offer!.stamps["21"]!);
     expect(r).toEqual({ ok: true, message: guardianLinkedWords({ who: "Mei Chen", customer: "Mei Chen" }) });
-    expect(r.ok && r.message).toBe("Mei Chen is linked to “Mei Chen” in the books, as their own Parent customer. Nothing was sent to the books, and their access in the portal is as it was."
-      + " From now on, a rename of Mei Chen, their removal from this family, and a change of their phone, mailing address or sign-in email go to that Parent customer, by the portal's own rules, while it is theirs alone under this family."
-      + " The details the portal holds for them now aren't sent by this.");
+    expect(r.ok && r.message).toBe("Mei Chen is linked to “Mei Chen” in the books. Nothing was sent now."
+      + " From here on, changes to their name or contact details, or removing them from this family, will be.");
     expect(revalidatedPaths()).toEqual(expect.arrayContaining(["/staff/links", familyPage(chen)]));
     const link = await linkOfRow(meiRow);
     expect(link).toMatchObject({ system: QUICKBOOKS, realmId: REALM, customerId: "21", guardianId: meiRow, familyId: null, studentId: null, origin: "confirmed", linkedBy: linker.id, syncedToken: "0" });
@@ -317,8 +316,7 @@ describe("Unlink this guardian", () => {
     asStaff(linker);
     const r = await unlinkGuardianAction(anaRow, g.unlink!.linkId, tag, g.unlink!.stamp);
     expect(r).toEqual({ ok: true, message: guardianUnlinkedWords({ who: "Ana Rivera", customer: "Ana Rivera", details: { waiting: 0, held: 0 }, relink: true }) });
-    expect(r.ok && r.message).toBe("Ana Rivera is no longer linked to “Ana Rivera” in the books. Nothing was sent to the books, the customer stays there as it is, and their access in the portal is as it was."
-      + " Nothing is sent for them to a Parent customer now, and no Parent customer is made for them by this, or later by itself. They can be linked to a Parent customer again in the family's row on this page.");
+    expect(r.ok && r.message).toBe("Ana Rivera is no longer linked to “Ana Rivera” in the books. Their sign-in hasn't changed, and their changes no longer go to the books.");
     expect(revalidatedPaths()).toEqual(expect.arrayContaining(["/staff/links", familyPage(rivera)]));
     expect(await linkOfRow(anaRow)).toBeUndefined();
     const [ended] = await db.select().from(accountingLinkEnded);
@@ -367,7 +365,7 @@ describe("Unlink this guardian", () => {
     await seedQueued({ op: "contact", role: "parent", qboId: "11", syncToken: "0", change: { phone: "555-0102" }, was: { phone: "555-0101" }, guardianId: anaRow });
     const r = await press();
     expect(r).toEqual({ ok: true, message: guardianUnlinkedWords({ who: "Ana Rivera", customer: "Ana Rivera", details: { waiting: 1, held: 0 }, relink: true }), familyId: rivera });
-    expect(r.ok && r.message).toContain("A change of their details on its way to the books is given up unsent at its next try, as that customer is no longer theirs.");
+    expect(r.ok && r.message).toContain("1 change on its way to the books won't be sent.");
     expect((await db.select().from(writeQueue))).toEqual([expect.objectContaining({ state: "waiting" })]);
     expect(stub.apiCalls()).toEqual([]);
   });
@@ -440,8 +438,7 @@ describe("Unlink this guardian", () => {
     expect(linked).toMatchObject({ relink: false, unlink: { linkId: expect.any(String) } });
     const r = await unlinkGuardian({ guardianId: meiRow, linkId: linked.unlink!.linkId, stamp: linked.unlink!.stamp }, tag, linkOp());
     expect(r).toEqual({ ok: true, message: guardianUnlinkedWords({ who: "Mei Chen", customer: "Mei Chen", details: { waiting: 0, held: 0 }, relink: false }), familyId: chen });
-    expect(r.ok && r.message).toContain("Linking them to a Parent customer again isn't offered on this page until their family is linked to a family customer that stands in the books and the membership shape has a parent type.");
-    expect(r.ok && r.message).not.toContain("again in the family's row");
+    expect(r.ok && r.message).toContain("To link them again, their family must be linked first, in books that have parent customers.");
     expect(stub.apiCalls()).toEqual([]);
   });
 

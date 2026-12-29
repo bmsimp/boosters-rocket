@@ -139,9 +139,9 @@ describe("the review", () => {
     asStaff(linker);
     const html = await renderPage(AccountingLinksPage, { searchParams: { import: "1" } });
     const part = html.slice(html.indexOf('id="import-h"'), html.indexOf("</section>", html.indexOf('id="import-h"'))).replaceAll("&#x27;", "'").replaceAll("<!-- -->", "");
-    expect(part).toContain("Nothing is sent to the books, and families, students and people the portal has already are never changed");
+    expect(part).toContain("Nothing is sent to the books, and families already here aren't changed.");
     expect(part).toContain("Welcome emails are off, so nobody is mailed now");
-    expect(part).toContain("A family you untick stays in the list of records with no family");
+    expect(part).toContain("Untick any family you don't want made now.");
     expect(part).toContain('type="checkbox" checked=""');
     expect(part).toContain("Make these families (2)");
     expect(part).toContain("Raj in the portal (raj@example.com), whom the portal has already, a guardian of Rivera Family now, added with their name as it is, linked to the Parent customer “Raj Patel”.");
@@ -181,13 +181,8 @@ describe("Make these families", () => {
     const done = await saveImport({ customerIds: r.ids, count: 2, stamp: r.stamp }, tag, linkOp(linker));
     expect(done.ok).toBe(true);
     if (!done.ok) return;
-    expect(done.message).toBe("2 families made in the portal, each linked to its customer: Okafor Family and Patel Family."
-      + " 3 students made, each linked to their own customer. 1 student under them already had a record in the portal and was left as it was."
-      + " 4 guardians added, as on a family's page, for 2 new people and 1 person the portal had already, their names as they were."
-      + " 4 guardians were linked to their own Parent customer in the books."
-      + " Welcome emails were off as they were added, so nobody was mailed: the 2 people added who were never welcomed are welcomed, with a link to set up their sign-in, once an Admin switches welcome emails on."
-      + " 1 person added was welcomed before: this owes them no new welcome."
-      + " " + IMPORT_COPY.nothingSent + " " + IMPORT_COPY.money);
+    expect(done.message).toBe("Made 2 families, 3 students and 4 guardians. Nothing was sent to QuickBooks."
+      + " 2 people will be welcomed once an Admin switches welcome emails on.");
 
     // The families and students, linked confirmed by the staff member with the cache's versions.
     const patels = (await familyOf("70"))!, okafors = (await familyOf("80"))!;
@@ -246,8 +241,8 @@ describe("Make these families", () => {
     const r = await review();
     expect(r.welcomes).toBe(true);
     const done = await saveImport({ customerIds: r.ids, count: 2, stamp: r.stamp }, tag, linkOp(linker));
-    expect(done.ok && done.message).toContain("2 people added are owed an email with a link to set up their sign-in (a welcome, for anyone never welcomed)");
-    expect(done.ok && done.message).toContain("1 person added was welcomed before: this owes them no new welcome."); // Raj
+    expect(done.ok && done.message).toContain("2 people will be emailed a link to set up their sign-in, a few at a time.");
+    expect(done.ok && done.guardians.find((g) => g.guardian.email === "raj@example.com")!.result).toMatchObject({ ok: true, welcome: "welcomed_before" });
     const nita = (await personAt("nita@example.com"))!, ada = (await personAt("ada@example.com"))!;
     expect([nita.welcomeOwed, ada.welcomeOwed, (await personAt("raj@example.com"))!.welcomeOwed]).toEqual([true, true, false]);
     expect(await db.select().from(parentSigninToken)).toEqual([]);
@@ -267,9 +262,8 @@ describe("Make these families", () => {
     expect(done.ok).toBe(true);
     if (!done.ok) return;
     expect(done.guardians.find((g) => g.guardian.email === "raj@example.com")!.result).toMatchObject({ ok: true, person: "existing", welcomeOwed: false, welcome: "owed" });
-    expect(done.message).toContain("3 people added are owed an email with a link to set up their sign-in");
-    expect(done.message).not.toContain("welcomed before");
-    expect(done.message).not.toContain("Welcome emails were off");
+    expect(done.message).toContain("3 people will be emailed a link to set up their sign-in, a few at a time.");
+    expect(done.message).not.toContain("once an Admin switches welcome emails on");
   });
 
   it("owes no welcome while welcomes are off, the person left to be welcomed when an Admin switches them on", async () => {
@@ -283,7 +277,7 @@ describe("Make these families", () => {
     const { tag, linker } = await club();
     const r = await review();
     const done = await saveImport({ customerIds: ["70"], count: 1, stamp: r.stamp }, tag, linkOp(linker));
-    expect(done.ok && done.message).toMatch(/^1 family made in the portal and linked to its customer: Patel Family\./);
+    expect(done.ok && done.message).toMatch(/^Made 1 family, 2 students and 2 guardians\./);
     expect(await familyOf("80")).toBeNull();
     expect((await loadAccountingLinks()).noFamilyList!.map((c) => c.qboId)).toEqual(["80"]);
     const again = await review();
@@ -377,9 +371,9 @@ describe("the guardian half", () => {
     if (!done.ok) return;
     expect(done.guardians.map((g) => [g.guardian.email, g.result.ok ? "added" : g.result.reason])).toEqual([
       ["ada@example.com", "busy"], ["nita@example.com", "not_tried"], ["nita@example.com", "not_tried"], ["raj@example.com", "not_tried"]]);
-    expect(done.message).toContain("Ada Okafor (ada@example.com) wasn't added to Okafor Family: the portal was busy reading QuickBooks for longer than it waits. Add them on the family's page, under Families.");
+    expect(done.message).toContain("Ada Okafor (ada@example.com) wasn't added to Okafor Family: the portal was busy reading QuickBooks for longer than it waits. Add them on the family's page.");
     expect(done.message).toContain("Raj Patel (raj@example.com) wasn't added to Patel Family: it wasn't tried, as the portal was busy reading QuickBooks.");
-    expect(done.message).toContain("No guardian was added.");
+    expect(done.message).toMatch(/^Made 2 families and 3 students\./);
     expect(await familyOf("70")).not.toBeNull();
     expect(await familyOf("80")).not.toBeNull();
     expect(await db.select().from(guardian).where(isNotNull(guardian.familyId))).toHaveLength(1); // Raj's Rivera row alone
@@ -398,7 +392,7 @@ describe("the guardian half", () => {
       ["ada@example.com", "taken"], ["nita@example.com", "new"], ["nita@example.com", "made_here"], ["raj@example.com", "blocked"]]);
     expect(done.message).toContain("Ada Okafor (ada@example.com) wasn't added to Okafor Family: someone else in the portal took that address meanwhile.");
     expect(done.message).toContain("Raj Patel (raj@example.com) wasn't added to Patel Family: the person who holds that address was blocked meanwhile.");
-    expect(done.message).toContain("2 guardians added, as on a family's page, for 1 new person.");
+    expect(done.message).toContain("Made 2 families, 3 students and 2 guardians.");
     const someone = (await personAt("ada@example.com"))!;
     expect(await db.select().from(guardian).where(eq(guardian.parentId, someone.id))).toEqual([]);
     // Ada's Parent customer is left with no guardian, as the family's row on Accounting links shows.
@@ -417,11 +411,10 @@ describe("the guardian half, when something goes wrong", () => {
     quiet.mockRestore();
     expect(done.ok).toBe(true);
     if (!done.ok) return;
-    expect(done.message).toMatch(/^2 families made in the portal, each linked to its customer: Okafor Family and Patel Family\./);
+    expect(done.message).toMatch(/^Made 2 families, 3 students and 1 guardian\./);
     expect(done.message).toContain("Nita Okafor (nita@example.com) wasn't added to Okafor Family: something went wrong in the portal as they were added, so nothing was saved for them.");
     expect(done.message).toContain("Nita Patel (nita@example.com) wasn't added to Patel Family: it wasn't tried, as something went wrong in the portal adding an earlier guardian.");
     expect(done.message).toContain("Raj Patel (raj@example.com) wasn't added to Patel Family: it wasn't tried, as something went wrong in the portal adding an earlier guardian.");
-    expect(done.message).toContain("1 guardian added, as on a family's page, for 1 new person.");
     expect(revalidatedPaths()).toContain("/");
     expect(await familyOf("70")).not.toBeNull();
     expect(await familyOf("80")).not.toBeNull();
@@ -445,7 +438,7 @@ describe("the guardian half, when something goes wrong", () => {
     expect(done.ok).toBe(true);
     if (!done.ok) return;
     expect(done.guardians.map((g) => [g.guardian.email, g.result.ok ? g.result.link : g.result.reason])).toEqual([["nita@example.com", "not_linked"], ["raj@example.com", "linked"]]);
-    expect(done.message).toContain("1 guardian was linked to their own Parent customer in the books. 1 guardian wasn't linked to the Parent customer the list showed");
+    expect(done.message).toContain("1 guardian wasn't linked to their customer. Link them in their family's row here.");
     const nita = (await personAt("nita@example.com"))!;
     expect(await rowsOf((await familyOf("70"))!)).toEqual(expect.arrayContaining([expect.objectContaining({ parentId: nita.id, status: "invited" })]));
     expect((await linkOf("73", "guardian"))!.guardianId).toBe(row!.id);

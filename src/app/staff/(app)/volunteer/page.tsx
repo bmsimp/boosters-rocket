@@ -5,7 +5,7 @@ import { listEvents, type EventSummary } from "@/lib/volunteer/setup";
 import { getVolunteerSettings } from "@/lib/volunteer/settings";
 import { dateWords } from "@/lib/volunteer/clock";
 import { DataTable } from "@/app/components/data-table";
-import { Drawer } from "@/app/components/ui";
+import { Drawer, LinkButton } from "@/app/components/ui";
 import { ComingSoonLine } from "../coming-soon-line";
 import { createEventAction, saveCutoffAction } from "./actions";
 import { CutoffForm, EventForm } from "./forms";
@@ -44,7 +44,7 @@ export default async function VolunteerEventsPage() {
 
       {canCredit && (
         <section className="box" aria-labelledby="credit-h"><h2 id="credit-h">Credit</h2>
-          <p>Check-ins count as volunteering done. See each family&apos;s credit, and credit volunteering done outside the portal, under <Link href="/staff/volunteer/credit">Volunteer credit</Link>.</p>
+          <p><LinkButton variant="outlined" href="/staff/volunteer/credit">See Volunteer credit</LinkButton></p>
         </section>
       )}
 
@@ -55,7 +55,7 @@ export default async function VolunteerEventsPage() {
       )}
 
       <section className="box" aria-labelledby="cutoff-h"><h2 id="cutoff-h">Cancelling</h2>
-        <p>Guardians can cancel a sign-up up to {cutoffHours} {cutoffHours === 1 ? "hour" : "hours"} before the shift. After that, they&apos;re asked to contact the event&apos;s contact.</p>
+        <p>Guardians can cancel up to {cutoffHours} {cutoffHours === 1 ? "hour" : "hours"} before the shift.</p>
         {canChange && <div className="row-actions"><Drawer param="cutoff" label="Change the cut-off"><CutoffForm initial={cutoffHours} save={saveCutoffAction} /></Drawer></div>}
       </section>
 

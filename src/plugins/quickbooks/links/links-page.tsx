@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { StaffCtx } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
-import { filterLinkRows, filtersOf, givenUpCustomersOf, loadAccountingLinks, REVIEW_LEFT_WORDS, SEND_ALL_MAX, statusCounts, type ConfirmStep, type GuardianSendOffer, type GuardianShown, type InactiveRow, type KeptOffer, KEPT_ASK, KEPT_GONE, KEPT_GONE_ASK, type LinkMade, type LinkOffer, type LinkRow, type LinkStatus, type LinksState, type LinksView, type OwnLink, type SendAllOffer, type SendOffer, type TakeOffer } from "@/plugins/quickbooks/links/mapping";
+import { filterLinkRows, givenUpCustomersOf, loadAccountingLinks, REVIEW_LEFT_WORDS, SEND_ALL_MAX, statusCounts, type ConfirmStep, type GuardianSendOffer, type GuardianShown, type InactiveRow, type KeptOffer, KEPT_ASK, KEPT_GONE, KEPT_GONE_ASK, type LinkMade, type LinkOffer, type LinkRow, type LinkStatus, type LinksState, type LinksView, type OwnLink, type SendAllOffer, type SendOffer, type TakeOffer } from "@/plugins/quickbooks/links/mapping";
 import { CONTACT_NEXT, differenceWords, guardianDifferenceNext, noteSentence, type Difference } from "@/plugins/quickbooks/links/differences";
 import { NOT_A_FAMILY_WORDS, parseLinksFilter, searchMatches, SEARCH_MAX, STATUS_KEYS, STATUS_WORDS, type LinksFilter, type StatusKey } from "@/plugins/quickbooks/links/status";
 import { quickbooks } from "@/plugins/quickbooks/plugin";
@@ -11,14 +11,14 @@ import type { Holder } from "@/plugins/quickbooks/links/match";
 import type { Proposals } from "@/plugins/quickbooks/links/proposals";
 import { recordNameWords } from "@/lib/families/words";
 import { currentRosterTag } from "@/lib/seasons/roster-lock";
-import { Button, BulkResults, BulkSelect, Card, DataTable, Drawer, EmptyState, LinkButton, LocalTime, Notice, PageHeader, Select, StatusBadge, TextInput, Toolbar, type Column, type Tone } from "@/app/components/ui";
+import { BulkResults, BulkSelect, Button, Card, type Column, DataTable, Drawer, EmptyState, LinkButton, LocalTime, Notice, PageHeader, Select, StatusBadge, TextInput, type Tone, Toolbar } from "@/app/components/ui";
 import type { PageSearch } from "@/plugins/types";
 import { HealthNote } from "@/app/staff/(app)/roster/health-note";
 import { LentNote } from "@/app/staff/(app)/roster/lent-note";
 import { familyPage } from "@/app/staff/(app)/family-pages";
 import { IntegrationLogo } from "@/app/staff/(app)/settings/integration-logo";
 import { confirmLinkAction, leaveUnlinkedAction, linkDetailsAction, linkGuardianAction, linkSuggestedManyAction, reviewLinkAction, sendAllAction, sendDifferenceAction, takeDifferenceAction, undoLeaveUnlinkedAction, unlinkAction, unlinkGuardianAction } from "@/app/staff/(app)/links/actions";
-import { GuardianLinkPress, LinkAnswers, LinkAnswersShown, LinkGiveUp, LinkPress, LinkUnlink } from "@/app/staff/(app)/links/link-press";
+import { GuardianLinkPress, LinkAnswers, LinkAnswersShown, LinkGiveUp, LinkMenu, LinkPress, LinkUnlink } from "@/app/staff/(app)/links/link-press";
 import { giveUpAction } from "@/plugins/quickbooks/families/write-actions";
 import { CustomersWithNoFamily } from "@/app/staff/(app)/links/no-family";
 import { ImportOffer, ImportReview } from "@/app/staff/(app)/links/import-review";
@@ -139,8 +139,8 @@ function GuardianLine({ g, row, tag, w }: { g: GuardianShown; row: LinkRow; tag:
           <p>{GUARDIAN_LINK_EFFECT}</p>
         </>
       )}
-      {linkHeldWords(g) !== null && <p>{linkHeldWords(g)} <Link href={RECONCILIATION_CHANGES}>See the changes on Reconciliation<span className="visually-hidden">: {g.name}</span></Link></p>}
-      {g.unlinkHeld > 0 && <p>{unlinkHeldWords(g)} <Link href={RECONCILIATION_CHANGES}>See the changes on Reconciliation<span className="visually-hidden">: {g.name}</span></Link></p>}
+      {linkHeldWords(g) !== null && <p>{linkHeldWords(g)} <LinkButton variant="outlined" size="sm" href={RECONCILIATION_CHANGES}>See the changes on Reconciliation<span className="visually-hidden">: {g.name}</span></LinkButton></p>}
+      {g.unlinkHeld > 0 && <p>{unlinkHeldWords(g)} <LinkButton variant="outlined" size="sm" href={RECONCILIATION_CHANGES}>See the changes on Reconciliation<span className="visually-hidden">: {g.name}</span></LinkButton></p>}
       {g.noOffer !== null && <p>{g.noOffer.why === "elsewhere" ? `Their record in the books is under ${g.noOffer.family}.` : "No free parent record under this family to link."}</p>}
       {g.unlink !== null && (
         <>
@@ -170,8 +170,8 @@ function DifferenceLine({ d, take, note, send, sendNote, kept, tag }: { d: Diffe
     : d.kind === "student_customer" || d.kind === "parent_customers" || d.queue === null ? [] : [noteSentence(d.queue)];
   return (
     <li>{w.what}. In the portal: {w.portal}. In the books: {w.books}.
-      {notes.length > 0 && <> {notes.join(" ")} <Link href={RECONCILIATION_CHANGES}>{notes.length === 1 ? "See the change on Reconciliation" : "See the changes on Reconciliation"}</Link></>}
-      {guardianDifferenceNext(d) !== null && <>{notes.length > 0 && "."} {guardianDifferenceNext(d)}</>}
+      {notes.length > 0 && <> {notes.join(" ")} <LinkButton variant="outlined" size="sm" href={RECONCILIATION_CHANGES}>{notes.length === 1 ? "See the change on Reconciliation" : "See the changes on Reconciliation"}</LinkButton></>}
+      {guardianDifferenceNext(d) !== null && <> {guardianDifferenceNext(d)}</>}
       {kept !== undefined && <> {kept.giveUp ? kept.words : `${kept.words} ${KEPT_ASK}`}</>}
       {note !== undefined && <> {note}</>}
       {sendNote !== undefined && <> {sendNote}</>}
@@ -200,9 +200,9 @@ function KeptGoneLine({ kept, about }: { kept: KeptOffer; about: string }) {
   return <li>{kept.words} {kept.giveUp ? KEPT_GONE : KEPT_GONE_ASK}{kept.giveUp && <div className="row-actions"><GiveUpPress kept={kept} about={about} /></div>}</li>;
 }
 
-/** Take the books' value (slice M4a): the press, a bound action given only its words. */
+/** Use what's in the books (slice M4a): the press, a bound action given only its words. */
 function TakePress({ take, tag }: { take: TakeOffer; tag: string }) {
-  return <LinkPress label="Take the books' value" busy="Taking it…" about={take.about} act={takeDifferenceAction.bind(null, take.field, take.kind, take.recordId, tag, take.stamp)} />;
+  return <LinkPress label="Use what's in the books" busy="Taking it…" about={take.about} act={takeDifferenceAction.bind(null, take.field, take.kind, take.recordId, tag, take.stamp)} />;
 }
 
 /**
@@ -216,24 +216,31 @@ function SendPress({ send, tag }: { send: SendOffer | GuardianSendOffer; tag: st
 /**
  * The inactive families the books have active (slice M4b), after the list, in the Families list's compact style: each
  * family by name (a link to its page while those stand), its match in the books (the books' text, as text) with its
- * inactive students, and Take the books' value making it active again with what it does said beside it, or the one
- * sentence that stands in its place. Drawn only when there is one. Since slice M5c the family's own make-inactive kept
- * in the portal (`kept`) is said first, with its Give up beside the Take and the Send.
+ * inactive students, how that match stands, and what settles it: what taking the books' value or sending the portal's
+ * would do, or the one sentence that stands in its place, with the presses in the row's one menu. Drawn only when there
+ * is one. Since slice M5c the family's own make-inactive kept in the portal (`kept`) is said first, with its Give up last in the menu.
  */
 function InactivePart({ rows, tag, familyPages, maySend }: { rows: InactiveRow[]; tag: string; familyPages: boolean; maySend: boolean }) {
   const columns: Column<InactiveRow>[] = [
     { key: "family", header: "Family", rowHeader: true, cell: (r) => (familyPages ? <Link href={familyPage(r.familyId)}>{r.name}</Link> : r.name) },
-    { key: "match", header: "Match in your books", cell: (r) => <><span className="links-match"><span className="links-who">{r.customer}</span><StatusBadge tone="due">Active there</StatusBadge></span>
+    { key: "match", header: "Match in your books", cell: (r) => <><span className="links-who">{r.customer}</span>
       <span className="when">{r.students.length === 0 ? "No students here" : `Inactive here: ${r.students.join(", ")}`}</span></> },
-    { key: "do", header: "Actions", quiet: true, cell: (r) => {
-      const send = maySend ? r.send : null;
-      const kept = r.kept;
+    { key: "status", header: "Status", cell: () => <StatusBadge tone="due">Active there</StatusBadge> },
+    { key: "settles", header: "What settles it", cell: (r) => {
+      const send = maySend ? r.send : null, kept = r.kept;
       return <>{kept !== null && <p>{kept.giveUp ? kept.words : `${kept.words} ${KEPT_ASK}`}</p>}{r.take === null && <p>{r.note}</p>}{r.take !== null && <p>{r.take.words.join(" ")}</p>}
         {send !== null ? <p>{send.words.join(" ")}</p> : maySend && r.sendNote !== null && <p>{r.sendNote}</p>}
-        {(r.take !== null || send !== null || kept?.giveUp === true) && <div className="row-actions">
-          {r.take !== null && <TakePress take={r.take} tag={tag} />}
-          {send !== null && <SendPress send={send} tag={tag} />}
-          {kept !== null && kept.giveUp && <GiveUpPress kept={kept} about={`${r.name}'s active status`} />}</div>}</>;
+      </>;
+    } },
+    { key: "do", header: "Actions", quiet: true, cell: (r) => {
+      const send = maySend ? r.send : null, kept = r.kept?.giveUp ? r.kept : null, take = r.take;
+      if (take === null && send === null && kept === null) return null;
+      return <LinkMenu label="Settle this family" about={r.name} entries={[
+        take ? { key: "take", label: "Use what's in the books", busy: "Taking it…", onPage: true, act: takeDifferenceAction.bind(null, take.field, take.kind, take.recordId, tag, take.stamp) } : { key: "take", label: "Use what's in the books", off: true },
+        send ? { key: "send", label: "Send the portal's value to the books", busy: "Reading the books, then sending…", onPage: true, act: sendDifferenceAction.bind(null, send.field, send.kind, send.recordId, tag, send.stamp) } : { key: "send", label: "Send the portal's value to the books", off: true },
+        kept ? { key: "give-up", label: "Give up on this change", danger: true, onPage: true, act: giveUpAction.bind(null, kept.itemId), ask: { title: `Give up on this change: ${r.name}'s active status?`, busyLabel: "Giving up…",
+          consequence: "The portal keeps its own value, and the books keep what they have.", reason: { label: "Why? (kept in the audit log)", maxLength: 500 } } } : { key: "give-up", label: "Give up on this change", danger: true, off: true },
+      ]} />;
     } },
   ];
   return (
@@ -258,7 +265,7 @@ function ProposalsShown({ proposals }: { proposals: Proposals }) {
         <ul>{guardians.map((g) => <li key={g.guardianId}>{g.who} with {g.customerName}</li>)}</ul></>}
       {guardiansHeld.length > 0 && <><p>Not linked with it, though their parent record holds their sign-in email:</p>
         <ul>{guardiansHeld.map((g) => <li key={g.guardianId}>{g.who} with {g.customerName}: link them once their change on Reconciliation is done.
-          {" "}<Link href={RECONCILIATION_CHANGES}>See the changes on Reconciliation<span className="visually-hidden">: {g.who}</span></Link></li>)}</ul></>}
+          {" "}<LinkButton variant="outlined" size="sm" href={RECONCILIATION_CHANGES}>See the changes on Reconciliation<span className="visually-hidden">: {g.who}</span></LinkButton></li>)}</ul></>}
     </>
   );
 }
@@ -279,8 +286,8 @@ function StudentProposalsShown({ proposals }: { proposals: Proposals }) {
 
 /** What a link does on the parents' side, said once in the Families card and again by each Drawer's Confirm (the owner's decision of 2026-11-27). */
 const linkEffect = (customer: string) => `Its guardians will see ${customer}'s invoices, so check it's the right household.`;
-/** The rule that stops a wrong link, said once at the top of each Review drawer. */
-const safetyRule = (w: AccountingWords) => `A family is suggested only when a guardian's sign-in email is exactly on a ${w.customerNoun}, never by a name. Confirming sends nothing to the books.`;
+/** Said once at the top of each Review drawer. */
+const SENDS_NOTHING = "Confirming sends nothing to the books.";
 
 /** The address of a family's Pick drawer, or of its confirm step for one record. */
 const pickHref = (familyId: string, customerId?: string) => `/staff/links?pick=${encodeURIComponent(familyId)}${customerId ? `&customer=${encodeURIComponent(customerId)}` : ""}`;
@@ -290,7 +297,7 @@ function Act({ children, say }: { children: ReactNode; say: ReactNode }) {
   return <div className="links-act">{children}<p className="links-say">{say}</p></div>;
 }
 
-/** The match a row shows: the record's name, then the label whose words say how it matched. */
+/** The match at the top of a row's Review drawer: the record's name, then the label whose words say how it matched. */
 function Match({ row }: { row: LinkRow }) {
   return (
     <span className="links-match">
@@ -340,13 +347,13 @@ function ReviewDrawer({ row, tag, maySend, w }: { row: LinkRow; tag: string; may
       <LinkAnswersShown />
       <Match row={row} />
       <p className="sheet-desc"><StatusDetail status={row.status} row={row} w={w} /></p>
-      <Notice tone="info" live="none">{safetyRule(w)}</Notice>
+      <Notice tone="info" live="none">{SENDS_NOTHING}</Notice>
       {row.confirm !== null && <ProposalsShown proposals={row.confirm.proposals} />}
       {row.review !== null && row.review.leaves.length > 0 && <><p>Left carried over, as the portal and the books don&apos;t agree on them:</p>
         <ul>{row.review.leaves.map((l) => <li key={l.linkId}>{l.name} ({REVIEW_LEFT_WORDS[l.why]})</li>)}</ul></>}
       {row.status.key === "several" && <><p>Possible {w.customerNounPlural}:</p>
         <ul className="links-acts">{row.status.candidates.map((c) => <li key={c.qboId}>{c.name}{c.email ? ` (${c.email})` : ""}
-          <LinkButton variant="tonal" size="sm" href={pickHref(id, c.qboId)}>Look at it before linking<span className="visually-hidden">: {c.name}</span></LinkButton></li>)}</ul>
+          <LinkButton variant="tonal" size="sm" href={pickHref(id, c.qboId)}>Review this match<span className="visually-hidden">: {c.name}</span></LinkButton></li>)}</ul>
         {row.status.alsoMatches.length > 0 && <p>Also matched by: {row.status.alsoMatches.join(", ")}.</p>}</>}
       {row.differences.length > 0 && <><h3>Where the portal and the books differ</h3><ul>{row.differences.map((d, i) => <DifferenceLine key={i} d={d} tag={tag} take={row.takes.find((t) => t.at === i)} note={row.takeNotes.find((n) => n.at === i)?.words}
         send={maySend ? row.sends.find((x) => x.at === i) ?? row.guardianSends.find((x) => x.at === i) : undefined} sendNote={maySend ? row.sendNotes.find((n) => n.at === i)?.words : undefined} kept={row.kept.find((k) => k.at === i)} />)}</ul>
@@ -386,9 +393,7 @@ function SendAllPress({ offer, filter, tag }: { offer: SendAllOffer; filter: Lin
   return (
     <div className="stack">
       {notes}
-      <p>Queues the portal&apos;s value for each of the {plural(offer.count, "name and student's family", "names and students' families")} shown, as each Send would.
-        They go within a few minutes. One the books changed since this page loaded is kept, not sent over, and shows on Reconciliation.
-        If the list changes before you press, nothing is queued.</p>
+      <p>Sends the portal&apos;s value for each of the {offer.count} shown. Any the books changed since are kept on Reconciliation.</p>
       <div className="row-actions">
         <LinkPress label={`Send the portal's values for all (${offer.count})`} busy="Queueing…" about="Send the portal's values for all"
           act={sendAllAction.bind(null, filter.status ?? "", filter.q, offer.count, tag, offer.stamp)} />
@@ -467,7 +472,7 @@ function PickDrawer({ view, familyId, customerId, cq, tag, made, w }: { view: Li
   const shown = found.slice(0, CHOOSER_MAX);
   const columns: Column<(typeof shown)[number]>[] = [
     { key: "name", header: capitalized(w.customerNoun), rowHeader: true, cell: (c) => <>{c.name}<span className="when">{c.email ?? "No email address"}</span></> },
-    { key: "do", header: "Actions", quiet: true, cell: (c) => <LinkButton variant="tonal" size="sm" href={pickHref(id, c.qboId)}>Look at it<span className="visually-hidden">: {c.name}</span></LinkButton> },
+    { key: "do", header: "Actions", quiet: true, cell: (c) => <LinkButton variant="tonal" size="sm" href={pickHref(id, c.qboId)}>Review this match<span className="visually-hidden">: {c.name}</span></LinkButton> },
   ];
   const confirm = step !== null && step.ok
     ? <Act say={linkEffect(step.customer.name)}><ConfirmPress familyId={id} about={row.name} offer={step.offer} tag={tag} variant="filled" /></Act> : undefined;
@@ -540,8 +545,6 @@ export async function quickbooksLinksPage({ ctx, searchParams }: { ctx: StaffCtx
   // Give up, beside a change kept in the portal (slice M5c), needs the permission that changes families, as giveUpAction() checks.
   const view = await loadAccountingLinks({ mayChange: maySend });
   const counts = statusCounts(view.rows);
-  // A carried-over family with differences is found under two filters (filtersOf()), so the counts overlap by this many.
-  const overlap = view.rows.filter((r) => filtersOf(r).length > 1).length;
   const rows = filterLinkRows(view.rows, filter);
   // Send the portal's values for all (slice M5b), over the sends this filter shows, by the press's own rule (sendAllShown()), for a reader who may change families.
   const sendAll = maySend ? view.sendAll(filter) : null;
@@ -559,7 +562,8 @@ export async function quickbooksLinksPage({ ctx, searchParams }: { ctx: StaffCtx
   const importAsked = sp.import === "1";
   const columns: Column<LinkRow>[] = [
     { key: "family", header: "Family", rowHeader: true, sorted: "ascending", cell: (r) => (view.familyPages ? <Link href={familyPage(r.familyId)}>{r.name}</Link> : r.name) },
-    { key: "match", header: "Match in your books", cell: (r) => <Match row={r} /> },
+    { key: "match", header: "Match in your books", cell: (r) => (r.customer === null ? (r.status.key === "not_checked" ? "Not known" : "None") : <span className="links-who">{r.customer.name}</span>) },
+    { key: "status", header: "Status", cell: (r) => <StatusBadge tone={TONE[r.status.key]}>{statusWords(r)}</StatusBadge> },
     { key: "do", header: "Actions", quiet: true, cell: (r) => (
       <span className="links-acts-cell">
         <DetailsToggle familyId={String(r.familyId)} family={r.name} main={onlyContacts(r)} />
@@ -571,7 +575,7 @@ export async function quickbooksLinksPage({ ctx, searchParams }: { ctx: StaffCtx
   return (
     <main className="wrap single">
       <LinkAnswers><BulkResults>
-        <PageHeader title="Accounting links" lede={`Link each family to its ${w.customerNoun} in your books. Linking sends nothing to the books.`}
+        <PageHeader title="Accounting links" lede="Linking sends nothing to the books."
           actions={<Connected view={view} w={w} />} />
         <LinkAnswersShown />
 
@@ -592,8 +596,6 @@ export async function quickbooksLinksPage({ ctx, searchParams }: { ctx: StaffCtx
               {filtered && <LinkButton variant="text" href="/staff/links">Show every family</LinkButton>}
             </Toolbar>
           </form>
-          {overlap > 0 && <p className="hint">{overlap === 1 ? "1 family whose link was carried over has differences, so it is counted under both Carried over and Linked, with differences."
-            : `${overlap} families whose links were carried over have differences, so each is counted under both Carried over and Linked, with differences.`}</p>}
           {sendAll !== null && <SendAllPress offer={sendAll} filter={filter} tag={tag} />}
           {filter.tooLong && <Notice tone="warning" live="none">That search was too long, so nothing was searched for. Try a shorter part of a name or an address, up to {SEARCH_MAX} characters.</Notice>}
           {view.rows.length === 0 ? <EmptyState title="The portal has no active families yet." />
@@ -602,7 +604,7 @@ export async function quickbooksLinksPage({ ctx, searchParams }: { ctx: StaffCtx
                 caption={filtered ? `${plural(rows.length, "family", "families")} of ${view.rows.length} shown` : `Every family, by name: ${plural(rows.length, "family", "families")}`} /></LinkDetailsProvider>}
         </Card>
 
-        <CustomersWithNoFamily view={view} mayChangeFamilies={maySend} words={w}>
+        <CustomersWithNoFamily view={view} words={w}>
           <ImportOffer proposable={proposable} mayChangeFamilies={maySend} />
         </CustomersWithNoFamily>
 

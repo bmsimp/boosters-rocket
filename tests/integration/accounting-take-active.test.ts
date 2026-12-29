@@ -29,6 +29,7 @@ import { addGuardianAction, releaseSigninHoldAction } from "@/app/staff/(app)/pa
 import { takeDifferenceAction } from "@/app/staff/(app)/links/actions";
 import AccountingLinksPage from "@/app/staff/(app)/links/page";
 import RosterEntryPage from "@/app/staff/(app)/roster/[id]/page";
+import { menuIn } from "../helpers/menu";
 import { resetDb, seedGuardian, seedGuardianInFamily, seedParent, seedWorkingMail } from "../helpers/db";
 import { startQboStub, type QboStub } from "../helpers/qbo-stub";
 import { seedParentSettings, SIGNINS_ON } from "../helpers/roster-cache";
@@ -487,7 +488,7 @@ describe("the pages", () => {
     const at = html.indexOf(`id="${id}"`);
     return at < 0 ? "" : html.slice(at, html.indexOf("</section>", at)).replaceAll("&#x27;", "'");
   };
-  const pressesIn = (part: string) => [...part.matchAll(/Take the books' value<span class="visually-hidden">: ([^<]*)<\/span>/g)].map((m) => m[1]).sort();
+  const pressesIn = (part: string) => [...part.matchAll(/Use what's in the books<span class="visually-hidden">: ([^<]*)<\/span>/g)].map((m) => m[1]).sort();
 
   it("Accounting links: the inactive list with its press and words, none for a customer inactive in the books or not held, and a student's press on its row", async () => {
     // Oak Family (80) imported before anything is changed in the portal.
@@ -510,7 +511,7 @@ describe("the pages", () => {
     const whole = await renderPage(AccountingLinksPage);
     const part = sectionOf(whole, "links-inactive-h");
     expect(part).toContain("Inactive here, active in your books (1)");
-    expect(pressesIn(part)).toEqual(["Rivera Family's active status"]);
+    expect(menuIn(part)[0]).toBe("Use what's in the books");
     expect(part).toContain("Makes Rivera Family active in the portal, as the books have it alone: its students stay inactive in the portal");
     expect(part).toContain(HELD("Rivera Family"));
     expect(part).toContain("Leo Rivera");

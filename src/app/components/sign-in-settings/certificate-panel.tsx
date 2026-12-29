@@ -86,7 +86,7 @@ export function CertificatePanel({ fileName, summary, actions, runningOut = null
     return (
       <div className="stack cert-panel">
         <p className="cert-done"><StateWords state="done" words="Done: Microsoft accepted this certificate" /></p>
-        <p className="hint">Thumbprint <code>{active.thumbprintSha1}</code>, expires <CalendarDate iso={active.notAfter} />. Nothing more to do until it nears its expiry.</p>
+        <p className="hint">Thumbprint <code>{active.thumbprintSha1}</code>, expires <CalendarDate iso={active.notAfter} />.</p>
         <Drawer param="certificate" label="Manage the certificate" description="Download it again to add it to another app registration by hand, or replace it before it expires: the one in use keeps working until the new one checks out.">
           <DownloadLink fileName={fileName} />
           {replace}

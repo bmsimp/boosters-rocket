@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireParentPage } from "@/lib/guards";
 import { loadMyFamily } from "@/lib/parents/my-family";
@@ -15,8 +14,8 @@ export const metadata = { title: "Check in" };
 /** What the page says about the window when nobody can be checked in right now. */
 function closedWords(view: CheckInView): string | null {
   if (view.state === "cancelled") return "The club cancelled this shift, so there's nothing to check in for.";
-  if (view.state === "before") return `Check-in opens ${view.opensWords}, half an hour before the shift starts. Come back then.`;
-  if (view.state === "closed") return `Check-in for this shift has closed: it's over. If you helped and weren't checked in, please tell ${view.contact}.`;
+  if (view.state === "before") return `Check-in opens ${view.opensWords}.`;
+  if (view.state === "closed") return `Check-in for this shift has closed. If you helped and weren't checked in, please tell ${view.contact}.`;
   return null;
 }
 
@@ -55,7 +54,7 @@ export default async function CheckInPage({ params }: { params: Promise<{ code: 
 
       <Card title={family.name} titleId="checkin-h">
         {view.people.length === 0 ? (
-          <p>Nobody in your family is signed up for this shift. Want to help? Find a shift with a free place on the <Link href="/volunteer">Volunteer page</Link>.</p>
+          <p>Nobody in your family is signed up for this shift.</p>
         ) : (
           <Announcer>
             {closed && <Notice tone="info" live="none">{closed}</Notice>}

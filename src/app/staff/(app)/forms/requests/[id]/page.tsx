@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
@@ -15,6 +14,7 @@ import { requestRecords } from "@/lib/forms/requests";
 import { serviceName } from "@/lib/forms/service";
 import { signingProvider } from "@/plugins";
 import { recordNameWords } from "@/lib/families/words";
+import { LinkButton, PageHeader } from "@/app/components/ui";
 
 export const metadata = { title: "Form" };
 export const dynamic = "force-dynamic";
@@ -42,14 +42,14 @@ export default async function FormRequestPage({ params }: { params: Promise<{ id
   const restartable = open && (row.documentId !== null || row.signedIn === "portal");
   return (
     <main className="wrap single">
-      <h1 className="page-title">{view.title}</h1>
-      <p className="lede">For {view.appliesTo === "family" ? `the family, ${recordNameWords(view.familyName, "family")}` : `${recordNameWords(view.subjectName, "student")}, of ${recordNameWords(view.familyName, "family")}`}. <Link href="/staff/forms">Back to signed forms</Link></p>
+      <PageHeader title={view.title} back={{ href: "/staff/forms", label: "Back to signed forms" }}
+        lede={<>For {view.appliesTo === "family" ? `the family, ${recordNameWords(view.familyName, "family")}` : `${recordNameWords(view.subjectName, "student")}, of ${recordNameWords(view.familyName, "family")}`}.</>} />
 
       <section className="box" aria-labelledby="state-h">
         <h2 id="state-h">Where it stands</h2>
         <StateWords state={cellTone(state)} words={CELL_WORDS[state]} />
         <p className="help">{view.signersMode === "every" ? view.here ? "Every guardian with a sign-in signs it." : "Every guardian with a sign-in signs it, up to the template's signers." : "Any one guardian signs it."}</p>
-        {view.evidenceId && <p><Link className="link-line" href={`/staff/forms/evidence/${view.evidenceId}`}>Open the signed form and its evidence</Link></p>}
+        {view.evidenceId && <p><LinkButton variant="outlined" href={`/staff/forms/evidence/${view.evidenceId}`}>Open the signed form and its evidence</LinkButton></p>}
         {row.state === "complete" && !view.evidenceId && off && <Notice tone="info" live="none">Signed. {there} was turned off before the portal kept the signed copy.</Notice>}
         {row.state === "complete" && !view.evidenceId && !off && <Notice tone="info" live="none">Signed and sealed. The signed copy is being fetched from {there} and filed; its evidence will be here soon.</Notice>}
         {row.signers.length > 0 && (
@@ -77,7 +77,7 @@ export default async function FormRequestPage({ params }: { params: Promise<{ id
       {writes && open && view.ready && (
         <section className="box" aria-labelledby="remind-h">
           <h2 id="remind-h">Remind</h2>
-          <p>Emails the guardians who still have to sign it, with a link to the form. Nobody is reminded about one form more than once a day.</p>
+          <p>Nobody is reminded more than once a day.</p>
           <RemindButton label="Remind now" run={remindRequestAction.bind(null, row.id)} />
         </section>
       )}

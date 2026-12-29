@@ -28,7 +28,7 @@ export default async function FormsSettingsPage() {
   return (
     <main className="wrap single">
       <IntegrationHead of="documenso" title="Documenso" status={row!.status}
-        lede={<>Parents sign the club&apos;s forms inside the portal, in a Documenso the club runs itself. This page connects the two. Only Admins can change it, because the API token can read every signed form.</>} />
+        lede={<>Only Admins can change this, because the API token can read every signed form.</>} />
 
       <IntegrationHealth here="/staff/settings/forms" line={lines.find((l) => l.key === "forms")} />
 
@@ -58,7 +58,6 @@ export default async function FormsSettingsPage() {
       </div>
 
       <Card title="Turn off" titleId="forms-off-h">
-        <p>For a club that no longer needs its own PDFs signed in Documenso.</p>
         {mayTurnOff ? <TurnOffSigning blockers={blockers} forms={forms} left={left} act={turnOffSigningAction.bind(null, "documenso")} actAnyway={turnOffSigningAnywayAction.bind(null, "documenso", left)} />
           : <p className="hint">Only an Admin can turn Documenso off.</p>}
       </Card>

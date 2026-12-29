@@ -63,12 +63,12 @@ export default async function PayInsteadPage({ params }: { params: Promise<{ req
       {b ? (
         <Card title="Your buy-out" titleId="buyout-h">
           <p>{unitsWords(v.unit, b.units)} at {formatMoney(b.unitCents)} {perUnitWords(v.unit)}: <b className="num">{formatMoney(b.amountCents)}</b>.</p>
-          {b.state === "being_invoiced" && <p>The club is setting up the invoice. It&apos;ll be on your <Link href="/payments">Payments</Link> page soon with a Pay button, and you can still switch back after that.</p>}
+          {b.state === "being_invoiced" && <p>The invoice will be on your <Link href="/payments">Payments</Link> page soon. You can still switch back after that.</p>}
           {b.clubLooking && b.state !== "paid" && !b.invoicePaid && <p>The club is looking at this invoice, so it can&apos;t be changed here for now. Questions? Please ask the club.</p>}
           {b.state === "invoiced" && !b.invoicePaid && !b.clubLooking && <p>The invoice is on your <Link href="/payments">Payments</Link> page, with a Pay button. This is done once it&apos;s paid.</p>}
           {(b.state === "paid" || b.invoicePaid) && <p>{BUYOUT_WORDS.paid}. Thank you!</p>}
           {b.state === "being_voided" && <p>The invoice is being cancelled, so you don&apos;t need to pay it, and it will leave your <Link href="/payments">Payments</Link> page. You can sign up for shifts now.</p>}
-          {b.state === "stuck" && <p>This is waiting for the club to look at it. There&apos;s nothing you need to do. Questions? Please ask the club.</p>}
+          {b.state === "stuck" && <p>This is waiting for the club to look at it. Questions? Please ask the club.</p>}
           {v.may === "switch_back" && (
             <>
               <h3>Changed your mind?</h3>

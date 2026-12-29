@@ -33,21 +33,19 @@ export default async function ParentSettingsPage() {
   const sample = s.signin && s.welcome && noPassword > 0 ? await sampleChoosePassword("parent@example.org") : null;
   return (
     <main className="wrap single">
-      <SettingsHeader effective={ctx.effective} title="Parent sign-ins" lede={level === "strict"
-        ? <>Parents sign in to the portal with their email address and a password, which they choose from a link the portal emails them, and then a passkey or an authenticator app, every time. Who can sign in is the portal&apos;s own list of each family&apos;s guardians: a change made in QuickBooks no longer gives anyone a sign-in or ends one. Only Admins can change this.</>
-        : <>Parents sign in to the portal with their email address and a password, which they choose from a link the portal emails them; on a phone or computer the portal doesn&apos;t know yet, it emails them a code too. Who can sign in is the portal&apos;s own list of each family&apos;s guardians: a change made in QuickBooks no longer gives anyone a sign-in or ends one. Only Admins can change this.</>} />
+      <SettingsHeader effective={ctx.effective} title="Parent sign-ins" lede="Only Admins can change this." />
 
       <section className="box" aria-labelledby="ps-status-h"><h2 id="ps-status-h">What is set</h2>
         <StateWords state={s.signin ? "done" : "todo"} words={s.signin ? "On: parents can sign in" : "Off: nobody can sign in"} />
         <dl className="details">
-          <dt>Parent sign-ins</dt><dd>{s.signin ? "On" : "Off. Nobody can sign in, not even a guardian staff have added."}</dd>
+          <dt>Parent sign-ins</dt><dd>{s.signin ? "On" : "Off"}</dd>
           <dt>Who can sign in</dt><dd>{s.signin ? `${n(counts.people, "person", "people")}, to ${n(counts.families, "family", "families")}` : "Nobody yet"}</dd>
-          <dt>Welcome emails</dt><dd>{s.welcome ? "On: everyone who could sign in when this was switched on is emailed once, and so is each guardian staff add or reinstate since" : "Off: nobody is emailed"}</dd>
+          <dt>Welcome emails</dt><dd>{s.welcome ? "On" : "Off: nobody is emailed"}</dd>
           <dt>Sign-in level</dt><dd>{LEVEL_WORDS[level ?? "unknown"]}</dd>
         </dl>
         {!s.signin && (missing.length > 0
           ? <Notice tone="warning" live="none">Before sign-ins can be switched on:<ul className="notice-list">{missing.map((m) => <li key={m}>{m}</li>)}</ul></Notice>
-          : <Notice tone="info" live="none">Everything sign-ins need is ready: outgoing mail works.</Notice>)}
+          : <Notice tone="info" live="none">Outgoing mail works, so sign-ins can be switched on.</Notice>)}
         {/* Configure, whatever the state (the owner's of 2026-11-27): the sentence says the state, the button opens the steps. */}
         <p>{level === null ? "The sign-in level can't be read. Configure to choose Standard or Strict."
           : !s.signin ? "Off. Configure to switch parent sign-ins on."
@@ -74,7 +72,7 @@ export default async function ParentSettingsPage() {
           (the sign-in release, slice SI-4). Shown only while an email can go and there is anyone to email. */}
       {sample && (
         <section className="box" aria-labelledby="ps-setup-h"><h2 id="ps-setup-h">Passwords not chosen yet</h2>
-          <p>{`${n(noPassword, "person", "people")} ${noPassword === 1 ? "has" : "have"} no way to sign in yet, and no link to choose a password that still works. Each can be emailed a link: anyone never welcomed gets the welcome, and anyone welcomed before gets the email below. ${level === "strict" ? "Once they've chosen a password, the portal asks them to add a passkey or an authenticator app before they see anything else." : "A phone or computer they are signed in on now stays signed in."} They go out a few each minute.`}</p>
+          <p>{`${n(noPassword, "person", "people")} ${noPassword === 1 ? "has" : "have"} no way to sign in yet. Each can be emailed a link to choose a password.`}</p>
           <h3>The email to someone welcomed before</h3>
           <p>Subject: {sample.subject}</p>
           <pre className="email-sample">{sample.text}</pre>

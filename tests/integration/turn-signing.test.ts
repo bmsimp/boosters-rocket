@@ -23,6 +23,7 @@ import FormRequestPage from "@/app/staff/(app)/forms/requests/[id]/page";
 import { startAgainAction } from "@/app/staff/(app)/forms/actions";
 import FormsSettingsPage from "@/app/staff/(app)/settings/forms/page";
 import FormsSetupPage from "@/app/staff/(app)/settings/forms/setup/page";
+import { menuIn } from "../helpers/menu";
 import { resetDb, seedStaff, untilALockIsAwaited } from "../helpers/db";
 import { startDocumensoStub, type DocumensoStub } from "../helpers/documenso-stub";
 import { connectForms, formSetting, requestNow, seedFormRequirement, seedPortalForm, seedPortalSigned, seedRequest } from "../helpers/forms";
@@ -212,9 +213,10 @@ describe("off", () => {
     const familyA = async () => (await loadMatrix(all))!.families.find((f) => f.rows.some((r) => r.cells.some((c) => c.state !== "not_asked")))!;
     expect(await familyA()).toMatchObject({ remindable: true, rows: [{ cells: [{ state: "not_opened" }] }] });
     const list = () => renderPage(SignedFormsPage as Page, { searchParams: {} });
-    expect(await list()).toContain("Remind now");
+    expect(menuIn(await list())).toContain("Remind now");
     await off();
-    expect(await list()).not.toContain("Remind now");
+    expect(menuIn(await list())).toContain("Remind now (not now)"); // gray
+    expect(menuIn(await list())).not.toContain("Remind now");
     expect(await familyA()).toMatchObject({ remindable: false, rows: [{ cells: [{ state: "not_ready" }] }] });
   });
 
@@ -300,7 +302,7 @@ describe("turned off anyway, for a service that is gone for good", () => {
     asParent(a.identity);
     const family = (await renderPage(ParentFormPage as Page, { params: { id: ids.complete } })).replaceAll("&#x27;", "'");
     expect(family).toContain("There's no copy to download here. If you need one, just ask the club.");
-    expect(family).not.toContain("The club is filing the signed copy.");
+    expect(family).not.toContain("You can download the signed copy here soon.");
   });
 
   it("still owes the copy when it is on again", async () => {

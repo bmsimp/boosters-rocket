@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import type { RequirementBoxAsk } from "@/plugins/types";
 import { requirementBuyout } from "@/plugins/quickbooks/buyouts/setup";
@@ -11,7 +10,6 @@ import { OneButton } from "@/app/staff/(app)/seasons/forms";
 import { readItemsAction } from "./item-actions";
 import { BuyoutForm } from "./buyout-form";
 import { setBuyoutAction } from "./buyout-actions";
-import { pluginOn } from "@/plugins";
 
 /**
  * The buy-out box of a volunteer requirement's page (v1 spec §11.5): whether families may pay instead of volunteering,
@@ -19,8 +17,7 @@ import { pluginOn } from "@/plugins";
  * given only what it shows.
  */
 export async function BuyoutBox({ requirementId, unit, rosterTag, canChange }: { requirementId: string; unit: "shifts" | "hours" | null; rosterTag: string; canChange: boolean }) {
-  // Reconciliation is QuickBooks' page: while QuickBooks is off it answers Not found, so nothing links to it.
-  const [b, items, itemsAt, reconciles] = await Promise.all([requirementBuyout(requirementId), listItems(), itemsReadAt(), pluginOn("quickbooks")]);
+  const [b, items, itemsAt] = await Promise.all([requirementBuyout(requirementId), listItems(), itemsReadAt()]);
   const per = perUnitWords(unit);
   const offered = b.unitCents !== null && b.item !== null;
   return (
@@ -28,7 +25,7 @@ export async function BuyoutBox({ requirementId, unit, rosterTag, canChange }: {
       <p>{offered
         ? <>Families may pay instead: {formatMoney(b.unitCents!)} {per} not yet volunteered{unit === "hours" ? ", rounded up to whole hours" : ""}, billed with <b>{b.item!.name ?? `the QuickBooks product or service numbered ${b.item!.qboId}`}</b>. The invoice is made in QuickBooks when a guardian confirms, and the requirement is met once it&apos;s paid.</>
         : <>Families can&apos;t pay instead of volunteering for this. Offer a buy-out to let a guardian choose an invoice instead, priced {per} still owed.</>}</p>
-      {b.live > 0 && <p className="hint">{b.live === 1 ? "One buy-out has" : `${b.live} buy-outs have`} been chosen. Changing the price or switching it off leaves {b.live === 1 ? "it as it is" : "them as they are"}.</p>}
+      {b.live > 0 && <p className="hint">{b.live === 1 ? "1 buy-out chosen. A new price doesn't change it." : `${b.live} buy-outs chosen. A new price doesn't change them.`}</p>}
       {offered && !b.item!.active && <Notice tone="warning" live="none">It isn&apos;t an active product or service in the list last read from QuickBooks.</Notice>}
       {canChange && (
         <>
@@ -41,7 +38,6 @@ export async function BuyoutBox({ requirementId, unit, rosterTag, canChange }: {
           <OneButton label="Read the list from QuickBooks" pendingLabel="Reading…" act={readItemsAction} />
         </>
       )}
-      {reconciles && <p className="hint">Buy-outs that need a look are on the <Link href="/staff/reconciliation">Reconciliation</Link> page.</p>}
     </section>
   );
 }

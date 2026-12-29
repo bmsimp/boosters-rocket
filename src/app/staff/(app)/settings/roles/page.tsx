@@ -27,9 +27,9 @@ export default async function RolesPage() {
   };
   return (
     <main className="wrap single roles-page">
-      <SettingsHeader effective={ctx.effective} title="Roles" lede="A role is a set of things staff may do. Tick what each role lets its people do, then save. A person can hold more than one role, and gets everything their roles give." />
+      <SettingsHeader effective={ctx.effective} title="Roles" lede="A person can hold more than one role, and gets everything their roles give." />
       <section className="box roles-admin-only" aria-labelledby="admin-only-h"><h2 id="admin-only-h">What only an Admin can do</h2>
-        <p>No other role can be given these. The audit log is one, as its rows hold staff notes about parents.</p>
+        <p>No other role can be given these.</p>
         <ul>{ADMIN_ONLY.filter(shown).map((p) => <li key={p}>{PERMISSION_WORDS[p]}</li>)}</ul>
       </section>
       {roles.map((r) => (

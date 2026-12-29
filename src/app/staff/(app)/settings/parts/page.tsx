@@ -9,16 +9,14 @@ import { setPartInUseAction } from "./actions";
 export const metadata = { title: "Forms, volunteering and lending" };
 export const dynamic = "force-dynamic";
 
-const PART: Record<ComingSoonPart, { title: string; noun: string; inUse: string; soon: string; soonConsequence: string }> = {
+const PART: Record<ComingSoonPart, { title: string; noun: string; soon: string; soonConsequence: string }> = {
   forms: {
     title: "Forms", noun: "forms",
-    inUse: "Families read and sign the season's forms on their Forms page.",
     soon: "Families' Forms page says forms are coming soon, and Seasons doesn't offer forms for new requirements.",
     soonConsequence: "Families' Forms page says forms are coming soon until you put them in use again.",
   },
   volunteering: {
     title: "Volunteering", noun: "volunteering",
-    inUse: "Families find shifts and sign up on their Volunteer page.",
     soon: "Families' Volunteer page says sign-ups are coming soon, and Seasons doesn't offer volunteering for new requirements.",
     soonConsequence: "Families' Volunteer page says sign-ups are coming soon until you put volunteering in use again.",
   },
@@ -38,13 +36,13 @@ export default async function PartsSettingsPage() {
   const staysOn = canChange && parts.lending ? await lendingStaysOn() : null;
   return (
     <main className="wrap single">
-      <SettingsHeader effective={ctx.effective} title="Forms, volunteering and lending" lede="Choose which of these the club uses in the portal." />
+      <SettingsHeader effective={ctx.effective} title="Forms, volunteering and lending" />
       {(["forms", "volunteering"] as const).map((part) => {
         const p = PART[part], inUse = parts[part];
         return (
           <Card key={part} title={p.title} titleId={`part-${part}-h`}>
             <StateWords state={inUse ? "done" : "waived"} words={inUse ? "In use" : "Coming soon"} />
-            <p>{inUse ? p.inUse : p.soon}</p>
+            {!inUse && <p>{p.soon}</p>}
             {!canChange
               ? <p className="hint">Only an Admin can change this.</p>
               : inUse
@@ -56,7 +54,7 @@ export default async function PartsSettingsPage() {
       })}
       <Card title="Lending" titleId="part-lending-h">
         <StateWords state={parts.lending ? "done" : "waived"} words={parts.lending ? "On" : "Off"} />
-        <p>{parts.lending ? "Staff keep a list of the uniforms and instruments the club lends." : `${canChange ? "Turn it on" : "An Admin can turn it on"} to keep a list of the uniforms and instruments the club lends.`}</p>
+        {!parts.lending && <p>{canChange ? "Turn it on" : "An Admin can turn it on"} to keep a list of the uniforms and instruments the club lends.</p>}
         {!canChange
           ? parts.lending && <p className="hint">Only an Admin can change this.</p>
           : staysOn ? <Notice tone="info" live="none">{staysOn}</Notice>

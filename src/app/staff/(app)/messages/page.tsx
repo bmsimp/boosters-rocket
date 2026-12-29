@@ -31,7 +31,7 @@ export default async function MessagesPage({ searchParams }: { searchParams?: Pr
   const newButton = <LinkButton href="/staff/messages/new">New message</LinkButton>;
   return (
     <main className="wrap single">
-      <PageHeader title="Messages" lede={`News for your families.${oneFamily ? " To message one family, open the family's page." : ""}`} actions={rows.length || scheduled.length || typed ? newButton : undefined} />
+      <PageHeader title="Messages" lede={oneFamily ? "To message one family, open the family's page." : undefined} actions={rows.length || scheduled.length || typed ? newButton : undefined} />
       {scheduled.length > 0 && (
         <Card title="Scheduled" titleId="scheduled-h">
           <List label="Scheduled messages">
@@ -46,10 +46,11 @@ export default async function MessagesPage({ searchParams }: { searchParams?: Pr
       <Card>
         {find && <FindMessage here="/staff/messages" typed={typed} found={rows.length > 0} />}
         {rows.length === 0 ? (typed ? null
-          : <EmptyState title="No messages yet" action={scheduled.length ? undefined : newButton}>Post news for every family, or for the groups you choose. Parents read it in the portal.</EmptyState>)
+          : <EmptyState title="No messages yet" action={scheduled.length ? undefined : newButton} />)
           : (
             <DataTable caption={pinned ? "Messages, the pinned one first, then the newest" : "Messages, the newest first"} captionHidden rows={rows} rowKey={(r) => r.id} columns={[
-              { key: "title", header: "Message", rowHeader: true, cell: (r) => (r.deleted ? <span className="hint">Deleted message</span> : <><Link href={`/staff/messages/${r.id}`}>{r.title}</Link>{r.pinned && <> <PinnedBadge /></>}</>) },
+              { key: "title", header: "Message", rowHeader: true, cell: (r) => (r.deleted ? <span className="hint">Deleted message</span> : <Link href={`/staff/messages/${r.id}`}>{r.title}</Link>) },
+              ...(pinned ? [{ key: "pinned", header: "Pinned", cell: (r: (typeof rows)[number]) => (r.pinned ? <PinnedBadge /> : "No") }] : []),
               { key: "for", header: "For", cell: (r) => (r.forFamily ? oneFamilyFirst(r.forFamily.name) : r.forGroups ? groupsWords(r.forGroups) : "Everyone") },
               { key: "poster", header: "Posted by", cell: (r) => r.poster },
               { key: "posted", header: "Posted", sorted: pinned ? undefined : "descending", cell: (r) => <LocalTime iso={r.postedAt.toISOString()} dateOnly /> },

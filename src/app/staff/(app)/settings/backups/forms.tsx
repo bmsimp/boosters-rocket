@@ -1,7 +1,7 @@
 "use client";
 import { startTransition, useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ActionOutcome, Button, Checkbox, ConfirmDialog, LocalTime, TextInput, type Confirmed } from "@/app/components/ui";
+import { ActionOutcome, Button, Checkbox, TextInput, type Confirmed } from "@/app/components/ui";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 
 type Done = Confirmed;
@@ -50,21 +50,6 @@ export function ScheduleForm({ at, keep, save }: { at: string; keep: number; sav
       <ActionOutcome state={state} />
       <div><Button type="submit" busy={pending} aria-disabled={pending || undefined}>{pending ? "Saving…" : "Save the schedule"}</Button></div>
     </form>
-  );
-}
-
-/** A row's two presses: Download, and Restore this backup, each behind its ConfirmDialog. */
-export function RowActions({ iso, restorable, download, restore }: { iso: string; restorable: boolean; download: () => Promise<Done>; restore: (() => Promise<Done>) | null }) {
-  return (
-    <div className="row-actions backup-actions">
-      <ConfirmDialog label="Download" context={iso} variant="tonal" size="sm" title="Download this backup?" confirmLabel="Prepare the download" busyLabel="Asking…"
-        consequence="This file holds every family's records. Keep it private, and delete it when you're done." act={download} />
-      {restore && restorable && (
-        <ConfirmDialog label="Restore this backup" context={iso} size="sm" busyLabel="Asking…" check="I understand that everything done since then is lost."
-          consequence={<>Everything done since <LocalTime iso={iso} /> is lost, and anyone who signed in since then signs in again. A backup of how things are now is made first.</>}
-          act={restore} />
-      )}
-    </div>
   );
 }
 

@@ -67,7 +67,7 @@ describe("the outside calendars a family sees", () => {
     expect(read).toContain(`${dateWords(today)}, 9:30 am to 10:15 am`);
     expect(read).toContain("Main gym");
     expect(read).toContain("Guests sign in at the front office.");
-    expect(read).toMatch(new RegExp(`Last read from ${SHOWN.calendar} on `));
+    expect(read).toMatch(/Last read \S/);
     expect(page).toContain('href="/calendar"');
     expect(page).toContain("Back to Calendar");
     for (const html of [await agenda(), grid, page]) for (const w of HIDDEN_WORDS) expect(html).not.toContain(w);
@@ -151,9 +151,9 @@ describe("the words of an outside event", () => {
       { key: held2, title: "Finished picnic", startsOn: yesterday },
     ] });
     expect(words(await agenda())).toMatch(/Rained out picnic.*Cancelled/);
-    expect(words(await shownEvent(off))).toContain("This calendar says the event is cancelled.");
+    expect(await shownEvent(off)).toContain('id="cancelled-h"');
     expect(await event(over)).toEqual({ notFound: true });
-    expect(await shownEvent(held2)).not.toContain("This calendar says the event is cancelled.");
+    expect(await shownEvent(held2)).not.toContain('id="cancelled-h"');
     for (const html of [await agenda(), await month()]) expect(html).not.toContain("Long gone picnic");
   });
 

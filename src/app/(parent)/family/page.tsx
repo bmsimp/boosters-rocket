@@ -1,12 +1,9 @@
 import { requireParentPage } from "@/lib/guards";
 import { canChangeMyEmail } from "@/lib/parents/email-change";
-import { hasAuthenticator } from "@/lib/parents/authenticator";
-import { hasPasskey } from "@/lib/parents/passkeys";
 import { myAccountsInUse } from "@/lib/parents/connected-accounts";
 import { waysIn } from "@/lib/parents/ways-in";
-import { SIGNIN_SETTINGS_COPY, howYouSignIn, withoutPassword } from "@/lib/parents/signin-settings-copy";
+import { SIGNIN_SETTINGS_COPY } from "@/lib/parents/signin-settings-copy";
 import { myGuardianRequests } from "@/lib/parents/guardian-requests";
-import { getParentSettings } from "@/lib/parents/settings";
 import { loadMyFamily } from "@/lib/parents/my-family";
 import { myFamilyNames } from "@/lib/parents/my-family-names";
 import { myHealthRows } from "@/lib/student-health/my-health";
@@ -30,10 +27,9 @@ export default async function FamilyPage() {
   const many = ctx.families.length > 1;
   // The person's own families come from the session (their open guardian rows), never from the page, and each is named
   // from the app's own record through the person's own row (myFamilyNames()), the way the chooser names them.
-  const [family, club, ownEmail, app, passkey, settings, asks, names, health, accounts, ways, lent] = await Promise.all([loadMyFamily(ctx), getClubSettings(), canChangeMyEmail(ctx), hasAuthenticator(ctx.parentId),
-    hasPasskey(ctx.parentId), getParentSettings(), myGuardianRequests({ familyId: ctx.familyId, parentId: ctx.parentId }), many ? myFamilyNames(ctx.parentId, ctx.families.map((f) => f.guardianId)) : null, myHealthRows(ctx.familyId), myAccountsInUse(ctx.parentId), waysIn(ctx.parentId), myLent(ctx.familyId)]);
-  const how = { app, passkey, strict: settings.level === "strict", accounts };
-  const without = ways.password ? null : withoutPassword({ ...how, passkey: ways.passkey });
+  const [family, club, ownEmail, asks, names, health, accounts, ways, lent] = await Promise.all([loadMyFamily(ctx), getClubSettings(), canChangeMyEmail(ctx),
+    myGuardianRequests({ familyId: ctx.familyId, parentId: ctx.parentId }), many ? myFamilyNames(ctx.parentId, ctx.families.map((f) => f.guardianId)) : null, myHealthRows(ctx.familyId), myAccountsInUse(ctx.parentId), waysIn(ctx.parentId), myLent(ctx.familyId)]);
+  const noWayIn = !ways.password && !ways.passkey && accounts.length === 0;
   const others = names ? ctx.families.filter((f) => f.guardianId !== ctx.guardianId).map((f) => names.get(f.guardianId)).filter((n): n is string => !!n) : [];
   return (
     <main className="wrap single family-page">
@@ -42,9 +38,9 @@ export default async function FamilyPage() {
         <>
           {health?.length ? <StudentHealthBoxes rows={health} /> : family.students && <StudentsBox students={family.students} />}
           <LentBoxes rows={lent} />
-          <DetailsBox who={family.me} treasurerEmail={club.treasurerEmail} ownEmail={ownEmail && "below"} showEmail={false} />
+          <DetailsBox who={family.me} treasurerEmail={club.treasurerEmail} showEmail={false} />
           {/* This person's own asks alone: never the family's other guardians, nor that another of them asked. */}
-          <Card className="guardian-asks" title="Add another guardian" titleId="ask-h" description="Another parent or guardian can have their own sign-in. The club checks each request first.">
+          <Card className="guardian-asks" title="Add another guardian" titleId="ask-h">
             <GuardianAsks familyName={family.name} clubEmail={club.treasurerEmail}
               asks={asks.map((a) => ({ id: a.id, name: a.name, state: a.state, askedAt: a.askedAt.toISOString() }))} />
           </Card>
@@ -53,19 +49,19 @@ export default async function FamilyPage() {
       {names && (
         // Names as text only: nothing of the other families but their names.
         <Card title="Your families" titleId="fams-h" actions={<LinkButton plain variant="outlined" href="/choose-family">Switch family</LinkButton>}>
-          <p>You&apos;re looking at {names.get(ctx.guardianId)} now.{others.length > 0 && <> You&apos;re also a guardian in {AND.format(others)}.</>}</p>
+          {others.length > 0 && <p>You&apos;re also a guardian in {AND.format(others)}.</p>}
         </Card>
       )}
       {/* No id in either link: each page takes whose sign-in it is from the session. */}
-      <Card title="Your account" titleId="acct-h" description="How you sign in to the portal"
+      <Card title="Your account" titleId="acct-h"
         actions={<>
           <LinkButton variant="outlined" href="/family/sign-in">Sign-in settings</LinkButton>
           {ownEmail && <LinkButton variant="outlined" href="/family/email">Change my sign-in email</LinkButton>}
         </>}>
-        {/* The sign-in email is shown here, once on the page, beside how it is used; the name only when Your details isn't shown. */}
+        {/* The sign-in email is shown here, once on the page; the name only when Your details isn't shown. */}
         <KeyValue items={[!family && { key: "name", label: "Name", value: ctx.name }, { key: "email", label: "Email", value: ctx.email }]} />
-        {/* How they sign in: their passkey (since SI-7b), on a new device the code from their authenticator app (since SI-6b), or the code we email; at Strict, every time (SI-10b); and a connected Google or Microsoft account they can use. */}
-        <p className="help">{ways.password ? howYouSignIn(how).how : without?.how ?? SIGNIN_SETTINGS_COPY.howNoPassword}</p>
+        {/* How they sign in is on Sign-in settings; here only what someone with no way to sign in again must know. */}
+        {noWayIn && <p className="help">{SIGNIN_SETTINGS_COPY.howNoPassword}</p>}
       </Card>
     </main>
   );

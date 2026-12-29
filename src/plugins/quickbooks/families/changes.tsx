@@ -2,11 +2,11 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import type { MembershipShape } from "@/plugins/quickbooks/books/shape";
 import type { Cust, Family } from "@/plugins/quickbooks/books/model";
-import { NOT_HERE, shapeOperations, type RosterOperation } from "@/plugins/quickbooks/books/operations";
+import { shapeOperations } from "@/plugins/quickbooks/books/operations";
 import { waitingWords, type QueueView } from "@/plugins/quickbooks/writes/queue";
 import { coverStamp, keptWordsFor } from "@/plugins/quickbooks/writes/writes";
 import { LocalTime } from "@/app/components/local-time";
-import { Card, DataTable, Drawer, Notice } from "@/app/components/ui";
+import { Card, DataTable, Drawer, LinkButton, Notice } from "@/app/components/ui";
 import type { Covered } from "@/plugins/quickbooks/writes/writes";
 import { HealthNote } from "@/app/staff/(app)/roster/health-note";
 import { LentNote } from "@/app/staff/(app)/roster/lent-note";
@@ -29,29 +29,6 @@ import { createAndLinkAction, deactivateAction, deactivateLinkedAction, familyIn
  */
 
 /**
- * What can be changed here for this club, and why the rest can't, in words (src/plugins/quickbooks/books/operations.ts): a line or
- * two, in the open. The roster page's alone: a family's page says what it needs in its own cards (ChangesInQuickBooks
- * below, Move a student, Add a guardian).
- */
-export function WhatChanges({ shape, canChange, unlinked = false }: { shape: MembershipShape; canChange: boolean; unlinked?: boolean }) {
-  const { offered, notOffered } = shapeOperations(shape);
-  const words: [RosterOperation, string][] = shape.kind === "flat"
-    ? [["create_member", "make a member"], ["rename_member", "rename one"], ["deactivate_member", "make one inactive"]]
-    : [["create_family", "make a family"], ["add_student", "add a student"], ["add_parent", "give each new guardian their own Parent customer"],
-        ["rename_family", "rename a family, student or parent"], ["move_student", "move a student to another family"], ["deactivate_family", "make a family, student or parent inactive"]];
-  const can = words.filter(([o]) => offered.has(o)).map(([, w]) => w);
-  const list = can.length > 1 ? `${can.slice(0, -1).join(", ")} and ${can.at(-1)}` : can[0] ?? "";
-  return (
-    <Card title="Changing the roster" titleId="changes-h">
-      <p>{canChange ? <>From the portal you can {list}.</> : <>Staff who may change the roster can {list} from the portal.</>}{" "}
-        {unlinked ? "This family isn't linked to QuickBooks, so a change to it is saved here only."
-          : "A change to a linked family is saved here first, then sent to QuickBooks; making someone inactive goes to QuickBooks first."}</p>
-      {notOffered.map((n) => <p key={n.why} className="hint">{n.why}</p>)}
-    </Card>
-  );
-}
-
-/**
  * The writes waiting or stuck for this family or member, and the changes saved in the portal first that QuickBooks
  * refused (stage 3's slice 9e), each under its own heading: shown to everyone who can see the page, with no buttons (the
  * Reconciliation page has them). A refused change blocks nothing here, but that a kept move holds back making either of
@@ -65,7 +42,7 @@ export function Waiting({ items, compare = new Set<string>() }: { items: QueueVi
     <>
       {open.length > 0 && (
         <Card title="Waiting to reach QuickBooks" titleId="waiting-h">
-          <p>These haven&apos;t reached QuickBooks yet. Until each goes through or is given up on <a href="/staff/reconciliation">Reconciliation</a>, nothing else can be changed on its record. A guardian&apos;s phone, mailing address and sign-in email don&apos;t hold anything back.</p>
+          <p>These haven&apos;t reached QuickBooks yet. Until each does, or is given up on <a href="/staff/reconciliation">Reconciliation</a>, nothing else on its record can be changed.</p>
           <DataTable caption="Each change, and where it stands" captionHidden rows={open} rowKey={(i) => i.id} columns={[
             { key: "change", header: "Change", rowHeader: true, cell: (i) => <>{i.words}{i.moneyNote ? <span className="when">{i.moneyNote}</span> : null}</> },
             { key: "state", header: "Where it stands", cell: (i) => waitingWords(i) },
@@ -75,11 +52,11 @@ export function Waiting({ items, compare = new Set<string>() }: { items: QueueVi
       )}
       {refused.length > 0 && (
         <Card title="Kept in the portal, not in QuickBooks" titleId="refused-h">
-          <p>Saved here, but QuickBooks still has something else. They don&apos;t block other changes, except that a kept move stops either family being made inactive. On <a href="/staff/reconciliation">Reconciliation</a>, someone who may change families can send the portal&apos;s value again or give it up.</p>
+          <p>QuickBooks still has something else. Someone who may change families can send the portal&apos;s value again, or give it up, on <a href="/staff/reconciliation">Reconciliation</a>. A kept move stops either family being made inactive.</p>
           <DataTable caption="Each change that didn't go through, and why" captionHidden rows={refused} rowKey={(i) => i.id} columns={[
             { key: "change", header: "Change", rowHeader: true, cell: (i) => <>{i.words}{i.moneyNote ? <span className="when">{i.moneyNote}</span> : null}</> },
             { key: "why", header: "Why", cell: (i) => <>{keptWordsFor(i.write, i.lastCode, i.holds, i.differs, i.joined)}{i.write.op === "contact" && compare.has(i.id)
-              ? <a className="link-line" href={`/staff/reconciliation?compare=${i.id}#writes-h`}>Compare the two</a> : null}</> },
+              ? <span className="when"><LinkButton plain variant="outlined" size="sm" href={`/staff/reconciliation?compare=${i.id}#writes-h`}>Compare the two</LinkButton></span> : null}</> },
             { key: "asked", header: "Asked", cell: (i) => <><LocalTime iso={i.askedAt} />{i.askedBy ? ` by ${i.askedBy}` : ""}</> },
           ]} />
         </Card>
@@ -95,11 +72,9 @@ export function Waiting({ items, compare = new Set<string>() }: { items: QueueVi
  * same until QuickBooks is connected.
  */
 export type AddGoesTo = "sends" | "no_permission" | "not_connected";
-const addGoesWords = (goes: AddGoesTo, noun: string, type: string) => goes === "sends"
-  ? `It's saved here first, then made in QuickBooks as a ${type} customer and linked.`
-  : goes === "no_permission"
-    ? `It's saved in the portal only. Someone who can link families can then press “Create in QuickBooks and link” on its page.`
-    : `It's saved in the portal only, as QuickBooks isn't connected. Once it is, someone who can link families can press “Create in QuickBooks and link” on its page.`;
+const addGoesWords = (goes: Exclude<AddGoesTo, "sends">) => goes === "no_permission"
+  ? `It's saved in the portal only. Someone who can link families can then press “Create in QuickBooks and link” on its page.`
+  : `It's saved in the portal only, as QuickBooks isn't connected. Once it is, someone who can link families can press “Create in QuickBooks and link” on its page.`;
 
 /** Making a new family, or a new member, from the roster list: the portal's own record first (stage 3's slice 9d). */
 export function CreateBox({ shape, rosterTag, memberTypes, goes }: { shape: MembershipShape; rosterTag: string; memberTypes: { qboId: string; name: string }[]; goes: AddGoesTo }) {
@@ -107,14 +82,15 @@ export function CreateBox({ shape, rosterTag, memberTypes, goes }: { shape: Memb
   if (shape.kind === "flat") {
     return (
       <Card title="Make a member" titleId="create-h">
-        <p>{addGoesWords(goes, "member", `member type${memberTypes.length > 1 ? " you choose" : ""}`)} Add their email address in QuickBooks. Their phone and mailing address are the portal&apos;s own: guardians set them on their Family page, and staff on the member&apos;s page. Each change is sent on to QuickBooks.</p>
+        <p>{goes === "sends" ? "This also makes them in QuickBooks. Add their email address there." : `${addGoesWords(goes)} Add their email address in QuickBooks.`}</p>
         <MemberForm types={goes === "sends" ? memberTypes : []} pendingLabel={pendingLabel} act={createAction.bind(null, rosterTag, "member")} />
       </Card>
     );
   }
   return (
     <Card title="Make a family" titleId="create-h">
-      <p>{addGoesWords(goes, "family", "family type")} Add its students and guardians from the family&apos;s page once it is saved.</p>
+      <p>{goes === "sends" ? "This also makes it in QuickBooks. Next, add its students and guardians."
+        : `${addGoesWords(goes)} Add its students and guardians from the family's page once it is saved.`}</p>
       <NameForm field="The family's name" label="Make the family" variant="filled" pendingLabel={pendingLabel} act={createAction.bind(null, rosterTag, "family")} />
     </Card>
   );
@@ -137,7 +113,7 @@ export function CreateInQuickBooks({ familyId, name, noun, unlinked, students, n
     : `This makes ${listed(students)} customers in QuickBooks under ${name}, one by one, and links each to their record here.`;
   return (
     <Card title="Create in QuickBooks and link" titleId="create-link-h">
-      <p>{what} If one can&apos;t be made, it stops and says why. Press again to carry on.</p>
+      <p>{what}</p>
       {notOffered.map((s) => <Notice key={`${s.name}:${s.customer}`} tone="info" live="none">{s.name} isn&apos;t offered: they were linked to &ldquo;{s.customer}&rdquo; in QuickBooks until the family they were in was unlinked, and &ldquo;{s.customer}&rdquo; is still there, so a second customer isn&apos;t made for them.</Notice>)}
       {!ready ? <Notice tone="info" live="none">QuickBooks isn&apos;t connected to this roster&apos;s company, so nothing can be made there now.</Notice>
         : !may ? <Notice tone="info" live="none">Someone who can link families can make it in QuickBooks and link it.</Notice>
@@ -225,16 +201,15 @@ export function MoveStudents({ students, families, refusedHere, rosterTag, act }
   if (students.length === 0) return null;
   return (
     <Card title="Move a student" titleId="move-students-h">
-      <p>A move takes effect here at once, and a linked student&apos;s is then sent to QuickBooks; until QuickBooks has it, the old family still sees their invoices. Completed forms and earned credit stay where they are, unfinished forms start again, places on shifts still to come are given up, and an unpaid buy-out invoice is voided.</p>
-      <p className="hint">If the club asks for an active student to sign in, moving a family&apos;s last one out keeps its guardians out until it has another.</p>
+      <p>The old family sees their invoices until QuickBooks has the move. Unfinished forms start again, places on coming shifts are given up, and an unpaid buy-out invoice is voided. If this is the family&apos;s last active student, its guardians may lose their sign-in.</p>
       {refusedHere !== null ? <Notice tone="info" live="none">{refusedHere}</Notice>
-        : families.length === 0 ? <Notice tone="info" live="none">No other family can take a student right now: there is none active, or each has a change waiting.</Notice> : students.map((s) => (
+        : families.length === 0 ? <Notice tone="info" live="none">No other family can take a student right now: there is none active, or each has a change waiting.</Notice> : <div className="row-actions">{students.map((s) => (
         s.blocked !== null ? <Notice key={s.id} tone="info" live="none">{s.name}: {s.blocked}</Notice> : (
           <Drawer key={s.id} param="move" value={s.id} label={`Move the student ${s.name}`}>
             <MoveForm families={families} note={<HealthNote />} act={act.bind(null, rosterTag, s.id)} />
           </Drawer>
         )
-      ))}
+      ))}</div>}
     </Card>
   );
 }
@@ -255,11 +230,12 @@ export function FamilyChanges({ shape, family, edit, cover, inactiveRecords, lin
   const f = family.customer;
   return (
     <Card title="Change in QuickBooks" titleId="family-changes-h">
-      <ChangesInQuickBooks shape={shape} />
+      <NotOffered shape={shape} />
+      <div className="row-actions">
       <RecordChanges who="the family" c={f} rename={offered.has("rename_family")} deactivate={false} edit={edit} warning=""
         extra={offered.has("deactivate_family") && cover ? <FamilyInactive family={f} cover={cover} edit={edit} /> : null} />
       {f.active && offered.has("add_student") && (
-        <Drawer param="add-student" label="Add a student" description="They're saved in the portal first, then made in QuickBooks under the family. If QuickBooks refuses, Reconciliation says why.">
+        <Drawer param="add-student" label="Add a student" description="This also makes them in QuickBooks.">
           <NameForm field="The student's name, as QuickBooks will show it" label="Add the student" pendingLabel="Saving in the portal, then making them in QuickBooks…" act={addStudentAction.bind(null, edit.rosterTag, edit.familyId)} />
         </Drawer>
       )}
@@ -275,29 +251,24 @@ export function FamilyChanges({ shape, family, edit, cover, inactiveRecords, lin
           ? <Notice key={p.qboId} tone="info" live="none">{p.displayName} is shared by several guardians, or belongs to a guardian in another family, so the portal sends nothing for it. Change it in QuickBooks. Or, on {linker ? <Link href="/staff/links">Accounting links</Link> : "Accounting links, by someone who can link families,"} unlink each guardian it doesn&apos;t belong to. Once only one of this family&apos;s guardians is on it, it&apos;s theirs. If none is left on it, link one there.</Notice>
         : edit.guardianCustomers?.get(p.qboId) === "removed"
           ? <RecordChanges key={p.qboId} who="the parent" c={p} rename={offered.has("rename_parent")} deactivate={offered.has("deactivate_parent")} edit={edit}
-            warning="A removed guardian's own Parent customer, left active because of its balance. Adding them back uses it again, under whatever name it has then. A change here is made in QuickBooks only. If QuickBooks shows a balance, owed or a credit, or the portal can't read it, nothing is made inactive until it's settled there." />
+            warning="A removed guardian's customer, still active because of its balance. A change here is made in QuickBooks only. It can't be made inactive until the balance is settled." />
         : <RecordChanges key={p.qboId} who="the parent" c={p} rename={offered.has("rename_parent")} deactivate={offered.has("deactivate_parent")} edit={edit}
-          warning="No portal guardian is linked to this Parent customer. Who can sign in comes from Portal sign-ins, and adding someone there doesn't use it. While it's active, an unlinked guardian of this family can be linked to it on Accounting links. Making it inactive changes nothing in the portal. If QuickBooks shows a balance, owed or a credit, or the portal can't read it, nothing is made inactive until it's settled there." />))}
+          warning="No guardian here is linked to this customer. Making it inactive changes nothing in the portal. It can't be made inactive until any balance is settled." />))}
+      </div>
     </Card>
   );
 }
 
-/** What a family's or member's changes in QuickBooks do, in a line or two: the roster page says it in Changing the roster. */
-function ChangesInQuickBooks({ shape }: { shape: MembershipShape }) {
-  return (
-    <>
-      <p>A rename, new student or move of a linked family is saved here first, then sent; if QuickBooks refuses, Reconciliation lists it. Making someone inactive goes to QuickBooks first.</p>
-      {shapeOperations(shape).notOffered.map((n) => <p key={n.why} className="hint">{n.why}</p>)}
-      <p className="hint">{NOT_HERE.contact}</p>
-    </>
-  );
+/** What this club's changes can't do, and why, in words (src/plugins/quickbooks/books/operations.ts), where the missing buttons would be. */
+function NotOffered({ shape }: { shape: MembershipShape }) {
+  return <>{shapeOperations(shape).notOffered.map((n) => <p key={n.why} className="hint">{n.why}</p>)}</>;
 }
 
 /** A flat club's member: rename and make inactive. */
 export function MemberChanges({ member, edit, shape }: { member: Cust; edit: Edit; shape: MembershipShape }) {
   return (
     <Card title="Change in QuickBooks" titleId="member-changes-h">
-      <ChangesInQuickBooks shape={shape} />
+      <NotOffered shape={shape} />
       <RecordChanges who="the member" c={member} rename deactivate edit={edit} follow warning="They can no longer sign in. Their places on volunteer shifts that haven't started are freed. If QuickBooks shows a balance, owed or a credit, or the portal can't read it, nothing is made inactive until it's settled there." />
     </Card>
   );

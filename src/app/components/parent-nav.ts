@@ -1,26 +1,18 @@
-/**
- * A parent tab: its page's address and the label under its icon. `wide`: a link of the top nav only (from 840px); on a
- * phone it is reached from the initials' page instead (Family, the owner's answer 2 of the calendar spec), so the bar
- * holds five with Payments on.
- */
-export type ParentTab = { href: string; label: string; wide?: true };
+/** A parent area in the bar or in More: its page's address and its label. */
+export type ParentTab = { href: string; label: string };
 
 /**
- * The core's parent pages, in tab order: the bottom tabs and the top nav list these and the tabs the plugins that are
- * on bring (their slot `parent.tabs`: Payments, QuickBooks', after Forms), and nothing else. Add a page here when it is
- * built (its icon is in parent-tabs.tsx); tests/unit/parent-nav.test.ts fails for a tab with no page.
+ * The core's areas that are always shown, in order, at every width (the owner's decision of 2026-12-28, issue #511): the
+ * phone's bottom tabs and the top nav list these and the tabs the plugins that are on bring (their slot `parent.tabs`:
+ * Payments, QuickBooks', after Calendar), then More. Every other area is an entry of More (MORE_PAGES). An icon is in
+ * parent-tabs.tsx; tests/unit/parent-nav.test.ts fails for one with no page or no icon.
  * Plain data module: keep client-only directives out so server components get the real array.
  */
 export const PARENT_NAV: ParentTab[] = [
   { href: "/", label: "Home" },
   { href: "/calendar", label: "Calendar" },
-  { href: "/forms", label: "Forms" },
   { href: "/volunteer", label: "Volunteer" },
-  { href: "/family", label: "Family", wide: true },
 ];
-
-/** The tabs of the phone's bottom bar: every tab but those of the top nav only. */
-export const phoneTabs = (tabs: readonly ParentTab[]): ParentTab[] => tabs.filter((t) => !t.wide);
 
 /** The tabs with the plugins' added: each right after the tab whose address it names, or last when that is not there. */
 export function parentNav(added: readonly { href: string; label: string; after: string }[]): ParentTab[] {
@@ -33,17 +25,47 @@ export function parentNav(added: readonly { href: string; label: string; after: 
   return tabs;
 }
 
-/**
- * The store's link, while the club has one (the store spec, the owner's answer 3): a link of the top nav only, before
- * Family, and no tab on the phone's bar, which keeps its five; on a phone the store is reached from Home's store card.
- */
-export const STORE_TAB: ParentTab = { href: "/store", label: "Store", wide: true };
+/** More: its own page on a phone, a menu under the bar from 840px (more-menu.tsx), with the same entries. */
+export const MORE: ParentTab = { href: "/more", label: "More" };
 
-/** The tabs with the store's link, before Family (or last), when `open`. */
-export function withStore(tabs: readonly ParentTab[], open: boolean): ParentTab[] {
-  if (!open || tabs.some((t) => t.href === STORE_TAB.href)) return [...tabs];
-  const at = tabs.findIndex((t) => t.href === "/family");
-  const out = [...tabs];
-  out.splice(at === -1 ? out.length : at, 0, STORE_TAB);
-  return out;
+/** The areas in More, in order. */
+export const MORE_PAGES = [
+  { href: "/messages", label: "Messages" },
+  { href: "/forms", label: "Forms" },
+  { href: "/season", label: "Season" },
+  { href: "/files", label: "Files" },
+  { href: "/store", label: "Store" },
+  { href: "/family", label: "Family" },
+] as const satisfies readonly ParentTab[];
+
+/** What decides More's entries and its count: read for the session's family (src/lib/parents/more.ts). */
+export type MoreFacts = {
+  /** Messages this parent hasn't opened, and forms the family still has to sign. */
+  newMessages: number; formsToSign: number;
+  /** Whether there is a current season, how many club files the family may see, and whether the club has a store. */
+  season: boolean; files: number; store: boolean;
+};
+/** An entry of More: `says` is what in it needs the parent ("2 new", "1 to sign"). */
+export type MoreEntry = ParentTab & { says?: string };
+/** More as the frame draws it: its entries, how many things in it need the parent, and those in words for a screen reader. */
+export type MoreMenu = { entries: MoreEntry[]; count: number; words: string | null };
+
+/** More for these facts: an area with nothing behind it (no season, no file, no store) is left out. Pure. */
+export function moreMenu(f: MoreFacts): MoreMenu {
+  const shown: Partial<Record<string, boolean>> = { "/season": f.season, "/files": f.files > 0, "/store": f.store };
+  const says: Partial<Record<string, string>> = {
+    ...(f.newMessages > 0 && { "/messages": `${f.newMessages} new` }),
+    ...(f.formsToSign > 0 && { "/forms": `${f.formsToSign} to sign` }),
+  };
+  const words = [
+    f.newMessages > 0 && `${f.newMessages} new ${f.newMessages === 1 ? "message" : "messages"}`,
+    f.formsToSign > 0 && `${f.formsToSign} ${f.formsToSign === 1 ? "form" : "forms"} to sign`,
+  ].filter(Boolean).join(", ");
+  return {
+    entries: MORE_PAGES.filter((p) => shown[p.href] !== false).map((p) => (says[p.href] ? { ...p, says: says[p.href] } : { ...p })),
+    count: f.newMessages + f.formsToSign, words: words || null,
+  };
 }
+
+/** The count as it is drawn on More: at most two figures. */
+export const countShown = (n: number): string => (n > 99 ? "99+" : String(n));

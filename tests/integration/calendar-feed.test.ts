@@ -141,7 +141,7 @@ describe("every refusal is the same answer", () => {
 
   it("answers a link turned off the same", async () => {
     asParent(a.identity);
-    expect(await removeCalendarLinkAction()).toEqual({ ok: true, message: "Your link is off. Calendars using it stop updating." });
+    expect(await removeCalendarLinkAction()).toEqual({ ok: true, message: "Your link is off." });
     await same(fileOf(a));
     expect(await myFeedAddress(a.identity)).toBeNull();
     expect((await fetchFeed(fileOf(b))).status).toBe(200);

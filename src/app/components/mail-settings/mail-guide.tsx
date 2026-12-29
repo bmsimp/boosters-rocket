@@ -1,4 +1,5 @@
 import type { MailSummary } from "@/lib/mail/settings";
+import { LinkButton } from "@/app/components/ui";
 import { StateWords } from "@/app/components/state-words";
 import { MailSaveForm, MailTestForm } from "./mail-card";
 import { MicrosoftMailSetup } from "./mail-steps";
@@ -25,7 +26,7 @@ export async function MailGuide({ summary, save, test }: { summary: MailSummary;
   return (
     <>
       <ol className="mail-steps">
-        {steps.map((s) => <li key={s.id}><a href={`#${s.id}`}>{s.name}</a> <StateWords state={s.done ? "done" : "todo"} words={s.words} /></li>)}
+        {steps.map((s) => <li key={s.id}><LinkButton plain variant="text" size="sm" href={`#${s.id}`}>{s.name}</LinkButton> <StateWords state={s.done ? "done" : "todo"} words={s.words} /></li>)}
       </ol>
       {m365 && (
         <section className="box" aria-labelledby="mail-m365-h"><h2 id="mail-m365-h">Step 1: Let Microsoft 365 send for the portal</h2>

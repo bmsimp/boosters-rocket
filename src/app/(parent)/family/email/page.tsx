@@ -6,7 +6,7 @@ import { getClubSettings } from "@/lib/settings/club";
 import { env } from "@/env";
 import { AskAgain, SetupLinkForm } from "../sign-in/signin-forms";
 import { NewEmailForm } from "./email-forms";
-import { Card, LinkButton, PageHeader } from "../../../components/ui";
+import { Card, PageHeader } from "../../../components/ui";
 
 export const metadata = { title: "Change your sign-in email" };
 
@@ -31,8 +31,8 @@ export default async function FamilyEmailPage() {
   const [me, club] = await Promise.all([loadMySignin(ctx), getClubSettings()]);
   return (
     <main className="wrap single family-page">
-      <PageHeader title="Change your sign-in email" lede={me.canChangeEmail
-        ? <>You sign in with {ctx.email} now. A new address becomes your sign-in and updates the club&apos;s records too.</> : undefined} />
+      <PageHeader title="Change your sign-in email" back={{ href: "/family", label: "Back to Family" }} lede={me.canChangeEmail
+        ? <>You sign in with {ctx.email} now. The new address goes in the club&apos;s records too.</> : undefined} />
       {me.canChangeEmail ? (
         <Card title="Your new email" titleId="new-h">
           {!me.hasPassword ? (
@@ -49,7 +49,7 @@ export default async function FamilyEmailPage() {
             )}
         </Card>
       ) : (
-        <Card title="Ask the club" titleId="ask-h" actions={<LinkButton plain variant="outlined" href="/family">Back to Family</LinkButton>}>
+        <Card title="Ask the club" titleId="ask-h">
           <p className="help">{EMAIL_COPY.askTheClub}{club.treasurerEmail
             ? <> You can email the treasurer at <a href={`mailto:${club.treasurerEmail}`}>{club.treasurerEmail}</a>.</> : null}</p>
         </Card>

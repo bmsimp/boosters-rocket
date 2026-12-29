@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requirePluginPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
@@ -13,6 +12,7 @@ import { Notice } from "@/app/components/notice";
 import { closeBuyoutAction } from "../../../reconciliation/buyout-actions";
 import { CloseBuyout } from "../../../reconciliation/close-buyout";
 import { familyPage } from "@/app/staff/(app)/family-pages";
+import { PageHeader } from "@/app/components/ui";
 
 export const metadata = { title: "Buy-outs" };
 export const dynamic = "force-dynamic";
@@ -73,9 +73,8 @@ export default async function FamilyBuyoutsPage({ params }: { params: Promise<{ 
   ];
   return (
     <main className="wrap single">
-      <h1 className="page-title">Volunteer buy-outs</h1>
-      <p className="lede">{familyName ?? recordName}: each time it chose to pay instead of volunteering, and where that stands.{" "}
-        {familyName !== null && <Link href={familyPage(familyId)}>Back to the family</Link>}</p>
+      <PageHeader title="Volunteer buy-outs" back={familyName !== null ? { href: familyPage(familyId), label: "Back to the family" } : undefined}
+        lede={<>{familyName ?? recordName}: each time it chose to pay instead of volunteering, and where that stands.</>} />
       <section className="box" aria-labelledby="family-buyouts-h"><h2 id="family-buyouts-h">Buy-outs{buyouts.length ? ` (${buyouts.length})` : ""}</h2>
         {buyouts.length === 0 ? <Notice tone="done" live="none">This family hasn&apos;t chosen to pay instead of volunteering.</Notice>
           : <DataTable caption="The family's buy-outs, newest first" captionHidden columns={columns} rows={buyouts} rowKey={(b) => b.id} />}

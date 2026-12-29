@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import Link from "next/link";
 import { pluginsOn } from "@/plugins/index";
 import { PageAnswer } from "@/app/components/page-answer";
@@ -6,22 +5,25 @@ import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { writeAudit } from "@/lib/audit/log";
 import { addressesToShip, sentOrders, showsToShip } from "@/lib/store/sending";
-import { ORDERS_SHOWN_MAX, storeOrdersForStaff, type OrdersShown, type StaffOrder } from "@/lib/store/staff";
+import { ORDERS_SHOWN_MAX, storeOrderCounts, storeOrdersForStaff, type OrdersShown, type StaffOrder } from "@/lib/store/staff";
 import { orderWords } from "@/lib/store/rules";
 import type { ShipAddress } from "@/lib/store/shipping-rules";
 import { formatMoney } from "@/lib/cents";
 import { familyPage } from "../../family-pages";
 import { clubToday } from "@/lib/settings/club";
-import { BulkResults, BulkSelect, Card, ConfirmDialog, DataTable, Drawer, EmptyState, LinkButton, LocalTime, Notice, PageHeader, StatusBadge, type Tone } from "@/app/components/ui";
+import { BulkResults, BulkSelect, Card, ConfirmDialog, DataTable, Drawer, EmptyState, LinkButton, LocalTime, Notice, PageHeader, ShowMenu, StatusBadge, type Tone } from "@/app/components/ui";
+import { RowMenu } from "@/app/components/row-menu";
 import { MarkPaidForm } from "../../seasons/paid-forms";
 import { OrderTotal } from "../order-total";
 import { AddressText } from "@/app/components/address-text";
-import { ChangeAddressForm, MarkSentForm, UndoSent } from "../ship-presses";
-import { PickedUpBulk, UndoPaid } from "../store-presses";
+import { ChangeAddressForm, MarkSentForm } from "../ship-presses";
+import { PickedUpBulk } from "../store-presses";
 import { cancelOrderAction, changeAddressAction, markPaidAction, markPickedUpAction, markSentAction, undoPaidAction, undoPickedUpAction, undoSentAction } from "../actions";
 
 export const metadata = { title: "Store orders" };
 export const dynamic = "force-dynamic";
+
+type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 
 const SHOWS: { key: OrdersShown; label: string; caption: string }[] = [
   { key: "ready", label: "Ready to pick up", caption: "Paid orders to hand out, oldest first" },
@@ -30,19 +32,6 @@ const SHOWS: { key: OrdersShown; label: string; caption: string }[] = [
   { key: "picked", label: "Picked up", caption: "Orders picked up, newest first" },
   { key: "all", label: "All", caption: "Every order, newest first" },
 ];
-
-/** Ready to pick up, To ship (for a club that ships or did), Waiting for payment, Picked up and All: links in a connected group, so Back and a shared address both work. */
-function ShowChoice({ show, shows }: { show: OrdersShown; shows: typeof SHOWS }) {
-  return (
-    <nav className="connected" aria-label="Show">
-      <div className="connected-options">
-        {shows.map((s) => (
-          <Link key={s.key} className="connected-option" href={s.key === "ready" ? "/staff/store/orders" : `/staff/store/orders?show=${s.key}`} aria-current={s.key === show ? "page" : undefined}>{s.label}</Link>
-        ))}
-      </div>
-    </nav>
-  );
-}
 
 /**
  * Store orders (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 3): every family's orders, by what
@@ -63,7 +52,7 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
   const ships = await showsToShip();
   const shows = SHOWS.filter((s) => s.key !== "ship" || ships);
   const show = shows.find((s) => s.key === sp.show) ?? SHOWS[0]!;
-  const orders = await storeOrdersForStaff(show.key);
+  const [orders, counts] = await Promise.all([storeOrdersForStaff(show.key), storeOrderCounts()]);
   if (show.key === "ship") {
     // It shows many families' addresses, so opening it is recorded before one is read.
     await writeAudit({ actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, action: "store.orders.addresses_read", permission: "Store.Orders.Read", targetType: "store_order", after: { orders: orders.length }, ip: ctx.ip });
@@ -76,8 +65,9 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
   const atTable = mayChange && orders.some((o) => o.state === "table");
   const today = atTable ? await clubToday() : "";
   const waiting = mayChange ? orders.filter((o) => o.state === "waiting").map((o) => ({ id: o.id, familyName: o.familyName })) : [];
-  const stuck = new Map<string, ReactNode>();
+  const stuck = new Map<string, { consequence: string; act: () => Promise<Done> }>();
   if (waiting.length) for (const p of await pluginsOn()) for (const [id, press] of (await p.slots["store.stuckOrders"]?.(waiting)) ?? []) stuck.set(id, press);
+  const changeable = (o: StaffOrder) => o.state === "table" || stuck.has(o.id) || o.pickedUp || o.canUndoPayment || sent.get(o.id)?.canUndo === true;
   const familyCell = (o: StaffOrder) => (mayOpen ? <Link href={familyPage(o.familyId)}>{o.familyName}</Link> : o.familyName);
   const table = show.key === "ship" ? (
     <DataTable caption={show.caption} captionHidden rows={orders} rowKey={(o) => o.id} columns={[
@@ -100,13 +90,13 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
         { key: "items", header: "Items", cell: (o) => o.items },
         { key: "total", header: "Total", numeric: true, cell: (o) => <OrderTotal totalCents={o.totalCents} tax={o.tax} discount={o.discount} /> },
         { key: "state", header: "State", cell: (o) => { const w = orderWords(o.state, o.pickedUp, o.ship); return <span className="row-actions"><StatusBadge tone={w.tone as Tone}>{w.words}</StatusBadge>{sent.get(o.id)?.notEmailed && <StatusBadge tone="due">Email not sent</StatusBadge>}</span>; } },
-        ...(atTable || stuck.size ? [{ key: "pay", header: "Actions", quiet: true, cell: (o: (typeof orders)[number]) => (o.state === "table" ? <TablePresses order={o} today={today} /> : stuck.get(o.id) ?? null) }] : []),
-        ...(mayChange && (show.key === "picked" || show.key === "all" || orders.some((o) => o.canUndoPayment)) ? [{ key: "undo", header: "Undo", quiet: true, cell: (o: (typeof orders)[number]) => o.pickedUp
-          ? <ConfirmDialog label="Undo picked up" context={o.familyName} variant="outlined" size="sm" cancelLabel="Keep it picked up" busyLabel="Undoing…"
-              consequence="The family sees the order as ready to pick up again." act={undoPickedUpAction.bind(null, o.id)} />
-          : o.canUndoPayment ? <UndoPaid familyName={o.familyName} what={`${o.items}, ${formatMoney(o.totalCents)}.`} act={undoPaidAction.bind(null, o.id)} />
-          : sent.get(o.id)?.canUndo ? <UndoSent familyName={o.familyName} what={`${o.items}.`} emailed={sent.get(o.id)!.emailed} act={undoSentAction.bind(null, o.id)} />
-          : null }] : []),
+        // Picked up orders all have the one press. Elsewhere what can be done differs from order to order: one menu, the same on every row.
+        ...(!mayChange ? [] : show.key === "picked" ? [{ key: "undo", header: "Actions", quiet: true, cell: (o: StaffOrder) => (
+          <ConfirmDialog label="Undo picked up" context={o.familyName} variant="outlined" size="sm" cancelLabel="Keep it picked up" busyLabel="Undoing…"
+            consequence="The family sees the order as ready to pick up again." act={undoPickedUpAction.bind(null, o.id)} />
+        ) }] : orders.some((o) => changeable(o)) ? [{ key: "change", header: "Actions", quiet: true, cell: (o: StaffOrder) => (
+          <OrderMenu order={o} today={today} stuck={stuck.get(o.id)} sent={sent.get(o.id)} />
+        ) }] : []),
       ]} />
   );
   return (
@@ -114,7 +104,7 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
         actions={orders.length > 0 ? <LinkButton variant="outlined" plain href={show.key === "ready" ? "/staff/store/orders/download" : `/staff/store/orders/download?show=${show.key}`}>Download orders</LinkButton> : undefined} />}>
       {!mayChange && <Notice tone="info" live="none">Only staff who may change store orders can mark them {ships ? "paid, picked up or sent" : "paid or picked up"}.</Notice>}
       {orders.length >= ORDERS_SHOWN_MAX && <Notice tone="info" live="none">Showing the first {ORDERS_SHOWN_MAX} orders here.</Notice>}
-      <ShowChoice show={show.key} shows={shows} />
+      <ShowMenu current={show.key} options={shows.map((s) => ({ key: s.key, label: s.label, href: s.key === "ready" ? "/staff/store/orders" : `/staff/store/orders?show=${s.key}`, count: counts[s.key] }))} />
       <Card title={show.label} titleId="orders-h"
         headActions={show.key === "ship" && orders.length > 0 ? <LinkButton variant="outlined" plain href="/staff/store/orders/addresses">Download addresses</LinkButton> : undefined}>
         {orders.length === 0 ? <EmptyState title="No orders here." /> : mayChange && pickable.length ? (
@@ -128,17 +118,36 @@ export default async function StoreOrdersPage({ searchParams }: { searchParams: 
   );
 }
 
-/** An order to pay at the booster table: Mark paid in its Drawer (the total to start with, today's date) and Cancel this order behind a confirm. */
-function TablePresses({ order, today }: { order: { id: string; familyName: string; items: string; totalCents: number }; today: string }) {
+/**
+ * What staff can do with an order, in one menu: Mark paid (its Drawer: the total to start with, today's date) and Cancel
+ * this order for one to pay at the booster table (or the last alone, for one the books can never close), and Undo
+ * picked up, Undo this payment and Undo sent for one that was. What doesn't go with where the order is stays gray.
+ */
+function OrderMenu({ order: o, today, stuck, sent }: {
+  order: StaffOrder; today: string; stuck?: { consequence: string; act: () => Promise<Done> }; sent?: { canUndo: boolean; emailed: boolean };
+}) {
+  const id = `order-${o.id}`, atTable = o.state === "table", what = `${o.items}, ${formatMoney(o.totalCents)}.`;
+  const cancel = { key: "cancel", label: "Cancel this order", danger: true };
   return (
-    <span className="row-actions store-row-buttons">
-      <Drawer param="mark-paid" value={order.id} label={<>Mark paid<span className="visually-hidden">: {order.familyName}</span></>} title="Mark the order paid" variant="tonal" size="sm"
-        description={`${order.familyName}: ${order.items}, ${formatMoney(order.totalCents)}.`}>
-        <MarkPaidForm name="this order" amount={(order.totalCents / 100).toFixed(2)} today={today} act={markPaidAction.bind(null, order.id)} />
-      </Drawer>
-      <ConfirmDialog label="Cancel this order" context={order.familyName} variant="danger" size="sm" cancelLabel="Keep the order" busyLabel="Cancelling…"
-        consequence="Its items go back in the store, and the family sees it as cancelled." act={cancelOrderAction.bind(null, order.id)} />
-    </span>
+    <RowMenu id={id} label="Change this order" context={`${o.familyName}, ${o.items}`} entries={[
+      { key: "paid", label: "Mark paid", off: !atTable, drawer: { param: "mark-paid", value: o.id } },
+      { key: "undo-picked", label: "Undo picked up", off: !o.pickedUp, onPage: true, act: undoPickedUpAction.bind(null, o.id),
+        ask: { title: `Undo picked up for ${o.familyName}?`, cancelLabel: "Keep it picked up", busyLabel: "Undoing…", consequence: "The family sees the order as ready to pick up again.", note: <p>{what}</p> } },
+      { key: "undo-paid", label: "Undo this payment", off: !o.canUndoPayment, onPage: true, act: undoPaidAction.bind(null, o.id),
+        ask: { title: `Undo the payment for ${o.familyName}?`, cancelLabel: "Keep it paid", busyLabel: "Undoing…", consequence: "The family sees the order as not paid yet. The mark stays in the audit log.", note: <p>{what}</p> } },
+      { key: "undo-sent", label: "Undo sent", off: !sent?.canUndo, onPage: true, act: undoSentAction.bind(null, o.id),
+        ask: { title: `Undo sent for ${o.familyName}?`, cancelLabel: "Keep it sent", busyLabel: "Undoing…", note: <p>{o.items}.</p>,
+          consequence: sent?.emailed ? "The email has already gone. The order goes back to To ship." : "The order goes back to To ship." } },
+      stuck ? { ...cancel, onPage: "either", act: stuck.act, ask: { title: "Cancel this order?", cancelLabel: "Keep the order", busyLabel: "Cancelling…", consequence: stuck.consequence } }
+        : { ...cancel, off: !atTable, onPage: true, act: cancelOrderAction.bind(null, o.id),
+          ask: { title: "Cancel this order?", cancelLabel: "Keep the order", busyLabel: "Cancelling…", consequence: "Its items go back in the store, and the family sees it as cancelled." } },
+    ]}>
+      {atTable && (
+        <Drawer param="mark-paid" value={o.id} trigger={false} returnFocusId={id} label="Mark paid" title="Mark the order paid" description={`${o.familyName}: ${what}`}>
+          <MarkPaidForm name="this order" amount={(o.totalCents / 100).toFixed(2)} today={today} act={markPaidAction.bind(null, o.id)} />
+        </Drawer>
+      )}
+    </RowMenu>
   );
 }
 

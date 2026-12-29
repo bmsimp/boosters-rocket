@@ -24,7 +24,7 @@ export default async function WhoCamePage({ params }: { params: Promise<{ id: st
   return (
     <main className="wrap single who-came">
       <PageHeader title="Mark who came" back={{ href: `/staff/calendar/${sheet.id}`, label: "Back to the event" }}
-        lede={`${sheet.title}, ${monthDayWords(sheet.startsOn)}. This is the club's own list, not the school's attendance. Families see their own student's mark after the event.`}
+        lede={`${sheet.title}, ${monthDayWords(sheet.startsOn)}. Families see their own student's mark after the event.`}
         actions={sheet.marked ? <LinkButton plain variant="outlined" href={`/staff/calendar/${sheet.id}/who-came/download`}>Download this list</LinkButton> : undefined} />
       {sheet.students.length === 0
         ? <Card title="Students" titleId="students-h"><EmptyState title="No students in this event's groups." /></Card>

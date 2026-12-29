@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { familyRecordAt } from "@/lib/families/address";
 import { requireStaffPage } from "@/lib/guards";
@@ -9,7 +8,7 @@ import { CalendarDate } from "@/app/components/calendar-date";
 import { LocalTime } from "@/app/components/local-time";
 import { DataTable, type Column } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
-import { ConfirmDialog } from "@/app/components/ui";
+import { ConfirmDialog, PageHeader } from "@/app/components/ui";
 import { OutsideCreditForm } from "../../forms";
 import { addOutsideCreditAction, removeCreditAction } from "../actions";
 
@@ -64,8 +63,7 @@ export default async function FamilyCreditPage({ params }: { params: Promise<{ f
     label: `${r.title} (${r.amount === null ? "no amount set" : amountWords(r.unit, r.amount)}, ${r.appliesTo === "family" ? "the family" : "each student"})` }));
   return (
     <main className="wrap single">
-      <h1 className="page-title">{family.name}</h1>
-      <p className="lede">Volunteer credit. <Link href="/staff/volunteer/credit">All families</Link></p>
+      <PageHeader title={family.name} back={{ href: "/staff/volunteer/credit", label: "All families" }} lede="Volunteer credit." />
 
       <section className="box" aria-labelledby="asks-h"><h2 id="asks-h">What the club asks this season</h2>
         {detail.requirements.length === 0 ? <Notice tone="info" live="none">The current season asks no volunteering of this family.</Notice> : (
@@ -76,7 +74,6 @@ export default async function FamilyCreditPage({ params }: { params: Promise<{ f
               <span className="t-line" key={s.id}>{r.appliesTo === "student" ? `${s.who}: ` : ""}{s.waived ? "Waived" : s.words}</span>)) },
           ]} />
         )}
-        <p className="hint">Credit fills required requirements before optional ones, a student&apos;s own before the family&apos;s, the soonest due first, and never beyond what each needs.</p>
       </section>
 
       <section className="box" aria-labelledby="credit-h"><h2 id="credit-h">Credit</h2>
@@ -85,7 +82,7 @@ export default async function FamilyCreditPage({ params }: { params: Promise<{ f
       </section>
 
       <section className="box" aria-labelledby="outside-h"><h2 id="outside-h">Credit volunteering done outside the portal</h2>
-        <p>For help the club counts that wasn&apos;t a shift here. The family sees &ldquo;Added by the club&rdquo; and the amount; only staff see the note.</p>
+        <p>The family sees &ldquo;Added by the club&rdquo; and the amount.</p>
         <OutsideCreditForm requirements={options} students={family.students.map((s) => ({ value: String(s.id), label: s.name }))} save={addOutsideCreditAction.bind(null, rosterTag, String(family.id))} />
       </section>
 

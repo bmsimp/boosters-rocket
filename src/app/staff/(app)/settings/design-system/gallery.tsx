@@ -4,9 +4,10 @@ import { contrastRatio } from "@/lib/theme/contrast";
 import { MARK_PAIRS, PALETTE, TEXT_PAIRS, type Mode, type Token } from "@/lib/theme/palette";
 import {
   ActionOutcome, Avatar, Badge, Button, CalendarDate, Card, Checkbox, DataTable, EmptyState, KeyValue, LinkButton, List, ListRow, ListSubRow, ListTotal, LocalTime,
-  Notice, PageHeader, SectionLabel, Select, Stat, StateWords, StatusBadge, StatusDot, StatusIcon, StepIndicator, TextArea, TextInput, Toolbar, type Column,
+  Menu, Notice, PageHeader, SectionLabel, Select, ShowChoice, ShowMenu, Stat, StateWords, StatusBadge, StatusDot, StatusIcon, StepIndicator, TextArea, TextInput, Toolbar, type Column,
 } from "@/app/components/ui";
 import { IntegrationLogo } from "../integration-logo";
+import { MoreCount } from "@/app/components/more-menu";
 import { PoweredBy } from "@/app/components/powered-by";
 import { ChoiceSample, TakenChoiceSample } from "./gallery-choice";
 import { BulkSample, ConfirmSample, DockedDrawerSample, DrawerSample, StepsChoiceSample } from "./gallery-sheets";
@@ -28,7 +29,7 @@ const MODES: { mode: Mode; label: string; theme: "light" | "dark"; contrast?: "m
 
 const SECTIONS = [
   ["tokens", "Tokens"], ["scheme", "Club scheme"], ["contrast", "Contrast"], ["button", "Button"], ["badge", "Badge"], ["card", "Card"], ["list", "List"],
-  ["page-header", "PageHeader"], ["section-label", "SectionLabel"], ["empty-state", "EmptyState"], ["drawer", "Drawer"], ["confirm-dialog", "ConfirmDialog"], ["steps-choice", "StepsChoice"], ["stat", "Stat"], ["fields", "Fields"], ["rich-text-editor", "RichTextEditor"],
+  ["page-header", "PageHeader"], ["section-label", "SectionLabel"], ["empty-state", "EmptyState"], ["drawer", "Drawer"], ["confirm-dialog", "ConfirmDialog"], ["steps-choice", "StepsChoice"], ["menu", "Menu"], ["show", "ShowChoice and ShowMenu"], ["stat", "Stat"], ["fields", "Fields"], ["rich-text-editor", "RichTextEditor"],
   ["avatar", "Avatar"], ["step-indicator", "StepIndicator"], ["key-value", "KeyValue"], ["toolbar", "Toolbar"], ["data-table", "DataTable"],
   ["notice", "Notice"], ["state-words", "StateWords"], ["settings-rail", "Settings list pane"], ["time-money", "Time and money"], ["frame", "Bar, rail and tabs"], ["powered-by", "Powered by"], ["themes", "Display modes"],
 ] as const;
@@ -67,6 +68,7 @@ const contrastColumns: Column<Row>[] = [
   ...MODES.map(({ mode, label }) => ({ key: mode, header: label, numeric: true, cell: ratioCell(mode) })),
 ];
 
+const FILES = [{ name: "Sample handbook", open: true, first: true }, { name: "Sample packing list", open: false, first: false }];
 type Invoice = { id: string; what: string; due: string; cents: number; state: "Open" | "Paid" };
 const INVOICES: Invoice[] = [
   { id: "1", what: "Sample uniform fee", due: "2026-11-15", cents: 8500, state: "Open" },
@@ -191,17 +193,17 @@ export function Gallery() {
         <p className="ds-note">Hover washes the button&apos;s own ink over its fill at 8%, a press at 10%. Focus is the 3px ring, 2px clear of the fill, drawn here on the sample. A long label wraps inside the button: <Button variant="outlined">See every payment the family has made this season</Button></p>
         <div className="ds-pair">
           <div>
-            <h3>Do: a button for anything that starts, changes or moves a task on</h3>
+            <h3>Do: a button for anything pressed to go somewhere or do something</h3>
             <div className="ds-samples">
               <LinkButton plain href="#ds-button">Next: connect to QuickBooks</LinkButton>
               <LinkButton plain variant="outlined" href="#ds-button">Connect a different company</LinkButton>
             </div>
-            <p className="ds-note">Button submits a form; LinkButton goes to an action or the next step. Filled for the one thing the step is for, tonal or outlined for the others.</p>
+            <p className="ds-note">Button submits a form; LinkButton goes somewhere. Filled for the one thing the page is for, tonal, outlined or text for the others. The way back is BackButton, above the title.</p>
           </div>
           <div>
-            <h3>Don&apos;t: an underlined link for an action or a step</h3>
-            <p><a className="link-line" href="#ds-button">Skip to step 3</a> · <a className="link-line" href="#ds-button">Connect a different company</a></p>
-            <p className="ds-note">A plain link is only for reading more, help, going back to where you came from (&ldquo;Back to Roster&rdquo;), or a record&apos;s own page in a list or table. Alone on its line it takes <code>.link-line</code>.</p>
+            <h3>Don&apos;t: a bare link standing on its own</h3>
+            <p><u>See the whole season</u> · <u>Connect a different company</u></p>
+            <p className="ds-note">A plain link is only for words inside a sentence, and a record&apos;s own name in a list or table.</p>
           </div>
         </div>
       </Section>
@@ -318,6 +320,23 @@ export function Gallery() {
         <StepsChoiceSample />
       </Section>
 
+      <Section id="menu" name="Menu" use="One button for a table row with three or more actions, or with actions that differ from row to row (RowMenu draws it, with the dialogs and side sheets its entries open). M3's menu: 48px rows over the page, the arrow keys, Home and End, Escape. The same words, entries and order on every row; what isn't available is gray, and removing is last, set apart. A status label is never in the same cell: it starts a column of its own." importLine={UI("Menu")}>
+        <DataTable caption="Sample files" captionHidden rows={FILES} rowKey={(f) => f.name} columns={[
+          { key: "file", header: "File", rowHeader: true, cell: (f) => f.name },
+          { key: "status", header: "Status", cell: (f) => <StatusBadge tone={f.open ? "done" : "neutral"}>{f.open ? "Shown" : "Hidden"}</StatusBadge> },
+          { key: "do", header: "Change", quiet: true, cell: (f) => <div className="row-menu"><Menu label="Change this file" context={f.name} entries={[
+            { key: "name", label: "Change the name", href: "#ds-menu" }, { key: "up", label: "Move up", href: "#ds-menu", off: f.first }, { key: "down", label: "Move down", href: "#ds-menu", off: !f.first },
+            { key: "remove", label: "Remove", href: "#ds-menu", danger: true }]} /></div> },
+        ]} />
+      </Section>
+
+      <Section id="show" name="ShowChoice and ShowMenu" use="Which records a list shows, as links, so Back works. Two or three short choices: one row of equal widths, and nothing changes size when one is chosen. Four or more: one button that says the current choice, with a menu of equal rows and their counts." importLine={UI("ShowChoice, ShowMenu")}>
+        <div className="ds-samples stacked">
+          <ShowChoice label="Sample families shown" current="active" options={[{ key: "active", label: "Active", href: "#ds-show" }, { key: "inactive", label: "Inactive", href: "#ds-show" }, { key: "all", label: "All", href: "#ds-show" }]} />
+          <ShowMenu current="ship" options={[{ key: "ready", label: "To hand out", href: "#ds-show", count: 4 }, { key: "ship", label: "To ship", href: "#ds-show", count: 2 }, { key: "waiting", label: "Waiting for payment", href: "#ds-show", count: 7 }, { key: "all", label: "Every order", href: "#ds-show", count: 31 }]} />
+        </div>
+      </Section>
+
       <Section id="stat" name="Stat" use="One figure that matters on a staff page, with its label. Group a few in .stats. Not a hero number on a parent page: there the amount sits in its card." importLine={UI("Stat")}>
         <div className="stats">
           <Stat label="Owed by families" value={formatMoney(124050)} meta="38 open invoices" />
@@ -425,17 +444,22 @@ export function Gallery() {
         <div className="ds-samples"><LocalTime iso="2026-11-21T19:14:00Z" /><CalendarDate iso="2026-11-22" /><span className="num">{formatMoney(18500)}</span></div>
       </Section>
 
-      <Section id="frame" name="Club bar, rail and tabs" use="The frame every page sits in. ClubBar is M3's small top app bar, 64px: the club's logo tile (its logo, whole, on white or its color; or its short name on its exact color), its name, and the account. A parent's places are links in the bar from 840px (the current one on M3's pill) and M3's navigation bar at the foot below that, labels always shown. Staff have the expanded navigation rail from 1200px, always open, every group's pages under its heading; on a page with a list pane of its own (Settings) it is M3's compact rail instead, Home, the groups and Settings, each icon on its pill with its label under it, a group opening its first page; and below 1200px the same navigation bar with Home, the groups and Settings. The current place is the secondary container and bold, never the color alone. Drawn here as samples." importLine={`import { ClubBar } from "@/app/components/club-bar";  import { StaffRail } from "@/app/components/top-nav";`}>
+      <Section id="frame" name="Club bar, rail and tabs" use="The frame every page sits in. ClubBar is M3's small top app bar, 64px: the club's logo tile (its logo, whole, on white or its color; or its short name on its exact color), its name, and the account. A parent's places are links in the bar from 840px (the current one on M3's pill) and M3's navigation bar at the foot below that, labels always shown: the same areas at every width, the last of them More, which holds the rest. More is a page of rows on a phone and M3's menu under its button from 840px, and carries a count of what in it needs the parent. Staff have the expanded navigation rail from 1200px, always open, every group's pages under its heading; on a page with a list pane of its own (Settings) it is M3's compact rail instead, Home, the groups and Settings, each icon on its pill with its label under it, a group opening its first page; and below 1200px the same navigation bar with Home, the groups and Settings. The current place is the secondary container and bold, never the color alone. Drawn here as samples." importLine={`import { ClubBar } from "@/app/components/club-bar";  import { StaffRail } from "@/app/components/top-nav";`}>
         <div className="ds-frame">
           <div className="bar"><div className="wrap">
             <span className="monogram" aria-hidden="true">SB</span><span className="club">Sample Boosters</span>
-            <nav className="top-nav ds-show" aria-label="Sample menu"><a href="#ds-frame" aria-current="page">Home</a><a href="#ds-frame">Forms</a><a href="#ds-frame">Payments</a></nav>
+            <nav className="top-nav ds-show" aria-label="Sample menu"><a href="#ds-frame" aria-current="page">Home</a><a href="#ds-frame">Calendar</a><a href="#ds-frame">Payments</a>
+              <button type="button" className="more-button" aria-expanded="true">More<MoreCount menu={{ count: 3, words: "2 new messages, 1 form to sign" }} /><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg></button></nav>
             <span className="account" aria-hidden="true">AS</span>
           </div></div>
+          <div className="more-menu ds-show" role="group" aria-label="Sample More menu">
+            <a href="#ds-frame">Messages <StatusDot tone="due" words="2 new" /></a><a href="#ds-frame">Forms <StatusDot tone="due" words="1 to sign" /></a><a href="#ds-frame">Season</a><a href="#ds-frame" aria-current="page">Family</a>
+          </div>
           <nav className="tabs" aria-label="Sample tabs">
             <a href="#ds-frame" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z" /></svg>Home</a>
-            <a href="#ds-frame"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 3h9l3 3v15H6z" /><path d="M9 13l2 2 4-4" /></svg>Forms</a>
+            <a href="#ds-frame"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>Calendar</a>
             <a href="#ds-frame"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="6" width="18" height="12" /><path d="M3 10h18M7 15h3" /></svg>Payments</a>
+            <a href="#ds-frame"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="5" cy="12" r="1.2" fill="currentColor" /><circle cx="12" cy="12" r="1.2" fill="currentColor" /><circle cx="19" cy="12" r="1.2" fill="currentColor" /></svg>More<MoreCount menu={{ count: 3, words: "2 new messages, 1 form to sign" }} /></a>
           </nav>
         </div>
         <div className="ds-frame ds-frame-rail">

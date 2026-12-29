@@ -22,6 +22,7 @@ import { loadRosterPage } from "@/plugins/quickbooks/books/queries";
 import { getRosterSource } from "@/plugins/quickbooks/books/source";
 import ParentHome from "@/app/(parent)/page";
 import FamilyPage from "@/app/(parent)/family/page";
+import { DetailsBox } from "@/app/(parent)/family-boxes";
 import ParentLayout from "@/app/(parent)/layout";
 import NotFound from "@/app/not-found";
 import ChooseFamily from "@/app/choose-family/page";
@@ -272,7 +273,7 @@ describe("Home", () => {
     for (const name of A_STUDENTS) expect(html).toContain(`<span class="list-title">${name}</span>`);
     expect(html).toContain("Your details");
     expect(html).toContain(`<dt>Name</dt><dd>Ansgar Alderquist</dd><dt>Email</dt><dd>${FAMILY_A.parent.email}</dd><dt>Phone</dt><dd class="num">${FAMILY_A.parent.phone}</dd>`);
-    expect(html).toContain("ask the club.");
+    expect(html).toContain("Update my details");
     for (const name of B_STUDENTS) expect(html).not.toContain(name);
     for (const marker of b.markers) expect(html).not.toContain(marker);
     // No placeholder, and nothing that has no data yet: no forms counts, no part or grade. (The season is
@@ -299,10 +300,9 @@ describe("Home", () => {
     for (const words of moneyMarkers(FAMILY_A, "open").filter((w) => w !== "$14,283.16")) expect(todo).toContain(words);
     expect(todo).toContain(`href="https://connect.intuit.com/t/scs-v1-alderquist-7101"`);
     expect(todo).toMatch(/<a class="btn btn-sm pay" href="https:\/\/connect\.intuit\.com\//);
-    // The total is said once, beside its heading, with where and when the figures are from.
+    // The total is said once, beside its heading; where and when the figures are from is on the Payments page.
     expect(html).toContain(`<section class="box money" aria-labelledby="money-h"><div class="card-head"><div><h2 id="money-h">Total owed</h2></div><div class="card-actions"><span class="amt num">$14,283.16</span></div></div>`);
     expect(html.split("$14,283.16")).toHaveLength(2);
-    expect(html).toMatch(/Owed now\. From QuickBooks, as of <time/);
     // What was paid is on the Payments page, which the box leads to.
     expect(html).not.toContain("INV-ALDERQUIST-7103");
     expect(html).toContain(`<a class="btn btn-outlined" href="/payments">See your payments</a>`);
@@ -362,13 +362,12 @@ describe("Home", () => {
     expect(await pageOutcome(FamilyPage)).toEqual({ redirect: "/sign-in?next=%2Ffamily" });
   });
 
-  it("says how to change the details: the treasurer's address when the club has set one", async () => {
-    const a = await seedSignedInParent();
-    await setTreasurer("treasurer@club.example");
-    asParent(a.identity);
-    const html = await renderPage(ParentHome);
-    expect(html).toContain(`ask the treasurer at <a href="mailto:treasurer@club.example">treasurer@club.example</a>`);
-    expect(html).not.toContain("ask the club");
+  it("tells someone who can change nothing who to ask, the treasurer's address when the club has set one, and says no more to anyone else", async () => {
+    const who = { name: "Ansgar Alderquist", email: "a@family-a.example", phone: null };
+    const box = (p: Parameters<typeof DetailsBox>[0]) => renderPage(() => createElement(DetailsBox, p));
+    expect(await box({ who, treasurerEmail: "treasurer@club.example" })).toContain(`For now, ask the treasurer at <a href="mailto:treasurer@club.example">treasurer@club.example</a> to make any changes.`);
+    expect(await box({ who, treasurerEmail: null })).toContain("For now, ask the club to make any changes.");
+    expect(await box({ who: { ...who, edits: "own" }, treasurerEmail: null })).not.toContain(`class="help"`);
   });
 
   it("says nothing of QuickBooks about the details once the roster has been read either: they are the portal's own", async () => {
@@ -561,7 +560,7 @@ describe("Family", () => {
     // The sign-in email is shown once on the page, in Your account beside how it is used; Your details has the name.
     expect(html).toContain(`<dt>Name</dt><dd>Ansgar Alderquist</dd><dt>Phone</dt>`);
     expect(html.match(/<dt>Email<\/dt>/g)).toHaveLength(1);
-    expect(html).toContain(`How you sign in to the portal</p><dl class="details"><dt>Email</dt><dd>${FAMILY_A.parent.email}</dd></dl>`);
+    expect(html).toContain(`<dl class="details"><dt>Email</dt><dd>${FAMILY_A.parent.email}</dd></dl>`);
     expect(html).not.toContain("roster-asof");
     // One family: nothing about switching.
     expect(html).not.toMatch(/Your families|choose-family/);
@@ -583,8 +582,8 @@ describe("Family", () => {
     asParent(all);
     const html = await renderPage(FamilyPage);
     expect(html).toContain("Your families");
-    // The family being viewed, then the others in the chooser's order, as text.
-    expect(html).toMatch(/looking at Alderquist Family now\. You(&#x27;|')re also a guardian in (Cedarholm Family and Birchwood Family|Birchwood Family and Cedarholm Family)\./);
+    // The others in the chooser's order, as text: the frame's Viewing line names the one being viewed.
+    expect(html).toMatch(/You(&#x27;|')re also a guardian in (Cedarholm Family and Birchwood Family|Birchwood Family and Cedarholm Family)\./);
     expect(html).toContain(`<a class="btn btn-outlined" href="/choose-family">Switch family</a>`);
     // Nothing of the other families but their names; nothing of the closed one at all.
     expect(html).not.toMatch(/Cosima|Bertil|CEDAR-|BIRCH-|Dunmore|Dagny|DUNE-/);
@@ -631,9 +630,9 @@ describe("Family", () => {
     expect(frame).toContain(`Viewing ${unknown} (2). `);
     expect(frame).not.toContain(`${unknown} (1)`);
     expect(frame).not.toMatch(/ZZ-UNNAMED/);
-    // The Family page names them with the chooser's words: the one being viewed, then the others.
+    // The Family page names the others with the chooser's words.
     const page = await renderPage(FamilyPage);
-    expect(page).toMatch(new RegExp(`looking at ${unknown} \\(2\\) now\\. You(&#x27;|')re also a guardian in Alderquist Family and ${unknown} \\(1\\)\\.`));
+    expect(page).toMatch(new RegExp(`You(&#x27;|')re also a guardian in Alderquist Family and ${unknown} \\(1\\)\\.`));
   });
 });
 
@@ -648,10 +647,11 @@ describe("what surrounds the parent pages", () => {
     const a = await seedSignedInParent();
     asParent(a.identity);
     const html = await frame();
-    // Family is a top-nav link only: on a phone it is on the initials' page (the calendar spec's answer 2).
-    const tabs = [{ href: "/", current: true }, { href: "/calendar", current: false }, { href: "/forms", current: false }, { href: "/payments", current: false }, { href: "/volunteer", current: false }];
-    expect(links(html, "tabs")).toEqual(tabs);
-    expect(links(html, "top-nav")).toEqual([...tabs, { href: "/family", current: false }]);
+    // The same areas at every width; the last is More, its own page on a phone and a menu's button in the top nav (issue #511).
+    const tabs = [{ href: "/", current: true }, { href: "/calendar", current: false }, { href: "/payments", current: false }, { href: "/volunteer", current: false }];
+    expect(links(html, "tabs")).toEqual([...tabs, { href: "/more", current: false }]);
+    expect(links(html, "top-nav")).toEqual(tabs);
+    expect(html).toContain(`class="more-button"`);
   });
 
   it("marks the tab of the page that is open, and the account control on the Display page", async () => {
@@ -659,16 +659,17 @@ describe("what surrounds the parent pages", () => {
     asParent(a.identity);
     atPath("/family");
     let html = await frame();
-    const none = [{ href: "/", current: false }, { href: "/calendar", current: false }, { href: "/forms", current: false }, { href: "/payments", current: false }, { href: "/volunteer", current: false }];
-    expect(links(html, "tabs")).toEqual(none);
-    expect(links(html, "top-nav")).toEqual([...none, { href: "/family", current: true }]);
+    const none = [{ href: "/", current: false }, { href: "/calendar", current: false }, { href: "/payments", current: false }, { href: "/volunteer", current: false }];
+    // Family is in More, so More is current on it.
+    expect(links(html, "tabs")).toEqual([...none, { href: "/more", current: true }]);
+    expect(links(html, "top-nav")).toEqual(none);
     expect(account(html)).toContain(`href="/display"`);
     expect(account(html)).not.toContain("aria-current");
     atPath("/display");
     html = await frame();
     expect(account(html)).toContain(`aria-current="page"`);
-    expect(links(html, "tabs")).toEqual(none);
-    expect(links(html, "top-nav")).toEqual([...none, { href: "/family", current: false }]);
+    expect(links(html, "tabs")).toEqual([...none, { href: "/more", current: false }]);
+    expect(links(html, "top-nav")).toEqual(none);
   });
 
   it("the not-found page keeps the club bar and the tabs for a signed-in parent, and is plain for anyone else", async () => {

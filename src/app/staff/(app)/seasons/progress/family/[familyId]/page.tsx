@@ -13,6 +13,7 @@ import { LocalTime } from "@/app/components/local-time";
 import { StateWords } from "@/app/components/state-words";
 import { DataTable, type Column } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
+import { PageHeader } from "@/app/components/ui";
 
 export const metadata = { title: "Family progress" };
 export const dynamic = "force-dynamic";
@@ -68,9 +69,8 @@ export default async function FamilyProgressPage({ params, searchParams }: {
   const { family, season, steps, currentIndex, waivers, answers } = progress;
   return (
     <main className="wrap single season-page">
-      <h1 className="page-title">{family.name}</h1>
-      <p className="lede">Where this family stands in {season.name}{season.isCurrent ? ", the current season" : ", which parents don't see"}. Open a requirement to tick it off, answer it or waive it.{" "}
-        <Link href={`/staff/seasons/progress?season=${season.id}`}>Back to {season.name}</Link></p>
+      <PageHeader title={family.name} back={{ href: `/staff/seasons/progress?season=${season.id}`, label: `Back to ${season.name}` }}
+        lede={<>{season.name}{season.isCurrent ? ", the current season" : ", which parents don't see"}.</>} />
 
       {steps.length === 0 && <Notice tone="info" live="none">This season has no steps yet.</Notice>}
 

@@ -389,7 +389,7 @@ describe("the offers on Accounting links", () => {
     asStaff(sender);
     const list = listOf(await renderPage(AccountingLinksPage));
     expect(pressed(list, "Send the portal's value to the books")).toEqual(["Ana Rivera's name on their Parent customer", "Bea Rivera's Parent customer's active status"]);
-    expect(pressed(list, "Take the books' value")).toEqual([]);
+    expect(pressed(list, "Use what's in the books")).toEqual([]);
     expect(list).toContain(r.guardianSends[0]!.words[0]);
     expect(list).toContain(guardianDifferenceNext(r.differences[0]!)!);
     for (const s of r.guardianSends) expect(list).not.toContain(s.stamp);

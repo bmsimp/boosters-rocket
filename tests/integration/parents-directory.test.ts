@@ -39,7 +39,7 @@ describe("the people directory", () => {
     const { ana } = await seedPeople();
     await db.update(parent).set({ welcomedAt: new Date("2026-11-01T12:00:00Z") }).where(eq(parent.id, ana.id));
     await db.insert(auditLog).values({ door: "parent", actorId: ana.id, actorLabel: ana.email, action: "signin", targetType: "parent", targetId: ana.id, at: new Date("2026-11-05T12:00:00Z") });
-    expect((await listPeople("ana"))).toEqual([{ parentId: ana.id, name: "Ana Rivera", email: "ana@example.com", blocked: false, hasPassword: false, wayIn: false,
+    expect((await listPeople("ana"))).toEqual([{ parentId: ana.id, name: "Ana Rivera", email: "ana@example.com", active: true, blocked: false, hasPassword: false, wayIn: false,
       families: [{ guardianId: expect.any(String), familyQboId: "10", familyId: await recordOfCustomer("10", "family"), familyName: "Rivera Family", previousCompany: false, pageStands: true,
         kind: "can", words: "Hasn't chosen a password yet", open: true, reinstatable: false }],
       lastSigninAt: "2026-11-05T12:00:00.000Z", welcomedAt: "2026-11-01T12:00:00.000Z" }]);

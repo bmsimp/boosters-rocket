@@ -71,8 +71,7 @@ the hand walk below was made on the code door before it and has not been made ag
   club text, 4px in high contrast, Highlight in forced colors).
 - Enter on Sign in checks the password. A refusal is announced as an alert ("That email and password didn't work…"
   with a link to "Set up or reset my password") and the focus stays where it was. A right password on a new device
-  moves to the code step: its status ("To finish signing in on this device, enter the 6-digit code we've emailed
-  you…") is announced and the focus is in the code field. A wrong code is announced as an alert and the focus stays
+  moves to the code step: its status ("Enter the 6-digit code we've emailed you…") is announced and the focus is in the code field. A wrong code is announced as an alert and the focus stays
   in the field. The right one goes to the chooser, then Home. On a device the portal remembers, the password alone
   goes to the chooser.
 - **Found and fixed:** "Board and staff sign in here" was a 207 by 21px target standing alone on its line (now 44px

@@ -192,7 +192,7 @@ describe("a guardian signs", () => {
     const [s] = await signatures(id);
     expect(s).toMatchObject({ parentId: ctx.parentId, versionId: v.id, typedName: "A. Alderquist", name: FAMILY_A.parent.name, email: FAMILY_A.parent.email, ip: "203.0.113.50", endedAt: null });
     expect(await requestNow(id)).toMatchObject({ state: "complete", signedIn: "portal", documentId: null, evidenceOwed: false });
-    expect(await page()).toContain("This form Signed Thank you! There's nothing more to do. We'll email you a copy. Open the signed form");
+    expect(await page()).toContain("This form Signed Thank you! We'll email you a copy. Open the signed form");
     // A second press changes nothing.
     expect((await signFormAction(id, v.id, "Someone else")).ok).toBe(true);
     expect(await signatures(id)).toHaveLength(1);

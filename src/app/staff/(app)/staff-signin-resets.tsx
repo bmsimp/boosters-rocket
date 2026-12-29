@@ -3,6 +3,7 @@ import { LocalTime } from "@/app/components/local-time";
 import { Notice } from "@/app/components/notice";
 import { NO_FILTERS, filtersQuery } from "@/lib/audit/query";
 import { recentStaffResets } from "@/lib/staff/signin/admin-reset";
+import { LinkButton } from "@/app/components/ui";
 
 /**
  * Shown on the staff home, for 7 days, to everyone who may manage staff but the one who did it: a staff member's sign-in
@@ -20,7 +21,7 @@ export async function StaffSigninResets({ viewerStaffId }: { viewerStaffId: stri
         return (
           <li key={r.auditId}>
             {r.kind === "back_in" ? <>{whose} was given a new way in from the setup page <LocalTime iso={r.at} />.</> : <>{r.by ?? "Someone"} reset {whose}&apos;s sign-in <LocalTime iso={r.at} />.</>}
-            {" "}<Link href={log(r.kind === "back_in" ? "staff.signin.back_in" : "staff.signin.reset", { type: "staff_user", id: r.staffUserId })}>In the audit log<span className="visually-hidden">: {whose}</span></Link>
+            {" "}<LinkButton variant="outlined" size="sm" href={log(r.kind === "back_in" ? "staff.signin.back_in" : "staff.signin.reset", { type: "staff_user", id: r.staffUserId })}>In the audit log<span className="visually-hidden">: {whose}</span></LinkButton>
           </li>
         );
       })}</ul>

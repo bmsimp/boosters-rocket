@@ -40,7 +40,7 @@ export function PasswordLinkBody({ token, purpose, usable, accounts = [], back =
     return (
       <>
         <h1 className="page-title">{PASSWORD_COPY.linkNoGoodTitle}</h1>
-        <p role="status">{PASSWORD_COPY.linkNoGood}</p>
+        <p role="status">{PASSWORD_COPY.linkNoGoodWhy}</p>
         <p><LinkButton plain href="/sign-in">Go to sign in</LinkButton></p>
       </>
     );

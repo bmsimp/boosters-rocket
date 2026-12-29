@@ -68,7 +68,7 @@ describe("Boosters Rocket Connect with Square on and QuickBooks off", () => {
     let page = await renderPage(ConnectSettingsPage);
     expect(page).toContain("Boosters Rocket Connect");
     expect(page).toContain("Register this portal once, and QuickBooks and Square can connect through Boosters Rocket");
-    expect(page).toContain("Boosters Rocket connects the portal to QuickBooks and Square once it knows this portal.");
+    expect(page).toContain("First, make this portal&#x27;s key. Its private half never leaves this server.");
     expect(page).not.toContain("Stripe");
     expect(page).toContain("Not registered yet");
     expect(page).toContain("Make this portal&#x27;s key");

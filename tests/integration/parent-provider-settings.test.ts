@@ -244,7 +244,7 @@ describe("the pages", () => {
     await seedProvider("parent-microsoft", { tenantId: T, clientId: C });
     for (const p of [GooglePage, MicrosoftPage]) {
       const html = await renderPage(p);
-      expect(textOf(html)).toMatch(/ Off Parents don't see a (Google|Microsoft) button on the sign-in page\. Turn on \1 for parents/);
+      expect(textOf(html)).toMatch(/Parents signing in with (Google|Microsoft) .*\bOff Turn on \1 for parents/);
       expect(html.match(/<button/g)).toHaveLength(1);
     }
   });

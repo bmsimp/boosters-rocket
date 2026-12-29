@@ -9,7 +9,8 @@ import { LocalTime } from "../../../components/local-time";
 import { StateWords } from "../../../components/state-words";
 import { DataTable } from "../../../components/data-table";
 import { Notice } from "../../../components/notice";
-import { Drawer } from "../../../components/ui";
+import { RowMenu } from "../../../components/row-menu";
+import { Drawer, LinkButton, StatusBadge } from "../../../components/ui";
 import { ComingSoonLine } from "../coming-soon-line";
 import { remindFamilyAction, remindFormAction, saveScheduleAction } from "./actions";
 import { RemindButton, ScheduleForm } from "./forms";
@@ -17,11 +18,31 @@ import { RemindButton, ScheduleForm } from "./forms";
 export const metadata = { title: "Signed forms" };
 export const dynamic = "force-dynamic";
 
-/** A form's reminder schedule in words: "Reminders: 7 and 1 days before, then weekly", or "Reminders: none". */
+/** A form's reminder schedule in words: "7 and 1 days before, then weekly after", or "None". */
 function scheduleWords(r: MatrixForm["reminders"]): string {
   const days = [...(r?.before ?? [])].sort((a, b) => b - a);
   const parts = [days.length ? `${days.join(", ").replace(/, (\d+)$/, " and $1")} ${days.length === 1 && days[0] === 1 ? "day" : "days"} before` : "", r?.weeklyAfter ? "weekly after" : ""].filter(Boolean);
-  return `Reminders: ${parts.length ? parts.join(", then ") : "none"}`;
+  const words = parts.join(", then ") || "none";
+  return words[0]!.toUpperCase() + words.slice(1);
+}
+
+/** Whether families can sign the form now. */
+const Status = ({ form: f }: { form: MatrixForm }) => (!f.setting ? <StatusBadge tone="neutral">Not written yet</StatusBadge>
+  : f.ready ? <StatusBadge tone="done">Ready</StatusBadge> : <StatusBadge tone="neutral">{CELL_WORDS.not_ready}</StatusBadge>);
+
+/** A written form's one menu: Remind now, gray while nobody could sign it or everybody has, and its schedule's Drawer. */
+function RemindersMenu({ form: f }: { form: MatrixForm }) {
+  const id = `reminders-${f.id}`;
+  return (
+    <RowMenu id={id} label="Manage reminders" context={f.title} entries={[
+      { key: "now", label: "Remind now", off: !f.ready || f.counts.signed >= f.counts.needed, busy: "Sending…", act: remindFormAction.bind(null, f.id) },
+      { key: "schedule", label: "Change the reminder schedule", drawer: { param: "reminders", value: f.id } },
+    ]}>
+      <Drawer param="reminders" value={f.id} trigger={false} returnFocusId={id} label="Change the reminder schedule" title={`Reminder schedule for ${f.title}`}>
+        <ScheduleForm before={f.reminders?.before ?? []} weeklyAfter={f.reminders?.weeklyAfter ?? false} hasDueDate={f.dueOn !== null} save={saveScheduleAction.bind(null, f.id)} />
+      </Drawer>
+    </RowMenu>
+  );
 }
 
 /** "12 of 40 signed, 2 waived", in words. */
@@ -62,11 +83,12 @@ export default async function SignedFormsPage({ searchParams }: { searchParams: 
   const [matrix, archive] = await Promise.all([loadMatrix(filter), loadArchive()]);
   const others = await loadOtherKept(matrix?.shownEvidenceIds ?? [], filter.search);
   const writes = can(ctx.effective, "Forms.Signature.ReadWrite");
+  // A form with no words yet is written on its requirement's page, by staff who may change seasons.
+  const maySeasons = can(ctx.effective, "Season.Steps.ReadWrite"), toWrite = (f: MatrixForm) => maySeasons && !f.setting;
   const filtered = filter.formId !== null || filter.state !== null || filter.search !== "";
   return (
     <main className="wrap single">
       <h1 className="page-title">Signed forms</h1>
-      <p className="lede">Who has signed each of this season&apos;s forms. Open a signed form to see its evidence and download it.</p>
       <ComingSoonLine part="forms" />
 
       {!matrix && <section className="box" aria-labelledby="none-h"><h2 id="none-h">No current season</h2><p>Once a season is the current one, its forms are listed here.</p></section>}
@@ -77,19 +99,16 @@ export default async function SignedFormsPage({ searchParams }: { searchParams: 
             <h2 id="forms-h">{matrix.season.name}: the forms</h2>
             {matrix.allForms.length === 0 ? <p>This season asks for no forms.</p> : (
               <DataTable caption="Each form this season asks for, and how many have signed it" captionHidden rows={matrix.allForms} rowKey={(f) => f.id} columns={[
-                { key: "form", header: "Form", rowHeader: true, cell: (f) => <>{f.title}{!f.setting && <span className="when">Not written yet</span>}</> },
+                { key: "form", header: "Form", rowHeader: true, cell: (f) => f.title },
                 { key: "step", header: "Step", cell: (f) => f.stepName },
                 { key: "asked", header: "Asked of", cell: (f) => (f.appliesTo === "family" ? "Each family" : "Each student") },
                 { key: "due", header: "Due", cell: (f) => (f.dueOn ? <CalendarDate iso={f.dueOn} /> : "No due date") },
                 { key: "signed", header: "Signed", numeric: true, cell: (f) => tally(f.counts) },
-                ...(writes ? [{ key: "remind", header: "Reminders", quiet: true, cell: (f: MatrixForm) => (f.setting ? (
-                  <>
-                    {f.ready ? <RemindButton label="Remind now" run={remindFormAction.bind(null, f.id)} /> : <span>{CELL_WORDS.not_ready}</span>}
-                    <span className="when">{scheduleWords(f.reminders)}</span>
-                    <Drawer param="reminders" value={f.id} label="Change the reminder schedule" size="sm" title={`Reminder schedule for ${f.title}`}>
-                      <ScheduleForm before={f.reminders?.before ?? []} weeklyAfter={f.reminders?.weeklyAfter ?? false} hasDueDate={f.dueOn !== null} save={saveScheduleAction.bind(null, f.id)} />
-                    </Drawer>
-                  </>) : null) }] : []),
+                { key: "status", header: "Status", cell: (f) => <Status form={f} /> },
+                ...(writes ? [{ key: "reminders", header: "Reminders", cell: (f: MatrixForm) => scheduleWords(f.reminders) }] : []),
+                ...(writes || matrix.allForms.some(toWrite) ? [{ key: "actions", header: "Actions", quiet: true, cell: (f: MatrixForm) => (toWrite(f)
+                  ? <LinkButton variant="tonal" size="sm" href={`/staff/seasons/${matrix.season.id}/requirements/${f.id}`}>Write this form<span className="visually-hidden">: {f.title}</span></LinkButton>
+                  : writes && f.setting ? <RemindersMenu form={f} /> : null) }] : []),
               ]} />
             )}
           </section>
@@ -109,7 +128,7 @@ export default async function SignedFormsPage({ searchParams }: { searchParams: 
                     {FILTER_STATES.map((s) => <option key={s} value={s}>{CELL_WORDS[s]}</option>)}
                   </select></label>
                 <label className="field"><span>Family or student name</span><input name="q" type="search" maxLength={100} defaultValue={filter.search} /></label>
-                <div className="matrix-filter-go"><button type="submit" className="btn btn-outlined">Show</button>{filtered && <Link href="/staff/forms">Show everyone</Link>}</div>
+                <div className="matrix-filter-go"><button type="submit" className="btn btn-outlined">Show</button>{filtered && <LinkButton variant="text" href="/staff/forms">Show everyone</LinkButton>}</div>
               </form>
 
               {matrix.families.length === 0 ? <Notice tone="info">{filtered ? "Nobody matches that." : "Nobody on the roster is asked for these forms."}</Notice> : (
@@ -131,14 +150,14 @@ export default async function SignedFormsPage({ searchParams }: { searchParams: 
 
       <section className="box" aria-labelledby="others-h">
         <h2 id="others-h">Other kept signed forms</h2>
-        <p>Signed forms not in the table above: earlier seasons&apos;, or for someone no longer on the roster. Each is kept as signed.</p>
+        <p>From earlier seasons, or for someone no longer on the roster.</p>
         {others.entries.length === 0 ? <p>There are none{filter.search ? " matching the search" : ""}.</p> : <KeptTable entries={others.entries} caption="Each kept form, who it was for, and when it was signed" />}
         {others.more && <p className="help">Showing the newest {others.entries.length}. Search by a name above to find an older one.</p>}
       </section>
 
       <section className="box" aria-labelledby="archive-h">
         <h2 id="archive-h">Earlier company</h2>
-        <p>Forms set aside by a change of QuickBooks company, from before the portal kept families across one. They&apos;re the club&apos;s record, so they&apos;re never deleted, and families don&apos;t see them.</p>
+        <p>Kept from before the club changed QuickBooks company. Families don&apos;t see them.</p>
         {archive.length === 0 ? <p>There are none.</p> : <KeptTable entries={archive} caption="Each form kept from a company no longer connected" />}
       </section>
     </main>

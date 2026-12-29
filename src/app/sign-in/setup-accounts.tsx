@@ -54,10 +54,7 @@ export function SetupAccounts({ token, accounts, back }: { token: string; accoun
 
   return (
     <>
-      <div className="stack">
-        <p className="lede">{PASSWORD_COPY.setupWaysLede}</p>
-        {said && <Notice ref={line} tabIndex={-1} tone={said.refused ? "problem" : "info"}>{said.words}</Notice>}
-      </div>
+      {said && <Notice ref={line} tabIndex={-1} tone={said.refused ? "problem" : "info"}>{said.words}</Notice>}
       <div>{/* no stack: each button brings its own gap here, as on the sign-in page */}
         {accounts.map((p) => (
           <button key={p} type="button" className="btn btn-outlined" aria-disabled={opening !== null || undefined} onClick={() => void go(p)}>

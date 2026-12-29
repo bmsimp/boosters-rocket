@@ -23,6 +23,7 @@ import StoreItemPage from "@/app/(parent)/store/[itemId]/page";
 import StoreItemsPage from "@/app/staff/(app)/store/items/page";
 import StoreOrdersPage from "@/app/staff/(app)/store/orders/page";
 import RosterEntryPage from "@/app/staff/(app)/roster/[id]/page";
+import { menuIn } from "../helpers/menu";
 import { accountingOff, resetDb, seedStaff, untilALockIsAwaited } from "../helpers/db";
 import { FAMILY_A, FAMILY_B, seedSignedInParent, type SeededParent } from "../helpers/parent";
 import { seedStoreItem, seedStoreOrder, seedStoreWhere } from "../helpers/store";
@@ -349,7 +350,7 @@ describe("paying at the booster table", () => {
     it("Store orders draws it on an order marked by hand, not on one picked up or paid another way", async () => {
       await seedStoreOrder({ familyId: b.identity.familyId, placedBy: b.identity.parentId, payPlugin: "square", providerRef: "r2", lines: [line(0, 1)] });
       asStaff(keeper);
-      const drawn = async (show?: string) => (await renderPage(StoreOrdersPage, { searchParams: show ? { show } : {} })).split("Undo this payment<span").length - 1;
+      const drawn = async (show?: string) => menuIn(await renderPage(StoreOrdersPage, { searchParams: show ? { show } : {} })).filter((words) => words === "Undo this payment").length;
       expect(await drawn()).toBe(0);
       await mark();
       expect(await drawn()).toBe(1);

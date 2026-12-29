@@ -35,7 +35,7 @@ export default async function EditScheduledPage({ params }: { params: Promise<{ 
   const reach = familyId === null ? null : await familyReach(asAppFamilyId(familyId));
   return (
     <main className="wrap single">
-      <PageHeader title="Edit scheduled message" back={{ href: `/staff/messages/scheduled/${m.id}`, label: "Back to the message" }} lede="It hasn't posted yet, so no family has seen it." />
+      <PageHeader title="Edit scheduled message" back={{ href: `/staff/messages/scheduled/${m.id}`, label: "Back to the message" }} />
       <Card>
         {reach && familyId
           ? <MessageForm emailTo={reach.addresses} noneGet={reach.allStopped} toFamily={{ id: familyId, words: oneFamily(m.forFamily!.name), parents: reach.parents }} scheduled={scheduled} />

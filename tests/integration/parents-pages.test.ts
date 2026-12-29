@@ -15,6 +15,7 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => { throw Object.assign(new Error("NEXT_REDIRECT"), { url }); },
   notFound: () => { throw Object.assign(new Error("NEXT_NOT_FOUND"), { notFound: true }); },
   usePathname: () => "/", useSearchParams: () => new URLSearchParams(), // a Drawer's address
+  useRouter: () => ({ refresh: () => undefined, push: () => undefined }),
 }));
 
 import { renderToStaticMarkup } from "react-dom/server";
@@ -46,7 +47,7 @@ const thrown = async (p: Promise<unknown>) => (await p.catch((e: { url?: string;
 
 const ALL = [fam("10", "Rivera Family"), par("11", "Ana Rivera", "10", "ana@example.com"), par("13", "Shared Sam", "10", "sam@example.com"),
   fam("20", "Chen <b>Family</b>"), par("21", "Shared Sam", "20", "sam@example.com")];
-const parentsPage = async (q?: string) => renderToStaticMarkup(await ParentsPage({ searchParams: Promise.resolve(q ? { q } : {}) }));
+const parentsPage = async (q?: string, show?: string) => renderToStaticMarkup(await ParentsPage({ searchParams: Promise.resolve({ ...(q && { q }), ...(show && { show }) }) }));
 const personPage = async (id: string) => renderToStaticMarkup(await PersonPage({ params: Promise.resolve({ id }) }));
 /** A family's roster page, addressed by the app family record this customer's family link names. */
 const familyPage = async (customer: string) => renderToStaticMarkup(await RosterEntryPage({ params: Promise.resolve({ id: String(await recordOfCustomer(customer, "family")) }) }));
@@ -99,10 +100,11 @@ describe("the staff pages for parents", () => {
   });
 
   it("lists people, and nothing to review: the held-address review is gone, and an old held row reads in words", async () => {
-    const html = await parentsPage();
+    const html = await parentsPage(undefined, "inactive"); // no family is open to Sam
     for (const gone of ["To review", "Decided", "Same person", "Not the same person", "Reverse this decision"]) expect(html).not.toContain(gone);
     expect(rowNamed(html, "Shared Sam")).toEqual(["Shared Sam", "sam@example.com", "Never", "Not sent yet",
-      `Rivera Family: ${HELD_WORDS}Chen <b>Family</b>: ${HELD_WORDS}`]);
+      "Rivera Family", HELD_WORDS]);
+    expect(rowNamed(html, "Chen <b>Family</b>")).toEqual(["Chen <b>Family</b>", HELD_WORDS]); // each family level with its sign-in
     expect(html).toContain("Chen &lt;b&gt;Family&lt;/b&gt;");
     expect(html).not.toContain("<b>Family</b>");
   });
@@ -113,7 +115,7 @@ describe("the staff pages for parents", () => {
     expect(html).toContain("Hasn&#x27;t chosen a password yet");
     expect(html).toContain("A change in QuickBooks never gives or ends a sign-in.");
     expect(html).not.toContain("Email addresses are changed in QuickBooks");
-    expect(rowNamed(html, "Ana Rivera")).toEqual(["Ana Rivera", "ana@example.com", "Never", "Not sent yet", "Rivera Family: Hasn't chosen a password yet"]);
+    expect(rowNamed(html, "Ana Rivera")).toEqual(["Ana Rivera", "ana@example.com", "Never", "Not sent yet", "Rivera Family", "Hasn't chosen a password yet"]);
     expect(await parentsPage("zzz")).toContain("Nobody matches");
     const ana = await anaRow();
     await db.update(parent).set({ welcomedAt: new Date("2026-11-01T12:00:00Z") }).where(eq(parent.id, ana.id));
@@ -124,38 +126,14 @@ describe("the staff pages for parents", () => {
     expect(rowNamed(dated, "Ana Rivera")!.slice(2, 4)).toEqual([expect.stringMatching(/^2026-11-05/), expect.stringMatching(/^Sent 2026-11-01/)]);
   });
 
-  it("says how many who can sign in have a passkey, an app or neither, naming nobody, and where an Admin asks for one", async () => {
-    // Section 9 of the app-owned families spec ("Sign-in"): staff see the counts; the sign-in release's slice SI-10b.
-    // The counts are an information notice of their own, under the page's head.
-    const counts = (html: string) => { const at = html.indexOf("Of the "); return at < 0 ? "" : html.slice(at, html.indexOf("</div>", at)).replaceAll("<!-- -->", "").replaceAll("&#x27;", "'"); };
-    expect(await parentsPage()).toMatch(/<div class="notice notice-info"><svg[^]*?<span class="notice-word">Note<\/span> (<!-- -->)?Of the /);
-    const readsBefore = (await db.select().from(auditLog)).length;
-    // Ana can sign in, with neither; Sam's rows are closed, so Sam isn't counted. The registrar holds no Settings.Parents.ReadWrite.
-    expect(counts(await parentsPage())).toBe("Of the 1 person who can sign in, 0 have a passkey and 0 an authenticator app (someone with both is counted twice); 1 has neither.");
+  it("leaves how many have a passkey or an app to Settings, at either level, for an Admin too", async () => {
     const ana = await anaRow();
     await seedPasskey(ana.id); await seedAuthenticator(ana.id);
-    const sam = (await db.select().from(parent).where(eq(parent.email, "sam@example.com")))[0]!;
-    await db.update(guardian).set({ status: "invited", disabledReason: null, statusBeforeDisable: null }).where(eq(guardian.parentId, sam.id));
-    expect(counts(await parentsPage())).toBe("Of the 2 people who can sign in, 1 has a passkey and 1 an authenticator app (someone with both is counted twice); 1 has neither.");
-    // An Admin is told where the level is chosen; at Strict, everyone is told what happens to those with neither.
     as(await seedStaff({ email: "ada@club.org", name: "Ada Admin", admin: true }));
-    expect(counts(await parentsPage())).toBe("Of the 2 people who can sign in, 1 has a passkey and 1 an authenticator app (someone with both is counted twice); 1 has neither. You can ask everyone for one under Settings, Parent sign-ins, step 3, once most have one.");
-    await seedParentSettings({ level: "strict" });
-    const strict = " The club is at Strict: anyone with neither adds one the next time they sign in.";
-    expect(counts(await parentsPage())).toBe(`Of the 2 people who can sign in, 1 has a passkey and 1 an authenticator app (someone with both is counted twice); 1 has neither.${strict}`);
-    as(registrar);
-    expect(counts(await parentsPage())).toBe(`Of the 2 people who can sign in, 1 has a passkey and 1 an authenticator app (someone with both is counted twice); 1 has neither.${strict}`);
-    await seedParentSettings({ level: "standard" });
-    expect(counts(await parentsPage())).not.toContain("step 3");
-    // With parent sign-ins off nobody can sign in: the counts are of who could once they are on (slice SI-11), the rest as it was.
-    await seedParentSettings({ signin: false });
-    expect(counts(await parentsPage())).toBe("Of the 2 people who could sign in once sign-ins are on, 1 has a passkey and 1 an authenticator app (someone with both is counted twice); 1 has neither.");
-    await seedParentSettings({ level: "strict" });
-    expect(counts(await parentsPage())).toBe(`Of the 2 people who could sign in once sign-ins are on, 1 has a passkey and 1 an authenticator app (someone with both is counted twice); 1 has neither.${strict}`);
-    await seedParentSettings({ signin: true, level: "standard" });
-    expect(counts(await parentsPage())).toBe("Of the 2 people who can sign in, 1 has a passkey and 1 an authenticator app (someone with both is counted twice); 1 has neither.");
-    // Counts only: reading them writes no audit row.
-    expect((await db.select().from(auditLog)).length).toBe(readsBefore);
+    for (const level of ["standard", "strict"] as const) {
+      await seedParentSettings({ level });
+      expect(await parentsPage()).not.toMatch(/passkey|authenticator app|Strict/);
+    }
   });
 
   it("refuses arguments no page sends, without touching the database", async () => {
@@ -183,7 +161,7 @@ describe("the staff pages for parents", () => {
     expect(html).toContain("Resend welcome email");
     // Since the sign-in release's slice SI-4: whether a password is chosen, and what the resend sends for this person.
     expect(html).toContain("<dt>Password</dt><dd>Not chosen yet</dd>");
-    expect(html).toContain("with a new link to choose a password. It works once, for 7 days");
+    expect(html).toContain("Sends a new link to choose a password. It works once, for 7 days, and replaces any earlier one.");
     expect(html).not.toContain("and a code");
     expect(html).toContain("Block");
     expect(html).not.toContain("followed by Refresh now on the roster");
@@ -202,7 +180,8 @@ describe("the staff pages for parents", () => {
     expect(details).toContain("value=\"12 Heron Lane\"");
     expect(details).toContain("value=\"Austin\"");
     expect(details).toContain("Save details");
-    expect(html).toContain("Their name, sign-in email, phone and mailing address are the portal&#x27;s own:");
+    expect(html).toContain("A new name is sent to their Parent customer in each family. Removing them makes it inactive only if it has no balance.");
+    expect(details).toContain("A change here is also sent to QuickBooks.");
     expect(await audits("parent.read")).toHaveLength(1);
     // Never on the list page.
     expect(await parentsPage()).not.toContain("555-0123");
@@ -210,7 +189,7 @@ describe("the staff pages for parents", () => {
     html = await personPage(ana.id);
     expect(html).not.toContain("555-0123");
     expect(html).not.toContain("Save details");
-    expect(html).toContain("so each family has one phone and mailing address, shared by its guardians");
+    expect(html).toContain("Shared by the family");
     const listed = html.slice(html.indexOf("pd-h"), html.indexOf("</section>", html.indexOf("pd-h")));
     expect(listed).toContain(`href="/staff/roster/${await recordOfCustomer("10", "family")}"`);
   });
@@ -225,7 +204,7 @@ describe("the staff pages for parents", () => {
     expect(html).not.toContain(`href="/staff/roster/${await recordOfCustomer("20", "family")}"`);
     expect(html).not.toContain("Chen");
     const people = (await parentsPage("ana")).split('id="people-h"')[1]!;
-    expect(people.replace(/<[^>]+>/g, "")).toContain("A family in the previous QuickBooks company: Can&#x27;t sign in: a different QuickBooks company was connected");
+    expect(people.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|")).toContain("|A family in the previous QuickBooks company|Sign-in|Can&#x27;t sign in: a different QuickBooks company was connected|");
     expect(people).not.toContain("Chen");
   });
 
@@ -249,10 +228,10 @@ describe("the staff pages for parents", () => {
   it("with a password chosen, the pages say they can sign in, and the resend says to sign in with it", async () => {
     const ana = await anaRow();
     await seedPassword((await db.select().from(parentAuthUser).where(eq(parentAuthUser.parentId, ana.id)))[0]!.id, "a phrase Ana chose some time ago");
-    expect(rowNamed(await parentsPage(), "Ana Rivera")!.at(-1)).toBe("Rivera Family: Can sign in (hasn't yet)");
+    expect(rowNamed(await parentsPage(), "Ana Rivera")!.at(-1)).toBe("Can sign in (hasn't yet)");
     const html = await personPage(ana.id);
     expect(html).toContain("<dt>Password</dt><dd>Chosen</dd>");
-    expect(html).toContain("where to sign in, with this address and their password.");
+    expect(html).toContain("Resend welcome email");
     expect(html).not.toContain("link to choose a password");
   });
 
@@ -357,9 +336,9 @@ describe("the staff pages for parents", () => {
       const section = resetSection(html);
       for (const shown of ["Reset sign-in</h2>", "<dt>Password</dt><dd>Chosen</dd>", "<dt>Passkeys</dt><dd>1</dd>", "<dt>Authenticator app</dt><dd>Off</dd>",
         "<dt>Backup codes left</dt><dd>0</dd>", "<dt>Phones and computers remembered</dt><dd>0</dd>", "<dt>Signed in now</dt><dd>On 1 phone or computer</dd>"]) expect(section).toContain(shown);
-      expect(section).toContain("Resetting signs this person out everywhere and removes their password, passkeys, authenticator app and backup codes, and the phones and computers the portal remembered for them. They're emailed a new link to choose a password, which works once, for 7 days.");
+      expect(section).toContain("Signs them out everywhere and removes their password, passkeys, authenticator app and backup codes. They're emailed a link to choose a new password, which works once, for 7 days.");
       expect(section).toContain("Before you reset, call them back on a number the club already holds (on this page, on their family's page, or in the club's own records), never one the caller gives you, and make sure they asked for this.");
-      expect(section).toContain("Only Admins can do this, and every other Admin sees it on their home page for a week.");
+      expect(section).toContain("Every other Admin sees this on their home page for a week.");
       expect(section).toContain("I called them back on a number the club already holds, and they asked for this");
       expect(section).toContain("Why? (staff only)");
       expect(section).toContain(">Reset sign-in</button>");
@@ -368,15 +347,14 @@ describe("the staff pages for parents", () => {
       expect(section).not.toContain("cred-ana-1");
     });
 
-    it("says at Strict what the link leads to, and Standard's words at Standard", async () => {
+    it("says the same at Standard and at Strict", async () => {
       await asAdmin();
       const ana = await anaRow();
       const standard = resetSection(await personPage(ana.id));
-      expect(standard).toContain("which works once, for 7 days. Choosing it signs them in on that phone or computer; on another one they sign in with that password and a code emailed to them. They can then add a passkey or an authenticator app again. Their families and forms stay as they are.");
+      expect(standard).toContain("They're emailed a link to choose a new password, which works once, for 7 days.");
       await seedParentSettings({ level: "strict" });
       const strict = resetSection(await personPage(ana.id));
-      expect(strict).toContain("which works once, for 7 days. The club is at Strict: once they've chosen a password, the portal asks them to add a passkey or an authenticator app before they see anything else. Their families and forms stay as they are.");
-      expect(strict).not.toContain("Choosing it signs them in");
+      expect(strict).toBe(standard);
     });
 
     it("says why there is nothing to reset for a blocked person, one who can't sign in, and while sign-ins are off", async () => {

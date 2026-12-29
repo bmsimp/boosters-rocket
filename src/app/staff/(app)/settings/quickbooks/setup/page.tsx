@@ -17,7 +17,7 @@ import { getRosterCompany } from "@/plugins/quickbooks/books/source";
 import { familiesToLinkAgain, switchPreview } from "@/plugins/quickbooks/switch/switch";
 import { can } from "@/lib/permissions/effective";
 import { CHOOSE_QUICKBOOKS, LINKS_PAGE, relinkLine, ROSTER_COMPANY_REFUSED, STEP2_WORDS, SWITCH_PAGE, SWITCH_WORDS } from "../switch-words";
-import { LinkButton } from "@/app/components/ui";
+import { BackButton, LinkButton } from "@/app/components/ui";
 
 export const metadata = { title: "Set up QuickBooks" };
 export const dynamic = "force-dynamic";
@@ -84,9 +84,9 @@ export default async function QuickBooksSetupPage({ searchParams }: { searchPara
   const oldAccessKept = one("moved") === "old_access_kept";
   return (
     <main className="wrap single">
-      <p className="back-to-settings"><a href="/staff/settings/quickbooks">Back to QuickBooks settings</a></p>
+      <BackButton plain href="/staff/settings/quickbooks" label="Back to QuickBooks settings" />
       <h1 className="page-title">Set up QuickBooks</h1>
-      <ol className="setup-progress">{STEPS.map((s) => <li key={s.step} aria-current={s.step === step ? "step" : undefined}>{order.indexOf(s.step) <= order.indexOf(reachable) ? <a href={`${SETUP}?step=${s.step}`}>{s.label}</a> : s.label}</li>)}</ol>
+      <ol className="setup-progress">{STEPS.map((s) => <li key={s.step} aria-current={s.step === step ? "step" : undefined}>{order.indexOf(s.step) <= order.indexOf(reachable) ? <LinkButton plain variant="text" size="sm" href={`${SETUP}?step=${s.step}`}>{s.label}</LinkButton> : s.label}</li>)}</ol>
       {error && <Notice tone="problem">{error}</Notice>}
 
       {step === "app" && (
@@ -108,7 +108,6 @@ export default async function QuickBooksSetupPage({ searchParams }: { searchPara
                 </ol>
                 <AppKeysForm configured={conn.clientId !== null} clientId={conn.clientId} environment={conn.ownAppEnvironment} save={saveQboAppAction} />
               </section>} />
-          <p className="box-foot"><a className="link-line" href="/staff/settings/quickbooks">Back to QuickBooks settings</a></p>
         </section>
       )}
 
@@ -135,7 +134,7 @@ export default async function QuickBooksSetupPage({ searchParams }: { searchPara
           {/* The company's name is free text from QuickBooks: a text child, never markup. */}
           <p>{`Connected to ${conn.companyName ?? "a QuickBooks company"}.`} If that isn&apos;t the club&apos;s company, go back to QuickBooks settings and disconnect.</p>
           {oldAccessKept && <Notice tone="warning">The portal now connects through Boosters Rocket, but Intuit didn&apos;t confirm that it ended the club&apos;s own Intuit app&apos;s access. That app may still be listed in QuickBooks&apos; Apps list, where an admin of the company can disconnect it.</Notice>}
-          {toLink > 0 && conn.connected && <Notice tone="info">{relinkLine(toLink)} <a href={LINKS_PAGE}>Accounting links</a></Notice>}
+          {toLink > 0 && conn.connected && <Notice tone="info">{relinkLine(toLink)} <LinkButton plain variant="outlined" size="sm" href={LINKS_PAGE}>Accounting links</LinkButton></Notice>}
           <p>Tell the portal which QuickBooks customer types are the club&apos;s members. Customers of any other type, such as schools or vendors, stay out of the portal. When you save, the portal reads the roster again with the new shape. You can change this later.</p>
           {page.types.length === 0
             ? <Notice tone="info">{page.lastRun && !page.lastRun.ok
@@ -144,7 +143,7 @@ export default async function QuickBooksSetupPage({ searchParams }: { searchPara
                 ? <>QuickBooks has no customer types yet, so there is nothing to choose from. {MAKE_TYPES} Then open <Link href="/staff/roster">Roster</Link>, select <b>Refresh now</b>, and come back.</>
                 : <>The portal hasn&apos;t read any customer types from QuickBooks yet. Open <Link href="/staff/roster">Roster</Link> and select <b>Refresh now</b>, then come back. If QuickBooks has no customer types: {MAKE_TYPES}</>}</Notice>
             : <ShapeForm types={page.types} shape={page.shape} preview={previewShapeAction} save={saveShapeAction} />}
-          <p className="box-foot"><LinkButton variant="outlined" href={`${SETUP}?step=connect`}>Back to step 2</LinkButton> <a className="link-line" href="/staff/settings/quickbooks">Back to QuickBooks settings</a></p>
+          <p className="box-foot"><LinkButton variant="outlined" href={`${SETUP}?step=connect`}>Back to step 2</LinkButton></p>
         </section>
       )}
     </main>

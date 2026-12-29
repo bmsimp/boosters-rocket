@@ -633,6 +633,8 @@ const PARENT_CODE_ELSEWHERE = [
   "src/lib/push/rules.ts",
   // Home's offer of notifications (issue #244): the session's own device, the public key and the device's "Not now" cookie.
   "src/lib/push/offer.ts",
+  // What is behind each entry of More, and its count, for the session's own parent and family (issue #511): the frame reads it.
+  "src/lib/parents/more.ts",
   "src/lib/parents/my-family.ts",
   // What the session family's students were lent, for Family and Calendar, and how it is said (the lent items spec, slice L4).
   "src/lib/lent/my-lent.ts",

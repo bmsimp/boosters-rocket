@@ -26,14 +26,14 @@ export default async function OutsideEventPage({ params }: { params: Promise<{ k
   return (
     <main className="wrap single">
       <PageHeader title={e.title} back={BACK} lede={`From ${e.calendar}`} />
-      {e.cancelled && <Notice tone="warning" live="none" title="Cancelled" titleId="cancelled-h">This calendar says the event is cancelled.</Notice>}
+      {e.cancelled && <Notice tone="warning" live="none" title="Cancelled" titleId="cancelled-h" />}
       <Card title="When and where" titleId="when-h">
         <KeyValue items={[
           { key: "when", label: "When", value: whenWords(e) },
           { key: "where", label: "Where", value: e.place || "The calendar doesn't say." },
         ]} />
         {e.details && <p className="calendar-details">{e.details}</p>}
-        <p className="hint calendar-read">Last read from {e.calendar} on <LocalTime iso={e.readAt.toISOString()} />.</p>
+        <p className="hint calendar-read">Last read <LocalTime iso={e.readAt.toISOString()} />.</p>
       </Card>
     </main>
   );

@@ -1,12 +1,4 @@
 // The sign-in page's fixed sentences (spec §1, and the sign-in release, slice SI-3b). No imports: the client component uses this file.
-/**
- * The page's lede, above the form: what signing in is for, and that a new device takes one more step. Drawn before
- * anyone is known, so it says nothing of what that step is (an emailed code, since slice SI-6b a guardian's
- * authenticator app, since SI-7a their passkey): the step after the password says which.
- */
-export const SIGNIN_LEDE = "Sign in with your email and password. On a new device, we'll ask for one more thing to be sure it's you.";
-/** The same where the club has Google or Microsoft on: "may", since an account alone may ask for nothing more. */
-export const SIGNIN_LEDE_ACCOUNTS = "Sign in with your email and password, or an account you've connected. On a new device, we may ask for one more thing to be sure it's you.";
 /** Each account's button, by its name ("Google", "Microsoft"). */
 export const accountButton = (name: string) => `Sign in with ${name}`;
 export const accountOpening = (name: string) => `Opening ${name}…`;
@@ -74,7 +66,7 @@ export const PASSKEY_STEP_ENDED = "Time ran out. Enter your email and password a
  */
 export const PASSWORD_REJECTED = "That email and password didn't work. Check them and try again. If you haven't set up a password yet, or you've forgotten it, you can set up or reset it.";
 /** The second step, once the password was right on a device the portal doesn't remember. It never says whether the mail went. */
-export const CODE_SENT = "To finish signing in on this device, enter the 6-digit code we've emailed you. It can take a minute. Check your spam folder too.";
+export const CODE_SENT = "Enter the 6-digit code we've emailed you. Check your spam folder too.";
 /**
  * The second step for a guardian with an authenticator app (the sign-in release, slice SI-6a; open question 24): the
  * code comes from their app, a backup code works in its place, and with neither the club can help. Nothing is emailed.

@@ -20,7 +20,6 @@ export function NewEmailForm() {
       {/* Busy is aria-disabled, not disabled: a disabled button drops the focus, and the keyboard's place with it. */}
       <div className="row-actions">
         <Button type="submit" busy={pending}>{pending ? "Sending…" : "Send me a link"}</Button>
-        <LinkButton plain variant="outlined" href="/family">Back to Family</LinkButton>
       </div>
     </form>
   );
@@ -52,7 +51,7 @@ function Changed({ message }: { message: string }) {
   return (
     <>
       <Notice tone="done" ref={line} tabIndex={-1}>{message}</Notice>
-      <p className="help">You&apos;re signed out everywhere now. Sign in again with your new address.</p>
+      <p className="help">You&apos;re signed out everywhere now.</p>
       <div className="box-foot"><LinkButton plain href="/sign-in">Sign in</LinkButton></div>
     </>
   );

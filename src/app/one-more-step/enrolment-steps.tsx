@@ -1,10 +1,9 @@
 "use client";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { safely } from "@/app/components/action-error";
 import { ENROLMENT_COPY as WORDS } from "@/lib/parents/enrolment-copy";
 import { BackupCodesShown, addPasskeyHere } from "@/app/(parent)/family/sign-in/passkey-add";
-import { Notice } from "@/app/components/ui";
+import { LinkButton, Notice } from "@/app/components/ui";
 import { passkeysAddIn } from "@/app/(parent)/family/sign-in/passkey-adding";
 import { AppSetupForm, type AppSetupShown } from "@/app/(parent)/family/sign-in/app-setup";
 import type { EnrolmentAppConfirm, EnrolmentAppStart } from "./actions";
@@ -103,7 +102,7 @@ export function EnrolmentSteps({ portalOrigin, next, startApp, confirmApp }: { p
     return (
       <div ref={refusal} tabIndex={-1} className="stack">
         <Errors errors={signInAgain} />
-        <p><Link className="link-line" href="/sign-in">{WORDS.signIn}</Link></p>
+        <p><LinkButton href="/sign-in">{WORDS.signIn}</LinkButton></p>
       </div>
     );
   }

@@ -195,11 +195,13 @@ const mounted = new Map<string, number>();
  * address, and the page beside it stays usable (its content makes room); below 1600px it is the modal side sheet. Its
  * Close, Esc and Back close it either way.
  */
-export function Drawer({ param, value = "1", label, title, description, variant = "outlined", size, triggerClassName, trigger = true, alsoClear = [], footer, dock = false, busy = false, children }: {
+export function Drawer({ param, value = "1", label, title, description, variant = "outlined", size, triggerClassName, trigger = true, returnFocusId, alsoClear = [], footer, dock = false, busy = false, children }: {
   param: string; value?: string; label: ReactNode; title?: ReactNode; description?: ReactNode;
   variant?: ButtonVariant; size?: ButtonSize; triggerClassName?: string;
   /** False when the Drawer is opened only from elsewhere: a `DrawerLink`, or a link to its address. */
   trigger?: boolean;
+  /** With no button of its own: what the focus goes back to on close (the row's menu button), when its address was loaded open. */
+  returnFocusId?: string;
   /** Other parts of the address that belong to this Drawer (a search inside it), taken out with its own on close. */
   alsoClear?: string[];
   /** Buttons along the sheet's foot, at 56px: the Drawer's main press and the one beside it. */
@@ -257,7 +259,7 @@ export function Drawer({ param, value = "1", label, title, description, variant 
   return (
     <>
       {trigger && <a id={triggerId} className={buttonClass(variant, size, triggerClassName)} href={href} onClick={onOpen}>{label}</a>}
-      <Sheet open={open} onClose={onClose} title={title ?? label} description={description} closeHref={closeHref} returnFocusId={trigger ? triggerId : undefined}
+      <Sheet open={open} onClose={onClose} title={title ?? label} description={description} closeHref={closeHref} returnFocusId={trigger ? triggerId : returnFocusId}
         footer={footer} dock={dock} busy={busy}>{children}</Sheet>
     </>
   );
@@ -266,10 +268,11 @@ export function Drawer({ param, value = "1", label, title, description, variant 
 /**
  * A second way into a Drawer drawn elsewhere on the page (one with `trigger={false}`, or beside its own button): a
  * link to the page's address with `?param=value`, pushed without a load as the Drawer's own button is, so Back and its
- * Close behave the same.
+ * Close behave the same. `entry` draws it as a menu's row instead of a button (menu.tsx), and `onOpen` runs first.
  */
-export function DrawerLink({ param, value, variant = "outlined", size, className, children }: {
-  param: string; value: string; variant?: ButtonVariant; size?: ButtonSize; className?: string; children: ReactNode;
+export function DrawerLink({ param, value, variant = "outlined", size, className, entry, onOpen: before, children }: {
+  param: string; value: string; variant?: ButtonVariant; size?: ButtonSize; className?: string;
+  entry?: { role: string; tabIndex: number; className: string }; onOpen?: () => void; children: ReactNode;
 }) {
   const search = useSearchParams();
   const pathname = usePathname();
@@ -277,10 +280,11 @@ export function DrawerLink({ param, value, variant = "outlined", size, className
   const onOpen = (e: MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
+    before?.();
     pushedBy = `${param}=${value}`;
     setAddress("pushState", withParam(searchNow(), param, value, pathname));
   };
-  return <a className={buttonClass(variant, size, className)} href={href} onClick={onOpen}>{children}</a>;
+  return <a className={buttonClass(variant, size, className)} {...entry} href={href} onClick={onOpen}>{children}</a>;
 }
 
 export type Confirmed = { ok: true; message: string } | { ok: false; errors: string[] };
@@ -293,7 +297,7 @@ export type Confirmed = { ok: true; message: string } | { ok: false; errors: str
  * one that didn't, in the dialog. `act` is the server action, called with no argument (or, with `reason`, the words
  * typed): the box gates the press here, and an action that needs it on the server too is wrapped by its caller.
  */
-export function ConfirmDialog({ label, context, title, consequence, check, reason, confirmLabel, cancelLabel = "Cancel", busyLabel = "Working…", variant = "danger", size, answerHere = true, act, children }: {
+export function ConfirmDialog({ label, context, title, consequence, check, reason, confirmLabel, cancelLabel = "Cancel", busyLabel = "Working…", variant = "danger", size, answerHere = true, from, act, children }: {
   label: string;
   /** Words for a screen reader after the label, so a row's button names its row ("Give up on this change: Rivera Family"). */
   context?: ReactNode;
@@ -306,14 +310,20 @@ export function ConfirmDialog({ label, context, title, consequence, check, reaso
   variant?: ButtonVariant; size?: ButtonSize;
   /** False when the caller shows a press's answer itself (above a list the row leaves): this one then says nothing of a success. */
   answerHere?: boolean;
+  /** Opened from elsewhere (a row's menu), which holds whether it is open: it then draws no button of its own. */
+  from?: { open: boolean; onClose: () => void };
   act: (() => Promise<Confirmed>) | ((text: string) => Promise<Confirmed>); children?: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  const open = from ? from.open : pressed;
+  const [was, setWas] = useState(open);
+  const shut = () => { setPressed(false); from?.onClose(); };
   const [ticked, setTicked] = useState(false);
   const [text, setText] = useState("");
   const [pending, setPending] = useState(false);
   const [answer, setAnswer] = useState<Confirmed | null>(null);
   const boxId = useId(), reasonId = useId();
+  if (was !== open) { setWas(open); if (open) setAnswer(null); }
   const unusable = pending || (check !== undefined && !ticked);
   const press = () => {
     if (unusable) return;
@@ -323,16 +333,16 @@ export function ConfirmDialog({ label, context, title, consequence, check, reaso
       const r = await safely(() => (reason ? (act as (t: string) => Promise<Confirmed>)(text) : (act as () => Promise<Confirmed>)()), { ok: false as const, errors: [ACTION_FAILED] });
       setPending(false);
       setAnswer(r);
-      if (r.ok) { setOpen(false); setTicked(false); setText(""); }
+      if (r.ok) { shut(); setTicked(false); setText(""); }
     });
   };
   return (
-    <div className="confirm">
-      <Button variant={variant} size={size} onClick={() => { setAnswer(null); setOpen(true); }}>{label}{context && <span className="visually-hidden">: {context}</span>}</Button>
+    <div className={cx("confirm", from && "confirm-bare")}>
+      {!from && <Button variant={variant} size={size} onClick={() => setPressed(true)}>{label}{context && <span className="visually-hidden">: {context}</span>}</Button>}
       {answerHere && answer?.ok && <ActionOutcome state={answer} />}
-      <Sheet open={open} busy={pending} kind="confirm" title={title ?? `${label}?`} icon={variant === "danger" ? ALERT : undefined} onClose={() => { if (!pending) setOpen(false); }} footer={
+      <Sheet open={open} busy={pending} kind="confirm" title={title ?? `${label}?`} icon={variant === "danger" ? ALERT : undefined} onClose={() => { if (!pending) shut(); }} footer={
         <>
-          <Button variant="text" data-autofocus onClick={() => { if (!pending) setOpen(false); }}>{cancelLabel}</Button>
+          <Button variant="text" data-autofocus onClick={() => { if (!pending) shut(); }}>{cancelLabel}</Button>
           <Button variant={variant === "danger" ? "danger-filled" : "filled"} busy={pending} aria-disabled={unusable || undefined} onClick={press}>{pending ? busyLabel : (confirmLabel ?? label)}</Button>
         </>
       }>

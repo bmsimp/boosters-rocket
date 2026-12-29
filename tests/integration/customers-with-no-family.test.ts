@@ -396,7 +396,7 @@ describe("the action and the section on Accounting links (on Reconciliation unti
     expect(recon).toContain('href="/staff/links#no-family-h"');
     const html = section(await renderPage(AccountingLinksPage))!;
     expect(html).toContain("Customers with no family");
-    expect(html).toContain("with its students but no guardians (someone who may change families adds them on its page), and sends nothing to the books.");
+    expect(html).toContain("Create a family adds its students too, but no guardians.");
     expect(tableRows(html)).toHaveLength(2);
     expect(rowNamed(html, "Patel Family")).toEqual(["Patel FamilyStudents under it: 2 students, 1 inactive",
       "A linked family with 2 students. 1 student stays inactive.",

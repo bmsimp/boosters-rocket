@@ -89,7 +89,7 @@ test("staff write a form, a parent signs it, and both can open what was signed",
 
   await box.getByLabel("Type your full name").fill("Zelda Quetzalcoatl");
   await box.getByLabel("Type your full name").press("Enter");
-  const done = page.getByText("Thank you! There's nothing more to do. We'll email you a copy.");
+  const done = page.getByText("Thank you! We'll email you a copy.");
   await expect(done).toBeFocused();
   await expect(notice).toHaveCount(0);
   await look(page, "4a-signed", p);

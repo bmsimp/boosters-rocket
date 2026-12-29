@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { parentLayoutCtx, requireParentPage } from "@/lib/guards";
 import { CONSENT_TEXT } from "@/lib/forms/consent";
@@ -14,6 +13,7 @@ import { StateWords } from "../../../components/state-words";
 import { LinkButton } from "../../../components/ui/button";
 import { FormChanges, FormWords, SignHere, SignedAnswer } from "./sign-here";
 import { AgreeButton, FinishingNote, SigningFrame, StartAgainButton } from "./signing";
+import { PageHeader } from "@/app/components/ui";
 
 /**
  * The page's title is the form's own name, what a screen reader says on arriving. It is found as the page finds it,
@@ -72,8 +72,8 @@ export default async function FormPage({ params }: { params: Promise<{ id: strin
   const others = view.signers.filter((s) => !s.signed && !s.you).map((s) => s.name);
   return (
     <main className="wrap single forms-page">
-      <h1 className="page-title">{form.line.title}</h1>
-      <p className="lede">{form.subject.who === "student" ? <>For {form.subject.name}</> : <>For your family, {form.subject.name}</>} · {form.stepName} · <Link href="/forms">Back to Forms</Link></p>
+      <PageHeader title={form.line.title} back={{ href: "/forms", label: "Back to Forms" }}
+        lede={<>{form.subject.who === "student" ? <>For {form.subject.name}</> : <>For your family, {form.subject.name}</>} · {form.stepName}</>} />
 
       <FormChanges>
       <section className="box" aria-labelledby="form-h">
@@ -83,7 +83,7 @@ export default async function FormPage({ params }: { params: Promise<{ id: strin
           : <StateWords state={step.kind === "complete" ? "done" : "todo"} words={stateWords} />}
         {due && <p className="help">{due.lead} <CalendarDate iso={form.line.dueOn!} />{due.tail}</p>}
 
-        {step.kind === "not_ready" && <p className="help">The club is still getting this form ready. You can sign it here once it is.</p>}
+        {step.kind === "not_ready" && <p className="help">The club is still getting this form ready.</p>}
 
         {step.kind === "consent" && (
           <div className="consent">
@@ -110,14 +110,14 @@ export default async function FormPage({ params }: { params: Promise<{ id: strin
 
         {step.kind === "sealing" && (
           <>
-            <p className="help">Everyone has signed. The signed copy will be ready in a few seconds, and there&apos;s nothing more to do.</p>
+            <p className="help">Everyone has signed. The copy will be ready in a few seconds.</p>
             <FinishingNote requestId={form.row.id} />
           </>
         )}
 
         {step.kind === "complete" && (
           <>
-            <SignedAnswer>{record && step.signedByYou ? "Thank you! There's nothing more to do. We'll email you a copy." : "Thank you! There's nothing more to do for this form."}</SignedAnswer>
+            <SignedAnswer>{record && step.signedByYou ? "Thank you! We'll email you a copy." : "Thank you!"}</SignedAnswer>
             {record ? (
               <div className="box-foot"><LinkButton variant="outlined" href={`/forms/${form.row.id}/record`}>Open the signed form</LinkButton></div>
             ) : parts > 0 ? (
@@ -130,7 +130,7 @@ export default async function FormPage({ params }: { params: Promise<{ id: strin
               // Its service was turned off before the portal kept the copy: none is on its way.
               ? <p className="help">There&apos;s no copy to download here. If you need one, just ask the club.</p>
               : filing
-              ? <p className="help">The club is filing the signed copy. You&apos;ll be able to download it here soon.</p>
+              ? <p className="help">You can download the signed copy here soon.</p>
               // Filed, but not offered to this family (signed by guardians of another family, before a student moved here).
               : <p className="help">The club keeps the signed copy. If you&apos;d like one, just ask the club.</p>}
           </>
@@ -138,7 +138,7 @@ export default async function FormPage({ params }: { params: Promise<{ id: strin
 
         {step.kind === "declined" && (
           <>
-            <p className="help">This form was declined, so it isn&apos;t signed. {step.canRestart ? "If that wasn't meant, you can start it again and sign it." : "If that wasn't meant, ask the club and they'll help."}</p>
+            <p className="help">{step.canRestart ? "If that wasn't meant, you can start it again." : "If that wasn't meant, ask the club."}</p>
             {step.canRestart && <StartAgainButton requestId={form.row.id} />}
           </>
         )}

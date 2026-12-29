@@ -59,13 +59,12 @@ export async function ParentProviderView({ of }: { of: ParentProviderKey }) {
             {on[provider] ? (
               <>
                 <StateWords state="done" words="On" />
-                <p>{s.readable ? `Parents see a ${name} button on the sign-in page.` : `Parents don't see a ${name} button until this server can read the app again.`}</p>
+                {!s.readable && <p>Parents don&apos;t see a {name} button until this server can read the app again.</p>}
                 <div className="settings-open"><TurnOffParentProvider name={name} consequence={turnOffWords(only, level === "strict")} act={switchParentProviderAction.bind(null, of, false, only)} /></div>
               </>
             ) : (
               <>
                 <StateWords state="waived" words="Off" />
-                <p>Parents don&apos;t see a {name} button on the sign-in page.</p>
                 {s.readable && <TurnOnParentProvider name={name} act={switchParentProviderAction.bind(null, of, true, null)} />}
               </>
             )}

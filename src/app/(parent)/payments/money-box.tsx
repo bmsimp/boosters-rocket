@@ -40,7 +40,7 @@ const payName = (i: StoredInvoice) => `${i.title ? `${i.title}, ` : ""}${i.numbe
  * what is true of every one of them, and promises no time.
  */
 export function NotCurrentNote() {
-  return <p className="offline-note" role="status">We couldn&apos;t get the latest figures from QuickBooks just now. These are the last ones we have. Paying here is paused until we can. Need to pay sooner? Ask the treasurer.</p>;
+  return <p className="offline-note" role="status">We couldn&apos;t get the latest figures from QuickBooks just now, so paying here is paused. Need to pay sooner? Ask the treasurer.</p>;
 }
 
 /**
@@ -85,8 +85,8 @@ const PaidUp = () => (
 );
 
 /**
- * Home's total: what the family owes said once, in tabular figures, with where and when the figures are from, what to
- * do about an invoice that can't be paid here, the paid-up thanks, and the way to Payments. With no figures it says so
+ * Home's total: what the family owes said once, in tabular figures, with what to do
+ * about an invoice that can't be paid here, the paid-up thanks, and the way to Payments. With no figures it says so
  * in the same words as the money box on Payments: a family the club hasn't connected reads that, and nothing else.
  */
 export function HomeTotal({ money, buyouts }: { money: FamilyMoney; buyouts?: MyBuyoutInvoices }) {
@@ -98,7 +98,6 @@ export function HomeTotal({ money, buyouts }: { money: FamilyMoney; buyouts?: My
   return (
     <Card className="money" title="Total owed" titleId="money-h" headActions={total !== null && <span className="amt num">{total}</span>}
       actions={<LinkButton variant="outlined" href="/payments">See your payments</LinkButton>}>
-      <p className="asof">{f.open.length ? "Owed now." : "Nothing owed."} From QuickBooks, as of <LocalTime iso={f.asOf} />.</p>
       {total === null && <p className="help">These invoices are in more than one currency, so there is no single total.</p>}
       {f.open.length > 0 ? (
         <p className="help">
@@ -124,7 +123,7 @@ function Figures({ f, today, buyouts }: { f: MoneyFigures; today: string; buyout
   const unpayable = f.open.some((i) => i.payLink === null);
   return (
     <>
-      <p className="asof">{f.open.length ? "Owed now." : "Nothing owed."} From QuickBooks, as of <LocalTime iso={f.asOf} />.</p>
+      <p className="asof">From QuickBooks, as of <LocalTime iso={f.asOf} />.</p>
       {!f.current && <NotCurrentNote />}
       {f.open.length > 0 ? (
         <>

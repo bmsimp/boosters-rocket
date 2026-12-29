@@ -21,7 +21,7 @@ export default async function CalendarSettingsPage() {
   const canChange = can(ctx.effective, "Settings.Calendar.ReadWrite");
   return (
     <main className="wrap single">
-      <SettingsHeader effective={ctx.effective} title="Calendar links" lede="Each parent can add their family's calendar to their phone through a private link." />
+      <SettingsHeader effective={ctx.effective} title="Calendar links" />
       <Card title="Families' calendar links" titleId="cal-links-h">
         <StateWords state={on ? "done" : "waived"} words={on ? "On: parents can add their family's calendar to their phone" : "Off: every link has stopped"} />
         <p>{on
