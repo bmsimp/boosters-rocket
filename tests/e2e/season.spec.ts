@@ -209,7 +209,8 @@ test("staff delete a season nothing is recorded in, and land on Seasons, which s
   await sql`INSERT INTO season_step (season_id, name, position) VALUES (${made!.id}, 'Join', 0)`;
   try {
     await page.goto(`/staff/seasons/${made!.id}`);
-    await page.getByRole("button", { name: "Delete this season" }).click();
+    await page.getByRole("link", { name: "Change this season" }).click();
+    await page.getByRole("dialog", { name: "Change this season" }).getByRole("button", { name: "Delete this season" }).click();
     const dialog = page.getByRole("dialog", { name: `Delete ${name}?` });
     await expect(dialog.getByRole("button", { name: "Keep it" })).toBeFocused();
     await dialog.getByRole("button", { name: "Delete this season" }).click();

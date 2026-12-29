@@ -322,7 +322,7 @@ test("Make active again on a family and a student, for the owner to look at", as
     await page.screenshot({ path: `test-results/screenshots/active-again-dialog-${info.project.name}.png` });
     // With the students rule in force and nobody ticked, then its name taken by an active family, then the answer.
     await sql`UPDATE family SET name = 'Oakhurst Family' WHERE id = ${here!.id}`;
-    await page.goto("/staff/roster?q=Oakhurst");
+    await page.goto("/staff/roster?q=Oakhurst&show=inactive");
     await expect(page.getByText("Not linked: inactive in the portal")).toBeVisible();
     await settle(page);
     await page.screenshot(shot("active-again-list", info.project.name));
@@ -1544,7 +1544,7 @@ test("Home's offer of notifications, both forms and its three answers, for the o
   const pictures = [
     { name: "turn-on", press: null }, { name: "steps", press: null, iphone: true },
     { name: "turned-on", press: "Turn on notifications", says: "Notifications are on for this device." },
-    { name: "put-away", press: "Not now", says: "No problem." },
+    { name: "put-away", press: "Not now", says: "You can turn them on any time on the Display page." },
     { name: "blocked", press: "Turn on notifications", says: "Notifications are blocked", answer: "denied" as const },
   ];
   try {
@@ -2085,7 +2085,7 @@ test("undoing an order's payment by hand, for the owner to look at", async ({ pa
     const fits = async () => {
       const box = await menuButton(undoable).evaluate((b) => {
         const words = document.createRange();
-        words.selectNode(b.firstChild!);
+        words.selectNode(b.querySelector(".menu-label")!.firstChild!); // the words drawn, not the ones only read out
         const w = words.getBoundingClientRect(), r = b.getBoundingClientRect();
         return { inside: w.top >= r.top && w.bottom <= r.bottom && w.left >= r.left && w.right <= r.right, lines: Math.round(w.height / parseFloat(getComputedStyle(b).lineHeight)),
           sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth };
@@ -2393,14 +2393,14 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
       await expect(page.getByText("Can't be sold now")).toBeVisible();
       await page.evaluate((t) => { document.documentElement.dataset.text = t; }, textSize);
       await settle(page);
-      const past = await page.locator(".table:has(.store-row-stack)").evaluate((table) => {
+      const past = await page.locator(".store-table").evaluate((table) => {
         const edge = table.closest(".box")!.getBoundingClientRect().right; // a table reaches its card's edge
         return Math.max(table.getBoundingClientRect().right, ...[...table.querySelectorAll(".btn:not(dialog *)")].map((b) => b.getBoundingClientRect().right)) - edge;
       });
       expect.soft(Math.round(past), `the table past its card at ${width}px, ${textSize} text`).toBeLessThanOrEqual(0);
       expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `sideways scroll at ${width}px, ${textSize} text`).toBe(0);
       // Every row button is fully round, a 48px target, and holds all its words.
-      const buttons = await page.locator(".table .store-row-stack .btn:not(dialog *)").evaluateAll((all) => all.map((b) => {
+      const buttons = await page.locator(".store-table .row-menu .btn:not(dialog *)").evaluateAll((all) => all.map((b) => {
         const r = b.getBoundingClientRect();
         return { label: (b.textContent ?? "").slice(0, 40), round: parseFloat(getComputedStyle(b).borderTopLeftRadius) >= r.height / 2, tall: Math.round(r.height), clipped: b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1 };
       }));
@@ -2411,7 +2411,7 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
         const lefts = await page.locator(".store-table .bulk-check input").evaluateAll((boxes) => [...new Set(boxes.map((b) => Math.round(b.getBoundingClientRect().left)))]);
         expect.soft(lefts.length === 1 || Math.max(...lefts) - Math.min(...lefts) <= 1, `the tick boxes in one line at ${width}px, ${textSize} text: ${lefts}`).toBe(true);
       }
-      expect.soft(buttons.length, "row buttons").toBeGreaterThan(6);
+      expect.soft(buttons.length, "row buttons").toBeGreaterThan(2);
       expect.soft(buttons.filter((b) => !b.round || b.tall < 48 || b.clipped), `row buttons at ${width}px, ${textSize} text`).toEqual([]);
       if (textSize !== "standard" && [390, 1200, 1440, 1920].includes(width)) await page.screenshot(shot(`store-q1-grouped-${textSize}-${width}`, info.project.name));
       if (textSize === "standard" && (width === 1200 || width === size.width)) await page.screenshot(shot(`store-q1-grouped${width === 1200 ? "-1200" : ""}`, info.project.name));
@@ -3168,11 +3168,12 @@ test("Delete this season, for the owner to look at", async ({ page }, info) => {
         await page.goto(`/staff/seasons/${made!.id as string}`);
         await settle(page);
         await page.screenshot(shot(`season-delete-${scheme}${at}`, info.project.name));
-        await page.getByRole("button", { name: "Delete this season" }).click();
+        await page.goto(`/staff/seasons/${made!.id as string}?change=season`);
+        await page.getByRole("dialog").getByRole("button", { name: "Delete this season" }).click();
         await expect(page.getByRole("dialog", { name: `Delete ${name}?` })).toBeVisible();
         await settle(page);
         await page.screenshot({ ...shot(`season-delete-asking-${scheme}${at}`, info.project.name), fullPage: false });
-        await page.goto(`/staff/seasons/${fall!.id as string}`);
+        await page.goto(`/staff/seasons/${fall!.id as string}?change=season`);
         await settle(page);
         await page.screenshot(shot(`season-delete-refused-${scheme}${at}`, info.project.name));
         await page.goto("/staff/seasons?deleted=1");
@@ -3524,7 +3525,7 @@ test("questions for families, for the owner to look at", async ({ page, context 
     await page.goto(`/staff/seasons/progress/${q.size.id}`);
     await expect(page.getByRole("region", { name: "Answers", exact: true })).toBeVisible();
     await both("questions-answers");
-    await page.locator(".progress-rows tbody tr").filter({ hasText: "Yaretzi" }).getByRole("link", { name: /^Change this answer/ }).click();
+    await pick(page.locator(".progress-rows tbody tr").filter({ hasText: "Yaretzi" }), "Change this answer");
     await expect(page.getByRole("dialog").getByLabel("Answer")).toBeVisible();
     await both("questions-answer-drawer");
     await page.goto(`/staff/seasons/${q.seasonId}/requirements/${q.size.id}`);

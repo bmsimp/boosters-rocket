@@ -43,7 +43,7 @@ test("a check-in address outside its window says so, and offers no button", asyn
   const res = await page.goto(`/volunteer/check-in/${E2E_VOLUNTEER.closedCode}`);
   expect(res?.status()).toBe(200);
   await expect(page.locator(".lede")).toContainText("Car wash, Rinse crew");
-  await expect(page.getByText("Check-in for this shift has closed: it's over.")).toBeVisible();
+  await expect(page.getByText(/^Check-in for this shift has closed\. If you helped/)).toBeVisible();
   await expect(page.locator(".list-row").first()).toContainText("Not checked in yet");
   await expect(page.getByRole("button", { name: /Check (me|everyone) in/ })).toHaveCount(0);
   await noSidewaysScroll(page);

@@ -238,7 +238,7 @@ test("a club with no accounting system: setup, a family added by hand, its guard
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Forms");
     // The seed's season asks Travel consent of every family and Medical release of every student (scripts/seed-e2e.ts),
     // so the new family and its new student have them, waiting; the form asked of another family alone is not here.
-    await expect(page.getByRole("main")).toContainText(`the forms for ${n.family}`);
+    await expect(page.getByRole("main")).toContainText(`Signed once for ${n.family}`);
     await expect(box(page, "Your family")).toContainText("Travel consent");
     await expect(box(page, n.student)).toContainText("Medical release");
     await expect(page.getByRole("main")).not.toContainText("Trailer towing agreement");

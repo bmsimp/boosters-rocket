@@ -103,7 +103,7 @@ test("Family shows the same students and details, the account, and the way to sw
 
   // She is in two families: the page names the one she is looking at and her other one, by name alone (issue #216).
   const families = page.getByRole("region", { name: "Your families" });
-  await expect(families).toContainText("You're looking at Quetzalcoatl Family now. You're also a guardian in Second Family.");
+  await expect(families).toContainText("You're also a guardian in Second Family.");
   await expect(page.getByRole("main")).not.toContainText(/Wolfgang/);
   await expect(families.getByRole("link", { name: "Switch family" })).toHaveAttribute("href", "/choose-family");
   await noSidewaysScroll(page);

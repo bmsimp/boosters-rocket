@@ -3,6 +3,7 @@ import postgres from "postgres";
 import AxeBuilder from "@axe-core/playwright";
 import { E2E_FUNDRAISING } from "./fundraising-seed";
 import { parentSessionCookie } from "./parent-session";
+import { pick } from "./row-menu";
 import { staffSessionCookie } from "./staff-session";
 
 /**
@@ -138,7 +139,7 @@ test("a fundraiser is added, its shares given, and the credit used on a payment 
   await sql`UPDATE fundraising_use SET cents = 15000 WHERE id <> ${E2E_FUNDRAISING.otherUse}`;
 
   await page.goto(`/staff/seasons/progress/${feeId}`);
-  await page.getByRole("button", { name: /^Put back \$150\.00.*Quetzalcoatl/ }).click();
+  await pick(page.getByRole("row").filter({ hasText: "Paid with fundraising credit" }).filter({ hasText: "Quetzalcoatl" }), "Put back $150.00 of credit");
   await pictures(page, "put-back-ask", project, false);
   await dialog.getByRole("button", { name: "Put it back" }).click();
   await expect(page.getByText("$150.00 is back in the family's balance.")).toBeVisible();

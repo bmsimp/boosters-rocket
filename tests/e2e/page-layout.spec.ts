@@ -19,9 +19,8 @@ function parts(main: Element) {
       const s = getComputedStyle(e), r = e.getBoundingClientRect();
       if (e.tagName === "DIALOG" || s.display === "none" || s.position === "absolute" || s.position === "fixed" || r.height === 0) continue;
       if (s.display === "contents") { walk(e); continue; }
-      // Cards in columns (the Overview, a settings page) are a grid of their own.
-      if (e.matches(".overview-cards, .settings-columns")) continue;
-      const card = e.matches(".box, .notice");
+      // Cards in columns (the Overview, a settings page, an email's editor) are one part of the page, their own gaps read below.
+      const card = e.matches(".box, .notice, .overview-cards, .settings-columns, .email-edit");
       if (!card && (e.matches("div, form")) && e.querySelector(":scope > .box, :scope > * > .box")) { walk(e); continue; }
       out.push({ what: `${e.tagName.toLowerCase()}.${e.className} "${(e.textContent ?? "").trim().slice(0, 30)}"`, card, top: r.top, bottom: r.bottom, left: r.left, right: r.right });
     }
@@ -29,9 +28,19 @@ function parts(main: Element) {
   walk(main);
   return out;
 }
+/** Two cards one over the other inside those columns, with the space between them. */
+function columnGaps() {
+  return [...document.querySelectorAll("main :is(.overview-cards, .settings-columns, .email-edit, .email-edit > .stack)")].flatMap((g) => {
+    const cards = [...g.children].map((c) => ({ words: (c.textContent ?? "").trim().slice(0, 30), r: c.getBoundingClientRect() })).filter((c) => c.r.height > 0);
+    return cards.flatMap((a) => cards.filter((b) => b.r.top >= a.r.bottom - 1 && Math.abs(b.r.left - a.r.left) <= 1).sort((x, y) => x.r.top - y.r.top).slice(0, 1)
+      .map((b) => ({ gap: b.r.top - a.r.bottom, a: a.words, b: b.words, row: Math.max(...cards.filter((c) => Math.abs(c.r.top - a.r.top) <= 1).map((c) => c.r.bottom)) - a.r.bottom })));
+  });
+}
 /** Between one card and the next, 24px, and nowhere else. */
 async function gapProblems(page: Page, where: string): Promise<string[]> {
   const all = await page.locator("main").first().evaluate(parts), wrong: string[] = [];
+  // A card shorter than its row's tallest leaves more under it.
+  for (const g of await page.evaluate(columnGaps)) if (Math.abs(g.gap - g.row - 24) > 1) wrong.push(`${where}: ${Math.round(g.gap * 10) / 10}px between "${g.a}" and "${g.b}" in its columns`);
   for (let i = 1; i < all.length; i++) {
     const [a, b] = [all[i - 1]!, all[i]!];
     if (!a.card || !b.card || b.top < a.bottom) continue;
@@ -78,8 +87,7 @@ test("the cards of parent and sign-in pages stand 24px apart", async ({ page, co
 
 test("a choice of two or three has equal parts, which stay as they are when another is chosen, and fills a phone's width", async ({ page, context }, info) => {
   await context.addCookies([staffSessionCookie(), parentSessionCookie()]);
-  const sizes = () => page.locator(".connected-options").first().evaluate((g) => ({ width: g.getBoundingClientRect().width, main: g.closest("main")!.getBoundingClientRect().width,
-    pad: parseFloat(getComputedStyle(g.closest("main")!).paddingLeft) * 2, parts: [...g.children].map((c) => { const r = c.getBoundingClientRect(); return { left: Math.round(r.left), width: Math.round(r.width), height: Math.round(r.height) }; }) }));
+  const sizes = () => page.locator(".connected-options").first().evaluate((g) => ({ width: g.getBoundingClientRect().width, room: (() => { const at = g.closest(".box, main")!, s = getComputedStyle(at); return at.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight); })(), parts: [...g.children].map((c) => { const r = c.getBoundingClientRect(); return { left: Math.round(r.left), width: Math.round(r.width), height: Math.round(r.height) }; }) }));
   for (const [at, other] of [["/staff/roster", "/staff/roster?show=inactive"], ["/staff/parents", "/staff/parents?show=all"], ["/staff/calendar", "/staff/calendar?show=past"], ["/calendar", "/calendar?view=month"]] as const) {
     await page.goto(at);
     const one = await sizes();
@@ -88,7 +96,7 @@ test("a choice of two or three has equal parts, which stay as they are when anot
       expect(Math.abs(p.width - one.parts[0]!.width), `${at}: ${JSON.stringify(one.parts)}`).toBeLessThanOrEqual(1);
       expect(p.height, at).toBeGreaterThanOrEqual(48);
     }
-    if (info.project.name === "phone") expect(Math.abs(one.width - (one.main - one.pad)), `${at} fills the page`).toBeLessThanOrEqual(1);
+    if (info.project.name === "phone") expect(Math.abs(one.width - one.room), `${at} fills its card or the page`).toBeLessThanOrEqual(1);
     await page.goto(other);
     expect((await sizes()).parts, `${other} next to ${at}`).toEqual(one.parts);
   }

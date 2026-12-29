@@ -128,7 +128,7 @@ test("a staff member's session: the roster, a season, volunteering, forms, money
     await page.getByRole("link", { name: "Add a step" }).click();
     const adding = page.getByRole("dialog", { name: "Add a step" });
     await adding.getByLabel("Step name").fill("Walk step");
-    await adding.getByRole("button", { name: "Add step" }).click();
+    await adding.getByRole("button", { name: "Add this step" }).click();
     await expect(adding.getByText("Added at the end.")).toBeVisible();
     await adding.getByRole("link", { name: "Close" }).click();
     const step = box(page, "1. Walk step");

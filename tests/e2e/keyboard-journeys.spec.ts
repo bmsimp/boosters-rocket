@@ -179,7 +179,7 @@ test("a parent's journeys by keyboard alone: sign in, Home to Payments, a form, 
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeFocused();
     await page.keyboard.press("Enter");
     // A browser the portal doesn't know for her: the code step, its field taking the focus.
-    await expect(page.getByRole("status")).toContainText("enter the 6-digit code we've emailed you");
+    await expect(page.getByRole("status")).toContainText("Enter the 6-digit code we've emailed you");
     await expect(page.getByLabel("6-digit code")).toBeFocused();
     // A wrong code is said as an alert, and the focus stays in the field to try again. The page's own alert, by its
     // words: Next.js keeps an empty role=alert of its own on every page (its route announcer), which a bare

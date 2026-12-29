@@ -414,10 +414,11 @@ test.describe("the install hint on the sign-in page", () => {
     const install = hint(page).getByRole("button", { name: "Install" });
     await expect(install).toBeVisible();
     await expect(hint(page).getByRole("button", { name: "Not now" })).toBeVisible();
-    // Two buttons side by side, not the form's full-width ones.
+    // A phone stacks the two at one width, as every card's buttons are, and a wide screen has them side by side.
     const [a, b] = [(await install.boundingBox())!, (await hint(page).getByRole("button", { name: "Not now" }).boundingBox())!];
     expect(a.height).toBeGreaterThanOrEqual(48);
-    expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(1);
+    if (page.viewportSize()!.width < 600) expect([Math.round(a.x), Math.round(a.width)]).toEqual([Math.round(b.x), Math.round(b.width)]);
+    else expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(1);
     await install.click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { prompted?: number }).prompted)).toBe(1);
     await expect(hint(page)).toHaveCount(0); // an offer is used once; with none left the page keeps quiet again
