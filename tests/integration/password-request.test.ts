@@ -564,7 +564,7 @@ describe("the page", () => {
     const html = await renderPage(RequestPage);
     expect(html).toContain(PASSWORD_COPY.askStrict.replaceAll("'", "&#x27;"));
     expect(html).toContain(PASSWORD_COPY.askLedeStrict.replaceAll("'", "&#x27;"));
-    expect(html).not.toContain(PASSWORD_COPY.askLede.replaceAll("'", "&#x27;"));
+    expect(html).not.toContain(`>${PASSWORD_COPY.askLede}<`); // Strict's sentence starts with the same words
   });
 
   it("shows no form while sign-ins are off, nor /sign-in a link to it", async () => {

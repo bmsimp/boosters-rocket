@@ -134,7 +134,7 @@ describe("staff keep groups of students", () => {
     expect(page).toContain(FAMILY_B.family.name);
     expect(page).toContain("Remove from the group");
     expect(page).toContain("Rename this group");
-    expect(page).toContain("1 student. Their families see this group");
+    expect(page).toContain('<p class="lede">1 student.</p>');
     expect(await pageOutcome(GroupPage, { params: { id: "not-an-id" } })).toEqual({ notFound: true });
     expect(await pageOutcome(GroupPage, { params: { id: "5d0c2b7e-0000-4000-8000-00000000c0de" } })).toEqual({ notFound: true });
   });

@@ -26,6 +26,7 @@ import { ROSTER_LOCK } from "@/plugins/quickbooks/books/shape";
 import ReconciliationPage from "@/app/staff/(app)/reconciliation/page";
 import RosterEntryPage from "@/app/staff/(app)/roster/[id]/page";
 import { inQuickBooks } from "../helpers/contact";
+import { menuIn } from "../helpers/menu";
 import { resetDb, seedGuardian, seedParent, seedParentSession, untilALockIsAwaited } from "../helpers/db";
 import { seedEmailChange } from "../helpers/email-change";
 import { startQboStub, type QboStub } from "../helpers/qbo-stub";
@@ -590,7 +591,7 @@ describe("Reconciliation: the rows, the compare view, \"Send the portal's value\
       expect(html, email).toContain(keptEmailWords(EMAIL_DIFFERS));
       for (const address of [OLD, NEW, "someone.else@example.com"]) expect(html, `${email} ${address}`).not.toContain(address);
       expect(html, email).toContain(`?compare=${row.id}`);
-      expect(html, email).not.toContain("Send the portal's value");
+      expect(menuIn(html), email).not.toContain("Send the portal's value");
     }
     expect(await compares()).toEqual([]);
     // The family's page lists it in the same words, with no buttons.

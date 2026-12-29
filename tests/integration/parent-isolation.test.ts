@@ -482,7 +482,7 @@ describe("one family never sees another's data on a parent page", () => {
           const outcome = await pageOutcome(page, { searchParams });
           if (!("html" in outcome)) expect.fail(`/calendar?view=month ${describeOutcome(outcome)} for ${viewer.spec.family.name}; it must render.`);
           expect(markersIn(outcome.html, other.markers), `/calendar?view=month for ${viewer.spec.family.name}`).toEqual([]);
-          expect(outcome.html).toMatch(/<a(?=[^>]*aria-current="page")(?=[^>]*href="\/calendar\?view=month")[^>]*>Month<\/a>/);
+          expect(outcome.html).toMatch(/<a(?=[^>]*aria-current="page")(?=[^>]*href="\/calendar\?view=month")[^>]*><span>Month<\/span><\/a>/);
           for (const words of [...viewer.calendar!.page, `href="/calendar/${viewer.calendar!.groupEventId}"`]) expect(outcome.html).toContain(words);
           for (const words of [...viewer.season!.staffOnly, ...a.calendar!.staffOnly, ...b.calendar!.staffOnly]) expect(outcome.html).not.toContain(words);
         }

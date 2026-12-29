@@ -13,6 +13,7 @@ import { GET as staffRoute } from "@/app/staff/(app)/files/[id]/route";
 import { POST as uploadRoute } from "@/app/staff/(app)/files/upload/route";
 import { moveFileAction, removeFileAction, renameFileAction } from "@/app/staff/(app)/files/actions";
 import { CLUB_FILE_MAX_BYTES } from "@/lib/files/club-rules";
+import { menuOf } from "../helpers/menu";
 import { resetDb, seedStaff, untilALockIsAwaited } from "../helpers/db";
 import { seedSignedInParent, type SeededParent } from "../helpers/parent";
 import { seedClubFile } from "../helpers/club-files";
@@ -179,7 +180,7 @@ describe("changing the list", () => {
     expect(await renameFileAction(two, 1, " Second ")).toEqual({ ok: true, message: "Saved. Families see it as Second." });
     expect(await renameFileAction(two, 2, "Second")).toMatchObject({ ok: true });
     expect(await renameFileAction(two, 2, "  ")).toEqual({ ok: false, errors: ["Type the name families will see."] });
-    expect(await moveFileAction(two, "up")).toEqual({ ok: true, message: "Moved Second up." });
+    expect(await moveFileAction(two, "up")).toEqual({ ok: true, message: "Moved Second up: 1 of 2 now." });
     expect(await names()).toEqual(["Second", "One"]);
     expect(await moveFileAction(two, "up")).toMatchObject({ ok: false });
     expect(await moveFileAction(one, "down")).toMatchObject({ ok: false });
@@ -204,7 +205,7 @@ describe("changing the list", () => {
 });
 
 describe("the staff page", () => {
-  it("lists the files in families' order with their buttons, the first with no Move up and the last no Move down, and how much is used", async () => {
+  it("lists the files in families' order, each with its menu, Move up gray on the first and Move down on the last, and how much is used", async () => {
     const top = await seedClubFile({ name: "Packing <list>", addedBy: keeper.id, position: 1, size: 3 * 1024 * 1024 });
     await seedClubFile({ name: "Map", addedBy: keeper.id, position: 2, type: "jpeg", bytes: JPEG, size: 1024 * 1024 });
     asStaff(keeper);
@@ -212,8 +213,9 @@ describe("the staff page", () => {
     expect(html).toContain("Packing &lt;list&gt;");
     expect(html).toContain(`href="/staff/files/${top}"`);
     expect(html.indexOf("Packing")).toBeLessThan(html.indexOf(">Map<"));
-    expect(html.match(/Move up/g)).toHaveLength(1);
-    expect(html.match(/Move down/g)).toHaveLength(1);
+    // One menu for each, the same entries in the same order, the one its place rules out gray.
+    expect(menuOf(html, "Packing &lt;list&gt;")).toEqual(["Replace this file", "Change the name", "Move up (not now)", "Move down", "Remove this file"]);
+    expect(menuOf(html, "Map")).toEqual(["Replace this file", "Change the name", "Move up", "Move down (not now)", "Remove this file"]);
     expect(html).toContain("Using 4 MB of 100 MB.");
     for (const words of ["Add a file", "Who it&#x27;s for", "Replace this file", "Change the name", "Remove this file"]) expect(html).toContain(words);
   });

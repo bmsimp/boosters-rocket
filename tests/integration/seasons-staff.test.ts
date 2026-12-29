@@ -855,7 +855,7 @@ describe("the season page says how the current step is found, and when the dates
   it("explains the rule by date, and says nothing more while the dates follow the order", async () => {
     const fall = await seedSeason({ name: "Fall 2027", steps: [{ name: "Join" }, { name: "Forms", endsOn: "2027-09-30" }, { name: "Volunteer", endsOn: "2027-10-31" }] });
     const text = textOf(await renderPage(SeasonSetupPage, { params: { id: fall.seasonId } }));
-    expect(text).toContain("By date: the first step that hasn't ended.");
+    expect(text).toContain("The current step is the first that hasn't ended.");
     expect(text).toContain("A step with no end date ends when a later one starts.");
     expect(text).not.toContain("out of order");
   });

@@ -15,6 +15,7 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => { throw Object.assign(new Error("NEXT_REDIRECT"), { url }); },
   notFound: () => { throw Object.assign(new Error("NEXT_NOT_FOUND"), { notFound: true }); },
   usePathname: () => "/", useSearchParams: () => new URLSearchParams(), // a Drawer's address
+  useRouter: () => ({ refresh: () => undefined, push: () => undefined }),
 }));
 
 import { renderToStaticMarkup } from "react-dom/server";
@@ -46,7 +47,7 @@ const thrown = async (p: Promise<unknown>) => (await p.catch((e: { url?: string;
 
 const ALL = [fam("10", "Rivera Family"), par("11", "Ana Rivera", "10", "ana@example.com"), par("13", "Shared Sam", "10", "sam@example.com"),
   fam("20", "Chen <b>Family</b>"), par("21", "Shared Sam", "20", "sam@example.com")];
-const parentsPage = async (q?: string) => renderToStaticMarkup(await ParentsPage({ searchParams: Promise.resolve(q ? { q } : {}) }));
+const parentsPage = async (q?: string, show?: string) => renderToStaticMarkup(await ParentsPage({ searchParams: Promise.resolve({ ...(q && { q }), ...(show && { show }) }) }));
 const personPage = async (id: string) => renderToStaticMarkup(await PersonPage({ params: Promise.resolve({ id }) }));
 /** A family's roster page, addressed by the app family record this customer's family link names. */
 const familyPage = async (customer: string) => renderToStaticMarkup(await RosterEntryPage({ params: Promise.resolve({ id: String(await recordOfCustomer(customer, "family")) }) }));
@@ -99,10 +100,11 @@ describe("the staff pages for parents", () => {
   });
 
   it("lists people, and nothing to review: the held-address review is gone, and an old held row reads in words", async () => {
-    const html = await parentsPage();
+    const html = await parentsPage(undefined, "inactive"); // no family is open to Sam
     for (const gone of ["To review", "Decided", "Same person", "Not the same person", "Reverse this decision"]) expect(html).not.toContain(gone);
     expect(rowNamed(html, "Shared Sam")).toEqual(["Shared Sam", "sam@example.com", "Never", "Not sent yet",
-      `Rivera Family: ${HELD_WORDS}Chen <b>Family</b>: ${HELD_WORDS}`]);
+      "Rivera Family", HELD_WORDS]);
+    expect(rowNamed(html, "Chen <b>Family</b>")).toEqual(["Chen <b>Family</b>", HELD_WORDS]); // each family level with its sign-in
     expect(html).toContain("Chen &lt;b&gt;Family&lt;/b&gt;");
     expect(html).not.toContain("<b>Family</b>");
   });
@@ -113,7 +115,7 @@ describe("the staff pages for parents", () => {
     expect(html).toContain("Hasn&#x27;t chosen a password yet");
     expect(html).toContain("A change in QuickBooks never gives or ends a sign-in.");
     expect(html).not.toContain("Email addresses are changed in QuickBooks");
-    expect(rowNamed(html, "Ana Rivera")).toEqual(["Ana Rivera", "ana@example.com", "Never", "Not sent yet", "Rivera Family: Hasn't chosen a password yet"]);
+    expect(rowNamed(html, "Ana Rivera")).toEqual(["Ana Rivera", "ana@example.com", "Never", "Not sent yet", "Rivera Family", "Hasn't chosen a password yet"]);
     expect(await parentsPage("zzz")).toContain("Nobody matches");
     const ana = await anaRow();
     await db.update(parent).set({ welcomedAt: new Date("2026-11-01T12:00:00Z") }).where(eq(parent.id, ana.id));
@@ -202,7 +204,7 @@ describe("the staff pages for parents", () => {
     expect(html).not.toContain(`href="/staff/roster/${await recordOfCustomer("20", "family")}"`);
     expect(html).not.toContain("Chen");
     const people = (await parentsPage("ana")).split('id="people-h"')[1]!;
-    expect(people.replace(/<[^>]+>/g, "")).toContain("A family in the previous QuickBooks company: Can&#x27;t sign in: a different QuickBooks company was connected");
+    expect(people.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|")).toContain("|A family in the previous QuickBooks company|Sign-in|Can&#x27;t sign in: a different QuickBooks company was connected|");
     expect(people).not.toContain("Chen");
   });
 
@@ -226,7 +228,7 @@ describe("the staff pages for parents", () => {
   it("with a password chosen, the pages say they can sign in, and the resend says to sign in with it", async () => {
     const ana = await anaRow();
     await seedPassword((await db.select().from(parentAuthUser).where(eq(parentAuthUser.parentId, ana.id)))[0]!.id, "a phrase Ana chose some time ago");
-    expect(rowNamed(await parentsPage(), "Ana Rivera")!.at(-1)).toBe("Rivera Family: Can sign in (hasn't yet)");
+    expect(rowNamed(await parentsPage(), "Ana Rivera")!.at(-1)).toBe("Can sign in (hasn't yet)");
     const html = await personPage(ana.id);
     expect(html).toContain("<dt>Password</dt><dd>Chosen</dd>");
     expect(html).toContain("Resend welcome email");

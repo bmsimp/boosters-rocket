@@ -22,6 +22,7 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => { throw Object.assign(new Error("NEXT_REDIRECT"), { url }); },
   notFound: () => { throw Object.assign(new Error("NEXT_NOT_FOUND"), { notFound: true }); },
   usePathname: () => "/staff/roster/import", useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ refresh: () => undefined, push: () => undefined }),
 }));
 
 import { renderToStaticMarkup } from "react-dom/server";
