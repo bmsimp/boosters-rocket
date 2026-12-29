@@ -897,7 +897,7 @@ host, a test family with a student, and two test guardians in two families.
 
 The store is chosen in **Settings, Store**, by an Admin, under "Where is the club's store?". It can't be moved while an
 order waits for payment. New items start hidden: families see one only after **Store items** shows it. Families open the
-store from Home's **Open the store**, or on a computer from **Store** at the top.
+store from Home's **Open the store**, or from **Store** under **More**.
 
 **Square**, in Square's sandbox. Three things work differently there than for families (read in Square's own pages on
 2026-12-28):
@@ -1068,7 +1068,8 @@ Then, for every club with its store in Stripe:
     **Pass:** each appears once in QuickBooks' own list, with the price, income account and tax choice you gave. The check
     in part 2 doesn't try this request, so this is the first time QuickBooks sees it. **If not:** note QuickBooks' words
     on Store items, and don't press again until you have looked for the item in QuickBooks.
-    Then press **Change in QuickBooks** on one of them, change its price alone, and **Save to QuickBooks**.
+    Then press **Change this item** on one of them, then **Change in QuickBooks**, change its price alone, and
+    **Save to QuickBooks**.
     **Pass:** QuickBooks shows the new price, with the item's name, description, income account and sales tax as they
     were, and Store items shows it too. Open the Drawer again, change the price in QuickBooks, then save another in the
     Drawer: it says someone changed the item there, and QuickBooks keeps its own. Give one the other's name: it says the
@@ -1090,8 +1091,8 @@ Then, for every club with its store in Stripe:
     **Pass:** the invoice is voided in QuickBooks and the order closes, its pieces back in the store. An invoice with
     part of it paid is never voided. **If not:** note the invoice's state and Health's Store line.
     Then make one more order, delete its unpaid invoice in QuickBooks, wait 15 minutes, and on Store orders press
-    **Cancel this order** on it. **Pass:** the button wasn't there before the invoice was deleted; the order is
-    cancelled, and its pieces are back in the store. **If not:** note the words shown.
+    **Change this order** on it, then **Cancel this order**. **Pass:** that couldn't be pressed before the invoice was
+    deleted; the order is cancelled, and its pieces are back in the store. **If not:** note the words shown.
 
 17. **Use a discount code.** Run check 1 of part 2 again: its row "A discount code on a store order's invoice" must be as
     expected. In QuickBooks, Settings, Account and settings, Sales, turn on **Discount**; press **Read items from
@@ -1153,8 +1154,8 @@ sandbox company, before anyone is billed in the club's own books:
 
 24. **Sell one by hand.** Choose **The portal's store** and **Use the portal's store**, then on Store items **Add an
     item** with a photo from a phone and a count of 2, and show it. As a test guardian, **Order now, pay at the booster
-    table**, twice. On Store orders, under **Waiting for payment**, **Mark paid** the first with a note for staff, and
-    **Cancel this order** on the second.
+    table**, twice. On Store orders, choose **Waiting for payment** in the **Show** menu. Press **Change this order** on
+    the first, then **Mark paid**, with a note for staff; and on the second, then **Cancel this order**.
     **Pass:** the photo is the right way up; the first order reads ready to pick up and the second that nothing was
     charged; the note is nowhere in the family's pages; and one is left. **If not:** note which part was wrong.
 25. **Hand it out from a phone.** At the table, mark the paid order picked up from Store orders on a phone, then **Undo

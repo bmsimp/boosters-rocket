@@ -1331,9 +1331,7 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 .store-description { white-space: pre-line; max-width: 70ch; margin-top: var(--s4); overflow-wrap: anywhere; }
 .store-bag-qty { width: 7rem; }
 .store-row-buttons .btn { white-space: nowrap; }
-.table .t-quiet .store-receipt .btn { min-width: 9rem; padding-block: var(--s1); } /* two lines, not three */
-.store-choices { display: grid; gap: var(--s4); margin-top: var(--s4); }
-.connected > .field-label { margin-bottom: var(--s2); }
+.store-choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-things); }
 @media (max-width: 839.98px) { .table .t-quiet .code-row-buttons .btn:not(dialog *) { white-space: nowrap; max-width: none; } }
 /* The field for a discount code parts the bag's list from its total, so the total under it is a tile of its own. */
 .bag-code { margin-block: var(--s4); }
@@ -1341,7 +1339,7 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 /* Pay your dues: the total under the lines to tick is a tile of its own, as wide as the fields over it. */
 .pay-dues { max-width: 760px; } /* as wide as a parent page's other cards: its form is what the page holds */
 .pay-dues > .list-total { margin-top: var(--s4); max-width: 520px; border-radius: var(--shape-l-inc); }
-.pay-dues > .list { margin-top: var(--s4); max-width: 520px; } /* the online fee, joined to the total under it */
+.pay-dues > .list { margin-top: var(--gap-things); max-width: 520px; } /* the online fee, joined to the total under it */
 .pay-dues > .list + .list-total { margin-top: 2px; border-radius: var(--shape-xs) var(--shape-xs) var(--shape-l-inc) var(--shape-l-inc); }
 .move-locked label { color: var(--on-surface-variant); cursor: not-allowed; } /* its box can't be changed while the store moves */
 .checks.move-locked input { cursor: not-allowed; }
@@ -1663,7 +1661,7 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 .integration-kind h2 { font-size: var(--text-lg); line-height: 1.35; }
 .kind-lede { color: var(--on-surface-variant); font-size: var(--text-control); margin-top: 2px; max-width: 70ch; }
 .integration-kind > .list { margin-top: var(--s3); }
-.integration-kind > .box { margin-top: var(--s4); } /* a service's Connect step, under the form that chose it */
+.integration-kind > .box { margin-top: var(--gap-parts); } /* a service's Connect step, under the form that chose it */
 /* An integration's mark in its tile (IntegrationLogo): the vendor's own file, small and never recolored, or a text tile. */
 .logo-tile { flex: none; display: grid; place-items: center; width: 64px; height: 40px; border: 1px solid var(--outline-variant); border-radius: var(--shape-m);
   background: var(--card); color: var(--on-surface-variant); }

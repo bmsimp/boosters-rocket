@@ -42,23 +42,22 @@ function Terms({ v, today, maySetCountFrom, mayOpenSeason }: { v: BillsView; tod
   );
 }
 
-/** Where a row's trouble is put right, for someone who may. */
-function Fix({ row, mayLink, mayReconcile }: { row: BillRow; mayLink: boolean; mayReconcile: boolean }) {
-  const who = <span className="visually-hidden">: {row.name}</span>;
-  if (row.fix === "link") {
-    return mayLink ? <LinkButton variant="outlined" size="sm" href={`/staff/links?pick=${row.familyId}#links-pick-h`}>Link the family{who}</LinkButton>
-      : <span className="when">Someone who can link families does this on Accounting links.</span>;
-  }
-  return mayReconcile ? <LinkButton variant="outlined" size="sm" href="/staff/reconciliation">Open Reconciliation{who}</LinkButton> : <span className="when">It is settled on Reconciliation.</span>;
-}
+/** Who puts a row's trouble right, for someone who can't. */
+const fixedBy = (row: BillRow, mayLink: boolean, mayReconcile: boolean) => (row.fix === "link" && !mayLink ? "Someone who can link families does this on Accounting links."
+  : row.fix === "stuck" && !mayReconcile ? "It is settled on Reconciliation." : null);
 
 /** Step 2: everyone the payment is asked of, and the press. */
 function Who({ v, today, mayLink, mayReconcile }: { v: BillsView; today: string; mayLink: boolean; mayReconcile: boolean }) {
   const r = v.requirement, noun = NOUN[r.appliesTo], can = v.check ? v.rows.filter((x) => x.may) : [], starts = can.filter((x) => x.ticked).map((x) => x.id);
+  /** Whether the row has a way to put its trouble right, for this person: a button in a column of its own. */
+  const canFix = (x: BillRow) => x.fix !== null && fixedBy(x, mayLink, mayReconcile) === null;
   const columns: Column<BillRow>[] = [
     { key: "name", header: r.appliesTo === "family" ? "Family" : "Student", rowHeader: true, cell: (x) => x.name },
     ...(r.appliesTo === "student" ? [{ key: "family", header: "Family", cell: (x: BillRow) => x.family }] : []),
-    { key: "now", header: "Now", cell: (x) => <><StatusBadge tone={x.now.tone}>{x.now.words}</StatusBadge>{x.note && <span className="when">{x.note}</span>}{x.fix && <Fix row={x} mayLink={mayLink} mayReconcile={mayReconcile} />}</> },
+    { key: "now", header: "Now", cell: (x) => <><StatusBadge tone={x.now.tone}>{x.now.words}</StatusBadge>{x.note && <span className="when">{x.note}</span>}{fixedBy(x, mayLink, mayReconcile) && <span className="when">{fixedBy(x, mayLink, mayReconcile)}</span>}</> },
+    ...(v.rows.some(canFix) ? [{ key: "do", header: "What you can do", quiet: true, cell: (x: BillRow) => canFix(x) && (
+      <LinkButton variant="outlined" size="sm" href={x.fix === "link" ? `/staff/links?pick=${x.familyId}#links-pick-h` : "/staff/reconciliation"}>{x.fix === "link" ? "Link the family" : "Open Reconciliation"}<span className="visually-hidden">: {x.name}</span></LinkButton>
+    ) }] : []),
   ];
   const table = <DataTable caption="Who to bill" captionHidden columns={columns} rows={v.rows} rowKey={(x) => x.id} select={can.length > 0 ? { label: (x) => (x.family ? `${x.name}, ${x.family}` : x.name), when: (x) => x.may } : undefined} />;
   return (
@@ -88,7 +87,7 @@ export default async function BillsPage({ params, searchParams }: { params: Prom
   const v = isUuid(requirementId) ? await billsView(requirementId, ctx.staffUserId) : null;
   if (!v) notFound();
   const today = await clubToday(), r = v.requirement, maySetUp = can(ctx.effective, "Season.Steps.ReadWrite"), maySee = can(ctx.effective, "Season.Steps.Read");
-  const back = who ? { href: billsPage(r.id), label: "The bill" } : maySee ? { href: `/staff/seasons/${r.seasonId}/requirements/${r.id}`, label: r.title } : undefined;
+  const back = who ? { href: billsPage(r.id), label: "Back to the bill" } : maySee ? { href: `/staff/seasons/${r.seasonId}/requirements/${r.id}`, label: `Back to ${r.title}` } : undefined;
   return (
     <main className="wrap single">
       <PageAnswer head={<PageHeader back={back} title={who ? "Who to bill" : `Bill ${NOUN[r.appliesTo].many} for ${r.title}`}
