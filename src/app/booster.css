@@ -1349,6 +1349,8 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
   .store-table .badge { padding-block: var(--s1); }
   .store-table :is(th, td):not(:first-child, :last-child) { padding-inline: var(--s2); }
 }
+/* Its row's menu button wraps too, where one line of it would push the table past its card. */
+@media (min-width: 840px) and (max-width: 1279.98px) { .store-table .t-quiet .menu-button { white-space: normal; padding-inline: var(--s3); } }
 /* At a larger text size its columns don't fit until a wide screen: each item is a card, as on a phone, its values side by
    side under their labels and its buttons on a line of their own, fully round and each on one line. */
 @media (min-width: 840px) and (max-width: 1919.98px) {

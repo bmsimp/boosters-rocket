@@ -17,7 +17,7 @@ import { CalendarDate } from "@/app/components/calendar-date";
 import { DataTable } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
 import { PageAnswer } from "@/app/components/page-answer";
-import { Card, Drawer, EmptyState, LinkButton, PageHeader } from "@/app/components/ui";
+import { Card, Drawer, DrawerLink, EmptyState, LinkButton, PageHeader } from "@/app/components/ui";
 import { StateWords } from "@/app/components/state-words";
 import { DeleteSeason, OneButton, RequirementForm, StepForm, TextAction, type KindChoice } from "../forms";
 import {
@@ -70,9 +70,6 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
     const n = asks.get(r.id) ?? 0, noun = r.appliesTo === "family" ? (n === 1 ? "family" : "families") : n === 1 ? "student" : "students";
     return r.covers === "chosen" ? `A chosen list of ${r.coveredIds.length}` : `${groupsWords(groupsOn.get(r.id) ?? []) || "No group"}: ${n} ${noun}`;
   };
-  const addStep = <Drawer param="add-step" label="Add a step" variant={season.steps.length === 0 ? "filled" : "outlined"}>
-    <TextAction field="Step name" label="Add this step" pendingLabel="Adding…" maxLength={60} act={addStepAction.bind(null, season.id)} />
-  </Drawer>;
   return (
     <main className="wrap single">
       <PageAnswer head={<PageHeader title={season.name} back={{ href: "/staff/seasons", label: "Back to Seasons" }}
@@ -97,7 +94,7 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
       )}
 
       {season.steps.length === 0
-        ? <Card><EmptyState title="No steps yet" action={canChange ? addStep : undefined} /></Card>
+        ? <Card><EmptyState title="No steps yet" action={canChange ? <DrawerLink param="add-step" value="1" variant="filled">Add a step</DrawerLink> : undefined} /></Card>
         : <p>{dated
           ? "The current step is the first that hasn't ended. A step with no end date ends when a later one starts."
           : "No step has a date, so each family moves on when everyone in it has finished. Add a date to move the whole club by date."}</p>}
@@ -146,7 +143,12 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
         </section>
       ))}
 
-      {canChange && season.steps.length > 0 && <div className="row-actions">{addStep}</div>}
+      {/* In one place with no step yet and with some, so its answer stays once the first step is added. */}
+      {canChange && (
+        <Drawer param="add-step" label="Add a step" trigger={season.steps.length > 0}>
+          <TextAction field="Step name" label="Add this step" pendingLabel="Adding…" maxLength={60} act={addStepAction.bind(null, season.id)} />
+        </Drawer>
+      )}
       </PageAnswer>
     </main>
   );
