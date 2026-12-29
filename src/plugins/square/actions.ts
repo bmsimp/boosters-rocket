@@ -5,7 +5,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { pluginAction } from "@/lib/guards";
-import { beginSquareConnect, disconnectSquare, parseOwnApp, saveConnectWay, saveOwnApp, type SquareOp } from "./connection";
+import { beginSquareConnect, disconnectSquare, saveConnectWay, saveOwnApp, type SquareOp } from "./connection";
 
 const P = "Settings.Store.ReadWrite" as const;
 const PAGE = "/staff/settings/square";
@@ -33,9 +33,7 @@ export const saveSquareWayAction = pluginAction("square", P, async (ctx, form: u
 export const saveSquareAppAction = pluginAction("square", P, async (ctx, form: unknown): Promise<Done> => {
   const raw = { applicationId: one(form, "applicationId", 200), applicationSecret: one(form, "applicationSecret", 300), webhookKey: one(form, "webhookKey", 300) };
   if (raw.applicationId === null || raw.applicationSecret === null || raw.webhookKey === null) return NOT_FROM_PAGE;
-  const parsed = parseOwnApp(raw);
-  if (!parsed.ok) return parsed;
-  const r = await saveOwnApp(parsed.app, op(ctx));
+  const r = await saveOwnApp(raw, op(ctx));
   if (r.ok) revalidatePath("/staff/settings", "layout");
   return r;
 });

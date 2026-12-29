@@ -899,12 +899,25 @@ The store is chosen in **Settings, Store**, by an Admin, under "Where is the clu
 order waits for payment. New items start hidden: families see one only after **Store items** shows it. Families open the
 store from Home's **Open the store**, or on a computer from **Store** at the top.
 
-**Square**, in Square's sandbox:
+**Square**, in Square's sandbox. Three things work differently there than for families (read in Square's own pages on
+2026-12-28):
+
+- **Paying.** Square's sandbox page shows a preview: its card fields and pay button are off. Press **Test Payment**, which
+  completes the payment once. No card can be typed, so none can be declined
+  ([Square staff, 2026-10-28](https://developer.squareup.com/forums/t/unable-to-test-payment-flow-in-sandbox-for-square-hosted-checkout-page/27682)).
+  If Square doesn't bring you back afterwards, open the order in the portal yourself and note it.
+- **Refunding.** The Sandbox Square Dashboard shows refunds but can't make them
+  ([Square Sandbox](https://developer.squareup.com/docs/devtools/sandbox/overview)). In Square's
+  [API Explorer](https://developer.squareup.com/explorer/square), choose **Sandbox** and the test account, and send
+  **Refund payment** with the payment's id and the amount in cents.
+- **Signing in.** With the club's own Square app, first open the test account's Sandbox Square Dashboard, from Square's
+  Developer Console, in the same browser. Without it Square's sign-in page doesn't work in the sandbox
+  ([OAuth walkthrough](https://developer.squareup.com/docs/oauth-api/walkthrough)).
 
 1. **Connect it.** Choose **Square** and **Use Square**. Under **Change how Square connects**, choose **Square's
    sandbox** and **Save how Square connects**, then **Connect Square** and sign in to a sandbox seller. Through Boosters
    Rocket, the portal must be registered first (**Register this portal**); with the club's own Square app, its keys must
-   be saved first, and that page shows the two addresses to give the app. Set a sales tax in Square on one item.
+   be saved first (the sandbox's start with `sandbox-`), and that page shows the two addresses to give the app. Set a sales tax in Square on one item.
    **Pass:** Square brings you back, and Store settings names the account and location and says "Sandbox: no money
    moves". Within 15 minutes Store items lists the location's items with their sizes, prices and stock, all hidden.
    An item whose first photo in Square is a JPEG or PNG of 5 MB or less shows it there too, the right way up.
@@ -937,15 +950,15 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
    **Pass:** the code takes nothing off the shipping; the tax is worked out on the lower price and on the shipping, once
    each; and both orders read **Paid** with Square's own total and tax. **If not:** if the bag of the free items says
    Square isn't taking orders, note what Square's Dashboard shows for the order's tax; end every code for 100% off.
-4. **Refund one, and leave one unpaid.** Refund the paid order in Square. Make another order and don't pay it.
+4. **Refund one, and leave one unpaid.** Refund the paid order with API Explorer. Make another order and don't pay it.
    **Pass:** the first reads refunded within 15 minutes; the second closes after a day, its page says nothing was
    charged, its pieces can be bought again, and its old payment page takes no payment. **If not:** note which part
    didn't happen, and Health's Store line.
    Then the public shop, which stays closed for every club until both parts of this pass:
    - **A buyer pays.** On Store items, tick an item with a price and press **Sell in the public shop**. On **Settings,
      Store**, under **Public shop**, say how to pick up and press **Open the shop**. In a private window, signed in to
-     nothing, open the shop's address, **Add to bag**, give a name and an email address you can read, and pay on
-     Square's page, with its test card (4111 1111 1111 1111, code 111) or the test payment it offers.
+     nothing, open the shop's address, **Add to bag**, give a name and an email address you can read, and press
+     **Test Payment** on Square's page.
      **Pass:** Square's page shows the portal's total, a line with no name on it, and nothing you typed in the shop; it
      brings you back to **Your order**, which reads paid within a few minutes; one receipt arrives, whose link opens that
      order; and Store orders lists it under **Public shop** with the name you gave. In Square, the order's reference is
@@ -953,7 +966,7 @@ store from Home's **Open the store**, or on a computer from **Store** at the top
      back to, except the part after `/shop/order/`, the words shown, and the order's state in Square.
    - **A buyer leaves one unpaid.** Order again, leave Square's page open without paying, and wait 45 minutes.
      **Pass:** the order reads "This order wasn't paid, so nothing was charged", its piece can be bought again, and
-     Square's page, still open, takes no payment when you try the test card. In Square the order is canceled.
+     Square's page, still open, takes no payment when you press **Test Payment**. In Square the order is canceled.
      **If not:** close the public shop, and note what Square's page did and whether money was taken.
 
 **Stripe**, in test mode:
@@ -1155,20 +1168,19 @@ for two payments with amounts:
 26. **Connect it and pay two at once.** In **Settings, Integrations**, under "Can families pay online?", choose
     **Square**. On Square settings choose **Square's sandbox**, save, and **Connect Square** through Boosters Rocket. In
     Square, add a sales tax set to apply to custom amounts too. As a test guardian, open **Pay your dues**, tick both
-    lines and pay with a Square test card.
+    lines, and press **Test Payment** on Square's page.
     **Pass:** Square's page has a line for each, with a first name and no family name; its total is the portal's, with no
     tax, tip, coupon or reward asked for; it brings you back, and the payment reads as in within 15 minutes. The other
     family's Pay your dues hasn't changed. **If not:** press **Check again**, and note the words and Health's Square line.
-27. **Pay a part, and refund.** As the other family, pay part of one line, then two lines in one payment. In Square,
-    refund the payment of check 26 in full, exactly half of the part payment, and part of the payment of two lines.
+27. **Pay a part, and refund.** As the other family, pay part of one line, then two lines in one payment. With
+    API Explorer, refund the payment of check 26 in full, exactly half of the part payment, and part of the payment of two lines.
     **Pass:** the part leaves the rest owed; within 15 minutes the full refund makes both its lines owed again, half the part
     payment is owed again and no more, and the refund on two lines is on **Dues payments** under what needs a look,
     asking what it was for, with the right two amounts.
     **If not:** note the amounts on Dues payments and in Square. Half refunded must never read as all of it.
-28. **Cancel one, decline one, and leave one.** Start a payment, copy Square's page address, and press **Cancel this
-    payment**. Start another, try a test card that is declined three times, then cancel it too. Start a third and leave it.
-    **Pass:** the first two close with nothing charged and their old pages take no payment; the third closes after a
-    day. **If not:** note which stayed open, and what its Square page says.
+28. **Cancel one, and leave one.** Start a payment, copy Square's page address, and press **Cancel this payment**. Start
+    another and leave it. A declined card can't be tried in the sandbox: watch for one with the first families who pay.
+    **Pass:** the first closes with nothing charged and its old page takes no payment; the second closes after a day. **If not:** note which stayed open, and what its Square page says.
 29. **Pay with a fee.** Set an **Online payment fee**, and pay one line.
     **Pass:** Square's page and the portal both show the fee as its own line, and the line reads paid for its own amount.
     Then take the fee off, and disconnect the sandbox before families pay. **If not:** note both totals.

@@ -363,10 +363,10 @@ export async function seedSquareConnected(o: { webhookKey?: string; accessExpire
   const box = secretBox();
   const s = (v: string, aad: string) => box.seal(v, aad);
   const access = s("EAAAstub-access-seeded", "square:access-token"), refresh = s("EQAAstub-refresh-seeded", "square:refresh-token");
-  const secret = s("sq0csp-stub-secret-0123456789", "square:app-secret"), hook = s(o.webhookKey ?? "stub-signature-key", "square:webhook-key");
+  const secret = s("sandbox-sq0csb-stub-secret-0123456789", "square:app-secret"), hook = s(o.webhookKey ?? "stub-signature-key", "square:webhook-key");
   const mode = o.mode ?? "own_app";
   await db.insert(squareConnection).values({
-    connectMode: mode, environment: "sandbox", applicationId: "sandbox-sq0idp-stubapplication01", applicationSecretCiphertext: secret.ciphertext, applicationSecretKeyId: secret.keyId,
+    connectMode: mode, environment: "sandbox", applicationId: "sandbox-sq0idb-stubapplication01", applicationSecretCiphertext: secret.ciphertext, applicationSecretKeyId: secret.keyId,
     webhookKeyCiphertext: hook.ciphertext, webhookKeyKeyId: hook.keyId, tokenMode: mode, tokenEnvironment: "sandbox", merchantId: STUB_MERCHANT, merchantName: "FZN Band Boosters",
     locationId: STUB_LOCATION, locationName: "Booster table", accessTokenCiphertext: access.ciphertext, accessTokenKeyId: access.keyId,
     accessExpiresAt: o.accessExpiresAt ?? new Date(Date.now() + 25 * 86_400_000), refreshTokenCiphertext: refresh.ciphertext, refreshTokenKeyId: refresh.keyId,

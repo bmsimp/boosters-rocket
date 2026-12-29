@@ -79,12 +79,12 @@ describe("connecting with the club's own Square app", () => {
     const way = new FormData(); way.append("mode", "own_app"); way.append("environment", "sandbox");
     expect((await saveSquareWayAction(way)).ok).toBe(true);
     const keys = new FormData();
-    keys.append("applicationId", "sandbox-sq0idp-stubapplication01"); keys.append("applicationSecret", "sandbox-sq0csp-stubsecret0123456789"); keys.append("webhookKey", "stub-signature-key");
+    keys.append("applicationId", "sandbox-sq0idb-stubapplication01"); keys.append("applicationSecret", "sandbox-sq0csb-stubsecret0123456789"); keys.append("webhookKey", "stub-signature-key");
     expect(await saveSquareAppAction(keys)).toEqual({ ok: true, message: "The club's Square app is saved." });
     const go = await redirectOf(beginSquareConnectAction());
     const u = new URL(go!);
     expect(`${u.origin}${u.pathname}`).toBe(`${stub.base}/oauth2/authorize`);
-    expect(u.searchParams.get("client_id")).toBe("sandbox-sq0idp-stubapplication01");
+    expect(u.searchParams.get("client_id")).toBe("sandbox-sq0idb-stubapplication01");
     expect(u.searchParams.get("scope")).toBe("MERCHANT_PROFILE_READ ITEMS_READ INVENTORY_READ ORDERS_READ ORDERS_WRITE PAYMENTS_READ PAYMENTS_WRITE");
     const state = u.searchParams.get("state")!;
     const back = await callback(new Request(`http://localhost/api/square/callback?code=code-from-square-0001&state=${encodeURIComponent(state)}&response_type=code`));
@@ -94,13 +94,34 @@ describe("connecting with the club's own Square app", () => {
     expect(c).toMatchObject({ tokenMode: "own_app", tokenEnvironment: "sandbox", merchantId: STUB_MERCHANT, merchantName: "FZN Band Boosters", locationId: "LSTUBMAIN0001", locationName: "Booster table", stateHash: null });
     // Nothing secret is kept or audited in the clear.
     const rowText = JSON.stringify(c), auditText = JSON.stringify(await db.select().from(auditLog));
-    for (const secret of ["EAAAstub-access-", "EQAAstub-refresh-", "sq0csp-stubsecret", "stub-signature-key"]) {
+    for (const secret of ["EAAAstub-access-", "EQAAstub-refresh-", "sq0csb-stubsecret", "stub-signature-key"]) {
       expect(rowText).not.toContain(secret);
       expect(auditText).not.toContain(secret);
     }
     expect((await audits("store.connected")).map((x) => x.after)).toEqual([{ plugin: "square", mode: "own_app", environment: "sandbox", merchantId: STUB_MERCHANT, locationId: "LSTUBMAIN0001" }]);
     // The token was asked for with the app's own secret, at the portal's redirect address.
-    expect(stub.calls.find((x) => x.path === "/oauth2/token")!.body).toMatchObject({ client_id: "sandbox-sq0idp-stubapplication01", grant_type: "authorization_code", redirect_uri: "http://localhost:3000/api/square/callback" });
+    expect(stub.calls.find((x) => x.path === "/oauth2/token")!.body).toMatchObject({ client_id: "sandbox-sq0idb-stubapplication01", grant_type: "authorization_code", redirect_uri: "http://localhost:3000/api/square/callback" });
+  });
+
+  it("takes the club's own app's keys only as Square writes them for the Square chosen, names the right form, and keeps none across that choice", async () => {
+    asStaff(admin);
+    const choose = async (environment: string) => { const f = new FormData(); f.append("mode", "own_app"); f.append("environment", environment); expect((await saveSquareWayAction(f)).ok).toBe(true); };
+    const save = (id: string, secret: string, hook = "stub-signature-key") => { const f = new FormData(); f.append("applicationId", id); f.append("applicationSecret", secret); f.append("webhookKey", hook); return saveSquareAppAction(f); };
+    const live = ["sq0idp-stubapplication02", "sq0csp-stubsecret9876543210"] as const, sandbox = ["sandbox-sq0idb-stubapplication01", "sandbox-sq0csb-stubsecret0123456789"] as const;
+    const no = (id: string, secret: string) => ({ ok: false, errors: [`Enter the Application ID from your app's Credentials page in Square's Developer Console. It starts with ${id}.`, `Enter the Application secret from the same page. It starts with ${secret}.`] });
+    await choose("sandbox");
+    expect(await save(...live)).toEqual(no("sandbox-sq0idb-", "sandbox-sq0csb-"));
+    expect((await save(...sandbox)).ok).toBe(true);
+    expect(new URL((await beginSquareConnect(op()) as { url: string }).url).searchParams.has("session")).toBe(false);
+    await choose("production");
+    expect(await save(...sandbox)).toEqual(no("sq0idp-", "sq0csp-"));
+    // The sandbox app's keys are nobody's in production: they can't start a connect, nor fill in for ones left blank.
+    expect(await beginSquareConnect(op())).toEqual({ ok: false, reason: "no_app" });
+    expect(await save(live[0], "")).toEqual({ ok: false, errors: ["Enter the Application secret."] });
+    expect(await save(live[0], live[1], "")).toEqual({ ok: false, errors: ["Enter the webhook subscription's Signature key."] });
+    expect((await save(...live)).ok).toBe(true);
+    const u = new URL((await beginSquareConnect(op()) as { url: string }).url);
+    expect([u.searchParams.get("client_id"), u.searchParams.get("session")]).toEqual([live[0], "false"]);
   });
 
   it("spends the state once, and refuses another Admin's, an old one, and a refusal at Square, storing nothing", async () => {
@@ -744,7 +765,7 @@ describe("disconnect", () => {
     await db.update(storeOrder).set({ state: "expired", closedAt: new Date() }).where(eq(storeOrder.payPlugin, "square"));
     expect((await disconnectSquareAction()).ok).toBe(true);
     expect(await conn()).toMatchObject({ tokenMode: null, merchantId: null, accessTokenCiphertext: null, refreshTokenCiphertext: null });
-    expect(stub.calls.find((c) => c.path === "/oauth2/revoke")!.headers.authorization).toBe("Client sq0csp-stub-secret-0123456789");
+    expect(stub.calls.find((c) => c.path === "/oauth2/revoke")!.headers.authorization).toBe("Client sandbox-sq0csb-stub-secret-0123456789");
     expect(await audits("store.disconnected")).toHaveLength(1);
   });
 });
@@ -768,7 +789,7 @@ describe("the screens, and Square off", () => {
     expect(html).toContain("doesn&#x27;t take US dollars");
     // Nothing secret reaches the page.
     expect(html).not.toContain("EAAAstub");
-    expect(html).not.toContain("sq0csp");
+    expect(html).not.toContain("sq0csb");
   });
 
   it("while the store isn't in Square: its page, callback and webhook aren't there, it has no Health line, and Square is asked nothing", async () => {
@@ -806,6 +827,6 @@ async function seedOwnApp(): Promise<void> {
   const way = new FormData(); way.append("mode", "own_app"); way.append("environment", "sandbox");
   await saveSquareWayAction(way);
   const keys = new FormData();
-  keys.append("applicationId", "sandbox-sq0idp-stubapplication01"); keys.append("applicationSecret", "sandbox-sq0csp-stubsecret0123456789"); keys.append("webhookKey", "stub-signature-key");
+  keys.append("applicationId", "sandbox-sq0idb-stubapplication01"); keys.append("applicationSecret", "sandbox-sq0csb-stubsecret0123456789"); keys.append("webhookKey", "stub-signature-key");
   await saveSquareAppAction(keys);
 }
