@@ -193,7 +193,7 @@ describe("posting to groups", () => {
     expect(html).toContain("This message is for Drumline.");
     expect(await renderPage(StaffMessagePage, { params: { id } })).toContain("For Drumline · Posted by ");
     expect(html).not.toContain("Chosen groups");
-    expect(html).toContain("Goes to 2 addresses.");
+    expect(html).toContain("Goes to 2 addresses, and shows as new again.");
   });
 
   it("lists who each is for, and hands the form counts that match who is reached, with no address", async () => {

@@ -191,7 +191,7 @@ describe("who is emailed", () => {
   it("is asked of by club messages' mail alone, and by what draws the choice", () => {
     const asks = filesUnder("src").filter((f) => /\.tsx?$/.test(f) && /messageEmails\b|message_emails\b|getsMessageEmails/.test(readFileSync(f, "utf8"))).sort();
     // The audit log's words name its actions, and ask nothing.
-    expect(asks).toEqual(["src/app/(parent)/display/page.tsx", "src/lib/audit/actions.ts", "src/lib/db/schema.ts", "src/lib/messages/mail.ts", "src/lib/parents/message-emails.ts", "src/lib/push/offer.ts"]);
+    expect(asks).toEqual(["src/app/(parent)/display/page.tsx", "src/lib/audit/actions.ts", "src/lib/db/schema.ts", "src/lib/messages/mail.ts", "src/lib/parents/message-emails.ts"]);
   });
 });
 
