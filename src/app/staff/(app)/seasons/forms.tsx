@@ -61,7 +61,7 @@ export function TextAction({ field, label, pendingLabel, initial = "", maxLength
         {multiline ? <textarea rows={2} maxLength={maxLength} value={text} onChange={(e) => setText(e.target.value)} />
           : <input maxLength={maxLength} value={text} onChange={(e) => setText(e.target.value)} />}</label>
       <Outcome state={state} />
-      <button type="button" className="btn btn-outlined" disabled={pending} onClick={() => startTransition(() => run())}>{pending ? pendingLabel : label}</button>
+      <button type="button" className="btn btn-lg" disabled={pending} onClick={() => startTransition(() => run())}>{pending ? pendingLabel : label}</button>
     </form>
   );
 }

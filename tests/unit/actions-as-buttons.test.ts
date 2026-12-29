@@ -9,15 +9,15 @@ import ts from "typescript";
  * `<a>` or `<Link>` stands only where it is one of these, and this test reads every screen's markup to hold it:
  *  - words inside a sentence, with more of the sentence right before or after them;
  *  - a record's own name in a table's cell, a list of facts or a list row's title;
- *  - a part of a drawn control with its own look: navigation, a segmented choice, a store item's card, a setup's steps.
+ *  - a part of a drawn control with its own look: navigation, a segmented choice, a store item's card.
  * `.link-line`, a plain link made tall enough to press, is gone, and refused by name. What a component draws inside
  * itself is read in its own file.
  */
 const ROOTS = ["src/app", "src/plugins"];
 /** The controls a link may be drawn as, by class: each looks like the control it is. */
 const CONTROLS = /(?<![\w-])(?:btn|icon-btn|connected-option|store-item|skip-link|account|powered-by|list-link|matrix-link)(?![\w-])/;
-/** The menus, and a setup's numbered steps or a page's list of its parts, drawn as steps. */
-const HOLDERS = /(?<![\w-])(?:more-menu|setup-progress|mail-steps|ds-toc|rail-top)(?![\w-])/;
+/** The menus, and a page's list of its parts. */
+const HOLDERS = /(?<![\w-])(?:more-menu|ds-toc|rail-top)(?![\w-])/;
 const GALLERY = "src/app/staff/(app)/settings/design-system/gallery.tsx";
 /** The rest, each with why: "file: words", the words as the source writes them (their first 60 letters). */
 const EXEMPT = new Map<string, string>([
@@ -158,7 +158,6 @@ describe("actions are buttons", () => {
       `<DataTable columns={[{ key: "name", cell: (r) => <Link href={r.at}>{r.name}</Link> }]} />`,
       `<ListRow title={<Link href={at}>{f.name}</Link>} />`,
       `<nav><a href="/">Home</a></nav>`,
-      `<ol className="setup-progress"><li><a href="?step=one">{s.label}</a></li></ol>`,
       `<LinkButton href="/x">See the whole season</LinkButton>`,
     ]) expect(bareLinks(`export const x = ${jsx};`), jsx).toEqual([]);
   });

@@ -203,13 +203,13 @@ export function MoveStudents({ students, families, refusedHere, rosterTag, act }
     <Card title="Move a student" titleId="move-students-h">
       <p>The old family sees their invoices until QuickBooks has the move. Unfinished forms start again, places on coming shifts are given up, and an unpaid buy-out invoice is voided. If this is the family&apos;s last active student, its guardians may lose their sign-in.</p>
       {refusedHere !== null ? <Notice tone="info" live="none">{refusedHere}</Notice>
-        : families.length === 0 ? <Notice tone="info" live="none">No other family can take a student right now: there is none active, or each has a change waiting.</Notice> : students.map((s) => (
+        : families.length === 0 ? <Notice tone="info" live="none">No other family can take a student right now: there is none active, or each has a change waiting.</Notice> : <div className="row-actions">{students.map((s) => (
         s.blocked !== null ? <Notice key={s.id} tone="info" live="none">{s.name}: {s.blocked}</Notice> : (
           <Drawer key={s.id} param="move" value={s.id} label={`Move the student ${s.name}`}>
             <MoveForm families={families} note={<HealthNote />} act={act.bind(null, rosterTag, s.id)} />
           </Drawer>
         )
-      ))}
+      ))}</div>}
     </Card>
   );
 }
@@ -231,6 +231,7 @@ export function FamilyChanges({ shape, family, edit, cover, inactiveRecords, lin
   return (
     <Card title="Change in QuickBooks" titleId="family-changes-h">
       <NotOffered shape={shape} />
+      <div className="row-actions">
       <RecordChanges who="the family" c={f} rename={offered.has("rename_family")} deactivate={false} edit={edit} warning=""
         extra={offered.has("deactivate_family") && cover ? <FamilyInactive family={f} cover={cover} edit={edit} /> : null} />
       {f.active && offered.has("add_student") && (
@@ -253,6 +254,7 @@ export function FamilyChanges({ shape, family, edit, cover, inactiveRecords, lin
             warning="A removed guardian's customer, still active because of its balance. A change here is made in QuickBooks only. It can't be made inactive until the balance is settled." />
         : <RecordChanges key={p.qboId} who="the parent" c={p} rename={offered.has("rename_parent")} deactivate={offered.has("deactivate_parent")} edit={edit}
           warning="No guardian here is linked to this customer. Making it inactive changes nothing in the portal. It can't be made inactive until any balance is settled." />))}
+      </div>
     </Card>
   );
 }

@@ -71,7 +71,7 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
     return r.covers === "chosen" ? `A chosen list of ${r.coveredIds.length}` : `${groupsWords(groupsOn.get(r.id) ?? []) || "No group"}: ${n} ${noun}`;
   };
   const addStep = <Drawer param="add-step" label="Add a step" variant={season.steps.length === 0 ? "filled" : "outlined"}>
-    <TextAction field="Step name" label="Add step" pendingLabel="Adding…" maxLength={60} act={addStepAction.bind(null, season.id)} />
+    <TextAction field="Step name" label="Add this step" pendingLabel="Adding…" maxLength={60} act={addStepAction.bind(null, season.id)} />
   </Drawer>;
   return (
     <main className="wrap single">
@@ -81,7 +81,7 @@ export default async function SeasonPage({ params }: { params: Promise<{ id: str
           {canChange && !season.isCurrent && <OneButton label="Make this the current season" pendingLabel="Saving…" act={setCurrentSeasonAction.bind(null, season.id)} primary onPage />}
           {canChange && (
             <Drawer param="change" value="season" label="Change this season">
-              <TextAction field="Season name" label="Rename" pendingLabel="Renaming…" initial={season.name} maxLength={60} act={renameSeasonAction.bind(null, season.id)} />
+              <TextAction field="Season name" label="Rename this season" pendingLabel="Renaming…" initial={season.name} maxLength={60} act={renameSeasonAction.bind(null, season.id)} />
               <OneButton label="Stop showing this season to parents" pendingLabel="Saving…" act={clearCurrentSeasonAction} gone={!season.isCurrent} />
               {kept !== null ? <p>{kept}</p> : <DeleteSeason name={season.name} act={deleteSeasonAction.bind(null, season.id)} />}
             </Drawer>

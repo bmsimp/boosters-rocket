@@ -62,7 +62,7 @@ export default async function ParentSetupPage({ searchParams }: { searchParams: 
     <main className="wrap single">
       <BackButton plain href="/staff/settings/parents" label="Back to Parent sign-ins" />
       <h1 className="page-title">Set up parent sign-ins</h1>
-      <ol className="setup-progress">{STEPS.map((s) => <li key={s.step} aria-current={s.step === step ? "step" : undefined}><a href={`${SETUP}?step=${s.step}`}>{s.label}</a></li>)}</ol>
+      <ol className="setup-progress">{STEPS.map((s) => <li key={s.step} aria-current={s.step === step ? "step" : undefined}><LinkButton plain variant="text" size="sm" href={`${SETUP}?step=${s.step}`}>{s.label}</LinkButton></li>)}</ol>
 
       {step === "signins" && (
         <section className="box" aria-labelledby="psi-h"><h2 id="psi-h">Step 1: Parent sign-ins</h2>

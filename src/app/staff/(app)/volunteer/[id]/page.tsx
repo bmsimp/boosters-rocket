@@ -92,13 +92,13 @@ export default async function VolunteerEventPage({ params }: { params: Promise<{
                     <OneButton label="Check in" context={x.fillerName} pendingLabel="Checking in…" act={addCheckInAction.bind(null, x.id, rosterTag)} />
                   )}
                   <RowMenu label="Change this sign-up" context={x.fillerName} entries={[
+                    ...(canCredit ? [x.checkIn ? { key: "uncheck", label: "Remove this check-in", act: removeCreditAction.bind(null, x.checkIn.creditId, rosterTag),
+                      ask: { title: `Remove the check-in of ${x.fillerName}?`, confirmLabel: "Remove the check-in", busyLabel: "Removing…",
+                        consequence: "The credit it earned stops counting. Only staff see your reason.", reason: { label: "Why it's being removed (only staff see this)", maxLength: 500 } } }
+                      : { key: "uncheck", label: "Remove this check-in", off: true as const }] : []),
                     ...(canPrint ? [{ key: "off", label: "Take off this shift", danger: true, off: x.checkIn !== null, onPage: true, act: removeSignupAction.bind(null, x.id),
                       ask: { title: `Take ${x.fillerName} off this shift?`, busyLabel: "Removing…",
                         consequence: `The place ${s.nextGets ? "goes to the next person waiting" : "is freed"}${s.ended ? "" : ", and the guardian who signed up is emailed"}.` } }] : []),
-                    ...(canCredit ? [x.checkIn ? { key: "uncheck", label: "Remove this check-in", danger: true, act: removeCreditAction.bind(null, x.checkIn.creditId, rosterTag),
-                      ask: { title: `Remove the check-in of ${x.fillerName}?`, confirmLabel: "Remove the check-in", busyLabel: "Removing…",
-                        consequence: "The credit it earned stops counting. Only staff see your reason.", reason: { label: "Why it's being removed (only staff see this)", maxLength: 500 } } }
-                      : { key: "uncheck", label: "Remove this check-in", danger: true, off: true as const }] : []),
                   ]} />
                 </div>) }] : []),
             ]} />

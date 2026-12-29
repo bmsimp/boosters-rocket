@@ -450,11 +450,16 @@ a.connected-option:focus-visible { outline: var(--ring) solid var(--focus); outl
 /* A row's button keeps its words on one line where the table has room, and wraps them (balanced) where the rail and a
    long name leave it none, so the table never runs past its card. */
 .table .t-quiet .btn { white-space: nowrap; }
+.table .btn:not(.btn-lg, dialog *) { padding-block: var(--s1); } /* one that wraps keeps its words inside its shape */
 @media (max-width: 1599.98px) { .table .t-quiet .btn { white-space: normal; text-wrap: balance; max-width: 16rem; } }
+/* A row's menu button is the same words on every row, so it stays on one line and at one width. */
+@media (min-width: 840px) { .table .t-quiet .menu-button { white-space: nowrap; max-width: none; } }
+.table .when:has(> .btn) { margin-top: var(--s2); }
 .table dialog { font: var(--body-l); } /* a row's drawer reads as any drawer, not as a cell */
 .table a:not(.btn):not(.matrix-link):not(.menu-item):not(dialog a) { display: inline-flex; align-items: center; min-height: var(--target); margin: -12px 0; color: var(--primary); font-weight: 600; } /* a 48px tap target, sized from the line, without a taller row */
 /* A record with several lines of its own (a person's families, each with their sign-in): one record, so no rule inside it. */
 .table tbody tr.t-line-on > * { border-top: 0; }
+@media (min-width: 840px) { .table tbody tr.t-line-on > td:first-child { padding-left: var(--s3); } } /* its first cell isn't the row's first: the cells before it span its lines */
 .table tbody tr.t-several > td:not([rowspan]) { height: 40px; }
 .table tbody tr.t-several > [rowspan] { vertical-align: top; padding-top: var(--s3); }
 @media (hover: hover) { .table tbody tr:not(.t-group, .t-several):hover > * { background: color-mix(in srgb, var(--on-surface) var(--sl-hover), var(--card)); } }
@@ -915,6 +920,7 @@ footer.wrap .powered-by { color: var(--badge-ink); } /* not the footer's club-co
 p.errors, .sign-out .errors { padding-left: 0; }
 .inline-alert { margin-top: var(--s2); }
 .row-actions { display: flex; flex-wrap: wrap; gap: var(--gap-buttons); grid-column: 1 / -1; }
+.row-actions > .notice { flex: 1 0 100%; } /* why a button isn't there takes a line of its own */
 .one-button { display: grid; gap: var(--s2); justify-items: start; }
 
 /* --- Status icon: the row's leading mark. In a list row, a 40px circle in its status's container with the tone's icon
@@ -937,7 +943,7 @@ p.errors, .sign-out .errors { padding-left: 0; }
 .season-title { font: var(--body-m); color: var(--on-surface-variant); overflow-wrap: anywhere; }
 .season-title b { color: var(--on-surface); font-weight: 600; }
 .sets { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count, 5), minmax(0, 1fr)); gap: 4px; margin-top: var(--s1); }
-.season-head + .sets { margin-top: 0; }
+.season-head + .sets { margin-top: var(--s2); }
 .sets li { position: relative; padding-top: 14px; min-width: 0; container-type: inline-size; }
 /* the track is an element of its own, not a ::before: axe can't measure the contrast of text inside a box with a
    painted pseudo-element, and the students' dots would go unchecked */
@@ -1063,6 +1069,12 @@ p.errors, .sign-out .errors { padding-left: 0; }
 .money .card-head .amt { font: 700 2.25rem/2.75rem var(--font); letter-spacing: -0.02em; }
 .money .asof { font-size: var(--text-sm); color: var(--on-surface-variant); margin-top: var(--s1); }
 .invoice-row .pay { min-width: 4.5rem; }
+/* The smallest phone with larger text: an invoice's amount and Pay go under its words, so the page never scrolls sideways. */
+@media (max-width: 359.98px) {
+  :root:is([data-text="large"], [data-text="larger"]) .invoice-row { flex-wrap: wrap; }
+  :root:is([data-text="large"], [data-text="larger"]) .invoice-row > .list-main { flex: 1 1 0; }
+  :root:is([data-text="large"], [data-text="larger"]) .invoice-row > .list-trail { flex: 1 0 100%; flex-direction: row; justify-content: flex-start; gap: var(--s3); padding-left: calc(40px + var(--s4)); }
+}
 /* The Family page's students: a row each, by name. */
 .students { list-style: none; padding: 0; margin: var(--gap-things) calc(-1 * var(--box-pad, 0px)) calc(-1 * var(--box-pad, 0px)); border-top: 1px solid var(--outline-variant); }
 .students > li { display: flex; align-items: center; min-height: 48px; padding: var(--s2) var(--box-pad, 0px); }
@@ -1389,9 +1401,10 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 .product-mark .pm-tile { fill: var(--br-disc); } .product-mark .pm-smoke { fill: var(--br-smoke); }
 .product-mark .pm-glow { fill: var(--br-glow); } .product-mark .pm-ember { fill: var(--br-ember); } .product-mark .pm-flame { fill: var(--br-flame); }
 .product-mark .pm-rocket { fill: var(--br-smoke); stroke: var(--br-smoke); stroke-width: 0.8; stroke-linejoin: round; }
-.setup-progress { display: flex; gap: var(--s1) var(--s4); flex-wrap: wrap; margin-top: var(--s3); list-style: none; padding: 0; font-size: var(--text-sm); color: var(--on-surface-variant); }
+.setup-progress { display: flex; align-items: center; gap: var(--s1) var(--s4); flex-wrap: wrap; margin-top: var(--s3); list-style: none; padding: 0; font-size: var(--text-sm); color: var(--on-surface-variant); }
 .setup-progress [aria-current="step"] { color: var(--on-surface); font-weight: 600; text-decoration: underline; text-decoration-color: var(--primary); text-decoration-thickness: 2px; text-underline-offset: 0.35em; }
-.setup-progress a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--primary); }
+.setup-progress [aria-current="step"] > .btn { --btn-fg: var(--on-surface); text-decoration: inherit; }
+.setup-progress li:first-child > .btn { margin-inline-start: calc(-1 * var(--s3) - 4px); }
 .cert-panel code { word-break: break-all; }
 .cert-done { margin-top: var(--s2); }
 /* The audit log: a row's details on a short line under its words, and a long code or record id breaks where it must. */
@@ -1538,8 +1551,7 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
   .links-table tbody tr.t-more { margin-top: -2px; padding-top: 0; }
   .links-table td { display: block; }
   .links-table .t-label { display: none; }
-  .links-table .links-acts-cell { justify-content: flex-start; }
-  .links-table .links-toggle:not(.links-toggle-main) { margin-left: -12px; }
+  .links-table .links-acts-cell { display: flex; flex-flow: column nowrap; align-items: stretch; gap: 0; } /* as every row's stacked buttons are */
   .links-cmp { grid-template-columns: 1fr; gap: var(--s2); }
   .links-cmp dl { grid-template-columns: 5.5rem minmax(0, 1fr); }
 }
@@ -1642,8 +1654,10 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
    from 1600px, in reading order, one column a card; below, they stack. */
 /* With no table on the page they stop at 1280px while they stack, and use the width once they are columns. */
 @media (min-width: 1200px) and (max-width: 1599.98px) { .staff-pane main.wrap.single:has(.settings-columns):not(:has(.table:not(dialog *))) > :not(p, dialog) { max-width: 1280px; } }
+.settings-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-parts); align-items: start; }
 @media (min-width: 1600px) {
-  .settings-columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--gap-parts); align-items: start; max-width: 1920px; }
+  .settings-columns { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .staff-pane main.wrap.single:has(.settings-columns) > :not(p, dialog) { max-width: 1920px; } /* the cards under the columns end where they do */
 }
 .integration-kind + .integration-kind { padding-top: var(--s5); border-top: 1px solid var(--outline-variant); }
 .integration-kind h2 { font-size: var(--text-lg); line-height: 1.35; }
@@ -1706,7 +1720,7 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 /* The mail steps: each step's name, a link to it, and whether it is done, in words. */
 .mail-steps { display: grid; gap: var(--s1); margin-top: var(--s4); padding-left: 1.4em; max-width: 840px; }
 .mail-steps li { padding-left: var(--s1); }
-.mail-steps a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--primary); font-weight: 500; margin-right: var(--s3); }
+.mail-steps .btn { margin-inline-end: var(--s1); }
 .mail-steps .state { display: inline-flex; }
 /* A club color picked on the setup's club step or the Club page, shown where it will be used: the logo tile in the exact
    color, and a filled button and the current tab's pill from the scheme it makes (its own --seed and roles). */
@@ -1754,6 +1768,7 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
    own HTML in a frame that runs nothing, on a light canvas as a mail program draws it, whatever the portal's mode. */
 .email-edit { display: grid; gap: var(--gap-parts); }
 .email-edit > * { min-width: 0; }
+.email-edit > .stack { gap: var(--gap-parts); }
 .email-edit > .stack > .box { margin: 0; }
 @media (min-width: 1200px) { .email-edit { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: start; } }
 .email-preview { margin-top: var(--s3); border: 1px solid var(--outline-variant); border-radius: var(--shape-m); overflow: hidden; }

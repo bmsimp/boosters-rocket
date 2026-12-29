@@ -86,7 +86,7 @@ export default async function QuickBooksSetupPage({ searchParams }: { searchPara
     <main className="wrap single">
       <BackButton plain href="/staff/settings/quickbooks" label="Back to QuickBooks settings" />
       <h1 className="page-title">Set up QuickBooks</h1>
-      <ol className="setup-progress">{STEPS.map((s) => <li key={s.step} aria-current={s.step === step ? "step" : undefined}>{order.indexOf(s.step) <= order.indexOf(reachable) ? <a href={`${SETUP}?step=${s.step}`}>{s.label}</a> : s.label}</li>)}</ol>
+      <ol className="setup-progress">{STEPS.map((s) => <li key={s.step} aria-current={s.step === step ? "step" : undefined}>{order.indexOf(s.step) <= order.indexOf(reachable) ? <LinkButton plain variant="text" size="sm" href={`${SETUP}?step=${s.step}`}>{s.label}</LinkButton> : s.label}</li>)}</ol>
       {error && <Notice tone="problem">{error}</Notice>}
 
       {step === "app" && (

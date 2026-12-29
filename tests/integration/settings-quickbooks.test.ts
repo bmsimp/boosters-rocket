@@ -428,8 +428,8 @@ describe("QuickBooks settings", () => {
     expect(own).toContain(move);
     expect(own).toContain("the club needs no Intuit app of its own");
     expect(own).toContain(link);
-    // Step 1 is a plain link in setup's step list from any step, so a keyboard reaches it.
-    expect((await setupHtml("shape")).match(/<ol class="setup-progress">(.*?)<\/ol>/)![1]).toContain('<a href="/staff/settings/quickbooks/setup?step=app">1. How to connect</a>');
+    // Step 1 is a button in setup's step list from any step, so a keyboard reaches it.
+    expect((await setupHtml("shape")).match(/<ol class="setup-progress">(.*?)<\/ol>/)![1]).toContain('href="/staff/settings/quickbooks/setup?step=app">1. How to connect</a>');
     // Connected through Boosters Rocket: nothing to move to.
     await db.update(qboConnection).set({ connectMode: "relay", tokenMode: "relay", relayEnvironment: "sandbox" });
     const relay = renderToStaticMarkup(await QuickBooksSettingsPage());
