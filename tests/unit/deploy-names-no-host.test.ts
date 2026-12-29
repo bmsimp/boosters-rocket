@@ -39,6 +39,7 @@ const SITES: Record<string, string> = {
   "developer.intuit.com": "registering the Intuit app (intuit.md)",
   "developer.api.intuit.com": "Intuit's OAuth discovery document the portal reads, named in the assessment's true answers (intuit.md, part 3)",
   "docs.documenso.com": "Documenso's own documentation",
+  "developer.squareup.com": "refunding a test payment in the sandbox with API Explorer, and the pages that say how the sandbox differs (before-the-first-family.md, part 9)",
   "caddyserver.com": "the proxy's own documentation (deploy/Caddyfile)",
   "smtp.office365.com": "Microsoft 365's SMTP server, for Documenso's account mail (mail.md)",
   "connect.boostersrocket.app": "Boosters Rocket Connect, the relay QBO_RELAY_URL names when it is left unset (deploy/.env.example)",
