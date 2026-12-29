@@ -27,6 +27,7 @@ import { formsForMovedStudent } from "@/lib/forms/moved";
 import { clearRosterOfOtherCompany } from "@/plugins/quickbooks/books/source";
 import { runEvidenceJob } from "@/lib/signed-forms/evidence-job";
 import { runScheduledReminders } from "@/lib/signed-forms/reminders";
+import { rowNamed } from "../helpers/table";
 import { resetDb, seedStaff, seedWorkingMail } from "../helpers/db";
 import { startDocumensoStub, type DocumensoStub } from "../helpers/documenso-stub";
 import { connectForms, formSetting, requestByCustomer, requestNow, seedConsent, seedFormRequirement, signedInStub } from "../helpers/forms";
@@ -167,7 +168,7 @@ describe("a form with no template in the matrix", () => {
     asStaff(writer);
     const html = await renderPage(SignedFormsPage, { searchParams: {} });
     const text = textOf(html);
-    expect(text).toContain("Medical release QC31 Not written yet");
+    expect(rowNamed(html, "Medical release QC31")).toContain("Not written yet");
     expect(text).toContain("Cobblestone Family");
     expect(html).toContain('<option value="not_ready">Not ready yet</option>');
     // Not "Not opened yet": nothing can be opened. Family A still has forms a reminder can help with; the Cobblestones don't.

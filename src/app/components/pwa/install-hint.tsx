@@ -51,7 +51,6 @@ export function InstallHint({ permanent = false }: { permanent?: boolean }) {
   return (
     <section className="box install-hint" aria-labelledby="install-h">
       <h2 id="install-h">Add the portal to your home screen</h2>
-      <p>It opens with one tap, like any other app. There&apos;s nothing to download from a store.</p>
       {view === "install" && (
         <div className="row-actions install-actions">
           <button type="button" className="btn btn-outlined" onClick={() => { void openInstallPrompt(); }}>Install</button>

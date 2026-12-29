@@ -61,7 +61,7 @@ export function ShiftCard({ mode, about, choices, act }: { mode: keyof typeof MO
         <form onSubmit={(e) => { e.preventDefault(); if (!pending) startTransition(() => run()); }}>
           {/* When the shift counts toward nothing for anyone, that is said once, under the question, not on every tile. */}
           <ChoiceGroup name="who" legend={m.legend} value={who} onChange={setWho} cols={1}
-            hint={[mode === "signup" ? "Students don't sign in. You sign them up here." : null, countsNothing ? COUNTS_NOTHING : null].filter(Boolean).join(" ") || undefined}
+            hint={countsNothing ? COUNTS_NOTHING : undefined}
             options={choices.map((c) => ({
               value: c.value, label: `${c.label}${m.off(c) ? ` (${m.off(c)})` : ""}`, disabled: m.off(c) !== null,
               hint: countsNothing ? undefined : c.countsToward.length === 0 ? COUNTS_NOTHING

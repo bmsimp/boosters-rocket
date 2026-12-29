@@ -18,7 +18,7 @@ import { passOffer } from "./journey-helpers";
 const sql = postgres(process.env.DATABASE_URL!);
 let sink: MailSink;
 const PASSWORD_REJECTED = "That email and password didn't work. Check them and try again. If you haven't set up a password yet, or you've forgotten it, you can set up or reset it.";
-const CODE_SENT = "To finish signing in on this device, enter the 6-digit code we've emailed you.";
+const CODE_SENT = "Enter the 6-digit code we've emailed you.";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(async () => {

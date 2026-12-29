@@ -132,18 +132,14 @@ export async function linkGuardian(raw: { guardianId: unknown; customerId: unkno
 }
 
 /**
- * What staff read after Link this guardian, each sentence true by the code: the link; that nothing was sent and their
- * access is as it was (no guardian row or sign-in is touched); what is sent to that Parent customer from now on, by the
- * portal's own rules (a rename of the person and a removal through queueForGuardian(), a parent's change of their
- * phone, mailing address or sign-in email through queueContactChange() and queueEmailChange(), each while the customer
- * is the row's own: ownParentCustomer()); and that the details the portal holds now aren't sent by this (the lead's
- * decision 6).
+ * What staff read after Link this guardian, each sentence true by the code: the link; that nothing was sent by it; and
+ * what is sent to that Parent customer from now on, by the portal's own rules (a rename of the person and a removal
+ * through queueForGuardian(), a parent's change of their phone, mailing address or sign-in email through
+ * queueContactChange() and queueEmailChange(), each while the customer is the row's own: ownParentCustomer()). The
+ * details the portal holds now aren't sent (the lead's decision 6), and no guardian row or sign-in is touched.
  */
 export function guardianLinkedWords(s: { who: string; customer: string }): string {
-  return [`${s.who} is linked to “${s.customer}” in the books, as their own Parent customer.`,
-    "Nothing was sent to the books, and their access in the portal is as it was.",
-    `From now on, a rename of ${s.who}, their removal from this family, and a change of their phone, mailing address or sign-in email go to that Parent customer, by the portal's own rules, while it is theirs alone under this family.`,
-    "The details the portal holds for them now aren't sent by this."].join(" ");
+  return `${s.who} is linked to “${s.customer}” in the books. Nothing was sent now. From here on, changes to their name or contact details, or removing them from this family, will be.`;
 }
 
 /**
@@ -201,24 +197,20 @@ export async function unlinkGuardian(raw: { guardianId: unknown; linkId: unknown
 }
 
 /**
- * What staff read after Unlink this guardian, each sentence true by the code: the link ended; that nothing was sent, their
- * access is as it was and the customer stays in the books; a parent's changes of their details on their way (a waiting
- * one given up unsent at its next try, contactStopFrom()'s `not_own`; a stuck or kept one left on Reconciliation, which
- * runWriteQueue() never tries by itself); that no Parent customer is made for them by this or by itself later (nothing
- * is queued here, and at a later reinstate queueForGuardian()'s grant holds a second one back while this one stays under
- * the family with no guardian linked to it: `linked_before`, slice M3b2); and whether the row can be linked again here:
- * only where its family may have a guardian linked now (`relink`: guardianBooksOf(), a family link that stands in
- * layered books with a parent type), and otherwise when that is so.
+ * What staff read after Unlink this guardian, each sentence true by the code: the link ended, their sign-in is as it
+ * was, and their changes go to no Parent customer now (none is made for them by this, or later by itself: nothing is
+ * queued here, and at a later reinstate queueForGuardian()'s grant holds a second one back while this one stays under
+ * the family with no guardian linked to it: `linked_before`, slice M3b2). Then, only when there are any, a parent's
+ * changes of their details on their way (given up unsent at their next try, contactStopFrom()'s `not_own`), and the
+ * stuck or kept ones left on Reconciliation, which runWriteQueue() never tries by itself; and, only where the row can't
+ * be linked again here now (`relink` false: guardianBooksOf(), a family link that stands in layered books with a parent
+ * type), what that needs first.
  */
 export function guardianUnlinkedWords(s: { who: string; customer: string | null; details: { waiting: number; held: number }; relink: boolean }): string {
-  const parts = [s.customer === null ? `${s.who} is no longer linked to their customer in the books, which the books' copy doesn't hold now.` : `${s.who} is no longer linked to “${s.customer}” in the books.`];
-  parts.push(s.customer === null ? "Nothing was sent to the books, and their access in the portal is as it was." : "Nothing was sent to the books, the customer stays there as it is, and their access in the portal is as it was.");
-  if (s.details.waiting > 0) parts.push(s.details.waiting === 1 ? "A change of their details on its way to the books is given up unsent at its next try, as that customer is no longer theirs."
-    : `${s.details.waiting} changes of their details on their way to the books are given up unsent at their next try, as that customer is no longer theirs.`);
-  if (s.details.held > 0) parts.push(s.details.held === 1 ? "A change of their details that is stuck or kept stays on the Reconciliation page, where it can be given up."
-    : `${s.details.held} changes of their details that are stuck or kept stay on the Reconciliation page, where they can be given up.`);
-  parts.push("Nothing is sent for them to a Parent customer now, and no Parent customer is made for them by this, or later by itself.");
-  parts.push(s.relink ? "They can be linked to a Parent customer again in the family's row on this page."
-    : "Linking them to a Parent customer again isn't offered on this page until their family is linked to a family customer that stands in the books and the membership shape has a parent type.");
+  const parts = [`${s.who} is no longer linked to ${s.customer === null ? "a customer" : `“${s.customer}”`} in the books. Their sign-in hasn't changed, and their changes no longer go to the books.`];
+  const { waiting, held } = s.details;
+  if (waiting > 0) parts.push(`${waiting === 1 ? "1 change" : `${waiting} changes`} on ${waiting === 1 ? "its" : "their"} way to the books won't be sent.`);
+  if (held > 0) parts.push(held === 1 ? "1 stuck change is still on Reconciliation, where you can give it up." : `${held} stuck changes are still on Reconciliation, where you can give them up.`);
+  if (!s.relink) parts.push("To link them again, their family must be linked first, in books that have parent customers.");
   return parts.join(" ");
 }

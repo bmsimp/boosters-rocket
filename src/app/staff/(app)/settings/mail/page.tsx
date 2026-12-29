@@ -26,7 +26,7 @@ export default async function MailSettingsPage() {
     <main className="wrap single">
       <IntegrationHead of={c?.method === "smtp" ? "mail-smtp" : "mail-graph"} title="Outgoing mail"
         status={!c ? status : rows.find((r) => r.key === (c.method === "smtp" ? "mail-smtp" : "mail-graph"))!.status}
-        lede={<>How the portal sends sign-in codes, password links and welcome emails. Only Admins can change this, because whoever controls outgoing mail can read parents&apos; sign-in codes and the links that set their passwords.</>} />
+        lede={<>Only Admins can change this, because whoever controls outgoing mail can read parents&apos; sign-in codes and password links.</>} />
       <IntegrationHealth here="/staff/settings/mail" line={lines.find((l) => l.key === "mail")} />
 
       <div className="settings-columns">

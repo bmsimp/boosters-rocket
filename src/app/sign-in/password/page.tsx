@@ -6,6 +6,7 @@ import { PASSWORD_COPY } from "@/lib/parents/password-copy";
 import { ClubBar } from "@/app/components/club-bar";
 import { PasswordRequestForm } from "../password-request-form";
 import { PoweredBy } from "@/app/components/powered-by";
+import { BackButton } from "@/app/components/ui";
 
 export const metadata = { title: "Set up or reset my password" };
 export const dynamic = "force-dynamic";
@@ -25,9 +26,9 @@ export default async function PasswordRequestPage() {
     <>
       <ClubBar name={club.name} shortName={club.shortName} logo={club.logo} nav={[]} />
       <main className="wrap signin">
+        <BackButton plain href="/sign-in" label="Back to sign in" />
         <h1 className="page-title">{PASSWORD_COPY.askTitle}</h1>
         {ready ? <PasswordRequestForm strict={settings.level === "strict"} /> : <p role="status">{SIGNIN_UNAVAILABLE}</p>}
-        <p><a className="link-line" href="/sign-in">Back to sign in</a></p>
       </main>
       <footer className="signin-foot"><PoweredBy variant="color" /></footer>
     </>

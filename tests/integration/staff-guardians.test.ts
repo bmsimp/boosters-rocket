@@ -23,6 +23,7 @@ vi.mock("next/navigation", () => ({
   // A Drawer (src/app/components/ui/sheet.tsx) reads the page's address: drawn closed here.
   usePathname: () => "/staff/roster",
   useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ refresh: () => undefined, push: () => undefined }),
 }));
 
 import type { ReactNode } from "react";
@@ -45,6 +46,7 @@ import { addGuardianAction, reinstateGuardianAction, removeGuardianAction, renam
 import PersonPage from "@/app/staff/(app)/parents/[id]/page";
 import RosterEntryPage from "@/app/staff/(app)/roster/[id]/page";
 import { NO_CHANGES, recordOfCustomer, whatAFreshRunWouldChange } from "../helpers/app-records";
+import { menuOf } from "../helpers/menu";
 import { resetDb, seedGuardian, seedParent, seedParentSession, seedStaff, seedWorkingMail, untilALockIsAwaited } from "../helpers/db";
 import { seedEmailChange } from "../helpers/email-change";
 import { holdTheRosterLock } from "../helpers/reconcile";
@@ -616,16 +618,23 @@ describe("staff manage a family's guardians", () => {
       const sam = await seedParent({ name: "Sam Shared", email: "sam@example.com" });
       await seedGuardian({ parentId: sam.id, familyQboId: "10", status: "disabled", disabledReason: "removed", statusBeforeDisable: "invited" });
       await seedCache(ALL);
-      const controls = ["Remove Ana Rivera from this family", "Reinstate Sam Shared", "Add a guardian", "Email address they sign in with"];
+      const controls = ["Add a guardian", "Email address they sign in with"];
+      // Each row's one menu: both entries on every row, the one that isn't for it gray.
+      const menus = (html: string) => {
+        expect(menuOf(html, "Ana Rivera")).toEqual(["Reinstate (not now)", "Remove from this family"]);
+        expect(menuOf(html, "Sam Shared")).toEqual(["Reinstate", "Remove from this family (not now)"]);
+      };
       const link = `href="/staff/parents/${ana.id}"`;
       const box = signinsBox(await familyPage("10"));
       for (const shown of [...controls, link, "Can&#x27;t sign in: removed by staff"]) expect(box).toContain(shown);
+      menus(box);
       const inactive = signinsBox(await familyPage("30"));
       expect(inactive).toContain("This family is inactive in the portal, so nobody can be added to it.");
       expect(inactive).not.toContain("Add guardian<");
       as(rosterWriter);
       const writer = signinsBox(await familyPage("10"));
       for (const shown of controls) expect(writer).toContain(shown);
+      menus(writer);
       expect(writer).not.toContain("/staff/parents/");
       as(parentsOnly);
       const parents = signinsBox(await familyPage("10"));
@@ -644,8 +653,8 @@ describe("staff manage a family's guardians", () => {
       const [, inChen] = await rowsOf(ana.id);
       await removeGuardian(inChen!.id, "Not hers.", staffOp);
       const html = await personPage(ana.id);
-      expect(familiesBox(html)).toContain("Remove them from Rivera Family");
-      expect(familiesBox(html)).toContain("Reinstate Chen Family");
+      expect(menuOf(familiesBox(html), "Rivera Family")).toEqual(["Reinstate (not now)", "Remove from this family"]);
+      expect(menuOf(familiesBox(html), "Chen Family")).toEqual(["Reinstate", "Remove from this family (not now)"]);
       expect(html).toContain('id="pn-h">Name</h2>');
       expect(html).toContain('value="Ana Rivera"');
       as(parentsOnly);

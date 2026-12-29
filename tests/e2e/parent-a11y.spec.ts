@@ -266,7 +266,7 @@ async function prepareApp(page: Page, state: AppState) {
   if (state === "asked") await setZeldaProof(sql, false);
   else await proveZeldaSinceHerApp(sql);
   await page.reload();
-  await expect(box.getByText("Your authenticator app is set up.")).toBeVisible();
+  await expect(box.getByText("Backup codes left", { exact: true })).toBeVisible();
   if (state === "on") return;
   await box.getByLabel("Your password").fill(E2E_SIGNIN.password);
   await box.getByRole("button", { name: "Continue" }).click();

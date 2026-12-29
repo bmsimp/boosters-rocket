@@ -92,7 +92,7 @@ describe("a parent says a student can't make it", () => {
     const quiet = await seedClubEvent({ title: "Concert", createdBy: dana.id });
     const off = await seedClubEvent({ title: "Game", createdBy: dana.id, asks: true, cancelled: { by: dana.id } });
     const page = await parentPage(asks);
-    for (const words of ["Who can&#x27;t make it", `${AURELIO} can&#x27;t make it`, `${AZALEA} can&#x27;t make it`, "Press a button and staff will see it on the event."]) expect(page).toContain(words);
+    for (const words of ["Who can&#x27;t make it", `${AURELIO} can&#x27;t make it`, `${AZALEA} can&#x27;t make it`]) expect(page).toContain(words);
     expect(page).not.toContain(BARNABY);
     expect(await parentPage(quiet)).not.toContain("make it");
     expect(await parentPage(off)).not.toContain("make it");
@@ -169,7 +169,7 @@ describe("a parent says a student can't make it", () => {
 describe("the person who is told", () => {
   it("is named before and after the press, emailed each time without the reason, and in order", async () => {
     const id = await seedClubEvent({ title: "Rehearsal", createdBy: dana.id, on: daysAfter(today, 3), asks: dana.id });
-    expect(await parentPage(id)).toContain("Press a button and we&#x27;ll email Dana Director.");
+    expect(await parentPage(id)).toContain("We&#x27;ll email Dana Director.");
     await say(id); await saveAbsenceReasonAction(id, aurelio, REASON);
     expect(await parentPage(id)).toContain("We&#x27;re emailing Dana Director.");
     await undoAbsenceAction(id, aurelio);
@@ -193,7 +193,7 @@ describe("the person who is told", () => {
     const page = await parentPage(id);
     expect(page).toContain(`The club knows ${AURELIO} can&#x27;t make it.`);
     expect(page).not.toContain("Dana Director");
-    expect(page).toContain("staff will see it on the event");
+    expect(page).not.toMatch(/We&#x27;(?:ll|re) email/);
     const admin = await seedStaff({ email: "ada.admin@club.example", name: "Ada Admin", admin: true });
     expect(await staffPage(id, admin)).toContain("No one is being emailed. Choose someone.");
   });
@@ -201,7 +201,9 @@ describe("the person who is told", () => {
   it("is named by no page while the portal's mail doesn't work, and staff are told so", async () => {
     await db.delete(setting).where(eq(setting.key, "mail.status"));
     const id = await seedClubEvent({ title: "Rehearsal", createdBy: dana.id, asks: dana.id });
-    expect(await parentPage(id)).toContain("Press a button and staff will see it on the event.");
+    const before = await parentPage(id);
+    expect(before).toContain("Who can&#x27;t make it");
+    expect(before).not.toMatch(/Dana Director|We&#x27;ll email/);
     await say(id);
     expect(await parentPage(id)).not.toContain("Dana Director");
     expect(await staffPage(id)).toContain("No one is being emailed, because the portal&#x27;s email isn&#x27;t working.");

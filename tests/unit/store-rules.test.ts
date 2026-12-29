@@ -43,15 +43,15 @@ describe("the store's rules", () => {
   });
   it("words the checkout by where the family pays", () => {
     const square = { name: "Square" } as Plugin;
-    expect(payWords({ kind: "provider", plugin: square }, 5800)).toEqual({ button: "Pay $58.00 on Square", line: "You'll pay on Square's secure page, then come back here." });
+    expect(payWords({ kind: "provider", plugin: square }, 5800)).toEqual({ button: "Pay $58.00 on Square", line: "" });
     // The page may add sales tax: no amount the family may not end up paying.
-    expect(payWords({ kind: "provider", plugin: square }, 5800, true)).toEqual({ button: "Pay on Square", line: "You'll pay on Square's secure page, which adds any sales tax before you pay. Then you'll come back here." });
+    expect(payWords({ kind: "provider", plugin: square }, 5800, true)).toEqual({ button: "Pay on Square", line: "Square adds any sales tax before you pay." });
     // Two flags side by side: free alone, and free with taxed, both say there is nothing to pay.
     const nothing = { button: "Place your order", line: "There's nothing to pay." };
     expect(payWords({ kind: "provider", plugin: square }, 0, false, true)).toEqual(nothing);
     expect(payWords({ kind: "provider", plugin: square }, 0, true, true)).toEqual(nothing);
-    expect(payWords({ kind: "accounting", plugin: square }, 5800).button).toBe("Pay $58.00 online");
-    expect(payWords({ kind: "table" }, 5800).button).toBe("Order now, pay at the booster table");
+    expect(payWords({ kind: "accounting", plugin: square }, 5800)).toEqual({ button: "Pay $58.00 online", line: "We'll make an invoice from the club for you to pay." });
+    expect(payWords({ kind: "table" }, 5800)).toEqual({ button: "Order now, pay at the booster table", line: "" });
   });
 });
 

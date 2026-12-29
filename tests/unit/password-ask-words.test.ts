@@ -18,7 +18,7 @@ describe("the request form's words", () => {
     expect(w).toEqual({ lede: PASSWORD_COPY.askLedeStrict, note: PASSWORD_COPY.askStrict, answer: PASSWORD_COPY.askAnswerStrict });
     expect(w.lede).toBe("Enter the email you sign in with. If you have a passkey or an authenticator app, we'll email you a link to choose a new password.");
     expect(w.note).toBe("No passkey or authenticator app yet, or lost yours? Please ask the club, and they'll help you sign in.");
-    expect(w.answer).toBe("If that address can reset its password here, we've emailed it a link. It can take a minute, and the link works once. Check your spam folder too. If no email comes, please ask the club.");
+    expect(w.answer).toBe("If that address can reset its password here, we've emailed it a link. Check your spam folder too. If no email comes, please ask the club.");
     // Nothing promises a link to set up a password: none is mailed on request at Strict.
     for (const words of [w.lede, w.note!, w.answer!]) expect(words).not.toMatch(/link to set up|set up your password/i);
     // And nothing promises an email unconditionally: whichLinkToMail() mails no one with neither, whatever is typed, so

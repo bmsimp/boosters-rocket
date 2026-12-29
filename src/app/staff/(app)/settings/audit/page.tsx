@@ -7,7 +7,7 @@ import { writeAudit } from "@/lib/audit/log";
 import { auditActions, auditPage, filtersQuery, hasFilters, parseAuditFilters, parseCursor, recordText } from "@/lib/audit/query";
 import { DataTable } from "@/app/components/data-table";
 import { Notice } from "@/app/components/notice";
-import { Drawer } from "@/app/components/ui";
+import { Drawer, LinkButton } from "@/app/components/ui";
 import { AuditFilterForm } from "./filter-form";
 
 import { SettingsHeader } from "../back-to-settings";
@@ -32,12 +32,12 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   const filtered = hasFilters(filters);
   return (
     <main className="wrap single">
-      <SettingsHeader effective={ctx.effective} title="Audit log" lede={<>Every change, sign-in and staff look at a family&apos;s record, newest first. Only Admins can read it, as some rows hold staff notes about parents. Nothing here can be changed.</>} />
+      <SettingsHeader effective={ctx.effective} title="Audit log" lede={<>Only Admins can read it, as some rows hold staff notes about parents.</>} />
 
       <section className="box" aria-labelledby="audit-find-h"><h2 id="audit-find-h">Find</h2>
         <AuditFilterForm actions={actions.map((code) => ({ code, name: actionName(code) }))}
           values={{ action: filters.action ?? "", who: filters.who ?? "", record: recordText(filters.record), from: filters.from?.toISOString() ?? null, to: filters.to?.toISOString() ?? null }} />
-        {filtered && <p className="box-foot"><Link href="/staff/settings/audit">Show everything</Link></p>}
+        {filtered && <p className="box-foot"><LinkButton variant="outlined" href="/staff/settings/audit">Show everything</LinkButton></p>}
       </section>
 
       <section className="box" aria-labelledby="audit-h"><h2 id="audit-h">{filtered ? `${rowsWord(page.total)} found` : rowsWord(page.total)}</h2>

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
 import { groupsWords } from "@/lib/groups/words";
@@ -10,7 +9,7 @@ import { pinnedMessage, seesOneFamily, staffMessage } from "@/lib/messages/staff
 import { recordFamilyRead } from "../family-read";
 import { mailResults, mailWords } from "@/lib/messages/mail";
 import { can } from "@/lib/permissions/effective";
-import { Card, DataTable, LinkButton, LocalTime, Notice, PageHeader } from "@/app/components/ui";
+import { Card, DataTable, LinkButton, List, ListRow, LocalTime, Notice, PageHeader } from "@/app/components/ui";
 import { VersionView } from "../message-view";
 import { PinMessage } from "../pin-message";
 import { DeleteMessage } from "../delete-message";
@@ -61,7 +60,8 @@ export default async function StaffMessagePage({ params, searchParams }: { param
           </>
         ) : undefined} />}>
       {shown ? (
-        <Card title={`Version ${shown.n}`} titleId="version-h" description={<>Saved <LocalTime iso={shown.savedAt.toISOString()} dateOnly />, before it was edited. <a className="link-line" href={`/staff/messages/${m.id}`}>Read the current version</a></>}>
+        <Card title={`Version ${shown.n}`} titleId="version-h" description={<>Saved <LocalTime iso={shown.savedAt.toISOString()} dateOnly />, before it was edited.</>}
+          actions={<LinkButton plain variant="outlined" href={`/staff/messages/${m.id}`}>Read the current version</LinkButton>}>
           <h3 className="message-title">{shown.title}</h3>
           <VersionView version={shown} filesLabel={`Files of version ${shown.n}`} />
         </Card>
@@ -73,22 +73,20 @@ export default async function StaffMessagePage({ params, searchParams }: { param
       )}
       {earlier.length > 0 && (
         <Card title="Earlier versions" titleId="earlier-h" description={`${m.forFamily ? "This family" : "Families"} can open each of these too.`}>
-          <ul className="version-list">
-            {earlier.map((v) => (
-              <li key={v.id}>{shown?.n === v.n
-                ? <span aria-current="page">Version {v.n} · <LocalTime iso={v.savedAt.toISOString()} dateOnly /> (shown)</span>
-                : <a className="link-line" href={`/staff/messages/${m.id}?version=${v.n}`}>Version {v.n} · <LocalTime iso={v.savedAt.toISOString()} dateOnly /></a>}</li>
-            ))}
-          </ul>
+          <List>
+            {earlier.map((v) => shown?.n === v.n
+              ? <ListRow key={v.n} aria-current="page" title={<>Version {v.n} · <LocalTime iso={v.savedAt.toISOString()} dateOnly /> (shown)</>} />
+              : <ListRow key={v.n} href={`/staff/messages/${m.id}?version=${v.n}`} title={<>Version {v.n} · <LocalTime iso={v.savedAt.toISOString()} dateOnly /></>} />)}
+          </List>
         </Card>
       )}
       <Card title="Opened" titleId="opened-h">
         <p>{openedWords(readers)}</p>
         {readers.length > 0 && <p className="hint">A parent who read only the email isn&apos;t counted.</p>}
-        {readers.length > 0 && can(ctx.effective, "Roster.Read") && <p><Link className="link-line" href={`/staff/messages/${m.id}/readers`}>See who has opened it</Link></p>}
+        {readers.length > 0 && can(ctx.effective, "Roster.Read") && <p><LinkButton variant="outlined" href={`/staff/messages/${m.id}/readers`}>See who has opened it</LinkButton></p>}
       </Card>
       {mail.length > 0 && (
-        <Card title="Email" titleId="mail-h" description="Only staff see who it went to. Each address is tried up to three times.">
+        <Card title="Email" titleId="mail-h">
           {mail.map((v) => (
             <div key={v.versionId} className="stack">
               <h3>Version {v.n}: {mailWords(v)}</h3>
@@ -103,7 +101,7 @@ export default async function StaffMessagePage({ params, searchParams }: { param
         </Card>
       )}
       {mayDelete && (
-        <Card title="Delete" titleId="delete-h" description="For a message that must disappear, say one that held the wrong family's details.">
+        <Card title="Delete" titleId="delete-h">
           <DeleteMessage messageId={m.id} toFamily={m.forFamily !== null} />
         </Card>
       )}

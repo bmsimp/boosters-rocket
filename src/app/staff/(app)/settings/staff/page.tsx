@@ -27,11 +27,11 @@ export default async function PeoplePage() {
   const options = roles.map((r) => ({ id: r.id, name: r.name, admin: r.key === "admin" }));
   return (
     <main className="wrap single">
-      <PageAnswer head={<SettingsHeader effective={ctx.effective} title="Staff" lede="Who signs in as staff, and the roles each holds." />}>
+      <PageAnswer head={<SettingsHeader effective={ctx.effective} title="Staff" />}>
       {canEdit && admins === 1 && <Notice tone="info">Add a second Admin, so one of you can always let the other back in.</Notice>}
       <section className="box" aria-labelledby="staff-h">
         <h2 id="staff-h">People who sign in as staff</h2>
-        {canEdit && <p>Tick a person&apos;s roles and select Save roles. What each role lets people do is on the <a href="/staff/settings/roles">Roles</a> page.</p>}
+        {canEdit && <p>What each role lets people do is on the <a href="/staff/settings/roles">Roles</a> page.</p>}
         {!canEdit && <p className="hint">Only an Admin can add someone or change their roles.</p>}
         <ul className="staff-people">{people.map((p) => <PersonRow key={p.id} person={p} roles={options} signin={signinOf(p.id)} canEdit={canEdit} self={p.id === ctx.staffUserId} />)}</ul>
       </section>

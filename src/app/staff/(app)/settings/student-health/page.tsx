@@ -4,7 +4,7 @@ import { readerChoices } from "@/lib/student-health/readers";
 import { lastDeleteDay } from "@/lib/student-health/setting";
 import { healthUntil, storedHealth } from "@/lib/student-health/state";
 import { daysAfter } from "@/lib/volunteer/clock";
-import { CalendarDate, Card, Drawer, KeyValue, Notice } from "@/app/components/ui";
+import { CalendarDate, Card, Drawer, KeyValue, LinkButton, Notice } from "@/app/components/ui";
 import { PageAnswer } from "@/app/components/page-answer";
 import { SettingsHeader } from "../back-to-settings";
 import { DateForm, ReadersForm, TurnOffButton, TurnOnForm } from "./forms";
@@ -31,7 +31,7 @@ export default async function StudentHealthSettingsPage() {
         {until === null ? (
           <Card title="Turn on student health details" titleId="health-on-h">
             <TurnOnForm people={people} days={days}
-              questions={<p className="link-line"><a href={QUESTIONS} target="_blank" rel="noreferrer">Read the questions for a lawyer</a></p>} />
+              questions={<p><LinkButton plain variant="outlined" href={QUESTIONS} target="_blank" rel="noreferrer">Read the questions for a lawyer</LinkButton></p>} />
           </Card>
         ) : (
           <Card title="On" titleId="health-on-h" actions={<>

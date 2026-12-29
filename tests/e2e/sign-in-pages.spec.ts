@@ -23,11 +23,13 @@ for (const [path, heading] of [["/sign-in", "Sign in"], ["/staff/sign-in", "Staf
   });
 }
 
-test("the parent door asks for the email and password, and says a new device asks one thing more", async ({ page }) => {
+test("the parent door asks for the email and password alone", async ({ page }) => {
   await page.goto("/sign-in");
   // Since the sign-in release's slice SI-3b: the email and password, and one more thing only on a device the portal
   // doesn't know (since SI-7a it never says which: a code, the app or a passkey).
-  await expect(page.locator("main .lede").first()).toHaveText("Sign in with your email and password. On a new device, we'll ask for one more thing to be sure it's you.");
+  await expect(page.getByRole("textbox", { name: "Email" })).toBeVisible();
+  await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: /code/i })).toHaveCount(0);
 });
 
 // Issue #200: a staff sign-in whose return address is loaded twice, or comes back too late, ends on the staff side. A

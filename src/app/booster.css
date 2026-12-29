@@ -56,6 +56,8 @@
   --label-m: 600 0.8125rem/1rem var(--font);
   /* space, on a 4px base (M3's grid) */
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
+  /* the gaps every page keeps (issue #514): between its parts, between the things in a card, between buttons that belong together */
+  --gap-parts: var(--s5); --gap-things: var(--s4); --gap-buttons: var(--s2);
   --cell: 16px;                 /* the page gutter: 16px compact, 24px from 600px */
   /* M3's shape scale, with the Expressive steps */
   --shape-xs: 4px; --shape-s: 8px; --shape-m: 12px; --shape-l: 16px; --shape-l-inc: 20px;
@@ -183,10 +185,12 @@ button { font: inherit; cursor: pointer; }
 
 /* ===== 3. Layout ===== */
 .wrap { max-width: 1120px; margin: 0 auto; padding: 0 var(--cell); }
-main.wrap { padding-top: var(--s4); padding-bottom: var(--s5); display: grid; gap: var(--s4); align-content: start; }
+main.wrap { padding-top: var(--s4); padding-bottom: var(--s5); display: grid; gap: var(--gap-parts); align-content: start; }
 main.wrap.single { display: block; padding-top: var(--s2); }
-main.wrap.single > .box { margin-top: var(--s4); }
-main.wrap.single > p[role="status"] { margin-top: var(--s5); }
+/* The page's container sets its gaps, never the blocks in it (issue #514): 24px between the parts of a page, and between the
+   cards of a form or a selection that holds several. A title keeps its own way back and its quiet line close. */
+:is(main.wrap.single:not(.ds-page), main.wrap.signin, main.wrap.single:not(.ds-page) :is(div, form):has(> .box):where(:not(.stack, .email-edit, .overview-cards, .settings-columns, [data-step-focus]))) > * + :not(dialog) { margin-top: var(--gap-parts); }
+main.wrap:is(.single, .signin):not(.ds-page) > .page-back + .page-title, main.wrap:is(.single, .signin):not(.ds-page) > .page-title + .lede { margin-top: var(--s1); }
 /* Staff pages use the whole content width, so a table or grid has room; prose keeps a readable measure. A parent page
    (the one with the tab bar) keeps its cards to one 760px column, and so does an item's page in the public shop. */
 main.wrap.single > p, .box > p, .box > .help, .notice-body { max-width: 70ch; }
@@ -198,7 +202,7 @@ ul.stack { list-style: none; padding: 0; } /* the family chooser lists families 
 footer.wrap { padding-top: var(--s5); padding-bottom: var(--s5); color: var(--on-surface-variant); font-size: var(--text-sm); }
 footer a { color: var(--primary); }
 @media (min-width: 840px) {
-  main.wrap { padding-top: var(--s5); gap: var(--s5); grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "money students" "paid details"; align-items: start; }
+  main.wrap { padding-top: var(--s5); grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "money students" "paid details"; align-items: start; }
   main.wrap.single { padding-top: var(--s3); }
   .money { grid-area: money; } .students-box { grid-area: students; } .details-box { grid-area: details; } .paid-box { grid-area: paid; }
 }
@@ -219,14 +223,16 @@ footer a { color: var(--primary); }
 
 /* -- Wide screens (the owner's approval of 2026-11-27). From 1200px a staff page starts at its pane's left edge and
    uses the width, with no centered column: prose keeps its 70ch measure (above), a grid or a table stretches up to
-   1920px, and a single card that holds no table stops at 1280px. A page with a list pane of its own (`.list-pane`:
+   1920px. Every card and notice of a page shares one left and one right edge (issue #514): the table's when a card on it
+   holds one, and 1280px when none does. A page with a list pane of its own (`.list-pane`:
    Settings' list) has M3's compact rail instead of the expanded one, and the list docks beside it as its own pane,
    24px (M3's pane spacer) from the page's. Decided by the page's shape (`:has()`), never by a list of addresses. -- */
 .compact-rail { display: none; }
 @media (min-width: 1200px) {
   .staff-pane .wrap { max-width: none; margin-inline: 0; padding-inline: var(--s6); }
   .staff-pane main.wrap { max-width: calc(1920px + 2 * var(--s6)); }
-  .staff-pane main.wrap.single > :is(.box, .notice):not(:has(.table)), .staff-pane main.wrap.single > .bulk > :is(.box, .notice):not(:has(.table)) { max-width: 1280px; }
+  .staff-pane main.wrap.single > .stack:has(> :is(.box, .notice)) { max-width: none; }
+  .staff-pane main.wrap.single:not(:has(.table:not(dialog *), .overview-cards, .settings-columns)) > :not(p, dialog, .list) { max-width: 1280px; }
   .staff-frame:has(.list-pane) { grid-template-columns: 5.5rem minmax(0, 1fr); }
   .staff-frame:has(.list-pane) > .staff-rail { display: none; }
   .staff-frame:has(.list-pane) > .compact-rail { display: grid; position: sticky; top: 0; max-height: 100vh; overflow-y: auto; }
@@ -290,7 +296,7 @@ footer a { color: var(--primary); }
    disabled share one look; a parent page's busy button is aria-disabled. --- */
 .btn { --btn-bg: var(--primary); --btn-fg: var(--on-primary); --btn-r: var(--shape-full); --btn-press-r: var(--shape-s);
   position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--s2);
-  min-height: var(--target); min-width: var(--target); padding: 0 var(--s4); border: 4px solid transparent; margin-inline: -4px; background-clip: padding-box; outline-offset: -2px;
+  min-height: var(--target); min-width: var(--target); padding: var(--s1) var(--s4); border: 4px solid transparent; margin-inline: -4px; background-clip: padding-box; outline-offset: -2px;
   border-radius: var(--btn-r); background-color: var(--btn-bg); color: var(--btn-fg); font: var(--label-l);
   text-align: center; text-decoration: none; white-space: normal;
   transition: border-radius var(--spring-fast-dur) var(--spring-fast), background-color var(--effects-dur) var(--effects), color var(--effects-dur) var(--effects); }
@@ -301,12 +307,12 @@ footer a { color: var(--primary); }
 .btn svg { width: 18px; height: 18px; flex: none; }
 .btn-tonal { --btn-bg: var(--secondary-container); --btn-fg: var(--on-secondary-container); }
 .btn-outlined { --btn-bg: transparent; --btn-fg: var(--on-surface-variant); box-shadow: inset 0 0 0 1px var(--outline-variant); }
-.btn-text { --btn-bg: transparent; --btn-fg: var(--primary); padding: 0 var(--s3); }
+.btn-text { --btn-bg: transparent; --btn-fg: var(--primary); padding: var(--s1) var(--s3); }
 .btn-danger { --btn-bg: transparent; --btn-fg: var(--late); box-shadow: inset 0 0 0 1px var(--late); }
 .btn-danger-filled { --btn-bg: var(--late); --btn-fg: var(--on-late); }
 .btn-outlined:hover, .btn-text:hover, .btn-danger:hover { background-color: color-mix(in srgb, var(--btn-fg) var(--sl-hover), transparent); }
 .btn-outlined:active, .btn-text:active, .btn-danger:active { background-color: color-mix(in srgb, var(--btn-fg) var(--sl-press), transparent); }
-.btn-sm { padding: 0 var(--s3); }
+.btn-sm { padding: var(--s1) var(--s3); }
 .btn-lg:focus-visible, .sheet-foot .btn:focus-visible, .page-actions .btn:focus-visible, .toolbar > .btn:focus-visible, .toolbar > .toolbar-end > .btn:focus-visible { outline-offset: 2px; }
 .btn-lg { --btn-press-r: var(--shape-l); min-height: 56px; padding: 0 var(--s5); border-width: 0; margin-inline: 0; outline-offset: 2px; font: var(--title-m); }
 .btn-lg svg { width: 20px; height: 20px; }
@@ -326,17 +332,19 @@ footer a { color: var(--primary); }
    20px corners, no edge and no shadow (high contrast edges it). Lists and tables inside run to its edges. A `tonal` card
    (`.box-tonal`) sits in the club's primary container: one per page at most, never the money card. --- */
 .box { --box-pad: var(--s4); background: var(--card); border: 1px solid var(--card-edge); border-radius: var(--shape-l-inc); padding: var(--box-pad); min-width: 0; }
+/* 16px between the things in a card, set here for all of them; a run of words keeps closer (below). */
+.box > :not(:first-child, dialog) { margin-top: var(--gap-things); }
 .box > h2 { font: var(--title-l); letter-spacing: -0.01em; }
 /* A card's quiet line (Card's description) is the one paragraph in small gray; every other paragraph is body text. */
 .box > .card-lede { color: var(--on-surface-variant); font: var(--body-m); margin-top: var(--s1); }
-.box > h2 + p:not(.card-lede), .box > p + p { margin-top: var(--s2); }
+.box > h2 + p:not(.card-lede), .box > p + p:not(:first-child) { margin-top: var(--s2); }
 .box h3 { font: var(--title-m); }
-.box-foot { margin-top: var(--s4); display: flex; flex-wrap: wrap; gap: var(--s2); }
+.box-foot { margin-top: var(--gap-things); display: flex; flex-wrap: wrap; gap: var(--gap-buttons); }
 .card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s2) var(--s4); }
 .card-head > div { min-width: 0; flex: 1 1 14rem; }
 .card-head h2, .card-head h3 { font: var(--title-l); letter-spacing: -0.01em; }
 .card-head .card-lede { color: var(--on-surface-variant); font: var(--body-m); margin-top: var(--s1); }
-.card-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.card-actions { display: flex; flex-wrap: wrap; gap: var(--gap-buttons); }
 /* The actions beside a title (an amount, a button) keep to their own width at the end, the title taking the rest. */
 .card-head > .card-actions { flex: 0 1 auto; justify-content: flex-end; }
 .box-tonal { background: var(--primary-container); color: var(--on-primary-container); }
@@ -372,14 +380,16 @@ footer a { color: var(--primary); }
 .saved-note { margin-top: var(--s5); color: var(--on-surface-variant); font: var(--body-m); }
 @media (min-width: 840px) { .choices { grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); } }
 
-/* --- Connected button group (StepsChoice): M3 Expressive's single-select button group. The options touch, 2px apart,
-   the outer corners round and the inner ones small; the chosen one turns the secondary container and goes fully round,
-   on a spring. Each is a radio, so the choice reads as one group. --- */
+/* --- Connected button group (StepsChoice, ShowChoice): M3 Expressive's single-select button group, for two or three short
+   choices (four or more are a ShowMenu). The options touch, 2px apart, the outer corners round and the inner ones small; the
+   chosen one turns the secondary container and goes fully round, on a spring. Every part is the same width, as wide as the
+   longest needs, or a phone's whole width shared; the tick's room is kept in each, so choosing one changes no size and moves
+   no words. --- */
 .connected { border: 0; padding: 0; margin: 0; min-width: 0; }
 .connected legend { font: var(--title-m); padding: 0; margin-bottom: var(--s2); }
-.connected-options { display: flex; flex-wrap: wrap; gap: 2px; }
-.connected-option { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: var(--target); padding: 0 var(--s4);
-  border-radius: var(--shape-s); background: var(--surface-container-highest); color: var(--on-surface-variant); font: var(--label-l); cursor: pointer;
+.connected-options { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; max-width: 100%; vertical-align: top; }
+.connected-option { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--s1); min-width: 0; min-height: var(--target); padding: 0 calc(var(--s3) + 14px) 0 var(--s3);
+  border-radius: var(--shape-s); background: var(--surface-container-highest); color: var(--on-surface-variant); font: var(--label-l); text-align: center; cursor: pointer;
   transition: border-radius var(--spring-fast-dur) var(--spring-fast), background-color var(--effects-dur) var(--effects); }
 .connected-option:first-child { border-radius: var(--shape-xl) var(--shape-s) var(--shape-s) var(--shape-xl); }
 .connected-option:last-child { border-radius: var(--shape-s) var(--shape-xl) var(--shape-xl) var(--shape-s); }
@@ -389,8 +399,16 @@ footer a { color: var(--primary); }
 /* A group whose choices are links (a list's Upcoming, Past and Cancelled): the current one is chosen, and Back works. */
 a.connected-option { color: var(--on-surface-variant); text-decoration: none; }
 a.connected-option:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
-.connected-option:has(input:checked)::before, a.connected-option[aria-current]::before { content: ""; width: 10px; height: 6px; border: solid currentColor; border-width: 0 0 2px 2px; transform: translateY(-2px) rotate(-45deg); }
+.connected-option::before { content: ""; flex: none; width: 10px; height: 6px; border: solid transparent; border-width: 0 0 2px 2px; transform: translateY(-2px) rotate(-45deg); }
+.connected-option:has(input:checked)::before, a.connected-option[aria-current]::before { border-color: currentColor; }
 .connected-option:has(input:focus-visible) { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
+@media (max-width: 599.98px) {
+  .connected-options { display: grid; }
+  .connected-option { padding: 0 10px 0 var(--s1); }
+  .toolbar > .connected { flex: 1 0 100%; }
+}
+/* The gallery's swatches, more than three: they wrap, each as wide as its name. */
+.connected-wrap .connected-options { display: flex; flex-wrap: wrap; }
 .connected-hint { margin-top: var(--s2); }
 
 /* --- Data table (src/app/components/data-table.tsx). M3 has no data table: ours, on M3's tokens. At 840px and up a table
@@ -398,7 +416,7 @@ a.connected-option:focus-visible { outline: var(--ring) solid var(--focus); outl
    least 56px, a hover state layer, numbers right-aligned in tabular figures. A ticked row turns the secondary
    container. Below 840px each row stacks: the row's name first, then each cell as label and value. The elements keep
    their roles, so the stacked rows still read as a table. --- */
-.table { width: calc(100% + 2 * var(--box-pad, 0px)); margin: var(--s3) calc(-1 * var(--box-pad, 0px)) 0; border-collapse: collapse; font: var(--body-m); }
+.table { width: calc(100% + 2 * var(--box-pad, 0px)); margin: var(--gap-things) calc(-1 * var(--box-pad, 0px)) 0; border-collapse: collapse; font: var(--body-m); }
 .table caption { caption-side: top; text-align: left; color: var(--on-surface-variant); font: var(--body-m); padding: 0 var(--box-pad, 0px) var(--s2); }
 .table th, .table td { text-align: left; vertical-align: middle; padding: var(--s2) var(--s3); border-top: 1px solid var(--outline-variant); overflow-wrap: break-word; }
 .table tbody td, .table tbody th { height: 56px; }
@@ -424,11 +442,19 @@ a.connected-option:focus-visible { outline: var(--ring) solid var(--focus); outl
    long name leave it none, so the table never runs past its card. */
 .table .t-quiet .btn { white-space: nowrap; }
 @media (max-width: 1599.98px) { .table .t-quiet .btn { white-space: normal; text-wrap: balance; max-width: 16rem; } }
-/* A row's Remove (or Reinstate) is its own action at the row's end, on the row's first line. */
-.table .row-change { margin-top: 0; justify-items: end; }
+/* A row's menu button is the same words on every row, so it stays on one line and at one width. */
+@media (min-width: 840px) { .table .t-quiet .menu-button { white-space: nowrap; max-width: none; } }
+.table .when:has(> .btn) { margin-top: var(--s2); }
 .table dialog { font: var(--body-l); } /* a row's drawer reads as any drawer, not as a cell */
-.table a:not(.btn):not(.matrix-link):not(dialog a) { display: inline-flex; align-items: center; min-height: var(--target); margin: -12px 0; color: var(--primary); font-weight: 600; } /* a 48px tap target, sized from the line, without a taller row */
-@media (hover: hover) { .table tbody tr:not(.t-group):hover > * { background: color-mix(in srgb, var(--on-surface) var(--sl-hover), var(--card)); } }
+.table a:not(.btn):not(.matrix-link):not(.menu-item):not(dialog a) { display: inline-flex; align-items: center; min-height: var(--target); margin: -12px 0; color: var(--primary); font-weight: 600; } /* a 48px tap target, sized from the line, without a taller row */
+/* A record with several lines of its own (a person's families, each with their sign-in): one record, so no rule inside it. */
+.table tbody tr.t-line-on > * { border-top: 0; }
+@media (min-width: 840px) { .table tbody tr.t-line-on > td:first-child { padding-left: var(--s3); } } /* its first cell isn't the row's first: the cells before it span its lines */
+@media (min-width: 840px) {
+  .table tbody tr.t-several > td:not([rowspan]) { height: 40px; }
+  .table tbody tr.t-several > [rowspan] { vertical-align: top; padding-top: var(--s3); }
+}
+@media (hover: hover) { .table tbody tr:not(.t-group, .t-several):hover > * { background: color-mix(in srgb, var(--on-surface) var(--sl-hover), var(--card)); } }
 .table tbody tr:has(.bulk-check input:checked) > * { background: var(--secondary-container); color: var(--on-secondary-container); }
 .table tbody tr:has(.bulk-check input:checked) .when { color: inherit; }
 /* The row an open Drawer is about (DataTable's `current`) is drawn as a ticked row is. */
@@ -440,6 +466,8 @@ a.connected-option:focus-visible { outline: var(--ring) solid var(--focus); outl
   .table tbody tr { display: grid; gap: var(--s1); padding: var(--s3) var(--box-pad, 0px); border-top: 1px solid var(--outline-variant); }
   .table tbody td, .table tbody th { height: auto; }
   .table th, .table td, .table th:first-child, .table td:first-child, .table th:last-child, .table td:last-child { border: 0; padding: 0; }
+  .table tbody tr:has(+ .t-line-on) { padding-bottom: var(--s1); }
+  .table tbody tr.t-line-on { border-top: 0; padding-top: 0; }
   .table td { display: grid; grid-template-columns: minmax(6.5rem, 2fr) minmax(0, 3fr); gap: var(--s3); align-items: baseline; }
   .table td.t-quiet { display: block; margin-top: var(--s1); }
   .table .t-num { text-align: left; }
@@ -450,7 +478,7 @@ a.connected-option:focus-visible { outline: var(--ring) solid var(--focus); outl
   .table tbody tr:has(.bulk-check input:checked) .t-label { color: inherit; }
   .table tbody tr[aria-current="true"] { background: var(--secondary-container); color: var(--on-secondary-container); }
   .table tbody tr[aria-current="true"] .t-label { color: inherit; }
-  .table .t-quiet .row-actions, .table .t-quiet .one-button, .table .row-change { justify-content: flex-start; justify-items: start; }
+  .table .t-quiet .row-actions, .table .t-quiet .one-button { justify-content: flex-start; justify-items: start; }
   /* Stacked, a value has only its share of a phone's width: a badge or a time that doesn't fit there, at a larger text
      size or in a wider fallback face, wraps inside its cell rather than pushing the page sideways, and so do a
      row's button and a long email address or name. */
@@ -464,7 +492,7 @@ a.connected-option:focus-visible { outline: var(--ring) solid var(--focus); outl
 dl.details { display: grid; grid-template-columns: minmax(6rem, auto) 1fr; gap: var(--s2) var(--s4); margin-top: var(--s3); font: var(--body-l); }
 dl.details dt { font: var(--body-m); color: var(--on-surface-variant); padding-top: 2px; }
 dl.details dd { min-width: 0; overflow-wrap: anywhere; } /* a long name or email address wraps where it stands */
-dl.details dd > .link-line { margin-block: -12px; } /* 48px to tap, on its label's own line */
+dl.details dd > a:not(.btn) { display: inline-flex; align-items: center; min-height: var(--target); margin-block: -12px; } /* 48px to tap, on its label's own line */
 
 /* --- Sheet (Drawer, ConfirmDialog): the native <dialog>, opened with showModal(). A Drawer is M3's modal side sheet
    from 600px (from the right, the low container, large corners on its leading edge, a headline-small title with a close
@@ -508,13 +536,13 @@ dialog.sheet[open]:not(:modal) { position: static; display: block; width: auto; 
 .confirm { display: grid; gap: var(--s2); justify-items: start; }
 .sheet-confirm .sheet-foot { justify-content: flex-end; padding-top: var(--s5); }
 .confirm > .notice { width: 100%; }
+.confirm-bare { display: contents; } /* opened from a row's menu: nothing of its own but the dialog */
 
 /* --- Bulk select (BulkSelect, DataTable's select): a tick box on each row and in the header, and while anything is
    ticked M3 Expressive's floating toolbar at the table's foot: a raised pill on the club's primary container holding
    the count, the actions and Clear, springing in. On a phone its actions are one "N selected · Actions" button. --- */
 .table .t-check { width: 56px; }
 .bulk-check label { display: inline-flex; align-items: center; justify-content: center; min-width: var(--target); min-height: var(--target); margin: -12px 0 -12px -12px; }
-.bulk > :is(.box, .notice) { margin-top: var(--s4); } /* a page whose cards share one selection */
 .bulk-bar { position: sticky; bottom: var(--s4); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3);
   width: fit-content; max-width: 100%; min-height: 64px; margin: var(--s4) auto 0; padding: var(--s1) var(--s2) var(--s1) var(--s5); border-radius: var(--shape-xl);
   background: var(--primary-container); color: var(--on-primary-container); box-shadow: var(--shadow-3);
@@ -616,9 +644,8 @@ div.checks > .hint { margin-top: -8px; padding-left: calc(var(--target) - 15px);
    between; each row a leading status circle, a title over a meta line, then an amount or an action. Inside a Card the
    rows sit on the page's ground tone, so they read as separate tiles. --- */
 .list { --seg: var(--card); list-style: none; padding: 0; display: grid; gap: 2px; }
-.box > .list, .box > .stack > .list { --seg: var(--surface-container); margin-top: var(--s3); }
+.box > .list, .box > .stack > .list { --seg: var(--surface-container); }
 .staff-pane .box > .list, .staff-pane .box > .stack > .list { --seg: var(--surface); }
-.box > .stack-wide > .list { margin-top: 0; }
 .box > .stack-wide > h3 + .list { margin-top: calc(-1 * var(--s2)); } /* close to the heading over it */
 .list-row { display: flex; align-items: center; gap: var(--s4); min-height: 72px; padding: var(--s3) var(--s4); background: var(--seg); border-radius: var(--shape-xs); }
 .list-row:first-child { border-top-left-radius: var(--shape-l-inc); border-top-right-radius: var(--shape-l-inc); }
@@ -626,10 +653,9 @@ div.checks > .hint { margin-top: -8px; padding-left: calc(var(--target) - 15px);
 .list-row > .status-icon, .list-link > .status-icon { align-self: center; }
 .list-main { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
 .list-title { font: var(--title-m); font-weight: 500; overflow-wrap: anywhere; }
-.list-title a { text-decoration: none; }
+/* A record's name as a row's title, where the row holds something else to press: a link in the club's color, 48px tall. */
 .list-title a:hover { text-decoration: underline; }
-/* A row that is only a way somewhere (a family's other pages): its title is a lone link, in the club's color, 48px tall. */
-.list-title a.link-line { color: var(--primary); margin-block: -12px; }
+.list-title a { text-decoration: none; display: inline-flex; align-items: center; min-height: var(--target); color: var(--primary); margin-block: -12px; }
 .list-meta { font: var(--body-m); color: var(--on-surface-variant); overflow-wrap: anywhere; }
 .list-status { font-weight: 600; }
 .list-status.tone-done { color: var(--done); } .list-status.tone-due { color: var(--due); } .list-status.tone-late { color: var(--late); }
@@ -638,7 +664,7 @@ div.checks > .hint { margin-top: -8px; padding-left: calc(var(--target) - 15px);
 .list-amount { font: 600 1rem/1.5rem var(--font); font-variant-numeric: tabular-nums lining-nums; text-align: right; }
 .list-row > .empty { flex: 1 1 auto; }
 /* Club files: a page that is one list, held to the parent cards' width; and a file's date never breaks. */
-main.wrap.single > .page-head + .list { margin-top: var(--s4); max-width: 760px; }
+main.wrap.single > .page-head + .list { max-width: 760px; }
 .file-when { white-space: nowrap; }
 .list-meta .when.soon { color: var(--due); font-weight: 600; }
 .list-meta .when.late { color: var(--late); font-weight: 600; }
@@ -700,11 +726,26 @@ main.wrap.single > .page-head + .list { margin-top: var(--s4); max-width: 760px;
    secondary container. The staff rail from 1200px (D5): M3's expanded navigation rail, always open, every group's pages
    under its heading, no collapse; the current page on the secondary-container pill. --- */
 .top-nav { display: none; margin-left: auto; gap: var(--s1); align-items: center; }
-.top-nav a { color: var(--on-surface-variant); text-decoration: none; font: var(--label-l); font-weight: 500; padding: 0 var(--s4);
+:is(.top-nav > a, .more-button) { border: 0; background: transparent; color: var(--on-surface-variant); text-decoration: none; font: var(--label-l); font-weight: 500; padding: 0 var(--s4);
   min-height: var(--target); display: inline-flex; align-items: center; border-radius: var(--shape-full); white-space: nowrap;
   transition: background-color var(--effects-dur) var(--effects); }
-.top-nav a:hover { background: color-mix(in srgb, var(--on-surface-variant) var(--sl-hover), transparent); }
-.top-nav a[aria-current="page"] { color: var(--on-secondary-container); background: var(--secondary-container); font-weight: 700; }
+:is(.top-nav > a, .more-button):hover, .more-button[aria-expanded="true"] { background: color-mix(in srgb, var(--on-surface-variant) var(--sl-hover), transparent); }
+:is(.top-nav > a, .more-button)[aria-current="page"] { color: var(--on-secondary-container); background: var(--secondary-container); font-weight: 700; }
+/* More (more-menu.tsx): M3's menu under its button, over the page (a floating thing, so it has a shadow), a 48px row for each
+   area. The count is M3's large badge, in the club's primary, beside the word here and over the icon in the tab bar. */
+.more { position: relative; }
+.more-button { gap: var(--s1); cursor: pointer; }
+.more-button svg { width: 20px; height: 20px; flex: none; margin-right: calc(-1 * var(--s1)); }
+.more-button[aria-expanded="true"] svg { transform: scaleY(-1); }
+.nav-count { display: inline-grid; place-items: center; min-width: 1.25rem; height: 1.25rem; padding: 0 0.3rem; border-radius: var(--shape-full);
+  background: var(--primary); color: var(--on-primary); font: var(--label-m); font-weight: 700; line-height: 1; letter-spacing: 0; }
+.more-menu { position: absolute; z-index: 10; top: calc(100% + var(--s1)); right: 0; min-width: 14rem; padding: var(--s2) 0; border-radius: var(--shape-l);
+  background: var(--surface-container-high); box-shadow: var(--shadow-3); }
+.more-menu a { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-height: var(--target); padding: 0 var(--s4);
+  color: var(--on-surface); text-decoration: none; font: var(--label-l); font-weight: 500; white-space: nowrap; }
+.more-menu a:hover { background: color-mix(in srgb, var(--on-surface) var(--sl-hover), transparent); }
+.more-menu a[aria-current="page"] { background: var(--secondary-container); color: var(--on-secondary-container); font-weight: 700; }
+.more-menu a:focus-visible { outline-offset: -3px; }
 .staff-rail { align-content: start; gap: 2px; padding: var(--s2) var(--s3) var(--s5); }
 .rail-heading { display: block; font: var(--title-s); color: var(--on-surface-variant); padding: var(--s4) var(--s4) 6px; }
 .staff-rail a { display: flex; align-items: center; gap: var(--s3); min-height: 56px; padding: 0 var(--s4); border-radius: var(--shape-full);
@@ -726,6 +767,47 @@ main.wrap.single > .page-head + .list { margin-top: var(--s4); max-width: 760px;
 .compact-rail a[aria-current="page"] .compact-pill { background: var(--secondary-container); color: var(--on-secondary-container); }
 .compact-rail a[aria-current="page"] .compact-label { color: var(--on-surface); font-weight: 700; }
 
+/* --- Menu (ui/menu.tsx): M3's menu under its button, over the page (a floating thing, so it has a shadow), a 48px row
+   for each entry; above the button where there is no room under it. The choice shown now is ticked on the secondary
+   container; what isn't available is gray; what removes something is last, under a rule, in the late color. --- */
+.menu { position: relative; display: inline-block; max-width: 100%; vertical-align: top; }
+.menu-button .menu-arrow { width: 20px; height: 20px; margin-inline-end: calc(-1 * var(--s1)); }
+.menu-button[aria-expanded="true"] .menu-arrow { transform: scaleY(-1); }
+.menu-list { position: absolute; z-index: 12; top: calc(100% + var(--s1)); inset-inline-start: 0; min-width: max(100%, 15rem); width: max-content; max-width: min(22rem, calc(100vw - 2 * var(--cell)));
+  overflow-y: auto; overscroll-behavior: contain; padding: var(--s2) 0; border-radius: var(--shape-l); background: var(--surface-container-high); color: var(--on-surface); box-shadow: var(--shadow-3); text-align: start; }
+.menu-list[hidden] { display: none; }
+.menu-list[data-up] { top: auto; bottom: calc(100% + var(--s1)); }
+.menu-item { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); width: 100%; min-height: var(--target); padding: var(--s1) var(--s4); border: 0; background: transparent;
+  color: var(--on-surface); font: var(--label-l); font-weight: 500; text-align: start; text-decoration: none; white-space: normal; cursor: pointer; }
+.menu-item:hover { background: color-mix(in srgb, currentColor var(--sl-hover), transparent); }
+.menu-item:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: -3px; }
+.menu-item[aria-current="page"] { background: var(--secondary-container); color: var(--on-secondary-container); font-weight: 700; }
+.menu-item[aria-disabled="true"] { color: color-mix(in srgb, var(--on-surface) 62%, var(--surface-container-high)); cursor: not-allowed; }
+.menu-item[aria-disabled="true"]:hover { background: transparent; }
+.menu-words { display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; overflow-wrap: anywhere; }
+.menu-tick { width: 18px; height: 18px; flex: none; }
+.menu-count { color: var(--on-surface-variant); }
+.menu-item[aria-current="page"] .menu-count { color: inherit; }
+.menu-item.menu-danger:not([aria-disabled="true"]) { color: var(--late); }
+.menu-rule { height: 1px; margin: var(--s2) 0; background: var(--outline-variant); }
+/* What a list shows (ShowMenu): one set width, and a phone's whole width, as every button there is. */
+.menu-show { display: block; width: 20rem; }
+.menu-show .menu-button { width: calc(100% + 8px); justify-content: space-between; }
+.menu-show .menu-what { font-weight: 500; }
+.menu-show .menu-list { width: 100%; min-width: 0; max-width: none; }
+@media (max-width: 599.98px) { .menu-show { width: 100%; } }
+/* A row's menu (RowMenu): at the row's end with its menu under its end edge, and as wide as the row where rows stack. */
+.row-menu { display: grid; gap: var(--s2); justify-items: end; }
+.row-menu .menu-list { inset-inline: auto 0; }
+.row-menu > .notice { width: 100%; }
+.row-press { display: flex; flex-wrap: nowrap; align-items: flex-start; justify-content: flex-end; gap: var(--gap-buttons); } /* the one press kept in reach beside its row's menu */
+@media (max-width: 839.98px) { .row-menu { justify-items: start; } .row-press { justify-content: flex-start; } .row-menu .menu-list { inset-inline: 0 auto; } }
+@media (max-width: 599.98px) {
+  .row-menu { justify-items: stretch; }
+  .row-menu .menu { display: block; }
+  .row-menu .menu-list { inset-inline: 0; width: auto; max-width: none; }
+}
+
 /* --- Notice (src/app/components/notice.tsx): ours (M3's banner went with Material 2; a snackbar never answers an
    action). A status that stands apart from the text around it, on its tone's container with no edge and 16px corners.
    The tone is said by its icon and its bold word, in the tone's color; the body stays in on-surface at 1rem. The
@@ -745,12 +827,10 @@ main.wrap.single > .page-head + .list { margin-top: var(--s4); max-width: 760px;
 .notice-list { padding-left: 1.2em; margin-top: var(--s1); }
 .notice .box-foot { margin-top: var(--s3); }
 .notice a:not(.btn) { color: inherit; font-weight: 600; }
-main.wrap.single > .notice { margin-top: var(--s5); }
-main.wrap.single > [data-step-focus] { display: grid; gap: var(--s3); margin-top: var(--s5); } /* a step's answer, one notice or two */
+main.wrap.single > [data-step-focus] { display: grid; gap: var(--gap-parts); } /* a step's answer, one notice or two */
 /* A titled notice that is one line: its title, then its words beside it (a part with nothing in it, Accounting links). */
 .notice-inline .notice-body { max-width: none; }
 .notice-inline .notice-title { display: inline; margin-right: var(--s2); }
-.box > .notice, .box > form + .notice, .box > p + .notice, .box > .notice + p { margin-top: var(--s3); }
 
 /* --- Page header: the page's title in headline-large (display-small from 840px), emphasized; one quiet line under it in
    body-medium; its actions (Medium buttons) and the way back, a 48px label-large link with a chevron. --- */
@@ -759,19 +839,34 @@ main.wrap.single > [data-step-focus] { display: grid; gap: var(--s3); margin-top
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s3) var(--s4); }
 .page-head > div:first-child { min-width: 0; flex: 1 1 20rem; }
 .page-head .page-title { margin-top: 0; }
-.page-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.page-actions { display: flex; flex-wrap: wrap; gap: var(--gap-buttons); }
 .integration-head .page-actions { column-gap: var(--s4); }
 .page-actions .btn { --btn-press-r: var(--shape-l); min-height: 56px; padding: 0 var(--s5); border-width: 0; margin-inline: 0; outline-offset: 2px; font: var(--title-m); }
-.page-back { margin-bottom: var(--s1); }
-.page-back a, .back-to-settings a { display: inline-flex; align-items: center; gap: 4px; min-height: var(--target); color: var(--on-surface-variant); font: var(--label-l); text-decoration: none; }
-.page-back a:hover, .back-to-settings a:hover { color: var(--on-surface); text-decoration: underline; }
-.page-back svg, .back-to-settings svg { width: 20px; height: 20px; }
+/* The way back (BackButton): a text button above the title, its arrow on the title's own left edge. */
+.page-back { margin-block: var(--s3) var(--s1); }
+.page-head .page-back { margin-top: 0; }
+.page-back + .page-title { margin-top: var(--s1); }
+.page-back .btn { margin-inline-start: calc(-1 * var(--s3) - 4px); }
 /* A staff page's title stands at the same height with or without its way back: the back line's 48px is kept above
    every title, and the link, when there is one, is drawn in it. */
 html:not(:has(nav.tabs:not(.staff-tabs))) main.wrap.single:has(> .page-head) { padding-top: 0; }
 html:not(:has(nav.tabs:not(.staff-tabs))) main.wrap.single > .page-head > div:first-child { padding-top: calc(var(--target) + var(--s1)); }
 html:not(:has(nav.tabs:not(.staff-tabs))) main.wrap.single > .page-head .page-back { margin-top: calc(-1 * var(--target) - var(--s1)); }
 @media (min-width: 840px) { .page-title { font: var(--display-s); letter-spacing: -0.022em; } }
+/* Buttons that stack on a phone are all as wide as what is under them: a page's, a card's own and those at its foot. */
+@media (max-width: 599.98px) {
+  .page-head:not(.integration-head) > .page-actions, .box-foot, .card-head > .card-actions:has(.btn) { flex: 1 0 100%; flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+  :is(.box-foot, .card-head > .card-actions:has(.btn)):not(:has(.btn-lg)) { row-gap: 0; } /* each button keeps a clear 4px edge, 8 between two */
+  :is(.page-head:not(.integration-head) > .page-actions, .box-foot, .card-actions) .confirm { justify-items: stretch; }
+  .page-head:not(.integration-head) > .page-actions .btn:not(dialog *) { width: 100%; }
+  :is(.box-foot, .card-head > .card-actions) .btn:not(.btn-lg, dialog *) { width: calc(100% + 8px); }
+  :is(.box-foot, .card-head > .card-actions) .btn-lg:not(dialog *) { width: 100%; }
+  .box > .row-actions:has(> .btn, > .confirm, > .one-button), .table .t-quiet :is(.row-actions, .row-press) { flex-direction: column; flex-wrap: nowrap; align-items: stretch; row-gap: 0; }
+  :is(.box > .row-actions, .table .t-quiet) :is(.confirm, .one-button) { justify-content: stretch; justify-items: stretch; }
+  :is(.box > .row-actions, .table .t-quiet) .btn:not(.btn-lg, dialog *) { width: calc(100% + 8px); max-width: none; }
+  .toolbar > .toolbar-end { flex: 1 0 100%; }
+  .toolbar > .toolbar-end > .btn { flex: 1; }
+}
 
 /* --- Powered by (src/app/components/powered-by.tsx): the product's credit, the club leading everywhere else. One ink
    in every footer; the sign-in page's is in the product's colors. The kit's outlined badge, inline, its inks these
@@ -816,7 +911,8 @@ footer.wrap .powered-by { color: var(--badge-ink); } /* not the footer's club-co
 .errors { color: var(--late); font-weight: 600; padding-left: 1.2em; }
 p.errors, .sign-out .errors { padding-left: 0; }
 .inline-alert { margin-top: var(--s2); }
-.row-actions { display: flex; flex-wrap: wrap; gap: var(--s2); grid-column: 1 / -1; }
+.row-actions { display: flex; flex-wrap: wrap; gap: var(--gap-buttons); grid-column: 1 / -1; }
+.row-actions > .notice { flex: 1 0 100%; } /* why a button isn't there takes a line of its own */
 .one-button { display: grid; gap: var(--s2); justify-items: start; }
 
 /* --- Status icon: the row's leading mark. In a list row, a 40px circle in its status's container with the tone's icon
@@ -838,9 +934,8 @@ p.errors, .sign-out .errors { padding-left: 0; }
 .season-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: var(--s4); }
 .season-title { font: var(--body-m); color: var(--on-surface-variant); overflow-wrap: anywhere; }
 .season-title b { color: var(--on-surface); font-weight: 600; }
-.season-head a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--primary); font: var(--label-l); }
 .sets { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--count, 5), minmax(0, 1fr)); gap: 4px; margin-top: var(--s1); }
-.season-head + .sets { margin-top: 0; }
+.season-head + .sets { margin-top: var(--s2); }
 .sets li { position: relative; padding-top: 14px; min-width: 0; container-type: inline-size; }
 /* the track is an element of its own, not a ::before: axe can't measure the contrast of text inside a box with a
    painted pseudo-element, and the students' dots would go unchecked */
@@ -884,6 +979,11 @@ p.errors, .sign-out .errors { padding-left: 0; }
    little closer, so the bar fits the screen and no label runs off its edge. */
 @media (max-width: 399.98px) { :root[data-text="larger"] .tabs a { letter-spacing: -0.03em; } }
 .tabs svg { width: 56px; height: 32px; padding: 4px 16px; border-radius: var(--shape-full); transition: background-color var(--effects-dur) var(--effects); }
+/* On the smallest phones a short label (Home, More) gives its room to the long ones: the icon's pill is narrower. */
+@media (max-width: 359.98px) { .tabs:not(.staff-tabs) svg { width: 40px; padding-inline: 8px; } }
+.tabs a:has(.nav-count) { position: relative; }
+/* One figure sits just past the icon's middle; more grow back over it, never past the tab's edge. */
+.tabs .nav-count { position: absolute; top: 10px; right: max(2px, calc(50% - 4px - 1.25rem)); }
 .tabs a:hover svg { background: color-mix(in srgb, var(--on-surface-variant) var(--sl-hover), transparent); }
 .tabs a[aria-current="page"] { color: var(--on-surface); font-weight: 700; }
 .tabs a[aria-current="page"] svg { background: var(--secondary-container); color: var(--on-secondary-container); animation: pill-in var(--spring-fast-dur) var(--spring-fast) both; }
@@ -895,12 +995,17 @@ p.errors, .sign-out .errors { padding-left: 0; }
   .top-nav { display: flex; }
   .top-nav + .account { margin-left: var(--s3); }
 }
+/* A bar with links in it, at the larger text sizes on a tablet: the links sit closer and the club's name, a step smaller,
+   may take a second line, so it is read whole beside them. */
+@media (min-width: 840px) and (max-width: 1119.98px) {
+  :root:is([data-text="large"], [data-text="larger"]) :is(.top-nav > a, .more-button) { padding: 0 var(--s2); }
+  :root:is([data-text="large"], [data-text="larger"]) .bar .club:has(+ .top-nav) { font: var(--title-m); white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+}
 @media (min-width: 1200px) { .tabs.staff-tabs { display: none; } }
 
 /* A group's page below 1200px leads back to its hub (HubBack), above the page's head, which then keeps no second line
    for a way back. Hidden from 1200px, where the rail holds the group. */
-.hub-back a { display: inline-flex; align-items: center; gap: 4px; min-height: var(--target); color: var(--on-surface-variant); font: var(--label-l); text-decoration: none; }
-.hub-back svg { width: 20px; height: 20px; }
+.page-back.hub-back { margin-block: 0; }
 @media (max-width: 1199.98px) {
   html:not(:has(nav.tabs:not(.staff-tabs))) .hub-back + main.wrap.single:has(> .page-head) { padding-top: 0; }
   html:not(:has(nav.tabs:not(.staff-tabs))) .hub-back + main.wrap.single > .page-head > div:first-child { padding-top: 0; }
@@ -915,7 +1020,6 @@ p.errors, .sign-out .errors { padding-left: 0; }
    the labels and the controls of the row line up. */
 .toolbar > fieldset.checks > legend { float: left; width: 100%; margin-bottom: 6px; }
 .toolbar > fieldset.checks > .checks { clear: both; }
-.box > .toolbar, .box > form > .toolbar { margin-top: var(--s3); }
 .toolbar > .toolbar-end { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
 
 /* ===== 5. Page blocks ===== */
@@ -924,7 +1028,6 @@ p.errors, .sign-out .errors { padding-left: 0; }
 
 /* "Viewing <family>. Switch family", above the page for a person in more than one family. */
 .switch-family { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s2); margin-top: var(--s2); font-size: var(--text-sm); color: var(--on-surface-variant); }
-.switch-family a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--primary); font-weight: 500; }
 .home-head .page-title, .family-page .page-title, .students .who, .money h2 { overflow-wrap: anywhere; }
 .home-head .page-title { margin-top: 0; }
 
@@ -950,7 +1053,7 @@ p.errors, .sign-out .errors { padding-left: 0; }
 /* Home's lists (home-parts.tsx): To do and the students, each a section label over one List, then the total owed
    (one amount beside its heading, the source line under it) and the details. The note for figures that are not
    current stands over the To do list, where the paused Pays are. */
-.home-lists, .home-side { display: grid; gap: var(--s5); align-content: start; min-width: 0; }
+.home-lists, .home-side { display: grid; gap: var(--gap-parts); align-content: start; min-width: 0; }
 .home-todo > .offline-note { margin: 0 0 var(--s2); }
 .home-students > .help, .home-students > .paid-up { margin-top: var(--s3); }
 .home .page-head .lede { font-size: var(--text-sm); }
@@ -958,8 +1061,14 @@ p.errors, .sign-out .errors { padding-left: 0; }
 .money .card-head .amt { font: 700 2.25rem/2.75rem var(--font); letter-spacing: -0.02em; }
 .money .asof { font-size: var(--text-sm); color: var(--on-surface-variant); margin-top: var(--s1); }
 .invoice-row .pay { min-width: 4.5rem; }
+/* The smallest phone with larger text: an invoice's amount and Pay go under its words, so the page never scrolls sideways. */
+@media (max-width: 359.98px) {
+  :root:is([data-text="large"], [data-text="larger"]) .invoice-row { flex-wrap: wrap; }
+  :root:is([data-text="large"], [data-text="larger"]) .invoice-row > .list-main { flex: 1 1 0; }
+  :root:is([data-text="large"], [data-text="larger"]) .invoice-row > .list-trail { flex: 1 0 100%; flex-direction: row; justify-content: flex-start; gap: var(--s3); padding-left: calc(40px + var(--s4)); }
+}
 /* The Family page's students: a row each, by name. */
-.students { list-style: none; padding: 0; margin: var(--s3) calc(-1 * var(--box-pad, 0px)) calc(-1 * var(--box-pad, 0px)); border-top: 1px solid var(--outline-variant); }
+.students { list-style: none; padding: 0; margin: var(--gap-things) calc(-1 * var(--box-pad, 0px)) calc(-1 * var(--box-pad, 0px)); border-top: 1px solid var(--outline-variant); }
 .students > li { display: flex; align-items: center; min-height: 48px; padding: var(--s2) var(--box-pad, 0px); }
 .students > li + li { border-top: 1px solid var(--outline-variant); }
 .who b { font-size: var(--text-md); font-weight: 500; }
@@ -980,7 +1089,7 @@ p.errors, .sign-out .errors { padding-left: 0; }
   .lines .amount { grid-column: 3; grid-row: 1; min-width: 96px; }
 }
 /* The passkey offer's two buttons sit side by side, wrapping under each other where there is no room. */
-.passkey-offer-buttons { display: flex; flex-wrap: wrap; gap: var(--s3); }
+.passkey-offer-buttons { display: flex; flex-wrap: wrap; gap: var(--gap-buttons); }
 /* Turned on with no codes, the done line is the box's first paragraph after its heading: a done line, not a subtitle. */
 .box.passkey-offer > h2 + .paid-up { color: var(--done); font-size: inherit; margin-top: var(--s3); }
 
@@ -995,15 +1104,17 @@ ul.backup-codes { list-style: none; padding: var(--s3) var(--s4); display: grid;
   background: var(--surface-container-high); border: 1px solid var(--outline-variant); border-radius: var(--shape-l); } /* the codes on one quiet surface, like a card's total row */
 /* Signing in and out. */
 .signin { max-width: 440px; margin: 0 auto; padding-top: var(--s7); }
-.signin .btn { width: 100%; margin-top: var(--s3); }
+.signin .btn { width: 100%; }
 .signin .btn:not(.btn-lg) { width: calc(100% + 8px); } /* its 4px clear border on each side, so what is drawn is the column's width */
+.signin .page-back { margin-top: 0; }
+.signin .page-back .btn { width: auto; }
 main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-column home grid */
-.signin > h2 { margin-top: var(--s5); } /* the next way to do it, clear of the buttons above */
-.signin [role="status"], .signin > .notice { margin-top: var(--s3); }
+/* Buttons one under another belong together: 8px between what is drawn (a 40px button's own clear edge is 4px of it). */
+main.wrap.signin > .btn + .btn { margin-top: 0; }
+main.wrap.signin > .btn-lg + .btn { margin-top: var(--s1); }
+.signin .stack > .btn + .btn { margin-top: calc(-1 * var(--s4)); }
+.signin [role="status"] { margin-top: var(--s3); }
 .sign-out { display: grid; gap: var(--s2); justify-items: start; margin-top: var(--s3); }
-/* The Display page's way to Family on a phone, where Family has no tab; from 840px it is in the top links. */
-.display-family { margin-top: var(--s4); }
-@media (min-width: 840px) { .display-family { display: none; } }
 /* ---- End of Home and Family ---- */
 
 /* ---- Season: requirement lines, the Season page, and the staff season pages. Keep new rules for them inside this block. ---- */
@@ -1049,6 +1160,7 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 .checkin-all { margin-top: var(--s3); }
 /* A shift's check-in sheet, to print or show at the event. A QR code scans only dark on light, whatever the theme. */
 .checkin-sheet { text-align: center; }
+.checkin-sheet > .page-back { text-align: start; }
 .checkin-qr { display: block; width: min(100%, 20rem); height: auto; margin: var(--s4) auto; background: white; forced-color-adjust: none; }
 .checkin-address { overflow-wrap: anywhere; font-size: var(--text-md); }
 .checkin-sheet .row-actions { justify-content: center; }
@@ -1058,7 +1170,7 @@ main.wrap.signin { display: block; padding-top: var(--s7); } /* beat the two-col
 fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 .register-part > legend { font: var(--title-m); padding: 0; margin-bottom: var(--s2); }
 @media print {
-  .bar, .checkin-tools { display: none; }
+  .bar, .checkin-tools, .checkin-sheet > .page-back { display: none; }
   .checkin-sheet .box { border: 0; box-shadow: none; }
 }
 /* Students' health details, and the registration code (.register-sheet): as typed, and a sheet that prints black on white, whatever the theme, a student never split. */
@@ -1114,7 +1226,7 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 .box > .details + .details { margin-top: var(--s4); padding-top: var(--s4); border-top: 1px solid var(--outline-variant); }
 /* The signed form on paper: the page's words alone. */
 @media print {
-  html:has(.record-page) :is(.tabs, .switch-family, footer, .no-print, .box-foot) { display: none; }
+  html:has(.record-page) :is(.tabs, .switch-family, .page-back, footer, .box-foot) { display: none; }
   .record-page .box { border: 0; box-shadow: none; background: none; padding-inline: 0; }
   /* Dark ink on paper, whatever the display mode. */
   html:root:has(.record-page), html:root:has(.record-page) body { color-scheme: light; background: Canvas; }
@@ -1124,7 +1236,6 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 .matrix-filter { display: grid; gap: var(--s3); margin-top: var(--s3); }
 @media (min-width: 840px) { .matrix-filter { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; } }
 .matrix-filter-go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
-.matrix-filter-go a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--primary); font-weight: 500; }
 .matrix-wrap { position: relative; margin: var(--s4) calc(-1 * var(--box-pad, 0px)) 0; overflow-x: auto; max-width: none; } /* positioned, so the hidden words in its cells are clipped with it */
 .matrix-wrap > .table { width: 100%; margin: 0; }
 .matrix-wrap:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: 2px; }
@@ -1147,9 +1258,6 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 /* ---- End of Forms ---- */
 
 /* ---- Messages: a club message's body as families and staff read it, and the staff editor. Keep new rules for them inside this block. ---- */
-/* A message's earlier versions: one link a line, the one shown in words. */
-.version-list { list-style: none; padding: 0; display: grid; }
-.version-list [aria-current] { display: inline-flex; align-items: center; min-height: var(--target); font-weight: 500; }
 .msg-body { display: grid; gap: var(--s3); max-width: 68ch; overflow-wrap: anywhere; }
 .msg-body h3 { font-size: var(--text-lg); }
 .msg-body h4 { font-size: var(--text-md); }
@@ -1173,9 +1281,7 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 @media (max-width: 599.98px) { .absence-row { flex-wrap: wrap; } .absence-row > .list-trail { flex: 1 0 100%; align-items: flex-start; } .absence-row .btn { padding-block: var(--s2); } }
 /* Mark who came, on a phone in a full room: large names, each row its own target, and the save kept in reach above the tab bar.
    Give credits (Fundraising) keeps its sum and its button in reach the same way. */
-.who-came form { margin-top: var(--s4); max-width: 1280px; }
 .who-came .checks { display: grid; gap: var(--s3); margin-top: var(--s4); }
-.who-came form > .box + .box { margin-top: var(--s4); }
 .who-came-unmarked { display: grid; gap: var(--s5); margin-top: var(--s4); }
 .who-came-unmarked legend { font: var(--title-l); overflow-wrap: anywhere; }
 .who-came-note { font: var(--body-m); color: var(--on-surface-variant); }
@@ -1183,7 +1289,6 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 :is(.who-came-foot, .credits-foot) { position: sticky; bottom: 0; z-index: 5; display: grid; gap: var(--s3); justify-items: start; margin-top: var(--s4); padding: var(--s3) var(--s4); border-radius: var(--shape-l) var(--shape-l) 0 0; background: var(--card); box-shadow: var(--shadow-3); }
 :is(.who-came-foot, .credits-foot) > * { margin: 0; }
 @media (max-width: 1199.98px) { html:has(nav.staff-tabs) :is(.who-came-foot, .credits-foot) { bottom: calc(80px + env(safe-area-inset-bottom)); } }
-.credits-form { margin-top: var(--s4); }
 .credit-box { max-width: 14rem; gap: 0; }
 .credit-box .field-error { margin-top: 6px; }
 @media (max-width: 839.98px) { .credits-form .table td:has(.credit-box) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; } .credit-box { max-width: none; } }
@@ -1243,19 +1348,15 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 .checks.move-locked label:hover input:not(:focus-visible) { background: transparent; }
 .notice.place-kept { visibility: hidden; } /* an answer that has gone, while the next one is on its way */
 .btn-lg.store-move-press { padding-block: var(--s2); } /* its words may take two lines, and still not touch its edges */
-/* The QuickBooks store's table, the widest there is: its row buttons stack in their one cell while there is a rail.
-   Where that still leaves no room, its words wrap between words (never inside a figure) and its columns sit closer, so
-   it never runs past its card (measured in tests/e2e/screenshots.spec.ts). */
-.store-row-stack > .badge { align-self: center; } /* a label keeps its height beside the buttons */
-@media (max-width: 839.98px), (min-width: 1600px) { .table .t-quiet .store-row-stack .btn:not(dialog *) { white-space: nowrap; max-width: none; } }
+/* The QuickBooks store's table, the widest there is: where the rail leaves it no room, its words wrap between words
+   (never inside a figure) and its columns sit closer, so it never runs past its card (tests/e2e/screenshots.spec.ts). */
 @media (min-width: 840px) and (max-width: 1599.98px) {
-  .table .t-quiet .store-row-stack { flex-direction: column; align-items: flex-end; }
-  .table .t-quiet .store-row-stack > .badge { align-self: flex-end; }
-  .table:has(.store-row-stack) :is(.t-num, .badge) { white-space: normal; }
-  .table:has(.store-row-stack) .badge { padding-block: var(--s1); }
-  .table:has(.store-row-stack) :is(th, td):not(:first-child, :last-child) { padding-inline: var(--s2); }
-  .table .t-quiet .store-row-stack .btn:not(.btn-text, dialog *) { min-width: 8rem; padding-block: var(--s1); } /* two lines, not three */
+  .store-table :is(.t-num, .badge) { white-space: normal; }
+  .store-table .badge { padding-block: var(--s1); }
+  .store-table :is(th, td):not(:first-child, :last-child) { padding-inline: var(--s2); }
 }
+/* Its row's menu button wraps too, where one line of it would push the table past its card. */
+@media (min-width: 840px) and (max-width: 1279.98px) { .store-table .t-quiet .menu-button { white-space: normal; padding-inline: var(--s3); } }
 /* At a larger text size its columns don't fit until a wide screen: each item is a card, as on a phone, its values side by
    side under their labels and its buttons on a line of their own, fully round and each on one line. */
 @media (min-width: 840px) and (max-width: 1919.98px) {
@@ -1278,9 +1379,8 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
     tbody th[scope="row"], tbody td.t-quiet { grid-column: 1 / -1; }
     .t-label { display: block; font: var(--label-m); font-weight: 500; line-height: 1.4; color: var(--on-surface-variant); }
     tbody tr:has(.bulk-check input:checked) .t-label { color: inherit; }
-    .t-quiet .store-row-stack { flex-flow: row wrap; align-items: center; justify-content: flex-start; }
-    .t-quiet .store-row-stack > .badge { align-self: center; }
-    .t-quiet .store-row-stack .btn:not(dialog *) { white-space: nowrap; min-width: 0; max-width: none; padding-block: 0; }
+    .row-menu { justify-items: start; }
+    .row-menu .menu-list { inset-inline: 0 auto; }
   }
 }
 @media (max-width: 599.98px) { .store-before > .list-row { flex-wrap: wrap; } .store-before .list-trail { flex: 1 0 100%; } }
@@ -1300,11 +1400,11 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 .product-mark .pm-tile { fill: var(--br-disc); } .product-mark .pm-smoke { fill: var(--br-smoke); }
 .product-mark .pm-glow { fill: var(--br-glow); } .product-mark .pm-ember { fill: var(--br-ember); } .product-mark .pm-flame { fill: var(--br-flame); }
 .product-mark .pm-rocket { fill: var(--br-smoke); stroke: var(--br-smoke); stroke-width: 0.8; stroke-linejoin: round; }
-.setup-progress { display: flex; gap: var(--s1) var(--s4); flex-wrap: wrap; margin-top: var(--s3); list-style: none; padding: 0; font-size: var(--text-sm); color: var(--on-surface-variant); }
+.setup-progress { display: flex; align-items: center; gap: var(--s1) var(--s4); flex-wrap: wrap; margin-top: var(--s3); list-style: none; padding: 0; font-size: var(--text-sm); color: var(--on-surface-variant); }
 .setup-progress [aria-current="step"] { color: var(--on-surface); font-weight: 600; text-decoration: underline; text-decoration-color: var(--primary); text-decoration-thickness: 2px; text-underline-offset: 0.35em; }
-.setup-progress a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--primary); }
-.setup-page > .box, .setup-page > form, .setup-page > .stack { margin-top: var(--s5); }
-.single.setup-page > :is(.btn-lg, .help, p:has(> .btn)) { margin-top: var(--s4); } /* a sign-in's set-up on setup's last step, and the way back from a provider's page */
+.setup-progress [aria-current="step"] > .btn { --btn-fg: var(--on-surface); text-decoration: inherit; }
+.setup-progress:has(.btn) { margin-inline-start: calc(-1 * var(--s3)); } /* every line of steps starts under the text above */
+.setup-progress:has(.btn) > li:not(:has(.btn)) { padding-inline: var(--s3); } /* a step not reached yet lines up with the others */
 .cert-panel code { word-break: break-all; }
 .cert-done { margin-top: var(--s2); }
 /* The audit log: a row's details on a short line under its words, and a long code or record id breaks where it must. */
@@ -1315,9 +1415,9 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 .audit-table time { white-space: normal; }
 .audit-full { display: block; white-space: pre-wrap; }
 /* A heading over one of several tables in a box. */
-.box h3.table-head { font-size: var(--text-md); font-weight: 600; margin-top: var(--s5); }
+.box h3.table-head { font-size: var(--text-md); font-weight: 600; margin-top: var(--gap-things); }
 /* The staff home: what needs doing today, one row each, with the way to it at its end. */
-.today { list-style: none; padding: 0; margin: var(--s3) calc(-1 * var(--box-pad, 0px)) 0; border-top: 1px solid var(--outline-variant); }
+.today { list-style: none; padding: 0; margin: var(--gap-things) calc(-1 * var(--box-pad, 0px)) 0; border-top: 1px solid var(--outline-variant); }
 .today li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s1) var(--s4);
   padding: var(--s3) var(--box-pad, 0px); border-bottom: 1px solid var(--outline-variant); }
 .today li:last-child { border-bottom: 0; }
@@ -1325,8 +1425,7 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 .today li .state { font-size: var(--text-md); }
 .today .when { display: block; font-size: var(--text-sm); color: var(--on-surface-variant); margin-top: 2px; }
 .today li a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--primary); font-weight: 500; }
-.today + .hint, .box > .state + .hint { margin-top: var(--s2); }
-.staff-home .box > .state { margin-top: var(--s3); }
+.box > .state + .hint { margin-top: var(--s2); }
 /* The welcome email as parents will read it (Parent sign-ins, step 2): its lines wrap inside the box, never past it. */
 .email-sample { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 68ch; padding: var(--s3) var(--s4); border-radius: var(--shape-m); background: var(--surface-container-high); }
 /* Check the portal's requests: a result keeps its words whole on one line, so its column is given the room. */
@@ -1380,14 +1479,13 @@ fieldset.register-part { border: 0; padding: 0; min-width: 0; }
 .ds-frame { border: 1px solid var(--outline-variant); border-radius: var(--shape-l); overflow: hidden; margin-top: var(--s4); background: var(--ground); }
 .ds-frame .bar .wrap { max-width: none; }
 .ds-frame .top-nav.ds-show { display: flex; }
+.ds-frame .more-menu.ds-show { position: static; width: max-content; margin: var(--s2) var(--s4) 0 auto; }
 .ds-frame .tabs { position: static; display: grid; margin-top: var(--s7); }
 @media (max-width: 559.98px) { .ds-frame .top-nav.ds-show { display: none; } }
 @media (min-width: 840px) { .ds-pair { grid-template-columns: 1fr 1fr; } }
 /* The rebuilt staff pages: a state line under a card's title, a details list and the words after it, a notice and its
    hint, a lone paragraph after a toolbar's form or under the page head, and a card's list of rules, each with room. */
 .box > h2 + .state { margin-top: var(--s2); }
-.box > dl.details + p, .box > dl.details + .hint, .box > .notice + .hint, .box > form + p { margin-top: var(--s3); }
-main.wrap.single > .page-head + p, main.wrap.single > .page-head + .notice + p, main.wrap.single > .box + .hint { margin-top: var(--s4); }
 .box > ul:not([class]) { padding-left: 1.25em; margin-top: var(--s2); display: grid; gap: var(--s1); max-width: 70ch; }
 .box h3.table-head:first-child { margin-top: 0; }
 /* Accounting links (the redesign of 2026-11-27): one compact row per family, its match (the record's name and its
@@ -1403,7 +1501,7 @@ main.wrap.single > .page-head + p, main.wrap.single > .page-head + .notice + p, 
    row keeps its two buttons side by side at one height; the family and match columns share what is left. */
 @media (min-width: 840px) {
   .links-table td.t-quiet { width: 1%; white-space: nowrap; }
-  .links-table .links-acts-cell { flex-wrap: nowrap; }
+  .links-table .links-acts-cell { display: grid; grid-template-columns: 9rem 13.5rem; justify-items: start; } /* Show details, then the row's one press: each at one edge on every row */
   .links-table .t-quiet .btn { white-space: nowrap; max-width: none; }
   .links-table td.t-quiet dialog { white-space: normal; } /* the Review drawer drawn in the cell wraps as any sheet does */
   .links-table td.t-quiet dialog .btn { white-space: normal; }
@@ -1453,25 +1551,9 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
   .links-table tbody tr.t-more { margin-top: -2px; padding-top: 0; }
   .links-table td { display: block; }
   .links-table .t-label { display: none; }
-  .links-table .links-acts-cell { justify-content: flex-start; }
-  .links-table .links-toggle:not(.links-toggle-main) { margin-left: -12px; }
+  .links-table .links-acts-cell { display: flex; flex-flow: column nowrap; align-items: stretch; gap: 0; } /* as every row's stacked buttons are */
   .links-cmp { grid-template-columns: 1fr; gap: var(--s2); }
   .links-cmp dl { grid-template-columns: 5.5rem minmax(0, 1fr); }
-}
-/* Settings, Backups: a row's two presses never break a word; on a phone each takes its own line, full width. */
-.table .backup-actions .btn { white-space: nowrap; overflow-wrap: normal; max-width: none; }
-@media (max-width: 839.98px) {
-  .table .backup-actions { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; }
-  .table .backup-actions .confirm { justify-items: stretch; }
-  .table .backup-actions .btn { width: 100%; }
-}
-/* Files: a row's presses keep their words on one line, and wrap side by side as whole buttons; from 1600px, where the
-   file's name and who it is for still have room, all of them stand on one line. */
-.table .file-actions .btn:not(dialog *) { white-space: nowrap; max-width: none; }
-@media (min-width: 1600px) {
-  .table td.t-quiet:has(.file-actions) { width: 1%; }
-  .table .file-actions, .table .file-actions .row-actions { flex-wrap: nowrap; width: max-content; margin-left: auto; }
-  .table .file-actions > *, .table .file-actions .btn:not(dialog *) { flex: none; }
 }
 /* Hand out (staff/lent/out): the student's list opens over what is under it, so nothing moves as a name is typed; each
    choice is a 48px target. The number boxes stand side by side where a label still has room. */
@@ -1489,14 +1571,7 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 .hand-out-left { margin-top: var(--s4); }
 /* What a press took back: each piece's link is 48px, one beside the next, and one line of them is no taller than a title. */
 .lent-links { display: flex; flex-wrap: wrap; column-gap: var(--s4); margin-block: -12px; }
-.list-title .lent-links a.link-line { margin-block: 0; }
-/* A family's students with no books: Choose groups and Change stand side by side from 1400px, and the groups' names wrap
-   instead. A long name still wraps inside its Change button, so the table never runs past its card. */
-@media (min-width: 1400px) {
-  .table td.t-quiet:has(.student-actions) { width: 24rem; }
-  .table .student-actions { flex-wrap: nowrap; }
-  .table .student-actions > a:first-child { flex: none; }
-}
+.list-title .lent-links a { margin-block: 0; }
 /* ---- End of Staff pages ---- */
 
 /* ---- Settings and the staff menu: the Settings page and every settings page, the roles checklist, the Staff page and
@@ -1546,7 +1621,7 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 @media (min-width: 840px) {
   .settings-layout { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: var(--s5); align-items: start; }
   .settings-rail { position: sticky; top: 0; max-height: 100vh; overflow-y: auto; padding-top: calc(var(--target) + var(--s1)); padding-bottom: var(--s5); }
-  .back-to-settings.phone-only { display: none; }
+  .page-back.phone-only { display: none; }
   /* A settings page's way back to Settings is for phones: here its line keeps its room, so every title is level with the rail's. */
   .settings-head .page-back { visibility: hidden; }
 }
@@ -1564,13 +1639,12 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
   .rail-top { display: none; } /* the rail is the Overview's own first screen here */
 }
 /* The Overview, and the Integrations page: each kind of system, its rule, and its rows. */
-.settings-overview > .notice, .settings-overview > .box { margin-top: var(--s5); }
 /* The Overview's status cards, one an area: one column, 2 across from 840px, 4 from 1600px, the grid at most 1920px.
    Each card's button sits at its foot, level across a row. */
-.overview-cards { display: grid; gap: var(--s5); margin-top: var(--s5); max-width: 1920px; }
+.overview-cards { display: grid; gap: var(--gap-parts); max-width: 1920px; }
 @media (min-width: 840px) { .overview-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1600px) { .overview-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.overview-cards > .box { display: flex; flex-direction: column; gap: var(--s3); margin: 0; min-width: 0; }
+.overview-cards > .box { display: flex; flex-direction: column; gap: var(--gap-things); margin: 0; min-width: 0; }
 .overview-cards > .box > * { margin: 0; }
 .overview-cards > .box > .box-foot { margin-top: auto; padding-top: var(--s2); }
 .overview-systems { list-style: none; padding: 0; display: grid; gap: var(--s2); }
@@ -1578,13 +1652,13 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 .overview-swatch { display: inline-block; width: 14px; height: 14px; border-radius: var(--shape-xs); background: var(--seed); vertical-align: -2px; margin-right: 6px; }
 /* A settings page with several cards (QuickBooks, Outgoing mail, Documenso, Staff sign-in) lays them out in columns
    from 1600px, in reading order, one column a card; below, they stack. */
-.settings-columns > .box { margin-top: var(--s4); }
-@media (min-width: 1200px) and (max-width: 1599.98px) { .settings-columns > .box { max-width: 1280px; } }
+/* With no table on the page they stop at 1280px while they stack, and use the width once they are columns. */
+@media (min-width: 1200px) and (max-width: 1599.98px) { .staff-pane main.wrap.single:has(.settings-columns):not(:has(.table:not(dialog *))) > :not(p, dialog) { max-width: 1280px; } }
+.settings-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-parts); align-items: start; }
 @media (min-width: 1600px) {
-  .settings-columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s5); align-items: start; margin-top: var(--s4); max-width: 1920px; }
-  .settings-columns > .box { margin-top: 0; }
+  .settings-columns { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .staff-pane main.wrap.single:has(.settings-columns, .overview-cards) > :not(p, dialog) { max-width: 1920px; } /* the cards over and under the columns end where they do */
 }
-.integration-kind { margin-top: var(--s5); }
 .integration-kind + .integration-kind { padding-top: var(--s5); border-top: 1px solid var(--outline-variant); }
 .integration-kind h2 { font-size: var(--text-lg); line-height: 1.35; }
 .kind-lede { color: var(--on-surface-variant); font-size: var(--text-control); margin-top: 2px; max-width: 70ch; }
@@ -1637,20 +1711,17 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 .integration-head .page-title { display: flex; align-items: center; gap: var(--s3); }
 .integration-head > .page-actions { padding-top: calc(var(--target) + var(--s1) + 6px); }
 @media (max-width: 839.98px) { .integration-head > .page-actions { padding-top: 0; } }
-.settings-open { margin-top: var(--s4); display: flex; flex-wrap: wrap; gap: var(--s2); }
+.settings-open { display: flex; flex-wrap: wrap; gap: var(--gap-buttons); }
 /* A section inside a settings card (QuickBooks' roster under its connection): a hairline across the card, its own small
    heading. One surface with sections, never a card in a card. */
 .box > .box-section { margin: var(--s4) calc(-1 * var(--box-pad)) 0; padding: var(--s4) var(--box-pad) 0; border-top: 1px solid var(--outline-variant); }
 .box-section > h3 { font-size: var(--text-md); font-weight: 600; }
 .box-section > .details { margin-top: var(--s2); }
 .roles-admin-only > ul { padding-left: 1.25em; display: grid; gap: var(--s1); max-width: 70ch; }
-/* The way back to Settings, above a settings page's title: on a phone only (the rail is beside the page from 840px). */
-.back-to-settings { margin-top: var(--s3); }
-.back-to-settings + .page-title { margin-top: var(--s1); }
 /* The mail steps: each step's name, a link to it, and whether it is done, in words. */
 .mail-steps { display: grid; gap: var(--s1); margin-top: var(--s4); padding-left: 1.4em; max-width: 840px; }
 .mail-steps li { padding-left: var(--s1); }
-.mail-steps a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--primary); font-weight: 500; margin-right: var(--s3); }
+.mail-steps .btn { margin-inline-end: var(--s1); }
 .mail-steps .state { display: inline-flex; }
 /* A club color picked on the setup's club step or the Club page, shown where it will be used: the logo tile in the exact
    color, and a filled button and the current tab's pill from the scheme it makes (its own --seed and roles). */
@@ -1696,10 +1767,9 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 }
 /* Settings, Emails: one email's words beside its preview and fields from 1200px, stacked below; the preview is the mail's
    own HTML in a frame that runs nothing, on a light canvas as a mail program draws it, whatever the portal's mode. */
-.email-page > .notice { margin-top: var(--s4); }
-.email-page > .box { margin-top: var(--s4); }
-.email-edit { display: grid; gap: var(--s4); margin-top: var(--s4); }
+.email-edit { display: grid; gap: var(--gap-parts); }
 .email-edit > * { min-width: 0; }
+.email-edit > .stack { gap: var(--gap-parts); margin-top: 0; }
 .email-edit > .stack > .box { margin: 0; }
 @media (min-width: 1200px) { .email-edit { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: start; } }
 .email-preview { margin-top: var(--s3); border: 1px solid var(--outline-variant); border-radius: var(--shape-m); overflow: hidden; }
@@ -1716,9 +1786,6 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 /* ---- Accessibility fixes for parent pages: the parent pages, the pages before sign-in and the parent frame, where no
    block above fits (tests/e2e/parent-a11y.spec.ts; docs/accessibility-checks.md). Keep new ones for them inside this block. ---- */
 
-/* A link that stands alone on its line ("Back to sign in") is a tap target of its own: 48px tall, however short its
-   words. A link inside a sentence keeps the sentence's line, as WCAG 2.5.8 allows. */
-.link-line { display: inline-flex; align-items: center; min-height: var(--target); }
 /* The status line a box keeps for what its buttons did (src/app/(parent)/announce.tsx): no room taken until it speaks.
    It takes the focus when it does, and the ring shows where the keyboard now is. */
 .announce:empty { margin: 0; }
@@ -1767,11 +1834,11 @@ main:has(.signed-out) .box:not(:has(.signed-out)) { display: none; }
 @media (forced-colors: active) {
   .bar { border-bottom: 1px solid CanvasText; } .tabs { border-top: 1px solid CanvasText; }
   .btn { border: 1px solid ButtonText; } /* its clear edges would be drawn in the system ink: one plain edge instead */
-  .box, .list-row, .bulk-bar, .staff-pane { border: 1px solid CanvasText; }
+  .box, .list-row, .bulk-bar, .staff-pane, .menu-list { border: 1px solid CanvasText; }
   .powered-by-color .pb-mark { forced-color-adjust: none; } /* the product's mark keeps its own colors, its disc its own ground */
   .powered-by .pb-words, .powered-by .pb-boosters, .powered-by .pb-rocket { fill: currentColor; } /* the badge's words in the link's system color */
   .monogram, .account, .avatar { border: 1px solid CanvasText; }
-  .top-nav a[aria-current="page"], .staff-rail a[aria-current="page"], .tabs a[aria-current="page"], .settings-rail a[aria-current="page"] { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+  .top-nav :is(a, .more-button)[aria-current="page"], .staff-rail a[aria-current="page"], .tabs a[aria-current="page"], .settings-rail a[aria-current="page"] { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
   .logo-ink { forced-color-adjust: none; background: CanvasText; } /* the mask's fill, which the system palette would otherwise drop */
   .sets .track { forced-color-adjust: none; background: GrayText; }
   .sets li.done .track { background: CanvasText; }

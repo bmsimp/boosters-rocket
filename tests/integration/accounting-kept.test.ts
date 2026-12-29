@@ -21,6 +21,7 @@ import { CONTACT_DIFFERS, EMAIL_DIFFERS, KEPT_OFF_STAYS, portalValueStamp, sendT
 import { giveUpAction, sendPortalValueAction } from "@/plugins/quickbooks/families/write-actions";
 import AccountingLinksPage from "@/app/staff/(app)/links/page";
 import ReconciliationPage from "@/app/staff/(app)/reconciliation/page";
+import { menuIn } from "../helpers/menu";
 import { resetDb } from "../helpers/db";
 import { fznCompany, startQboStub, type QboStub } from "../helpers/qbo-stub";
 import { auditsOf, connectRoster, queueItem, seedAnaRivera, seedQueued, staffWith, WORKER } from "../helpers/roster-writes";
@@ -187,7 +188,7 @@ describe("shown beside its difference, and still on Reconciliation", () => {
     asStaff(full);
     const html = await renderPage(AccountingLinksPage);
     expect(section(html, "links-list-h").split(kept!.words)).toHaveLength(2);
-    expect(decode(rowNamed(html, "Chen Family")![2]!)).not.toContain(kept!.words);
+    expect(decode(rowNamed(html, "Chen Family")![3]!)).not.toContain(kept!.words);
   });
 
   it("a linker who may not change families: the kept change's words, who settles it, and no press of theirs", async () => {
@@ -211,13 +212,13 @@ describe("shown beside its difference, and still on Reconciliation", () => {
     expect(row.differences).toEqual([]);
     expect(row.sends).toEqual([]);
     expect(row.kept).toEqual([{ at: null, itemId: kept.id, words: RIVERA_WORDS, giveUp: true }]);
-    const opening = decode(rowNamed(await (async () => { asStaff(full); return renderPage(AccountingLinksPage); })(), "Rivera Family")![2]!);
+    const opening = decode(rowNamed(await (async () => { asStaff(full); return renderPage(AccountingLinksPage); })(), "Rivera Family")![3]!);
     expect(opening).toContain(`Changes kept in the portal that the roster's copy of the books has already:${RIVERA_WORDS} ${KEPT_GONE}Give up`);
     expect(opening).not.toContain("Send the portal's value to the books");
     expect(await writes(full)).toContain(ALSO_GONE);
     // A linker who may not give it up is told who does, and where.
     asStaff(linker);
-    const theirs = decode(rowNamed(await renderPage(AccountingLinksPage), "Rivera Family")![2]!);
+    const theirs = decode(rowNamed(await renderPage(AccountingLinksPage), "Rivera Family")![3]!);
     expect(theirs).toContain(`${RIVERA_WORDS} ${KEPT_GONE_ASK}`);
     expect(theirs).not.toContain("Give up");
   });
@@ -248,9 +249,9 @@ describe("shown beside its difference, and still on Reconciliation", () => {
     expect(rowOf(view, "Chen Family").kept.map((k) => k.itemId)).toEqual([theirs.id]);
     asStaff(full);
     const html = await renderPage(AccountingLinksPage);
-    expect(decode(rowNamed(html, "Rivera Family")![2]!)).toContain("Rename the family “Rivera Old”");
-    expect(decode(rowNamed(html, "Rivera Family")![2]!)).not.toContain("Chen Old");
-    expect(decode(rowNamed(html, "Chen Family")![2]!)).not.toContain("Rivera Old");
+    expect(decode(rowNamed(html, "Rivera Family")![3]!)).toContain("Rename the family “Rivera Old”");
+    expect(decode(rowNamed(html, "Rivera Family")![3]!)).not.toContain("Chen Old");
+    expect(decode(rowNamed(html, "Chen Family")![3]!)).not.toContain("Rivera Old");
   });
 
   it("reads as many times with kept items as with the same items waiting: no query of its own", async () => {
@@ -297,7 +298,9 @@ describe("flat books: a member", () => {
     asStaff(full);
     const part = section(await renderPage(AccountingLinksPage), "links-inactive-h");
     expect(part).toContain("Kept in the portal: Make the member Rivera Household inactive.");
-    expect(part).toContain(`Send the portal's value to the books<span class="visually-hidden">: Rivera Family's active status</span></button>${GIVE_UP("Rivera Family's active status")}`);
+    // One menu for the row, its three entries always in this order.
+    expect(part).toContain('Settle this family<span class="visually-hidden">: Rivera Family</span>');
+    expect(menuIn(part)).toEqual(["Use what's in the books", "Send the portal's value to the books", "Give up on this change"]);
     expect(await writes(full)).toContain(ALSO_INACTIVE);
   });
 });

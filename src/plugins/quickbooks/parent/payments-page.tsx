@@ -27,7 +27,7 @@ export async function quickbooksPaymentsPage(ctx: ParentCtx) {
   const buyouts = await loadMyBuyoutInvoices(ctx.familyId);
   return (
     <main className="wrap single">
-      <PageHeader title="Payments" lede={<>What your family owes the boosters, and what you&apos;ve paid.</>} />
+      <PageHeader title="Payments" />
       <MoneySection money={money} buyouts={buyouts} />
       <PaidSection money={money} buyouts={buyouts} />
     </main>

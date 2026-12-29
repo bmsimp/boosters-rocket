@@ -169,7 +169,7 @@ describe("seasons", () => {
   it("offers the template when there are none, and starts from it: five steps to rename or trim, not yet shown to parents", async () => {
     const empty = textOf(await renderPage(SeasonsPage));
     expect(empty).toContain("There are no seasons yet.");
-    expect(empty).toContain("Start your first season The template has 5 steps: Join, Forms, Volunteer, Season, Wrap-up. Rename or remove them to fit your club.");
+    expect(empty).toContain("Start your first season Starts with 5 steps you can rename or remove.");
     expect(empty).not.toContain("Copy ");
 
     const started = await createSeasonAction("  Fall   2027 ", "template");
@@ -674,7 +674,7 @@ describe("one family's season, for staff", () => {
     asStaff(reader);
     const html = await renderPage(FamilyProgressPage, { params: { familyId: await F("10") } });
     const text = textOf(html);
-    expect(text).toContain("Rivera Family Where this family stands in Fall 2026, the current season.");
+    expect(text).toContain("Rivera Family Fall 2026, the current season.");
     // Each step is a table with a heading row for the family and for each student.
     expect(text).toContain("1. Join Done What Join asks of the family and of each student Requirement Required Where it stands Due The family Handbook read Required Done No due date");
     expect(text).toContain("2. Uniforms Note The step this family is on. 1 thing left to do");
@@ -706,7 +706,7 @@ describe("one family's season, for staff", () => {
     expect(textOf(list)).toContain("Everything asked of Rivera Family");
     expect(list).not.toContain("<b>Family</b>");
     const text = textOf(await renderPage(FamilyProgressPage, { params: { familyId: await F("10") }, searchParams: { season: old.seasonId } }));
-    expect(text).toContain("Where this family stands in Fall 2025, which parents don't see.");
+    expect(text).toContain("Fall 2025, which parents don't see.");
     expect(text).toContain("1. Old step Done What Old step asks of the family and of each student Requirement Required Where it stands Due The family Old item Required Done");
     expect(text).not.toContain("Handbook read");
   });
@@ -855,10 +855,8 @@ describe("the season page says how the current step is found, and when the dates
   it("explains the rule by date, and says nothing more while the dates follow the order", async () => {
     const fall = await seedSeason({ name: "Fall 2027", steps: [{ name: "Join" }, { name: "Forms", endsOn: "2027-09-30" }, { name: "Volunteer", endsOn: "2027-10-31" }] });
     const text = textOf(await renderPage(SeasonSetupPage, { params: { id: fall.seasonId } }));
-    expect(text).toContain("By date: the first step that hasn't ended.");
-    // The rest of the rule, in the open in two sentences.
-    expect(text).toContain("A step ends when its end date passes or, with none, when a later step starts or ends, so a step after one with no end date needs a start date. "
-      + "Dates follow the club's time zone, set under Club.");
+    expect(text).toContain("The current step is the first that hasn't ended.");
+    expect(text).toContain("A step with no end date ends when a later one starts.");
     expect(text).not.toContain("out of order");
   });
 

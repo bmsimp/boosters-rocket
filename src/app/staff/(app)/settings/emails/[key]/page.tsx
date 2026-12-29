@@ -1,12 +1,10 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
 import { can } from "@/lib/permissions/effective";
 import { currentBrand } from "@/lib/mail/send";
 import { emailVersion, emailVersions, testAddress } from "@/lib/mail/template-store";
 import { defaultTemplate, emailByKey, sampleEmail, wordsFor } from "@/lib/email-templates/catalog";
-import { Card, ConfirmDialog, LocalTime, Notice } from "@/app/components/ui";
-import { SettingsHeader } from "../../back-to-settings";
+import { Card, ConfirmDialog, LinkButton, List, ListRow, LocalTime, Notice, PageHeader } from "@/app/components/ui";
 import { defaultWordsAction } from "../actions";
 import { EmailForm } from "./email-form";
 import { EmailPreview } from "./email-preview";
@@ -40,17 +38,19 @@ export default async function EmailPage({ params, searchParams }: { params: Prom
 
   return (
     <main className="wrap single email-page">
-      <SettingsHeader effective={ctx.effective} title={e.title} lede={e.sentWhen} />
-      <p className="page-back"><Link href="/staff/settings/emails">Back to Emails</Link></p>
+      <PageHeader back={{ href: "/staff/settings/emails", label: "Back to Emails" }} title={e.title} lede={e.sentWhen} />
       {!current.usable && (
-        <Notice tone="warning">The club&apos;s words for this email no longer fit it after an update, so it goes with the default words. Save new words to use your own again.{versions[0] && <> <a href={`/staff/settings/emails/${e.key}?version=${versions[0].n}`}>Read the words that were set aside</a></>}</Notice>
+        <Notice tone="warning">The club&apos;s words for this email no longer fit it after an update, so it goes with the default words. Save new words to use your own again.{versions[0] && <> <LinkButton plain variant="outlined" size="sm" href={`/staff/settings/emails/${e.key}?version=${versions[0].n}`}>Read the words that were set aside</LinkButton></>}</Notice>
       )}
       {shownRow && shown ? (
         <Card title={`Version ${shownRow.n}`} titleId="version-h"
-          description={<>{shownRow.reset ? "The default words, saved" : "Saved"} by {shownRow.savedBy}, <LocalTime iso={shownRow.savedAt.toISOString()} dateOnly />. <a className="link-line" href={`/staff/settings/emails/${e.key}`}>Back to the current words</a></>}>
+          description={<>{shownRow.reset ? "The default words, saved" : "Saved"} by {shownRow.savedBy}, <LocalTime iso={shownRow.savedAt.toISOString()} dateOnly />.</>}>
           {(() => { const m = sampleEmail(e, brand, testTo ?? "", shown); return <EmailPreview subject={m.subject} html={m.html} />; })()}
           {!shown.usable && <p className="hint">These words no longer fit this email, so they can&apos;t be used again.</p>}
-          {canChange && shown.usable && <div className="row-actions"><UseVersionAgain emailKey={e.key} n={shownRow.n} /></div>}
+          <div className="row-actions">
+            {canChange && shown.usable && <UseVersionAgain emailKey={e.key} n={shownRow.n} />}
+            <LinkButton plain variant="outlined" href={`/staff/settings/emails/${e.key}`}>Back to the current words</LinkButton>
+          </div>
         </Card>
       ) : (
         <EmailForm key={versions[0]?.n ?? 0} emailKey={e.key} initial={{ subject: current.subject, body: current.body }} brand={brand} testTo={testTo} canChange={canChange} />
@@ -58,16 +58,12 @@ export default async function EmailPage({ params, searchParams }: { params: Prom
       {(versions.length > 0 || (canChange && !isDefault)) && (
         <Card title="Earlier versions" titleId="earlier-h">
           {versions.length > 0 && (
-            <ul className="version-list">
-              {versions.map((v, i) => (
-                <li key={v.n}>
-                  {i === 0 && !shownRow && current.usable
-                    ? <span aria-current="true">Version {v.n} (now): {v.savedBy}, <LocalTime iso={v.savedAt.toISOString()} dateOnly /></span>
-                    : <a className="link-line" href={i === 0 ? `/staff/settings/emails/${e.key}` : `/staff/settings/emails/${e.key}?version=${v.n}`} aria-current={shownRow?.n === v.n ? "true" : undefined}>
-                      Version {v.n}{i === 0 ? " (now)" : ""}: {v.savedBy}, <LocalTime iso={v.savedAt.toISOString()} dateOnly />{v.reset ? ", the default words" : ""}</a>}
-                </li>
-              ))}
-            </ul>
+            <List>
+              {versions.map((v, i) => i === 0 && !shownRow && current.usable
+                ? <ListRow key={v.n} aria-current="true" title={<>Version {v.n} (now): {v.savedBy}, <LocalTime iso={v.savedAt.toISOString()} dateOnly /></>} />
+                : <ListRow key={v.n} aria-current={shownRow?.n === v.n ? "true" : undefined} href={i === 0 ? `/staff/settings/emails/${e.key}` : `/staff/settings/emails/${e.key}?version=${v.n}`}
+                  title={<>Version {v.n}{i === 0 ? " (now)" : ""}: {v.savedBy}, <LocalTime iso={v.savedAt.toISOString()} dateOnly />{v.reset ? ", the default words" : ""}</>} />)}
+            </List>
           )}
           {canChange && !isDefault && (
             <div className="box-foot">

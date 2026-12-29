@@ -30,9 +30,9 @@ import { currentPassword, sessionDeviceId, sessionProvedRecently, sessionStrongA
 import { isDeviceId } from "./devices";
 import { provedRecently } from "./reask-rule";
 import { portalAddress } from "./link-delivery";
-import { SIGNIN_SETTINGS_COPY as COPY, howYouSignIn } from "./signin-settings-copy";
-import { authenticatorShown, hasAuthenticator, unspentBackupCodes } from "./authenticator";
-import { hasPasskey, passkeysOf } from "./passkeys";
+import { SIGNIN_SETTINGS_COPY as COPY } from "./signin-settings-copy";
+import { authenticatorShown, unspentBackupCodes } from "./authenticator";
+import { passkeysOf } from "./passkeys";
 import { myAccounts, myAccountsInUse, type MyAccount } from "./connected-accounts";
 import { waysIn } from "./ways-in";
 
@@ -257,17 +257,13 @@ export async function forgetMyDevice(ctx: Me, deviceId: unknown): Promise<Settin
       .where(and(eq(parentDevice.id, deviceId), eq(parentDevice.parentId, ctx.parentId), gt(parentDevice.expiresAt, me.now)))
       .returning({ id: parentDevice.id });
     if (gone.length === 0) return "not_theirs" as const;
-    const factors = { app: await hasAuthenticator(ctx.parentId, tx), passkey: await hasPasskey(ctx.parentId, tx),
-      strict: (await getParentSettings(tx)).level === "strict" };
     await writeAudit({ actor: parentActor({ id: ctx.parentId, email: me.email }), action: "parent.device.forgotten", targetType: "parent", targetId: ctx.parentId,
       after: { deviceId: gone[0]!.id, thisDevice: thisOne, ...(pushEnded ? { notificationsEnded: pushEnded } : {}) }, ip: ctx.ip }, tx);
-    return factors;
+    return "done" as const;
   });
   if (done === "not_proved") return PROVE_AGAIN;
   if (done === "not_theirs") return NOT_FROM_PAGE;
-  // What the next sign-in on it asks for: their passkey (slice SI-7b), the code from their authenticator app (SI-6b), or
-  // the code we email; at Strict (slice SI-10b), that nothing changes, since no device stands in for the second step there.
-  return { ok: true, message: howYouSignIn(done).deviceForgotten };
+  return { ok: true, message: COPY.deviceForgotten };
 }
 
 /**
@@ -276,7 +272,7 @@ export async function forgetMyDevice(ctx: Me, deviceId: unknown): Promise<Settin
  * in the order above lockedPerson() (the person's row FOR UPDATE, the window again under it, then the devices), with one
  * `parent.devices.forgotten` row and its count. It takes no id: whose devices, and which is kept, come from the session.
  * When none is kept (the session names no device, or one no longer the person's own unexpired one), the page called it
- * "Forget every device", and the answer says every device is forgotten, this one included (`everyDeviceForgotten`).
+ * "Forget every device", and the answer says every device is forgotten (`everyDeviceForgotten`).
  */
 export async function forgetMyOtherDevices(ctx: Me): Promise<SettingsResult> {
   if (!(await sessionProvedRecently(db, ctx))) return PROVE_AGAIN;
@@ -297,14 +293,11 @@ export async function forgetMyOtherDevices(ctx: Me): Promise<SettingsResult> {
       .where(and(eq(parentDevice.id, kept), eq(parentDevice.parentId, ctx.parentId), gt(parentDevice.expiresAt, me.now))) : [];
     await writeAudit({ actor: parentActor({ id: ctx.parentId, email: me.email }), action: "parent.devices.forgotten", targetType: "parent", targetId: ctx.parentId,
       after: { devicesForgotten: gone.length, thisDeviceKept: stillTheirs !== undefined, ...(pushEnded ? { notificationsEnded: pushEnded } : {}) }, ip: ctx.ip }, tx);
-    return { kept: stillTheirs !== undefined, app: await hasAuthenticator(ctx.parentId, tx), passkey: await hasPasskey(ctx.parentId, tx),
-      strict: (await getParentSettings(tx)).level === "strict" };
+    return { kept: stillTheirs !== undefined };
   });
   if (!done) return PROVE_AGAIN;
-  // With none kept the page couldn't say which device was in use ("Forget every device"): the answer says every one is
-  // gone, the one in use included; and what the next sign-in asks for, by whether they have an app (slice SI-6b).
-  const words = howYouSignIn(done);
-  return { ok: true, message: done.kept ? words.otherDevicesForgotten : words.everyDeviceForgotten };
+  // With none kept the page couldn't say which device was in use ("Forget every device"): the answer says every one is gone.
+  return { ok: true, message: done.kept ? COPY.otherDevicesForgotten : COPY.everyDeviceForgotten };
 }
 
 /**

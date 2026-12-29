@@ -5,6 +5,7 @@ import { clubShips } from "@/lib/store/shipping";
 import { SHIPS_WORDS } from "@/lib/store/shipping-rules";
 import { possessive, storeWhere } from "@/lib/store/where";
 import { PageAnswer } from "@/app/components/page-answer";
+import { RowMenu } from "@/app/components/row-menu";
 import { formatMoney } from "@/lib/cents";
 import { booksToMoveInto, movePlan } from "@/lib/store/books-move";
 import { paceState } from "@/lib/store/pace";
@@ -12,8 +13,8 @@ import { failedWords, notMovedWords } from "./move-words";
 import { itemsForDetails, portalItemsForEditing, productField, type DetailItem, type EditItem, type ProductField } from "@/lib/store/catalog";
 import { BulkResults, BulkSelect, Button, Card, DataTable, Drawer, EmptyState, LinkButton, List, ListRow, Notice, PageHeader, Select, StatusBadge, TextInput, Toolbar, type Column } from "@/app/components/ui";
 import type { StaffItem } from "@/lib/store/staff";
-import type { StoreItemFacts } from "@/plugins/types";
-import { GroupBulk, PublicShopBulk, RowPress, ShippingBulk, ShowHideBulk, Ungroup } from "../store-presses";
+import type { StoreItemChange, StoreItemFacts } from "@/plugins/types";
+import { GroupBulk, PublicShopBulk, RowPress, ShippingBulk, ShowHideBulk } from "../store-presses";
 import { changeShippingAction, groupItemsAction, hideItemsAction, moveItemAction, readItemsAction, saveDetailsAction, saveItemAction, sellInPublicShopAction, showItemsAction, stopPublicShopAction, ungroupItemAction } from "../actions";
 import { ItemForm } from "./item-form";
 import { sizeRow, type ProductStart } from "./rows";
@@ -25,9 +26,9 @@ export const dynamic = "force-dynamic";
 /**
  * Store items (docs/superpowers/specs/2026-11-29-store-plugin-design.md, section 3): every item of the club's store
  * that its source still sells, shown ones first in the order families see them, then the hidden by name. Shown and
- * hidden many at once with the table's selection; a shown item moves up or down on its row. With a store plugin, items
+ * hidden many at once with the table's selection; a shown item moves up or down. What can be done with one item is in its row's one menu. With a store plugin, items
  * and prices are changed in its own place (its `store.catalog`'s address); with the portal's own store (slice C2), Add an
- * item and each row's Change open a Drawer with the item's form.
+ * item and each row's Change its details open a Drawer with the item's form.
  *
  * With the store in the club's books (QuickBooks, section 9, slice Q1: the plugin's `store.catalog` with
  * `portalAdditions`): Items from QuickBooks, each with its category and sales tax (`store.itemFacts`); Create an item
@@ -51,7 +52,8 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
   const details = adds ? new Map((await itemsForDetails()).map((e) => [e.id, e])) : new Map<string, DetailItem>();
   const facts: Map<string, StoreItemFacts> = adds && w.kind === "provider" ? await (w.plugin.slots["store.itemFacts"]?.(items.flatMap(factIds)) ?? Promise.resolve(new Map())) : new Map();
   const create = adds && w.kind === "provider" ? w.plugin.slots["store.createItem"] : undefined;
-  const changeAtSource = adds && w.kind === "provider" ? await (w.plugin.slots["store.changeItem"]?.({ itemIds: items.map((i) => i.id), e: ctx.effective }) ?? Promise.resolve(new Map())) : new Map();
+  const changeAtSource: Map<string, StoreItemChange> = adds && w.kind === "provider" ? await (w.plugin.slots["store.changeItem"]?.({ itemIds: items.map((i) => i.id), e: ctx.effective, menuId }) ?? Promise.resolve(new Map())) : new Map();
+  const changeWords = [...changeAtSource.values()].find((c) => c.open)?.open?.label;
   const retire = adds && w.kind === "provider" ? w.plugin.slots["store.retireItems"] : undefined;
   const onRetired = retire !== undefined && sp.show === "retired";
   const before = adds ? await itemsFromBefore() : [];
@@ -100,28 +102,31 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
       <><StatusBadge tone={i.publicShop && i.shown && shopOpen ? "done" : "neutral"}>{i.publicShop ? "Sold there" : "Not sold there"}</StatusBadge>{i.publicShop && !i.shown && <span className="when">Once it&apos;s shown</span>}</>
     ) }] : []),
     ...(ships ? [{ key: "ships", header: "Shipping", cell: (i: StaffItem) => SHIPS_WORDS[i.ships] }] : []),
-    ...(w.kind === "portal" ? [{ key: "change", header: "Change", quiet: true, cell: (i: StaffItem) => {
-      const e = editing.get(i.id);
-      return e ? <ChangeItem item={e} product={productStart(products, e.id)} /> : null;
-    } }] : []),
-    { key: "actions", header: "Actions", quiet: true, cell: (i) => {
-      const d = i.sizes > 0 ? details.get(i.id) : undefined; // a group whose items are all gone has only Ungroup
-      const at = shown.findIndex((s) => s.id === i.id);
-      const change = changeAtSource.get(i.id);
-      if (!d && !change && (filtered || at < 0) && i.sizesAre !== "group") return null;
-      const moves = !filtered && at >= 0 && shown.length > 1 ? <>
-          {at > 0 && <RowPress label="Move up" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "up")} />}
-          {at < shown.length - 1 && <RowPress label="Move down" busyLabel="Moving…" who={i.name} act={moveItemAction.bind(null, i.id, "down")} />}
-      </> : null;
+    ...([...changeAtSource.values()].some((c) => c.state) ? [{ key: "state", header: "Status", cell: (i: StaffItem) => changeAtSource.get(i.id)?.state }] : []),
+    ...(w.kind === "portal" || adds || shown.length > 1 ? [{ key: "actions", header: "Actions", quiet: true, cell: (i: StaffItem) => {
+      const id = menuId(i.id), at = filtered ? -1 : shown.findIndex((s) => s.id === i.id);
+      const e = editing.get(i.id), d = i.sizes > 0 ? details.get(i.id) : undefined, change = changeAtSource.get(i.id)?.open; // a group whose items are all gone has only Ungroup
+      const empty = i.sizes === 0, group = i.sizesAre === "group";
+      const none = { off: true } as const;
       return (
-        <span className={`row-actions store-row-buttons${adds ? " store-row-stack" : ""}`}>
-          {d && <ChangeDetails item={d} books={books} />}
-          {change}
-          {i.sizesAre === "group" && <Ungroup name={i.name} shown={i.shown} empty={i.sizes === 0} act={ungroupItemAction.bind(null, i.id)} />}
-          {adds ? moves && <span className="row-actions">{moves}</span> : moves}
-        </span>
+        <RowMenu id={id} label={w.kind === "portal" || adds ? "Change this item" : "Move this item"} context={i.name} entries={[
+          ...(w.kind === "portal" ? [{ key: "change", label: "Change its details", ...(e ? { drawer: { param: "change-item", value: i.id } } : none) }] : []),
+          ...(adds ? [{ key: "details", label: "Change store details", ...(d ? { drawer: { param: "details", value: i.id } } : none) }] : []),
+          ...(changeWords ? [{ key: "source", label: changeWords, ...(change ? { drawer: { param: change.param, value: change.value } } : none) }] : []),
+          { key: "up", label: "Move up", off: at < 1, quiet: true, busy: "Moving…", act: moveItemAction.bind(null, i.id, "up") },
+          { key: "down", label: "Move down", off: at < 0 || at === shown.length - 1, quiet: true, busy: "Moving…", act: moveItemAction.bind(null, i.id, "down") },
+          ...(adds ? [{ key: "ungroup", label: group && empty ? "Remove this group" : "Ungroup these sizes", danger: true, ...(group ? { onPage: true, act: ungroupItemAction.bind(null, i.id), ask: {
+            title: empty ? `Remove ${i.name}?` : `Ungroup ${i.name}?`, busyLabel: empty ? "Removing…" : "Ungrouping…",
+            consequence: empty ? "The group, its description and its photo are removed, and its items come back separately, hidden, if they can be sold again."
+              : `The group's name, description and size names are removed, and ${i.shown ? "families see each size as its own item" : "each size is its own hidden item"}.`,
+          } } : none) }] : []),
+        ]}>
+          {e && <ChangeItem item={e} product={productStart(products, e.id)} menuId={id} />}
+          {d && <ChangeDetails item={d} books={books} menuId={id} />}
+          {change?.drawer}
+        </RowMenu>
       );
-    } },
+    } }] : []),
   ];
   return (
     <main className="wrap single"><BulkResults><PageAnswer head={<PageHeader title="Store items"
@@ -208,6 +213,9 @@ export default async function StoreItemsPage({ searchParams }: { searchParams: P
   );
 }
 
+/** A row's menu button, which its Drawers give the focus back to. */
+const menuId = (itemId: string) => `item-${itemId}`;
+
 /** The Category filter's value for items with none: never a category's own name, whose colons are replaced as it is read. */
 const NO_CATEGORY = ":none";
 
@@ -242,9 +250,9 @@ function AddItem({ product }: { product?: ProductStart }) {
 }
 
 /** A row's Change: its Drawer holds the item's form, filled with the item as it is now. */
-function ChangeItem({ item, product }: { item: EditItem; product?: ProductStart }) {
+function ChangeItem({ item, product, menuId }: { item: EditItem; product?: ProductStart; menuId: string }) {
   return (
-    <Drawer param="change-item" value={item.id} label={<>Change this item<span className="visually-hidden">: {item.name}</span></>} title={`Change ${item.name}`} variant="tonal" size="sm">
+    <Drawer param="change-item" value={item.id} trigger={false} returnFocusId={menuId} label="Change its details" title={`Change ${item.name}`}>
       <ItemForm start={{ name: item.name, description: item.description, photoId: item.photoId, sizes: item.sizes.map(sizeRow) }} product={product} label="Save the item" busyLabel="Saving…"
         save={saveItemAction.bind(null, item.id)} />
     </Drawer>
@@ -252,9 +260,9 @@ function ChangeItem({ item, product }: { item: EditItem; product?: ProductStart 
 }
 
 /** A row's Change store details, for an item from the club's books: its description for families, photo, sizes and stock. */
-function ChangeDetails({ item, books }: { item: DetailItem; books: string }) {
+function ChangeDetails({ item, books, menuId }: { item: DetailItem; books: string; menuId: string }) {
   return (
-    <Drawer param="details" value={item.id} label={<>Change store details<span className="visually-hidden">: {item.name}</span></>} title={item.name} variant="tonal" size="sm"
+    <Drawer param="details" value={item.id} trigger={false} returnFocusId={menuId} label="Change store details" title={item.name}
       description={item.sizesAre === "here" ? `Its name and sales tax come from ${books}. Its description, sizes, stock and filled-in prices are kept here.`
         : item.sizesAre === "group" ? `Each size's price and sales tax come from ${books}. Here you change the description, photo, size names and any stock kept here.`
         : item.sizes.some((s) => s.atSource) ? `Its name, price, sales tax and stock come from ${books}. Here you add a description, photo and sizes.`

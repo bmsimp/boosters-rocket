@@ -2,8 +2,9 @@ import { requireStaffPage } from "@/lib/guards";
 import { backupsView, readyDownload, scheduleWords, sizeWords, stampIso, type BackupRow } from "@/lib/backups/status";
 import { readOffsite } from "@/lib/backups/offsite";
 import { Card, ConfirmDialog, DataTable, Drawer, EmptyState, KeyValue, LinkButton, LocalTime, Notice, StateWords, type Column } from "@/app/components/ui";
+import { RowMenu } from "@/app/components/row-menu";
 import { SettingsHeader } from "../back-to-settings";
-import { OffsiteForm, PressButton, RefreshWhileBusy, RowActions, ScheduleForm } from "./forms";
+import { OffsiteForm, PressButton, RefreshWhileBusy, ScheduleForm } from "./forms";
 import { backUpNowAction, prepareDownloadAction, restoreBackupAction, saveOffsiteAction, saveScheduleAction, stopOffsiteAction, testOffsiteAction } from "./actions";
 
 export const metadata = { title: "Backups" };
@@ -31,17 +32,21 @@ export default async function BackupsPage() {
     { key: "size", header: "Size", numeric: true, cell: (r) => sizeWords(r.portalBytes + (r.documensoBytes ?? 0)) },
     { key: "documenso", header: "Documenso", cell: (r) => (r.documensoBytes !== null ? "Included" : "Left out") },
     ...(offsite ? [{ key: "offsite", header: "Off-site copy", cell: (r: BackupRow) => (!r.offsite ? "Not copied" : r.offsite.ok ? "Copied" : "Failed") }] : []),
+    // Only while one of them can't be restored here: every backup made by this version can.
+    ...(v.answering && v.rows.some((r) => !r.restorable) ? [{ key: "restoring", header: "Restoring", cell: (r: BackupRow) => (r.restorable ? "From here" : "Made by another version of the portal: put back with the restore runbook.") }] : []),
     ...(v.answering ? [{ key: "actions", header: "Actions", quiet: true, cell: (r: BackupRow) => (
-      <>
-        <RowActions iso={r.iso} restorable={r.restorable} download={prepareDownloadAction.bind(null, r.backupAt)} restore={restoreBackupAction.bind(null, r.backupAt)} />
-        {!r.restorable && <span className="when">Made by another version of the portal: put back with the restore runbook.</span>}
-      </>) }] : []),
+      <RowMenu label="Use this backup" context={<LocalTime iso={r.iso} />} entries={[
+        { key: "download", label: "Download", act: prepareDownloadAction.bind(null, r.backupAt), ask: { title: "Download this backup?", confirmLabel: "Prepare the download", busyLabel: "Asking…",
+          consequence: "This file holds every family's records. Keep it private, and delete it when you're done." } },
+        { key: "restore", label: "Restore this backup", danger: true, off: !r.restorable, act: restoreBackupAction.bind(null, r.backupAt), ask: { title: "Restore this backup?", busyLabel: "Asking…", check: "I understand that everything done since then is lost.",
+          consequence: <>Everything done since <LocalTime iso={r.iso} /> is lost, and anyone who signed in since then signs in again. A backup of how things are now is made first.</> } },
+      ]} />) }] : []),
   ];
 
   return (
     <main className="wrap single">
       <RefreshWhileBusy busy={busy} />
-      <SettingsHeader effective={ctx.effective} title="Backups" lede="Copies of the club's records, made on the server every night." />
+      <SettingsHeader effective={ctx.effective} title="Backups" />
 
       {!v.answering && (
         <Notice tone="warning">
@@ -75,7 +80,7 @@ export default async function BackupsPage() {
 
       <Card title="Schedule" titleId="backups-schedule-h">
         <p>{scheduleWords(v.schedule)}</p>
-        <Drawer param="schedule" label="Change the schedule" description="The backup service uses it from its next look, within a minute.">
+        <Drawer param="schedule" label="Change the schedule">
           <ScheduleForm at={v.schedule.at} keep={v.schedule.keep} save={saveScheduleAction} />
         </Drawer>
       </Card>
@@ -97,7 +102,7 @@ export default async function BackupsPage() {
             ]} />
             <div className="row-actions">
               <PressButton label="Test the connection" busyLabel="Testing…" variant="tonal" act={testOffsiteAction} />
-              <Drawer param="offsite" label="Change off-site storage" description="Each backup is encrypted, then copied there.">
+              <Drawer param="offsite" label="Change off-site storage">
                 <OffsiteForm saved={{ endpoint: offsite.endpoint, region: offsite.region, bucket: offsite.bucket, folder: offsite.folder, keyEnd: offsite.keyEnd }} save={saveOffsiteAction} />
               </Drawer>
               <ConfirmDialog label="Stop off-site copies" consequence="Copies already there stay. New backups won't be copied." act={stopOffsiteAction} />
@@ -106,7 +111,7 @@ export default async function BackupsPage() {
         ) : (
           <>
             <p>Keep a copy away from this server, in S3-compatible storage the club rents. Off until you set it up.</p>
-            <Drawer param="offsite" label="Set up off-site copies" variant="tonal" description="Each backup is encrypted, then copied there. You are shown the passphrase once.">
+            <Drawer param="offsite" label="Set up off-site copies" variant="tonal" description="You are shown the passphrase once.">
               <OffsiteForm saved={null} save={saveOffsiteAction} />
             </Drawer>
           </>

@@ -18,7 +18,7 @@ export default async function ClubFilesPage() {
   const files = await myClubFiles(ctx.familyId);
   return (
     <main className="wrap single">
-      <PageHeader title="Club files" lede={files ? "Papers the club keeps here for you." : undefined} back={{ href: "/", label: "Back to Home" }} />
+      <PageHeader title="Club files" back={{ href: "/", label: "Back to Home" }} />
       {files === null ? <NotSetUpBox treasurerEmail={(await getClubSettings()).treasurerEmail} />
         : files.length === 0 ? <EmptyState title="No club files for your family yet." />
         : <ClubFileList files={files} />}

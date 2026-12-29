@@ -357,7 +357,7 @@ describe("the pages", () => {
     const all = await itemPage(itemId);
     expect(all).toContain("5 pieces: 2 lent, 1 ready to lend, 1 set aside, 1 lost. 1 more retired.");
     expect(rowsOf(all).map((r) => r.slice(0, 3))).toEqual([["9", "M", `Lent to ${sam.name}`], ["10", "M", `Lent to ${max.name}, no longer active`], ["101", "M", "Set aside"], ["102", "M", "Lost"], ["103", "M", "Retired"], ["104", "M", "Ready to lend"]]);
-    expect(rowsOf(all).map((r) => /Late/.test(r[3]!))).toEqual([false, true, false, false, false, false]);
+    expect(rowsOf(all).map((r) => r[4] === "Late")).toEqual([false, true, false, false, false, false]);
     const shown = async (show: string) => rowsOf(await itemPage(itemId, show)).map((r) => r[0]);
     expect(await shown("lent")).toEqual(["9", "10"]);
     expect(await shown("late")).toEqual(["10"]);

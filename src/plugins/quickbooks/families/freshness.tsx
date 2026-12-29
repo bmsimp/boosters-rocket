@@ -22,7 +22,7 @@ export function Freshness({ page, admin }: { page: RosterPage; admin: boolean })
   const failed = page.lastRun && !page.lastRun.ok;
   return (
     <Card title="How fresh this is" titleId="roster-fresh-h">
-      <p>{page.lastOkAt ? <>Last read from QuickBooks <LocalTime iso={page.lastOkAt} />.</> : "Not read from QuickBooks yet."}{page.connected ? " The worker reads it again every day." : null}</p>
+      <p>{page.lastOkAt ? <>Last read from QuickBooks <LocalTime iso={page.lastOkAt} />.</> : "Not read from QuickBooks yet."}</p>
       {failed && <Notice tone="problem" live="none">The latest try failed: {page.lastRun!.detail}<WhoCanFix admin={admin} /></Notice>}
       {page.connected && <RefreshButton refresh={refreshRosterAction} />}
     </Card>

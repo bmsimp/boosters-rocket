@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import postgres from "postgres";
 import { parentSessionCookie } from "./parent-session";
+import { pick } from "./row-menu";
 import { staffSessionCookie } from "./staff-session";
 import { QUESTIONS, removeQuestions, seedQuestions, type SeededQuestions } from "./questions-seed";
 
@@ -50,7 +51,7 @@ test("staff answer for a student after the due date, and the parent reads that t
   await context.addCookies([staffSessionCookie(), parentSessionCookie()]);
   await page.goto(`/staff/seasons/progress/${q.hat.id}`);
   const row = page.locator(".progress-rows tbody tr").filter({ hasText: "Yaretzi" });
-  await row.getByRole("link", { name: /^Answer for them/ }).click();
+  await pick(row, "Answer for them");
   const drawer = page.getByRole("dialog", { name: /^(Answer|Change the answer) for Yaretzi/ });
   await drawer.getByLabel("Answer").selectOption({ label: "Medium" });
   await drawer.getByRole("button", { name: "Save this answer" }).click();

@@ -38,7 +38,7 @@ export default async function ParentSignIn({ searchParams }: { searchParams?: Pr
         {ready ? <PasswordSignIn next={next} accounts={accounts} back={isSigninReturn(word) ? word : null} portalOrigin={new URL(env.APP_URL).origin} /> : <p role="status">{SIGNIN_UNAVAILABLE}</p>}
         {/* A set-up link for a first password, or a reset link for a forgotten one (./password, slice SI-3a). */}
         {ready && <p><LinkButton plain variant="outlined" href="/sign-in/password">Set up or reset my password</LinkButton></p>}
-        <p className="lede"><a className="link-line" href="/staff/sign-in">Board and staff sign in here</a></p>
+        <p><LinkButton plain variant="text" href="/staff/sign-in">Board and staff sign in here</LinkButton></p>
         {/* How to put the portal on the home screen. It takes nothing from the server, and "Not now" puts it away on this device. */}
         <InstallHint />
       </main>

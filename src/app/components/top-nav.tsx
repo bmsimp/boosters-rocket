@@ -3,13 +3,9 @@ import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { MenuEntry, MenuLink } from "@/app/staff/(app)/staff-menu";
-
-/** "/" and "/staff" are section roots, so only an exact match marks them current; others match by prefix. */
-const EXACT = new Set(["/", "/staff"]);
-
-export function isCurrent(path: string, href: string) {
-  return path === href || (!EXACT.has(href) && path.startsWith(`${href}/`));
-}
+import { isCurrent } from "./is-current";
+import { MoreMenu } from "./more-menu";
+import type { MoreMenu as Menu } from "./parent-nav";
 
 /**
  * The one link of a menu that is current. Where two match, a section and a page inside it that has a link of its own
@@ -21,8 +17,8 @@ export function currentHref(path: string, hrefs: readonly string[]): string | nu
 
 type NavItem = { href: string; label: string };
 
-/** The parent bar's links, in one row (the parent bar never wraps and has no groups). */
-export function TopNav({ nav }: { nav: NavItem[] }) {
+/** The parent bar's links, in one row (the parent bar never wraps), then More (more-menu.tsx) with the other areas. */
+export function TopNav({ nav, more }: { nav: NavItem[]; more?: Menu }) {
   const path = usePathname();
   // No links, no landmark: the sign-in pages carry the club bar with no menu, and an empty "Main" navigation would
   // only be announced to a screen reader with nothing in it.
@@ -31,6 +27,7 @@ export function TopNav({ nav }: { nav: NavItem[] }) {
   return (
     <nav className="top-nav" aria-label="Main">
       {nav.map((n) => <Link key={n.href} href={n.href} aria-current={n.href === current ? "page" : undefined}>{n.label}</Link>)}
+      {more && <MoreMenu menu={more} />}
     </nav>
   );
 }

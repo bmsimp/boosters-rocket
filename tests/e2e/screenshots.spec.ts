@@ -33,6 +33,7 @@ import { e2eMailPort, e2ePort } from "./run-config";
 import { mailAndBooks, nameTheClub, newClub, unlockSetup } from "./new-club-seed";
 import { NO_SUCH_LINK } from "./signin-links";
 import { finishSetup, HOLDER, holderIsAdmin, holderOfAPasskey, NEWCOMER, NEWCOMER_PASSWORD, newcomerSignsIn, newcomerWithLink, portalSigninOn, removeStaffSignin, reopenSetup, resetLinkFor, seededAdminWithPasskey, seededStaffWithGoogle, seededStaffWithoutGoogle, staffAppCode } from "./staff-signin-seed";
+import { menuButton, pick } from "./row-menu";
 
 /**
  * Pictures for the owner to look at, not a check of pixels: the QuickBooks settings page and its Disconnect asking first, a
@@ -300,8 +301,7 @@ test("Make active again on a family and a student, for the owner to look at", as
       await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
       await page.screenshot({ path: `test-results/screenshots/active-again-drawer-${books}-${info.project.name}.png` });
       await page.goto(`/staff/roster/${here!.id as string}`);
-      const row = page.getByRole("button", { name: /^Make active again\s*: Eve Elmwood$/ });
-      await expect(row).toBeVisible();
+      await expect(page.getByRole("row").filter({ hasText: "Eve Elmwood" })).toBeVisible();
       await settle(page);
       await page.screenshot(shot(`active-again-student-${books}`, info.project.name));
     }
@@ -316,14 +316,16 @@ test("Make active again on a family and a student, for the owner to look at", as
     await page.emulateMedia({ colorScheme: "light" });
     await sql`UPDATE setting SET value = ${sql.json({ ...(settings!.value as Record<string, unknown>), requireActiveStudents: true } as never)} WHERE key = 'parents.settings'`;
     await page.goto(`/staff/roster/${here!.id as string}`);
-    await page.getByRole("button", { name: /^Make active again\s*: Eve Elmwood$/ }).click();
+    const eve = page.getByRole("row").filter({ hasText: "Eve Elmwood" });
+    if (await menuButton(eve).count()) await pick(eve, "Make active again");
+    else await eve.getByRole("button", { name: /^Make active again/ }).click();
     const dialog = page.getByRole("dialog", { name: "Make Eve Elmwood active again?" });
     await expect(dialog).toContainText("Ana Oakhurst will be able to sign in to it, while parent sign-ins are on.");
     await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     await page.screenshot({ path: `test-results/screenshots/active-again-dialog-${info.project.name}.png` });
     // With the students rule in force and nobody ticked, then its name taken by an active family, then the answer.
     await sql`UPDATE family SET name = 'Oakhurst Family' WHERE id = ${here!.id}`;
-    await page.goto("/staff/roster?q=Oakhurst");
+    await page.goto("/staff/roster?q=Oakhurst&show=inactive");
     await expect(page.getByText("Not linked: inactive in the portal")).toBeVisible();
     await settle(page);
     await page.screenshot(shot("active-again-list", info.project.name));
@@ -646,8 +648,8 @@ test("Accounting links' Show details with contact differences, for the owner to 
     await settle(page);
     await page.screenshot(shot("links-details-contacts", info.project.name));
     // Ana has set up her sign-in, so an email's Take goes by link: it asks first, with the call-back box and a reason.
-    await panel.getByRole("button", { name: /^Take QuickBooks' into the app\s*:\s*Ana Rivera's email$/ }).click();
-    const ask = page.getByRole("dialog", { name: "Take QuickBooks' into the app?" });
+    await panel.getByRole("button", { name: /^Use what's in QuickBooks\s*:\s*Ana Rivera's email$/ }).click();
+    const ask = page.getByRole("dialog", { name: "Use what's in QuickBooks?" });
     await expect(ask).toBeVisible();
     await settle(page);
     await page.screenshot({ path: `test-results/screenshots/links-contact-take-email-${info.project.name}.png` });
@@ -714,7 +716,7 @@ test("Settings › Backups, for the owner to look at", async ({ page, browser },
     await settle(page);
     await page.screenshot(shot("backups-list", info.project.name));
 
-    await page.getByRole("button", { name: /^Restore this backup/ }).first().click();
+    await pick(page.getByRole("row").filter({ has: page.locator(".row-menu") }).first(), "Restore this backup");
     const restore = page.getByRole("dialog", { name: "Restore this backup?" });
     await expect(restore).toContainText("is lost");
     await settle(page);
@@ -1377,7 +1379,7 @@ test("a student's groups on their family's page, for the owner to look at", asyn
         await page.emulateMedia({ colorScheme: scheme });
         for (const [name, id] of [["linked", linked!.family_id as string], ["family", fam]] as const) {
           await page.goto(`/staff/roster/${id}`);
-          await expect(page.getByRole("link", { name: /^Choose groups/ }).first()).toBeVisible();
+          await expect(page.getByRole("link", { name: /^Choose groups/ }).or(page.locator(".row-menu .menu-button")).first()).toBeVisible();
           await settle(page);
           await page.screenshot(shot(`student-groups-${books}-${name}-${scheme}`, p));
         }
@@ -1653,7 +1655,7 @@ test("Home's offer of notifications, both forms and its three answers, for the o
   const pictures = [
     { name: "turn-on", press: null }, { name: "steps", press: null, iphone: true },
     { name: "turned-on", press: "Turn on notifications", says: "Notifications are on for this device." },
-    { name: "put-away", press: "Not now", says: "No problem." },
+    { name: "put-away", press: "Not now", says: "You can turn them on any time on the Display page." },
     { name: "blocked", press: "Turn on notifications", says: "Notifications are blocked", answer: "denied" as const },
   ];
   try {
@@ -1831,7 +1833,7 @@ test("store orders to ship, for the owner to look at", async ({ page, context },
     }
     await sql`UPDATE store_order_mail SET status = 'sent', sent_at = now(), reason = null WHERE order_id = ${order}`;
     await page.goto("/staff/store/orders?show=all");
-    await page.getByRole("button", { name: /^Undo sent/ }).first().click();
+    await pick(page.getByRole("row").filter({ has: page.locator('.row-menu [role="menuitem"]:not([aria-disabled="true"])', { hasText: "Undo sent" }) }).first(), "Undo sent");
     await expect(page.getByRole("dialog")).toContainText("The email has already gone. The order goes back to To ship.");
     await picture("store-ship-undo");
     await page.goto("/staff");
@@ -2660,11 +2662,12 @@ test("undoing an order's payment by hand, for the owner to look at", async ({ pa
       VALUES (${byHand}, ${own!.familyId}, ${own!.placedBy}, 'portal', 'paid', 3600, now(), ${staff!.id}, 3600, current_date, 'Paid by check', now() - interval '9 days')`;
     await sql`INSERT INTO store_order_line (order_id, option_id, item_name, option_name, for_name, quantity, price_cents)
       VALUES (${byHand}, ${E2E_STORE.shirtYouthM}, 'Marching band T-shirt', 'Youth M', 'Xochitl', 2, 1800)`;
+    const undoable = page.getByRole("row").filter({ has: page.locator('.row-menu [role="menuitem"]:not([aria-disabled="true"])', { hasText: "Undo this payment" }) });
     // The button's words stay within its shape, on two lines at most, and the page never scrolls sideways.
     const fits = async () => {
-      const box = await page.getByRole("button", { name: /^Undo this payment/ }).evaluate((b) => {
+      const box = await menuButton(undoable).evaluate((b) => {
         const words = document.createRange();
-        words.selectNode(b.firstChild!);
+        words.selectNode(b.querySelector(".menu-label")!.firstChild!); // the words drawn, not the ones only read out
         const w = words.getBoundingClientRect(), r = b.getBoundingClientRect();
         return { inside: w.top >= r.top && w.bottom <= r.bottom && w.left >= r.left && w.right <= r.right, lines: Math.round(w.height / parseFloat(getComputedStyle(b).lineHeight)),
           sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth };
@@ -2681,11 +2684,10 @@ test("undoing an order's payment by hand, for the owner to look at", async ({ pa
       await page.goto("/staff/store/orders");
       await settle(page);
       await fits();
-      const undo = page.getByRole("button", { name: /^Undo this payment/ });
-      await expect(undo).toHaveCount(1);
+      await expect(undoable).toHaveCount(1);
       await settle(page);
       await page.screenshot(shot(`store-undo-paid-${scheme}`, info.project.name));
-      await undo.click();
+      await pick(undoable, "Undo this payment");
       const confirm = page.getByRole("dialog", { name: /^Undo the payment for .+\?$/ });
       await expect(confirm).toContainText("Marching band T-shirt Youth M ×2, $36.00.");
       await expect(confirm).toContainText("The family sees the order as not paid yet.");
@@ -2694,7 +2696,7 @@ test("undoing an order's payment by hand, for the owner to look at", async ({ pa
       await confirm.getByRole("button", { name: "Keep it paid" }).click();
       await expect(confirm).toHaveCount(0);
     }
-    await page.getByRole("button", { name: /^Undo this payment/ }).click();
+    await pick(undoable, "Undo this payment");
     await page.getByRole("dialog").getByRole("button", { name: "Undo this payment" }).click();
     await expect(page.getByText("Payment undone. The order is waiting to be paid at the booster table again.")).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -2730,15 +2732,15 @@ test("an order QuickBooks has no invoice for, for the owner to look at", async (
     for (const scheme of SCHEMES) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto("/staff/store/orders?show=waiting");
-      const row = page.getByRole("row").filter({ hasText: "$36.00" }).filter({ has: page.getByRole("button", { name: /^Cancel this order/ }) }).first();
+      const row = page.getByRole("row").filter({ hasText: "$36.00" }).filter({ has: page.locator(".row-menu") }).first();
       await expect(row).toBeVisible();
       await settle(page);
       await page.screenshot(shot(`store-no-invoice-${scheme}`, info.project.name));
     }
-    const presses = page.getByRole("button", { name: /^Cancel this order/ });
+    const presses = page.getByRole("row").filter({ has: page.locator('.row-menu [role="menuitem"]:not([aria-disabled="true"])', { hasText: "Cancel this order" }) });
     const words = page.getByText("QuickBooks has no invoice for this order.");
     for (let i = 0; i < await presses.count(); i++) {
-      await presses.nth(i).click();
+      await pick(presses.nth(i), "Cancel this order");
       if (await words.isVisible()) break;
       await page.keyboard.press("Escape");
     }
@@ -3074,14 +3076,14 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
       await expect(page.getByText("Can't be sold now")).toBeVisible();
       await page.evaluate((t) => { document.documentElement.dataset.text = t; }, textSize);
       await settle(page);
-      const past = await page.locator(".table:has(.store-row-stack)").evaluate((table) => {
+      const past = await page.locator(".store-table").evaluate((table) => {
         const edge = table.closest(".box")!.getBoundingClientRect().right; // a table reaches its card's edge
         return Math.max(table.getBoundingClientRect().right, ...[...table.querySelectorAll(".btn:not(dialog *)")].map((b) => b.getBoundingClientRect().right)) - edge;
       });
       expect.soft(Math.round(past), `the table past its card at ${width}px, ${textSize} text`).toBeLessThanOrEqual(0);
       expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `sideways scroll at ${width}px, ${textSize} text`).toBe(0);
       // Every row button is fully round, a 48px target, and holds all its words.
-      const buttons = await page.locator(".table .store-row-stack .btn:not(dialog *)").evaluateAll((all) => all.map((b) => {
+      const buttons = await page.locator(".store-table .row-menu .btn:not(dialog *)").evaluateAll((all) => all.map((b) => {
         const r = b.getBoundingClientRect();
         return { label: (b.textContent ?? "").slice(0, 40), round: parseFloat(getComputedStyle(b).borderTopLeftRadius) >= r.height / 2, tall: Math.round(r.height), clipped: b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1 };
       }));
@@ -3092,7 +3094,7 @@ test("the store in QuickBooks, for the owner to look at", async ({ page }, info)
         const lefts = await page.locator(".store-table .bulk-check input").evaluateAll((boxes) => [...new Set(boxes.map((b) => Math.round(b.getBoundingClientRect().left)))]);
         expect.soft(lefts.length === 1 || Math.max(...lefts) - Math.min(...lefts) <= 1, `the tick boxes in one line at ${width}px, ${textSize} text: ${lefts}`).toBe(true);
       }
-      expect.soft(buttons.length, "row buttons").toBeGreaterThan(6);
+      expect.soft(buttons.length, "row buttons").toBeGreaterThan(2);
       expect.soft(buttons.filter((b) => !b.round || b.tall < 48 || b.clipped), `row buttons at ${width}px, ${textSize} text`).toEqual([]);
       if (textSize !== "standard" && [390, 1200, 1440, 1920].includes(width)) await page.screenshot(shot(`store-q1-grouped-${textSize}-${width}`, info.project.name));
       if (textSize === "standard" && (width === 1200 || width === size.width)) await page.screenshot(shot(`store-q1-grouped${width === 1200 ? "-1200" : ""}`, info.project.name));
@@ -3849,11 +3851,12 @@ test("Delete this season, for the owner to look at", async ({ page }, info) => {
         await page.goto(`/staff/seasons/${made!.id as string}`);
         await settle(page);
         await page.screenshot(shot(`season-delete-${scheme}${at}`, info.project.name));
-        await page.getByRole("button", { name: "Delete this season" }).click();
+        await page.goto(`/staff/seasons/${made!.id as string}?change=season`);
+        await page.getByRole("dialog").getByRole("button", { name: "Delete this season" }).click();
         await expect(page.getByRole("dialog", { name: `Delete ${name}?` })).toBeVisible();
         await settle(page);
         await page.screenshot({ ...shot(`season-delete-asking-${scheme}${at}`, info.project.name), fullPage: false });
-        await page.goto(`/staff/seasons/${fall!.id as string}`);
+        await page.goto(`/staff/seasons/${fall!.id as string}?change=season`);
         await settle(page);
         await page.screenshot(shot(`season-delete-refused-${scheme}${at}`, info.project.name));
         await page.goto("/staff/seasons?deleted=1");
@@ -4205,7 +4208,7 @@ test("questions for families, for the owner to look at", async ({ page, context 
     await page.goto(`/staff/seasons/progress/${q.size.id}`);
     await expect(page.getByRole("region", { name: "Answers", exact: true })).toBeVisible();
     await both("questions-answers");
-    await page.locator(".progress-rows tbody tr").filter({ hasText: "Yaretzi" }).getByRole("link", { name: /^Change this answer/ }).click();
+    await pick(page.locator(".progress-rows tbody tr").filter({ hasText: "Yaretzi" }), "Change this answer");
     await expect(page.getByRole("dialog").getByLabel("Answer")).toBeVisible();
     await both("questions-answer-drawer");
     await page.goto(`/staff/seasons/${q.seasonId}/requirements/${q.size.id}`);
@@ -4443,7 +4446,7 @@ test("club files, for the owner to look at", async ({ page, browser }, info) => 
     await both(page, `club-files-${param}`, false);
   }
   await page.goto("/staff/files");
-  await page.getByRole("button", { name: `Remove this file : ${handbook!.name}` }).click();
+  await pick(page.getByRole("row").filter({ has: page.getByRole("link", { name: handbook!.name, exact: true }) }), "Remove this file");
   await expect(page.getByRole("dialog", { name: `Remove ${handbook!.name}?` })).toBeVisible();
   await both(page, "club-files-remove", false);
   const context = await browser.newContext({ viewport: page.viewportSize()! });

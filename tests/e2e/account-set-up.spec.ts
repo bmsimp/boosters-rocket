@@ -102,8 +102,10 @@ test("a parent with an account and no password reads what they sign in with, and
   await page.goto("/family/sign-in");
   await expect(page.getByText(how)).toBeVisible();
   await look(page, "settings", info.project.name);
+  // Family's page says it only to someone with no way to sign in again (issue #512).
   await page.goto("/family");
-  await expect(page.getByText(how)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Your account" })).toBeVisible();
+  await expect(page.getByText(how)).toHaveCount(0);
   await look(page, "family", info.project.name);
   const staff = await browser.newContext({ viewport: page.viewportSize() });
   await staff.addCookies([staffSessionCookie()]);

@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
 import { openRequest, type Holder, type RequestShown } from "@/lib/parents/guardian-request-answers";
 import { can } from "@/lib/permissions/effective";
 import { PageAnswer } from "@/app/components/page-answer";
-import { Card, EmptyState, KeyValue, List, ListRow, LocalTime, Notice, PageHeader } from "@/app/components/ui";
+import { Card, EmptyState, KeyValue, LinkButton, List, ListRow, LocalTime, Notice, PageHeader } from "@/app/components/ui";
 import { familyPage } from "@/app/staff/(app)/family-pages";
 import { BLOCKED_WORDS, INACTIVE_WORDS, listed } from "@/app/staff/(app)/parents/guardian-words";
 import { addRequestedGuardianAction, declineRequestAction } from "../actions";
@@ -55,28 +54,27 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
   const r = await openRequest(id, { actor: { door: "staff", id: ctx.staffUserId, label: ctx.email }, ip: ctx.ip, permission: "Roster.Family.ReadWrite" });
   if (!r) notFound();
   const opens = can(ctx.effective, "Roster.Read"); // a family's page is behind it
-  const openFamily = (f: Pick<RequestShown["family"], "id" | "name">) => (opens ? <Link key={String(f.id)} className="link-line" href={familyPage(f.id)}>Open {f.name}</Link> : null);
+  const openFamily = (f: Pick<RequestShown["family"], "id" | "name">) => (opens ? <LinkButton key={String(f.id)} variant="outlined" size="sm" href={familyPage(f.id)}>Open {f.name}</LinkButton> : null);
   const waiting = r.state === "waiting";
   const { says, add } = adding(r);
   // Each of the holder's own families, and, to unblock them, their page.
   const links = r.holder ? [...r.holder.families.map(openFamily).filter((l) => l !== null),
-    ...(r.holder.blocked && can(ctx.effective, "Parents.ReadWrite") ? [<Link key="person" className="link-line" href={`/staff/parents/${r.holder.id}`}>Open {r.holder.name}</Link>] : [])] : [];
+    ...(r.holder.blocked && can(ctx.effective, "Parents.ReadWrite") ? [<LinkButton key="person" variant="outlined" size="sm" href={`/staff/parents/${r.holder.id}`}>Open {r.holder.name}</LinkButton>] : [])] : [];
   return (
     <main className="wrap single">
       <PageAnswer head={<PageHeader title={waiting ? `Add ${r.name} to ${r.family.name}?` : `${r.name}, for ${r.family.name}`} back={{ href: "/staff/roster/requests", label: "Back to Requests" }}
         lede={<>{r.asker.name} asked on <LocalTime iso={r.askedAt.toISOString()} dateOnly />.</>} />}>
         {!waiting && r.answer ? (
-          <Card title="Answered" titleId="answer-h">
+          <Card title="Answered" titleId="answer-h" actions={openFamily(r.family) ?? undefined}>
             <p>{r.state === "taken_back" ? <>{r.asker.name} took it back</> : <>{r.state === "added" ? "Added" : "Declined"} by {r.answer.by}</>} on <LocalTime iso={r.answer.at.toISOString()} dateOnly />.</p>
             {r.answer.note && <KeyValue items={[{ key: "note", label: "Note, for staff only", value: r.answer.note }]} />}
-            {openFamily(r.family)}
           </Card>
         ) : (
           <>
             <Card title="Who they asked for" titleId="who-h">
-              <List><ListRow title={r.name} meta={[r.email, holderWords(r.holder)]} detail={links.length > 0 ? <>{links}</> : undefined} /></List>
+              <List><ListRow title={r.name} meta={[r.email, holderWords(r.holder)]} detail={links.length > 0 ? <div className="row-actions">{links}</div> : undefined} /></List>
             </Card>
-            <Card title="Guardians now" titleId="now-h" description={openFamily(r.family) ?? undefined}>
+            <Card title="Guardians now" titleId="now-h" actions={openFamily(r.family) ?? undefined}>
               {r.guardians.length === 0 ? <EmptyState title="This family has no guardians now." />
                 : <List>{r.guardians.map((g) => <ListRow key={g.id} title={g.name} meta={g.email} />)}</List>}
             </Card>

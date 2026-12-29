@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome, Button, Card, List, ListRow, TextInput } from "@/app/components/ui";
 import { nothingFoundWords, piecesFound, piecesListed, piecesWords, type PieceOut } from "@/lib/lent/rules";
@@ -32,8 +32,9 @@ export function TakeBack({ out, justBack, start, takeBack, undo }: {
 }) {
   const [typed, setTyped] = useState(start);
   const [answer, setAnswer] = useState<{ of: "take" | "undo"; done: Done; n: number } | null>(null);
+  // The press being saved, from the press to its answer: not until the page's lists have been read again, which comes
+  // after the box is emptied for the next piece. A press on a row that is still listed then is answered by the server.
   const [busy, setBusy] = useState("");
-  const [pending, begin] = useTransition();
   const [focusOn, setFocusOn] = useState<{ box: boolean } | null>(null);
   const answerRef = useRef<HTMLDivElement>(null), foundRef = useRef<HTMLSpanElement>(null);
   // After the answer is drawn: the box for the next piece, or the answer itself.
@@ -46,24 +47,25 @@ export function TakeBack({ out, justBack, start, takeBack, undo }: {
   const say = (of: "take" | "undo", done: Done) => setAnswer((old) => ({ of, done, n: (old?.n ?? 0) + 1 }));
 
   const press = (key: string, loanIds: string[], all: PieceOut[]) => {
-    if (pending) return;
+    if (busy) return;
     setBusy(key);
-    begin(async () => {
+    startTransition(async () => {
       const done = await safely(() => takeBack(loanIds), failed);
       const next = done.ok && all.every((p) => loanIds.includes(p.loanId));
       say("take", done);
       if (next) setTyped("");
+      setBusy("");
       setFocusOn({ box: next });
     });
   };
   const pressUndo = (r: JustTakenBack) => {
-    if (pending) return;
+    if (busy) return;
     setBusy(r.moment);
-    begin(async () => { say("undo", await safely(() => undo(r.loanId, r.moment), failed)); setFocusOn({ box: false }); });
+    startTransition(async () => { say("undo", await safely(() => undo(r.loanId, r.moment), failed)); setBusy(""); setFocusOn({ box: false }); });
   };
   const rows = (pieces: PieceOut[], card: string, whole: boolean) => pieces.map((p) => {
     const key = `${card} ${p.loanId}`;
-    return <PieceOutRow key={p.loanId} piece={p} named={whole} busy={pending && busy === key} onTake={() => press(key, [p.loanId], whole ? pieces : [p])} />;
+    return <PieceOutRow key={p.loanId} piece={p} named={whole} busy={busy === key} onTake={() => press(key, [p.loanId], whole ? pieces : [p])} />;
   });
   return (
     <>
@@ -71,7 +73,7 @@ export function TakeBack({ out, justBack, start, takeBack, undo }: {
         {/* Enter goes to what was found, and takes nothing back by itself. */}
         <form className="stack" autoComplete="off" onSubmit={(e) => { e.preventDefault(); foundRef.current?.focus(); }}>
           {answer?.of === "take" && <ActionOutcome key={answer.n} state={answer.done} ref={answerRef} />}
-          <TextInput id={BOX} label="Number or student" autoComplete="off" autoCapitalize="words" spellCheck={false} enterKeyHint="search" maxLength={100} readOnly={pending} value={typed} onChange={(e) => setTyped(e.target.value)} />
+          <TextInput id={BOX} label="Number or student" autoComplete="off" autoCapitalize="words" spellCheck={false} enterKeyHint="search" maxLength={100} readOnly={busy !== ""} value={typed} onChange={(e) => setTyped(e.target.value)} />
           {note && <p>{note}</p>}
         </form>
         <span role="status" className="visually-hidden">{note || (searching ? `${piecesWords(count)} found.` : "")}</span>
@@ -83,7 +85,7 @@ export function TakeBack({ out, justBack, start, takeBack, undo }: {
       )}
       {shown.map((s, i) => (
         <Card key={s.id} title={<span ref={i === 0 && numbered.length === 0 ? foundRef : undefined} tabIndex={-1}>{s.family ? `${s.name}, ${s.family}` : s.name}</span>} titleId={`found-${s.id}`}
-          headActions={s.pieces.length > 1 ? <Button size="lg" busy={pending && busy === s.id} onClick={() => press(s.id, s.pieces.map((p) => p.loanId), s.pieces)}>
+          headActions={s.pieces.length > 1 ? <Button size="lg" busy={busy === s.id} onClick={() => press(s.id, s.pieces.map((p) => p.loanId), s.pieces)}>
             Take back all {piecesWords(s.pieces.length)}<span className="visually-hidden"> from {s.name}</span></Button> : undefined}>
           <List label={s.name}>{rows(s.pieces, s.id, true)}</List>
         </Card>
@@ -93,8 +95,8 @@ export function TakeBack({ out, justBack, start, takeBack, undo }: {
         {justBack.length === 0 ? <p>Nothing yet.</p> : (
           <List label="Just taken back">
             {justBack.map((r) => <ListRow key={`${r.moment} ${r.loanId}`} meta={[r.student, r.undo ? null : "Changed since, so it can't be undone"]}
-              title={<span className="lent-links">{r.pieces.map((p) => <Link key={p.id} className="link-line" href={`/staff/lent/pieces/${p.id}`}>{p.item} {p.number}</Link>)}</span>}
-              action={r.undo ? <Button variant="tonal" size="sm" busy={pending && busy === r.moment} onClick={() => pressUndo(r)}>Undo<span className="visually-hidden"> taking back {piecesListed(r.pieces)} from {r.student}</span></Button> : undefined} />)}
+              title={<span className="lent-links">{r.pieces.map((p) => <Link key={p.id} href={`/staff/lent/pieces/${p.id}`}>{p.item} {p.number}</Link>)}</span>}
+              action={r.undo ? <Button variant="tonal" size="sm" busy={busy === r.moment} onClick={() => pressUndo(r)}>Undo<span className="visually-hidden"> taking back {piecesListed(r.pieces)} from {r.student}</span></Button> : undefined} />)}
           </List>
         )}
       </Card>

@@ -3,6 +3,7 @@ import { startTransition, useActionState, useEffect, useId, useRef, useState } f
 import { useRouter, useSearchParams } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { ActionOutcome } from "@/app/components/notice";
+import { usePageAnswer } from "@/app/components/page-answer";
 import { ChoiceGroup } from "@/app/components/choice-group";
 import { Button, ConfirmDialog, LinkButton, Select, TextArea, TextInput } from "@/app/components/ui";
 import { CHOICES_MAX, CHOICE_MAX, HELP_MAX, type QuestionInput } from "@/lib/seasons/question";
@@ -22,17 +23,23 @@ function Outcome({ state }: { state: Done | null }) {
   return <ActionOutcome state={state} />;
 }
 
-/** One button, nothing to type. `goTo` is where to go once it has worked, for a page whose subject is then gone. */
-export function OneButton({ label, pendingLabel, act, goTo, primary = false }: { label: string; pendingLabel: string; act: () => Promise<Done>; goTo?: string; primary?: boolean }) {
+/**
+ * One button, nothing to type. `context` names its row for a screen reader, after the label. `goTo` is where to go once it has worked, for a page whose subject is then gone.
+ * `onPage`: what it did is said under the page's head (PageAnswer), for a press that goes once it has worked. `gone`: the
+ * button is no longer offered, and what it did stays where it was.
+ */
+export function OneButton({ label, context, pendingLabel, act, goTo, primary = false, onPage = false, gone = false }: { label: string; context?: string; pendingLabel: string; act: () => Promise<Done>; goTo?: string; primary?: boolean; onPage?: boolean; gone?: boolean }) {
   const router = useRouter();
-  const [state, run, pending] = useActionState(async () => {
+  const say = usePageAnswer();
+  const [state, run, pending] = useActionState(async (): Promise<Done | null> => {
     const r = await safely(() => act(), failed);
     if (r.ok && goTo) router.push(goTo);
+    if (r.ok && onPage && say) { say(r); return null; }
     return r;
   }, null);
   return (
     <form action={run} className="one-button">
-      <button className={primary ? "btn" : "btn btn-outlined"} disabled={pending}>{pending ? pendingLabel : label}</button>
+      {!gone && <button className={primary ? "btn" : "btn btn-outlined"} disabled={pending}>{pending ? pendingLabel : label}{context && <span className="visually-hidden">: {context}</span>}</button>}
       <Outcome state={state} />
     </form>
   );
@@ -54,7 +61,7 @@ export function TextAction({ field, label, pendingLabel, initial = "", maxLength
         {multiline ? <textarea rows={2} maxLength={maxLength} value={text} onChange={(e) => setText(e.target.value)} />
           : <input maxLength={maxLength} value={text} onChange={(e) => setText(e.target.value)} />}</label>
       <Outcome state={state} />
-      <button type="button" className="btn btn-outlined" disabled={pending} onClick={() => startTransition(() => run())}>{pending ? pendingLabel : label}</button>
+      <button type="button" className="btn btn-lg" disabled={pending} onClick={() => startTransition(() => run())}>{pending ? pendingLabel : label}</button>
     </form>
   );
 }
@@ -263,10 +270,10 @@ export function CoverageForm({ covers, chosen, candidates, noun, everyone, group
     <form onSubmit={noSubmit} className="stack">
       <ChoiceGroup name="covers" legend="Asked of" value={mode} cols={1} onChange={(v) => setMode(v === "chosen" || v === "groups" ? v : "everyone")}
         options={[
-          { value: "everyone", label: "Everyone", hint: students ? "Every student in the club." : "Every family in the club." },
+          { value: "everyone", label: "Everyone" },
           { value: "groups", label: "Chosen groups", disabled: groups.length === 0 && mode !== "groups", hint: groups.length === 0 ? "No groups yet."
             : `${students ? "Students in a group you tick" : "Families with a student in a group you tick"}. It follows the group as students join and leave.` },
-          { value: "chosen", label: `Only the ${noun} I choose`, hint: "A list you tick by name." },
+          { value: "chosen", label: `Only the ${noun} I choose` },
         ]} />
       {groups.length === 0 && mayAddGroup && <p><LinkButton variant="outlined" href="/staff/groups?add=group">Add a group</LinkButton></p>}
       {mode === "groups" && groups.length > 0 && <GroupTicks id="cover" groups={groups} ticked={ticked} onChange={setTicked} />}

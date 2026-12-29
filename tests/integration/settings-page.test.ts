@@ -154,10 +154,10 @@ describe("the settings pages", () => {
   it("gives every settings page a way back: Settings (drawn on a phone), or Integrations for an integration's page", async () => {
     await asAdmin();
     for (const page of [ClubSettingsPage, ParentSettingsPage, IntegrationsPage, StaffPage]) {
-      expect(await renderPage(page)).toMatch(/<div class="page-head settings-head"><div><p class="page-back"><a href="\/staff\/settings">.*?Settings<\/a><\/p>/);
+      expect(await renderPage(page)).toMatch(/<div class="page-head settings-head"><div><p class="page-back"><a class="btn btn-text" href="\/staff\/settings">.*?Settings<\/a><\/p>/);
     }
     for (const page of [SignInSettingsPage, MailSettingsPage, QuickBooksSettingsPage, FormsSettingsPage, ParentGooglePage, ParentMicrosoftPage]) {
-      expect(await renderPage(page)).toMatch(/<p class="page-back"><a href="\/staff\/settings\/integrations">.*?Integrations<\/a><\/p>/);
+      expect(await renderPage(page)).toMatch(/<p class="page-back"><a class="btn btn-text" href="\/staff\/settings\/integrations">.*?Integrations<\/a><\/p>/);
     }
   });
 

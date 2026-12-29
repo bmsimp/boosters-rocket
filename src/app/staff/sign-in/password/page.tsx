@@ -5,6 +5,7 @@ import { portalSigninOn } from "@/lib/staff/signin/state";
 import { ClubBar } from "@/app/components/club-bar";
 import { PoweredBy } from "@/app/components/powered-by";
 import { StaffResetAsk } from "./ask-form";
+import { BackButton } from "@/app/components/ui";
 
 export const metadata = { title: COPY.askTitle };
 export const dynamic = "force-dynamic";
@@ -21,9 +22,9 @@ export default async function StaffResetAskPage() {
     <>
       <ClubBar name={club.name} shortName={club.shortName} logo={club.logo} nav={[]} />
       <main className="wrap signin">
+        <BackButton plain href="/staff/sign-in" label={COPY.backToSignIn} />
         <h1 className="page-title">{COPY.askTitle}</h1>
         <StaffResetAsk />
-        <p><a className="link-line" href="/staff/sign-in">{COPY.backToSignIn}</a></p>
       </main>
       <footer className="signin-foot"><PoweredBy variant="color" /></footer>
     </>

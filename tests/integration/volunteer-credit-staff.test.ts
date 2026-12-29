@@ -184,7 +184,7 @@ describe("check-ins on a shift's sign-up list", () => {
     // The shared shift is still to come.
     expect(await addCheckInAction(forB.id, tag)).toEqual({ ok: false, errors: ["This shift hasn't started yet. A missed check-in can be added once it has."] });
     const { event, signup } = await startedShift(a);
-    expect(textOf(await renderPage(VolunteerEventPage, { params: { id: event.id } }))).toContain(`Check in ${FAMILY_A.parent.name}`);
+    expect(textOf(await renderPage(VolunteerEventPage, { params: { id: event.id } }))).toMatch(new RegExp(`Check in ?: ${FAMILY_A.parent.name}`));
     expect(await addCheckInAction(signup.id, tag)).toEqual({ ok: true, message: "Checked in. It counts as if they had checked in themselves." });
     expect(await addCheckInAction(signup.id, tag)).toEqual({ ok: false, errors: ["This person is checked in already."] });
     const made = (await live()).find((c) => c.signupId === signup.id)!;

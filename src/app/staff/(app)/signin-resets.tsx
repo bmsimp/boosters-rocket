@@ -3,6 +3,7 @@ import { LocalTime } from "@/app/components/local-time";
 import { Notice } from "@/app/components/notice";
 import { NO_FILTERS, filtersQuery } from "@/lib/audit/query";
 import { recentSigninResets } from "@/lib/parents/signin-reset";
+import { LinkButton } from "@/app/components/ui";
 
 /**
  * Shown on the staff home to every Admin but the one who did it, for 7 days after an Admin reset a parent's sign-in (the
@@ -25,7 +26,7 @@ export async function SigninResets({ viewerStaffId }: { viewerStaffId: string })
             {r.name !== null
               ? <>{who} reset <Link href={`/staff/parents/${r.parentId}`}>{r.name}</Link>&apos;s sign-in <LocalTime iso={r.at.toISOString()} />.</>
               : <>{who} reset the sign-in of a person no longer in the portal <LocalTime iso={r.at.toISOString()} />.</>}
-            {" "}<Link href={audit}>In the audit log<span className="visually-hidden">: the reset of {r.name ?? "a person no longer in the portal"}</span></Link>
+            {" "}<LinkButton variant="outlined" size="sm" href={audit}>In the audit log<span className="visually-hidden">: the reset of {r.name ?? "a person no longer in the portal"}</span></LinkButton>
           </li>
         );
       })}</ul>

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import postgres from "postgres";
-import { ACCOUNT_CANCELLED, ACCOUNT_REFUSED, ACCOUNT_STEP_ENDED, APP_ASKED, PASSKEY_ASKED, SIGNIN_LEDE, SIGNIN_LEDE_ACCOUNTS } from "../../src/lib/parents/signin-copy";
+import { ACCOUNT_CANCELLED, ACCOUNT_REFUSED, ACCOUNT_STEP_ENDED, APP_ASKED, PASSKEY_ASKED } from "../../src/lib/parents/signin-copy";
 import { connectZelda, googleOnForParents, microsoftOnToo } from "./accounts-seed";
 import { ONLY_THIS_PORTAL } from "./only-this-portal";
 import { parentSessionCookie } from "./parent-session";
@@ -53,7 +53,7 @@ async function playGoogle(page: Page): Promise<URL[]> {
 test("a button for each, a Cancel at Google and a refusal, each said once and gone on a reload", async ({ page, context }, info) => {
   const asked = await playGoogle(page);
   await page.goto("/sign-in?next=%2Fforms");
-  await expect(page.getByText(SIGNIN_LEDE_ACCOUNTS)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in with Microsoft" })).toBeVisible();
   await look(page, "buttons", info.project.name);
   await page.getByRole("button", { name: "Sign in with Google" }).click();
@@ -66,7 +66,7 @@ test("a button for each, a Cancel at Google and a refusal, each said once and go
   expect((await context.cookies()).some((c) => /account_trip|session_token|signin_step/.test(c.name))).toBe(false);
   await look(page, "cancelled", info.project.name);
   await page.reload();
-  await expect(page.getByText(SIGNIN_LEDE_ACCOUNTS)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   await expect(above(page, ACCOUNT_CANCELLED)).toHaveCount(0);
 
   await page.getByRole("button", { name: "Sign in with Google" }).click();
@@ -74,7 +74,6 @@ test("a button for each, a Cancel at Google and a refusal, each said once and go
   const refused = above(page, ACCOUNT_REFUSED);
   await expect(refused).toBeVisible();
   await expect(refused.getByRole("link", { name: "Set up or reset my password" })).toBeVisible();
-  await expect(page.getByText(SIGNIN_LEDE_ACCOUNTS)).toHaveCount(0);
   await look(page, "refused", info.project.name);
 });
 
@@ -118,7 +117,7 @@ test("off: no button and the page as it was; a parent's own page says the club t
     await look(page, "settings-off", info.project.name);
     await context.clearCookies();
     await page.goto("/sign-in");
-    await expect(page.getByText(SIGNIN_LEDE)).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Email" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Google|Microsoft/ })).toHaveCount(0);
   } finally { await sql`UPDATE setting SET value = ${sql.json(was!.value)} WHERE key = 'parents.outside_accounts'`; }
 });

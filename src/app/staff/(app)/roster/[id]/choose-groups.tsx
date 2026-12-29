@@ -14,9 +14,9 @@ const failed: Done = { ok: false, errors: [ACTION_FAILED] };
  * Choose groups, on a student's row of their family's page: a Drawer (`?groups=<student>`) with a tick box for each
  * active group, the student's own ticked, saved at once. It sends only what was changed here. A save that stops a
  * requirement asks first, in the words Remove from the group uses on the group's page. `inactive`: the inactive groups
- * the student is in, named and not changeable here. `asks`: what they could stop being asked for (asksToLose()).
+ * the student is in, named and not changeable here. `menuId`: the row's menu that opens it, in place of its own button. `asks`: what they could stop being asked for (asksToLose()).
  */
-export function ChooseGroups({ id, name, groups, on, inactive, asks, save }: { id: string; name: string; groups: { id: string; name: string; students: number }[]; on: string[]; inactive: string[]; asks: GroupAsk[];
+export function ChooseGroups({ menuId, id, name, groups, on, inactive, asks, save }: { menuId?: string; id: string; name: string; groups: { id: string; name: string; students: number }[]; on: string[]; inactive: string[]; asks: GroupAsk[];
   save: (join: string[], leave: string[]) => Promise<Done> }) {
   const [ticked, setTicked] = useState(on);
   const [answer, setAnswer] = useState<Done | null>(null);
@@ -47,7 +47,7 @@ export function ChooseGroups({ id, name, groups, on, inactive, asks, save }: { i
   };
   const label = "Save groups";
   return (
-    <Drawer param="groups" value={id} label={<>Choose groups<span className="visually-hidden">: {name}</span></>} title={`Choose groups for ${name}`} variant="tonal" size="sm"
+    <Drawer param="groups" value={id} label={<>Choose groups<span className="visually-hidden">: {name}</span></>} title={`Choose groups for ${name}`} variant="tonal" size="sm" trigger={!menuId} returnFocusId={menuId}
       footer={stops !== null
         ? <ConfirmDialog label={label} variant="filled" size="lg" title={`Save ${first}'s groups?`} consequence={`${stops} Anything already signed or paid is kept.`} cancelLabel="Keep choosing" busyLabel="Saving…" answerHere={false}
           act={async () => { const r = await send(); if (r.ok) setAnswer(r); return r; }} />

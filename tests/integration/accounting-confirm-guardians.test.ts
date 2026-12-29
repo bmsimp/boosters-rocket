@@ -114,7 +114,7 @@ async function holdLock(first: number, id: string) {
 const openingOf = async (name: string) => {
   const html = await renderPage(AccountingLinksPage);
   const at = html.indexOf('id="links-list-h"');
-  return rowNamed(html.slice(at, html.indexOf("</section>", at)), name)![2]!;
+  return rowNamed(html.slice(at, html.indexOf("</section>", at)), name)![3]!;
 };
 
 /** A page's text: tags and React's text markers gone, apostrophes and quotes as written. */

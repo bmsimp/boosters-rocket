@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({
   notFound: () => { throw Object.assign(new Error("NEXT_NOT_FOUND"), { notFound: true }); },
   usePathname: () => "/staff/roster",
   useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ refresh: () => undefined, push: () => undefined }),
 }));
 
 import { renderToStaticMarkup } from "react-dom/server";
@@ -41,7 +42,7 @@ import { rowNamed } from "../helpers/table";
 const audits = async (action: string) => (await db.select().from(auditLog)).filter((r) => r.action === action);
 const familyNamed = async (name: string) => (await db.select().from(family).where(eq(family.name, name)))[0]!;
 const studentNamed = async (name: string) => (await db.select().from(student).where(eq(student.name, name)))[0]!;
-const list = async (q?: string) => renderToStaticMarkup(await RosterPage({ searchParams: Promise.resolve(q ? { q } : {}) }));
+const list = async (q?: string, show?: string) => renderToStaticMarkup(await RosterPage({ searchParams: Promise.resolve({ ...(q && { q }), ...(show && { show }) }) }));
 const entry = async (id: AppFamilyId) => renderToStaticMarkup(await RosterEntryPage({ params: Promise.resolve({ id: String(id) }) }));
 const admin = { actor: { door: "staff" as const, id: null, label: "admin@club.org" }, ip: null, permission: "Settings.Parents.ReadWrite" };
 
@@ -292,7 +293,7 @@ describe("with no books, staff make a record active again (issue #254)", () => {
     await activateFamilyAction("none", String(f.id), [], null);
     const back = await entry(f.id);
     expect(back).not.toContain("This family is inactive");
-    expect(rowNamed(back, "Amy Oak")![3]).toMatch(/^Make active again/);
+    expect(rowNamed(back, "Amy Oak")![3]).toMatch(/^Change this student: Amy OakRename, move or make inactiveMake active again/);
     // Someone who may see the roster but not change it is offered neither, and refused.
     const reader = await staffWith("reader@club.org", ["Roster.Read"]);
     who.staff = { door: "staff", staffUserId: reader.id, name: "Reader", email: reader.email };
@@ -312,7 +313,8 @@ describe("the Families pages with no books", () => {
     await deactivateHereAction("none", "family", String((await familyNamed("Chen Family")).id));
     const html = await list();
     expect(rowNamed(html, "Rivera Family")).toEqual(["Rivera Family", "1", "1", "Active"]);
-    expect(rowNamed(html, "Chen Family")).toEqual(["Chen Family", "0", "0", "Inactive"]);
+    expect(rowNamed(html, "Chen Family")).toBeUndefined(); // inactive: a press away
+    expect(rowNamed(await list("", "inactive"), "Chen Family")).toEqual(["Chen Family", "0", "0", "Inactive"]);
     expect(html).toContain(`href="/staff/roster/${rivera.id}"`);
     expect(html).toContain("Add a family");
     expect(html).not.toMatch(/QuickBooks|the books|customer/i);
@@ -329,7 +331,7 @@ describe("the Families pages with no books", () => {
     await addGuardianAction(String(f.id), "Ana Rivera", "ana@example.com");
     const html = await entry(f.id);
     expect(rowNamed(html, "Leo Rivera")!.slice(0, 3)).toEqual(["Leo Rivera", "None", "Active"]);
-    expect(rowNamed(html, "Leo Rivera")![3]).toMatch(/^Change Leo Rivera/); // the row's own Drawer
+    expect(rowNamed(html, "Leo Rivera")![3]).toMatch(/^Change this student: Leo Rivera/); // the row's one menu, its Drawer after it
     for (const words of ["Change the family", "Rename or make Rivera Family inactive", "Add a student", "Change Leo Rivera", "Portal sign-ins", "Ana Rivera", "Add a guardian"]) expect(html).toContain(words);
     expect(html).not.toMatch(/QuickBooks|the books|customer|invoice|buy-out/i);
     expect((await audits("roster.family.read")).map((r) => r.targetId)).toEqual([String(f.id)]);

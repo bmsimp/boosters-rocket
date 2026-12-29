@@ -8,6 +8,7 @@ import { PARENT_SESSION_FAMILY, PARENT_SESSION_TOKEN, parentSessionCookie } from
 import { E2E_VOLUNTEER } from "./volunteer-seed";
 import { E2E_EMAIL, emailTokenHash } from "./email-seed";
 import { codeFor, passOffer } from "./journey-helpers";
+import { moreControl, moreEntry } from "./parent-bar";
 import { E2E_SIGNIN, deviceTokenHash } from "./signin-seed";
 import { removeZeldaDevicesMadeHere, resetPasskeyOffer } from "./signin-links";
 import { appCodeAt, clearZeldaCounts, keepZeldaProof, nextAppCode, removeZeldaSecondSteps, setZeldaProof } from "./authenticator-steps";
@@ -146,6 +147,14 @@ test("the trap measure finds a box that holds the keyboard, and lets a page Tab 
 });
 
 const bar = (page: Page, name: string) => page.locator("header.bar").getByRole("link", { name, exact: true });
+/** Opens More's menu and moves down it with the arrow to one of its entries, which has the focus. */
+async function byMore(page: Page, name: string): Promise<void> {
+  await tabTo(page, moreControl(page));
+  await page.keyboard.press("Enter");
+  const entry = moreEntry(page, page.getByRole("menu"), name);
+  for (let i = 0; i < 6 && !(await focusedIn(entry)); i++) await page.keyboard.press("ArrowDown");
+  await expect(entry).toBeFocused();
+}
 
 test("a parent's journeys by keyboard alone: sign in, Home to Payments, a form, a shift and its cancelling, a check-in, the details and the Display page", async ({ page }) => {
   test.setTimeout(180_000);
@@ -170,7 +179,7 @@ test("a parent's journeys by keyboard alone: sign in, Home to Payments, a form, 
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeFocused();
     await page.keyboard.press("Enter");
     // A browser the portal doesn't know for her: the code step, its field taking the focus.
-    await expect(page.getByRole("status")).toContainText("enter the 6-digit code we've emailed you");
+    await expect(page.getByRole("status")).toContainText("Enter the 6-digit code we've emailed you");
     await expect(page.getByLabel("6-digit code")).toBeFocused();
     // A wrong code is said as an alert, and the focus stays in the field to try again. The page's own alert, by its
     // words: Next.js keeps an empty role=alert of its own on every page (its route announcer), which a bare
@@ -214,7 +223,7 @@ test("a parent's journeys by keyboard alone: sign in, Home to Payments, a form, 
 
     await fromTheTop(page);
     const order = await tabTo(page, bar(page, "Payments"));
-    expect(order.slice(0, 5).map((s) => s.replace(/^a(\.[\w-]+)* /, ""))).toEqual(['"Skip to the page"', '"Home"', '"Calendar"', '"Forms"', '"Payments"']);
+    expect(order.slice(0, 4).map((s) => s.replace(/^a(\.[\w-]+)* /, ""))).toEqual(['"Skip to the page"', '"Home"', '"Calendar"', '"Payments"']);
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/payments$/);
     await expect(bar(page, "Payments")).toBeFocused(); // the frame is kept, and the focus with it
@@ -227,7 +236,7 @@ test("a parent's journeys by keyboard alone: sign in, Home to Payments, a form, 
 
   await test.step("3. Forms: opens the signed form, whose page is titled with its name, and goes back", async () => {
     await fromTheTop(page);
-    await tabTo(page, bar(page, "Forms"));
+    await byMore(page, "Forms");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/forms$/);
     await tabTo(page, page.getByRole("region", { name: "Your family" }).getByRole("link", { name: /^Open\s*: Travel consent/ }));
@@ -276,7 +285,7 @@ test("a parent's journeys by keyboard alone: sign in, Home to Payments, a form, 
     await expect(place.getByRole("button", { name: "Yes, cancel it" })).toBeFocused();
     await page.keyboard.press("Enter");
     // The place leaves the list; what it said goes to the box's status line, which takes the focus.
-    await expect(page.getByRole("status").filter({ hasText: /^Cancelled, so / })).toBeFocused();
+    await expect(page.getByRole("status").filter({ hasText: /^Cancelled\. Thanks for letting us know!/ })).toBeFocused();
     await expect(page.getByRole("region", { name: "Your sign-ups" })).not.toContainText("Pancake breakfast, Cleanup");
     ringsShown();
   });
@@ -294,7 +303,7 @@ test("a parent's journeys by keyboard alone: sign in, Home to Payments, a form, 
 
   await test.step("6. Family: opens Update my details, reaches its form, and goes back", async () => {
     await fromTheTop(page);
-    await tabTo(page, bar(page, "Family"));
+    await byMore(page, "Family");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/family$/);
     await tabTo(page, page.getByRole("link", { name: "Update my details" }));
@@ -304,7 +313,7 @@ test("a parent's journeys by keyboard alone: sign in, Home to Payments, a form, 
     // By the field's role and exact name: the section's heading ("Phone and mailing address") names the section too.
     await tabTo(page, page.getByRole("main").getByRole("textbox", { name: "Phone", exact: true }));
     await tabTo(page, page.getByRole("button", { name: "Save my details" }));
-    await tabTo(page, page.getByRole("main").getByRole("link", { name: "Back to Family" }));
+    await tabTo(page, page.getByRole("main").getByRole("link", { name: "Back to Family" }), { back: true });
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/family$/);
     ringsShown();
@@ -521,7 +530,7 @@ test.describe("10. sign-in settings, by keyboard: asking again, then the change 
     await expect(own).toHaveCount(1);
     await tabTo(page, own, { back: true });
     await page.keyboard.press("Enter");
-    await expect(devices.getByRole("status")).toHaveText("Done That device is forgotten. The next time you sign in on it, we'll email you a code.");
+    await expect(devices.getByRole("status")).toHaveText("Done That device is forgotten.");
     await expect(devices.getByRole("status")).toBeFocused();
     await expect(rowButtons).toHaveCount(listed - 1);
     await expect(own).toHaveCount(0);
@@ -552,7 +561,7 @@ test.describe("10. sign-in settings, by keyboard: asking again, then the change 
     await expect(thisOne).toHaveAttribute("data-device", hereDevices[0]!);
     await tabTo(page, thisOne.getByRole("button", { name: "Forget this device", exact: true }), { max: 60 });
     await page.keyboard.press("Enter");
-    await expect(devices.getByRole("status")).toHaveText("Done That device is forgotten. The next time you sign in on it, we'll email you a code.");
+    await expect(devices.getByRole("status")).toHaveText("Done That device is forgotten.");
     await expect(devices.getByRole("status")).toBeFocused();
     await expect(thisOne).toHaveCount(0);
     // The page is drawn again with the session naming no device: the box still knows the rest are the others.

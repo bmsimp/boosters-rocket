@@ -409,6 +409,9 @@ export type StoreCounts = {
   fresh(sourceIds: readonly string[]): Promise<StoreAnswer | null>;
 };
 
+/** A store item's change at its source, on Store items (the slot `store.changeItem`). */
+export type StoreItemChange = { state?: ReactNode; open?: { label: string; param: string; value: string; drawer: ReactNode } };
+
 /** What the source says of one of its items, for Store items' table (slot `store.itemFacts`): its category and its sales tax, as text. */
 export type StoreItemFacts = { category: string | null; taxable: boolean | null };
 
@@ -666,7 +669,7 @@ export type Slots = {
     items(ask: { from: string; to: string }): Promise<OutsideEvent[]>;
     one(key: string): Promise<OutsideEvent | null>;
   };
-  /** The parent bar's tabs it brings (slice P4): Payments, after Forms. None while it is off. */
+  /** The parent bar's tabs it brings (slice P4): Payments, after Calendar. None while it is off. */
   "parent.tabs": readonly PluginParentTab[];
   /**
    * What it adds to Home for the session's family (slice P4), handed `ctx.familyId` and nothing else, and only for a
@@ -690,7 +693,8 @@ export type Slots = {
    * and draw their own with no books.
    */
   "staff.familyPages": {
-    list(o: { ctx: StaffCtx; typed: string }): Promise<ReactNode>;
+    /** `show`: which of the portal's own family records are listed, the active ones, the inactive ones or all. */
+    list(o: { ctx: StaffCtx; typed: string; show: "active" | "inactive" | "all" }): Promise<ReactNode>;
     family(o: { ctx: StaffCtx; familyId: AppFamilyId }): Promise<ReactNode>;
   };
   /**
@@ -784,10 +788,12 @@ export type Slots = {
   };
   /**
    * Changing an item at the source from its row on Store items (2026-12-22-quickbooks-item-changes-design.md,
-   * QuickBooks'): for each of these store items, by its id, its button and Drawer, or where a change of it stands; none
-   * for an item that can't be changed there. Asked once for the whole list. Its press is the plugin's own action.
+   * QuickBooks'): for each of these store items, by its id, what its row's menu opens (the entry's words, and the Drawer
+   * at its address, drawn with no button of its own and giving the focus back to `menuId`'s) unless every change of it is
+   * already asked for, and `state`, where a change of it stands, a column of its own; none for an item that can't be
+   * changed there. Asked once for the whole list. Its press is the plugin's own action.
    */
-  "store.changeItem": (o: { itemIds: readonly string[]; e: Effective }) => Promise<Map<string, ReactNode>>;
+  "store.changeItem": (o: { itemIds: readonly string[]; e: Effective; menuId: (itemId: string) => string }) => Promise<Map<string, StoreItemChange>>;
   /**
    * Making items inactive at the source from Store items, and bringing them back (the same spec's slice I2,
    * QuickBooks'). `press`: Retire, one of the table's bulk actions, for the items listed. `list`: the items retired from
@@ -875,10 +881,11 @@ export type Slots = {
   };
   /**
    * Waiting orders that can never close by themselves, for Store orders (QuickBooks: nothing there is left to pay or
-   * void). Given the waiting orders on the page, it answers a press for each such order, by its id, drawn on its row for
-   * staff with Store.Orders.ReadWrite alone. The press is the plugin's own action, which checks everything again.
+   * void). Given the waiting orders on the page, it answers for each such order, by its id, what Cancel this order asks
+   * first and does, an entry of its row's menu for staff with Store.Orders.ReadWrite alone. `act` is the plugin's own
+   * action, which checks everything again.
    */
-  "store.stuckOrders": (orders: readonly { id: string; familyName: string }[]) => Promise<Map<string, ReactNode>>;
+  "store.stuckOrders": (orders: readonly { id: string; familyName: string }[]) => Promise<Map<string, { consequence: string; act: () => Promise<{ ok: true; message: string } | { ok: false; errors: string[] }> }>>;
   /**
    * The product of the books each item of the portal's own store sells to (slice P3: QuickBooks'), drawn as one more
    * field of Add an item and Change this item while the accounting plugin that fills it pays for the store. `save` runs

@@ -34,12 +34,11 @@ const redirectOf = async (p: Promise<unknown>) => { try { await p; return null; 
 describe("chooseFamilyAction", () => {
   beforeEach(async () => { await resetDb(); state.outbox.length = 0; state.revalidated.length = 0; state.cookie = ""; await seedWorkingMail(); await seedParentSettings(SIGNINS_ON); });
 
-  it("the chooser says 'more than one family' only when there is more than one to choose from", async () => {
+  it("the chooser offers a button for each family there is to choose from", async () => {
     const a = await seedParent({ name: "Ana", email: "ana@example.com" });
     await seedGuardianInFamily({ parentId: a.id, familyQboId: "F1" }); const second = await seedGuardianInFamily({ parentId: a.id, familyQboId: "F2" });
     await signInAna();
     const two = renderToStaticMarkup(await ChooseFamily());
-    expect(two).toContain("more than one family");
     expect(two.match(/<button class="btn"/g)).toHaveLength(2);
     // No family's QuickBooks id is on the page: each is named in words here (neither family record has a name) and chosen by its row.
     expect(two).not.toMatch(/F1|F2|Family account/);

@@ -6,6 +6,7 @@ import { e2eMailPort } from "./run-config";
 import { E2E_BUYOUT } from "./buyout-seed";
 import { E2E_VOLUNTEER } from "./volunteer-seed";
 import { codeFor, noSidewaysScroll, passOffer, shot } from "./journey-helpers";
+import { goByMore } from "./parent-bar";
 import { E2E_SIGNIN } from "./signin-seed";
 import { removeZeldaDevicesMadeHere, resetPasskeyOffer } from "./signin-links";
 
@@ -49,7 +50,7 @@ test("a parent's visit: sign in by password and emailed code, read and do what t
     await page.getByLabel("Password").fill(E2E_SIGNIN.password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     // A browser the portal doesn't know for her: the second step, the code it emails.
-    await expect(page.getByRole("status")).toContainText("enter the 6-digit code we've emailed you");
+    await expect(page.getByRole("status")).toContainText("Enter the 6-digit code we've emailed you");
     await page.getByLabel("6-digit code").fill(await codeFor(sql, sink, "zelda@example.com"));
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page).toHaveURL(/\/choose-family$/);
@@ -72,7 +73,7 @@ test("a parent's visit: sign in by password and emailed code, read and do what t
   });
 
   await test.step("opens Forms, then the signed travel consent, and downloads it", async () => {
-    await tab("Forms").click();
+    await goByMore(page, "Forms");
     await expect(page).toHaveURL(/\/forms$/);
     const family = page.getByRole("region", { name: "Your family" });
     await expect(family.locator(".list-status")).toHaveText(["Signed", "Signed"]);
@@ -169,11 +170,8 @@ test("a parent's visit: sign in by password and emailed code, read and do what t
   });
 
   await test.step("opens their details from Family, in a form that holds the portal's own", async () => {
-    // On a phone Family has no tab: it is a row on the initials' page (the calendar spec's answer 2).
-    if (phone) {
-      await page.locator("header.bar a.account").click();
-      await page.locator('nav.display-family a[href="/family"]').click();
-    } else await tab("Family").click();
+    // Family is in More at every width (issue #511).
+    await goByMore(page, "Family");
     await expect(page).toHaveURL(/\/family$/);
     await noSidewaysScroll(page);
     await shot(page, "p12-family");

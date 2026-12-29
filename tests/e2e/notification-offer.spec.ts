@@ -53,7 +53,7 @@ async function answered(page: Page, words: string) {
 
 test("one press turns every kind on, and nothing is asked before it", async ({ browser }) => {
   const { context, page } = await openHome(browser, (c) => canNotify(c));
-  await expect(offer(page)).toContainText("Get a notice when the club posts a message, something is due, or you're volunteering tomorrow. Your email still gets everything.");
+  await expect(offer(page)).toContainText("Get a notice when the club posts a message, something is due, or you're volunteering tomorrow.");
   // Right below To do, never above it.
   const todo = (await page.locator(".home-todo").boundingBox())!, box = (await offer(page).boundingBox())!, next = (await page.locator(".home-coming-up").boundingBox())!;
   expect(box.y).toBeGreaterThanOrEqual(todo.y + todo.height);
@@ -64,7 +64,7 @@ test("one press turns every kind on, and nothing is asked before it", async ({ b
 
   const [last] = await sql<{ id: string }[]>`SELECT coalesce(max(id), 0) AS id FROM audit_log`;
   await press(page, "Turn on notifications");
-  await answered(page, "Notifications are on for this device. You can choose which ones on the Display page.");
+  await answered(page, "Notifications are on for this device.");
   expect(await opened()).toBe(1);
   expect(await sql`SELECT p.messages, p.due_dates, p.shifts FROM push_subscription p JOIN parent_auth_session s ON s.id = p.session_id
     WHERE s.token = ${PARENT_SESSION_TOKEN}`).toEqual([{ messages: true, due_dates: true, shifts: true }]);
@@ -80,7 +80,7 @@ test("while volunteering is coming soon its words and the shifts kind are left o
   await sql`UPDATE setting SET value = ${sql.json({ forms: true, volunteering: false })} WHERE key = 'parts.in_use'`;
   try {
     const { context, page } = await openHome(browser, (c) => canNotify(c));
-    await expect(offer(page)).toContainText("Get a notice when the club posts a message or something is due. Your email still gets everything.");
+    await expect(offer(page)).toContainText("Get a notice when the club posts a message or something is due.");
     await press(page, "Turn on notifications");
     await answered(page, "Notifications are on for this device.");
     expect(await sql`SELECT messages, due_dates, shifts FROM push_subscription WHERE endpoint = ${E2E_PUSH.endpoint}`).toEqual([{ messages: true, due_dates: true, shifts: false }]);
@@ -101,7 +101,7 @@ test("Not now stays away on reload and after signing out and in again there, and
     await page.reload();
     await browserRead(page);
     await press(page, "Not now");
-    await answered(page, "No problem. You can turn them on any time on the Display page.");
+    await answered(page, "You can turn them on any time on the Display page.");
     const kept = (await context.cookies()).find((c) => c.name === "br_notifications_offer")!;
     expect(kept).toMatchObject({ value: "not-now", httpOnly: true, sameSite: "Lax" });
     expect(kept.expires).toBeGreaterThan(Date.now() / 1000 + 390 * 24 * 3600);
@@ -159,7 +159,7 @@ test("a prompt left unanswered holds nothing: Not now still works, and an answer
   await page.waitForFunction(() => "allow" in window);
   await press(page, "Not now");
   await page.evaluate(() => (window as unknown as { allow: () => void }).allow());
-  await answered(page, "No problem. You can turn them on any time on the Display page.");
+  await answered(page, "You can turn them on any time on the Display page.");
   expect(await sql`SELECT id FROM push_subscription WHERE endpoint = ${E2E_PUSH.endpoint}`).toHaveLength(0);
   await context.close();
 });
@@ -218,7 +218,7 @@ test("an iPhone outside the Home Screen app gets the steps Display gives, and No
     const steps = await offer(page).locator("ol li").allTextContents();
     expect(steps).toHaveLength(3);
     await press(page, "Not now");
-    await answered(page, "No problem. You can turn them on any time on the Display page.");
+    await answered(page, "You can turn them on any time on the Display page.");
     await page.goto("/display");
     await expect(page.locator(".install-hint ol li")).toHaveText(steps);
     await context.close();

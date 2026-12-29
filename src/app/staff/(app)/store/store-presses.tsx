@@ -3,7 +3,7 @@ import { useId, useRef, useTransition, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { usePageAnswer } from "@/app/components/page-answer";
-import { ActionOutcome, Button, ConfirmDialog, Sheet, TextInput, useBulkSelection } from "@/app/components/ui";
+import { ActionOutcome, Button, Sheet, TextInput, useBulkSelection } from "@/app/components/ui";
 import { BulkAction, type BulkAnswer } from "@/app/components/ui/bulk-action";
 import { PRESS_MAX } from "@/lib/bulk";
 import { MAX_SIZES } from "@/lib/store/limits";
@@ -122,42 +122,6 @@ export function GroupBulk({ rows, books, act }: {
   );
 }
 
-/**
- * Undo this payment, for an order marked paid by hand, behind its confirm, which names the order (`what`: its
- * items and total), as a family may have several. The order leaves Ready to pick up with its
- * row, so what the press says once it has worked is drawn under the page's head; a refusal stays in the dialog.
- */
-export function UndoPaid({ familyName, what, act }: { familyName: string; what: string; act: () => Promise<Done> }) {
-  const sayOnPage = usePageAnswer();
-  return (
-    <span className="row-actions store-row-stack">
-      <ConfirmDialog label="Undo this payment" context={familyName} title={`Undo the payment for ${familyName}?`} variant="outlined" size="sm" cancelLabel="Keep it paid" busyLabel="Undoing…" answerHere={sayOnPage === null}
-        consequence="The family sees the order as not paid yet. The mark stays in the audit log."
-        act={async (): Promise<Done> => {
-          const r = await safely(() => act(), { ok: false, errors: [ACTION_FAILED] } as Done);
-          if (r.ok) sayOnPage?.(r);
-          return r;
-        }}><p>{what}</p></ConfirmDialog>
-    </span>
-  );
-}
-
-/** Ungroup a group's sizes, behind a confirm that says what families will see; its answer is drawn under the page's head. */
-export function Ungroup({ name, shown, empty, act }: { name: string; shown: boolean; empty: boolean; act: () => Promise<Done> }) {
-  const router = useRouter();
-  const sayOnPage = usePageAnswer();
-  return (
-    <ConfirmDialog label={empty ? "Remove this group" : "Ungroup these sizes"} context={name} title={empty ? `Remove ${name}?` : `Ungroup ${name}?`} variant={empty ? "danger" : "text"} size="sm"
-      busyLabel={empty ? "Removing…" : "Ungrouping…"} answerHere={sayOnPage === null}
-      consequence={empty ? "The group, its description and its photo are removed, and its items come back separately, hidden, if they can be sold again." : `The group's name, description and size names are removed, and ${shown ? "families see each size as its own item" : "each size is its own hidden item"}.`}
-      act={async () => {
-        const r = await safely(() => act(), { ok: false, errors: [ACTION_FAILED] } as Done);
-        if (r.ok) { sayOnPage?.(r); router.refresh(); }
-        return r;
-      }} />
-  );
-}
-
 /** Mark picked up, the Store orders table's bulk press. `buyers`: some of the orders were bought in the public shop, by no family. */
 export function PickedUpBulk({ rows, buyers, act }: { rows: Row[]; buyers: boolean; act: (ids: string[]) => Promise<BulkAnswer> }) {
   const n = (k: number) => `${k} ${k === 1 ? "order" : "orders"}`;
@@ -169,8 +133,8 @@ export function PickedUpBulk({ rows, buyers, act }: { rows: Row[]; buyers: boole
 }
 
 /**
- * A row's own press (Move up, Move down, Undo picked up): saves at once, then draws the page again, a refusal by it.
- * `onPage`: its answer, either way, is drawn under the page's head (PageAnswer), for one whose row changes with it.
+ * One press that saves at once, then draws the page again, a refusal by it. `onPage`: its answer, either way, is drawn
+ * under the page's head (PageAnswer).
  */
 export function RowPress({ label, busyLabel, who, variant = "text", size = "sm", onPage = false, act }: {
   label: string; busyLabel: string; who: string; variant?: "text" | "outlined"; size?: "sm" | "lg"; onPage?: boolean; act: () => Promise<Done>;

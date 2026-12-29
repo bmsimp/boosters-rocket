@@ -1,5 +1,4 @@
 import { Fragment } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
 import { writeAudit } from "@/lib/audit/log";
@@ -11,6 +10,7 @@ import { SignedFormBoxes } from "../../../../../components/signed-form";
 import { LocalTime } from "../../../../../components/local-time";
 import { DataTable } from "../../../../../components/data-table";
 import { Notice } from "../../../../../components/notice";
+import { PageHeader } from "@/app/components/ui";
 
 export const metadata = { title: "Signed form" };
 export const dynamic = "force-dynamic";
@@ -37,8 +37,8 @@ export default async function EvidencePage({ params }: { params: Promise<{ id: s
   const download = (key: string) => `/staff/forms/evidence/${e.id}/${key}`;
   return (
     <main className="wrap single">
-      <h1 className="page-title">{e.formTitle}</h1>
-      <p className="lede">Signed for {e.subjectName ?? e.subjectQboId ?? recordNameWords(null, e.subjectKind)}{e.familyName && e.subjectKind === "student" ? `, of ${e.familyName}` : ""}{e.seasonName ? ` · ${e.seasonName}` : ""}. <Link href="/staff/forms">Back to signed forms</Link></p>
+      <PageHeader title={e.formTitle} back={{ href: "/staff/forms", label: "Back to signed forms" }}
+        lede={<>Signed for {e.subjectName ?? e.subjectQboId ?? recordNameWords(null, e.subjectKind)}{e.familyName && e.subjectKind === "student" ? `, of ${e.familyName}` : ""}{e.seasonName ? ` · ${e.seasonName}` : ""}.</>} />
       {view.earlier && <Notice tone="info">This form was signed under a QuickBooks company that is no longer connected. It is kept as the club&apos;s record, by the names it had then; families don&apos;t see it.</Notice>}
       {e.mismatchAt && <Notice tone="warning" live="alert">A later fetch from {there} gave one of these files a different hash, on <LocalTime iso={e.mismatchAt.toISOString()} />. The first copy is the one kept here.</Notice>}
 

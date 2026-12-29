@@ -215,7 +215,7 @@ describe("books with no parent type", () => {
   });
 });
 
-describe("Take QuickBooks' into the app", () => {
+describe("Use what's in QuickBooks", () => {
   it("saves the books' phone into Ana's own details, audited, and mails no one", async () => {
     await setPersonDetails(seeded.ana.id, { phone: "512-555-0199" }, 1);
     const c = await contactOf("phone");

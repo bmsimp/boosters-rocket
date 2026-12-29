@@ -25,7 +25,7 @@ export default async function NewMessagePage({ searchParams }: { searchParams?: 
   return (
     <main className="wrap single">
       <PageHeader title="New message" back={{ href: "/staff/messages", label: "Back to Messages" }}
-        lede="Families read it in the portal. Once it posts, you can edit it, but not who it's for." />
+        lede="Once it posts, you can't change who it's for." />
       <Card>
         <MessageForm {...choices} />
       </Card>
@@ -47,7 +47,7 @@ async function toOneFamily(ctx: StaffCtx, asked: string | string[]) {
   return (
     <main className="wrap single">
       <PageHeader title="New message" back={{ href: familyPage(familyId), label: "Back to the family" }}
-        lede="Only this family's parents, and staff who may message one family, can read it. You can edit it later." />
+        lede="Only this family's parents, and staff who may message one family, can read it." />
       <Card>
         <MessageForm emailTo={reach.addresses} noneGet={reach.allStopped} toFamily={{ id: String(familyId), words: oneFamily(fam.name), parents: reach.parents }} />
       </Card>

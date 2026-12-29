@@ -197,7 +197,7 @@ describe("staff without the permission", () => {
     expect(JSON.stringify(await db.select().from(auditLog))).not.toContain(id);
     // No list, no count, and no word of the page it can't use.
     const list = await renderPage(StaffMessagesPage);
-    expect(list).toContain("News for your families.");
+    expect(list).toContain("No messages yet");
     expect(list).not.toMatch(/Trip deposit|Rivera|To message one family/);
     expect(await overview()).toMatch(/Posted 0 messages/);
     // Someone who may sees it, and counts it.
@@ -307,7 +307,7 @@ describe("posting to one family", () => {
     await db.update(parent).set({ blocked: true }).where(eq(parent.id, both.parentId));
     const id = await posted(dana, famA, { email: true });
     const queued = (await db.select().from(messageMail)).length;
-    expect(await renderPage(EditMessagePage, { params: { id } })).toContain(`Goes to ${queued} ${queued === 1 ? "address" : "addresses"}.`);
+    expect(await renderPage(EditMessagePage, { params: { id } })).toContain(`Goes to ${queued} ${queued === 1 ? "address" : "addresses"}, and shows as new again.`);
     expect(await renderPage(NewMessagePage, { searchParams: { family: String(famA) } })).toContain(`Goes to ${queued} ${queued === 1 ? "address" : "addresses"}.`);
   });
 });

@@ -26,7 +26,7 @@ export default async function StorePage() {
   const go = ships ? items.filter((i) => i.ships !== "no").length : 0;
   return (
     <main className="wrap single">
-      <PageHeader title="Store" lede={`Spirit wear, tickets and fundraisers. Pick up your order at the booster table${go === 0 ? "." : go === items.length ? ", or have it shipped." : ". Some items can be shipped."}`}
+      <PageHeader title="Store" lede={`Pick up your order at the booster table${go === 0 ? "." : go === items.length ? ", or have it shipped." : ". Some items can be shipped."}`}
         actions={<LinkButton variant="tonal" href="/store/bag"><BagIcon />Bag ({pieces})<span className="visually-hidden">: {piecesWords(pieces)}</span></LinkButton>} />
       {items.length === 0 ? <EmptyState title="Nothing in the store right now.">The club adds items here when it has something to sell.</EmptyState> : (
         <ul className="store-grid" aria-label="Items">
@@ -43,7 +43,7 @@ export default async function StorePage() {
         </ul>
       )}
       <Card title="Your orders" titleId="orders-h">
-        {orders.length === 0 ? <EmptyState title="No orders yet.">Your orders show here once you check out.</EmptyState> : (
+        {orders.length === 0 ? <EmptyState title="No orders yet." /> : (
           <List label="Your orders">
             {orders.map((o) => (
               <ListRow key={o.id} href={`/store/orders/${o.id}`} title={orderSummary(o.lines)} status={orderStatus(o.state, o.pickedUp, o.ship)}

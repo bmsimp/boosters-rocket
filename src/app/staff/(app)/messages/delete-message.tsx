@@ -31,7 +31,7 @@ export function DeleteMessage({ messageId, toFamily }: { messageId: string; toFa
   }
   return (
     <div className="stack">
-      <p>Delete this message? {toFamily ? "This family stops" : "Families stop"} seeing it at once, along with every earlier version and its files. No email is sent about it, and any of its email not yet sent is dropped. It can&apos;t be brought back.</p>
+      <p>Delete this message? {toFamily ? "This family stops" : "Families stop"} seeing it at once, and it can&apos;t be brought back.</p>
       <div className="row-actions">
         <Button variant="danger" busy={pending} onClick={del}>Yes, delete it</Button>
         <Button variant="outlined" aria-disabled={pending || undefined} onClick={() => { if (!pending) setAsking(false); }}>Keep it</Button>

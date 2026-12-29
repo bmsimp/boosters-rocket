@@ -18,6 +18,12 @@ export type Column<R> = {
   /** A smaller, quiet line under the header, read out with it (the step a form is in). Not on a phone's stacked labels. */
   headerNote?: string;
   cell: (row: R) => ReactNode;
+  /**
+   * For a record with several of something, each with its own status (a person's families and their sign-in to each):
+   * one cell for each, in place of `cell`. The columns with `lines` run side by side, a line of one level with the same
+   * line of the other, and the row's other cells span them all. On a phone each line's cells stay together.
+   */
+  lines?: (row: R) => ReactNode[];
   /** Numbers and amounts: right-aligned, in tabular figures. */
   numeric?: boolean;
   /** The cell that names the row: a header cell with scope="row", drawn first and bold when rows stack. */
@@ -60,19 +66,26 @@ type Props<R> = {
 } & ({ rows: R[]; groups?: never } | { groups: RowGroup<R>[]; rows?: never });
 
 function Row<R>({ row, columns, check, current }: { row: R; columns: Column<R>[]; check?: ReactNode; current?: Props<R>["current"] }) {
-  const cells = (
+  const several = columns.map((c) => c.lines?.(row)), height = Math.max(1, ...several.map((l) => l?.length ?? 1));
+  const span = height > 1 ? height : undefined;
+  const line = (n: number) => (
     <>
-      {check && <td role="cell" className="t-check">{check}</td>}
-      {columns.map((c) => {
+      {check && n === 0 && <td role="cell" className="t-check" rowSpan={span}>{check}</td>}
+      {columns.map((c, at) => {
+        const own = several[at];
+        if (!own && n > 0) return null;
+        const drawn = own ? own[n] : c.cell(row), rowSpan = own ? undefined : span;
         const className = [c.numeric ? "t-num" : "", c.quiet ? "t-quiet" : ""].filter(Boolean).join(" ") || undefined;
         const label = c.rowHeader || c.quiet ? null : <span className="t-label" aria-hidden="true">{c.header}{c.headerNote && <> · {c.headerNote}</>}</span>;
         return c.rowHeader
-          ? <th key={c.key} role="rowheader" scope="row" className={className}>{c.cell(row)}</th>
-          : <td key={c.key} role="cell" className={className}>{label}<div className="t-value">{c.cell(row)}</div></td>;
+          ? <th key={c.key} role="rowheader" scope="row" className={className} rowSpan={rowSpan}>{drawn}</th>
+          : <td key={c.key} role="cell" className={className} rowSpan={rowSpan}>{label}<div className="t-value">{drawn}</div></td>;
       })}
     </>
   );
-  return current ? <CurrentRow params={current.params} value={current.value(row)}>{cells}</CurrentRow> : <tr role="row">{cells}</tr>;
+  const first = current ? <CurrentRow params={current.params} value={current.value(row)}>{line(0)}</CurrentRow> : <tr role="row" className={span ? "t-several" : undefined}>{line(0)}</tr>;
+  if (!span) return first;
+  return <>{first}{Array.from({ length: height - 1 }, (_, i) => <tr role="row" className="t-several t-line-on" key={i}>{line(i + 1)}</tr>)}</>;
 }
 
 export function DataTable<R>({ caption, captionHidden = false, columns, rowKey, className, rows, groups, select, expand, current }: Props<R>) {

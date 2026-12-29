@@ -38,8 +38,9 @@ export type FamilySignin = { guardianId: string; parentId: string; name: string;
  */
 export type PersonFamily = { guardianId: string; familyQboId: string | null; familyId: AppFamilyId | null; familyName: string; previousCompany: boolean; pageStands: boolean;
   kind: AccessKind; words: string; open: boolean; reinstatable: boolean };
-/** `hasPassword`: the person has chosen a password (a `credential` row of `parent_auth_account`; the sign-in release, slice SI-4). */
-export type PersonRow = { parentId: string; name: string; email: string; blocked: boolean; hasPassword: boolean; wayIn: boolean; families: PersonFamily[]; lastSigninAt: string | null; welcomedAt: string | null };
+/** `hasPassword`: the person has chosen a password (a `credential` row of `parent_auth_account`; the sign-in release, slice SI-4).
+ * `active`: at least one of their families is open to them and active in the portal, whatever keeps them out for now (a block, no way in, a hold, no active student). */
+export type PersonRow = { parentId: string; name: string; email: string; active: boolean; blocked: boolean; hasPassword: boolean; wayIn: boolean; families: PersonFamily[]; lastSigninAt: string | null; welcomedAt: string | null };
 export type PersonDetail = PersonRow & { blockedReason: string | null; blockedAt: string | null; welcomeOwed: boolean };
 /**
  * Why a row was closed, in words. Rows the retired reconcile closed for something QuickBooks held keep their reason, and
@@ -163,7 +164,8 @@ async function people(where?: ReturnType<typeof eq>): Promise<PersonDetail[]> {
   const customerOf = (l: (typeof links)[number]) => (oldCompany(l) || l.familyId === null ? null : linked.customerOfFamily.get(l.familyId) ?? null);
   const last = new Map(signins.map((s) => [s.id, s.at]));
   return persons.map((p) => ({
-    parentId: p.id, name: p.name, email: p.email, blocked: p.blocked, hasPassword: passwords.has(p.id), wayIn: wayIn.has(p.id),
+    parentId: p.id, name: p.name, email: p.email, blocked: p.blocked,
+    active: links.some((l) => l.parentId === p.id && l.status !== "disabled" && standing(l.familyId) !== "inactive"), hasPassword: passwords.has(p.id), wayIn: wayIn.has(p.id),
     families: links.filter((l) => l.parentId === p.id).map((l) => ({ l, customer: customerOf(l) }))
       .sort((a, b) => byCustomerThenRow({ ...a.l, customer: a.customer }, { ...b.l, customer: b.customer })).map(({ l, customer }) => ({
       guardianId: l.id, familyQboId: customer, familyId: oldCompany(l) ? null : l.familyId, familyName: nameOf(l), previousCompany: oldCompany(l),
@@ -178,7 +180,7 @@ async function people(where?: ReturnType<typeof eq>): Promise<PersonDetail[]> {
 export async function listPeople(q?: string): Promise<PersonRow[]> {
   const needle = (q ?? "").trim().toLowerCase().slice(0, 100);
   return (await people()).filter((p) => !needle || p.name.toLowerCase().includes(needle) || p.email.includes(needle))
-    .map((p): PersonRow => ({ parentId: p.parentId, name: p.name, email: p.email, blocked: p.blocked, hasPassword: p.hasPassword, wayIn: p.wayIn, families: p.families, lastSigninAt: p.lastSigninAt, welcomedAt: p.welcomedAt }));
+    .map((p): PersonRow => ({ parentId: p.parentId, name: p.name, email: p.email, active: p.active, blocked: p.blocked, hasPassword: p.hasPassword, wayIn: p.wayIn, families: p.families, lastSigninAt: p.lastSigninAt, welcomedAt: p.welcomedAt }));
 }
 
 export async function getPerson(parentId: string): Promise<PersonDetail | null> {

@@ -29,7 +29,7 @@ export const removeCalendarLinkAction = parentAction(async (ctx): Promise<Done> 
   const r = await removeFeed({ familyId: ctx.familyId, parentId: ctx.parentId, sessionId: ctx.sessionId, actor: { door: "parent", id: ctx.parentId, label: ctx.email }, ip: ctx.ip });
   if (!r.ok) return { ok: false, errors: [REFUSED[r.reason]] };
   revalidatePath("/calendar");
-  return { ok: true, message: "Your link is off. Calendars using it stop updating." };
+  return { ok: true, message: "Your link is off." };
 });
 
 /**

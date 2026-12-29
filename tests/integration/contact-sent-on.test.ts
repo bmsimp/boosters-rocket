@@ -30,6 +30,7 @@ import { takeInContactDetails } from "@/plugins/quickbooks/books/contact-take-in
 import ReconciliationPage from "@/app/staff/(app)/reconciliation/page";
 import RosterEntryPage from "@/app/staff/(app)/roster/[id]/page";
 import { NO_DETAILS, inQuickBooks, personDetails, setPersonDetails, takeInDone, takeInNotRun } from "../helpers/contact";
+import { menuIn } from "../helpers/menu";
 import { resetDb, seedGuardian, seedParent } from "../helpers/db";
 import { FZN_SHAPE, startQboStub, type QboStub } from "../helpers/qbo-stub";
 import { asOp, auditsOf, connectRoster, queueItem, seedAnaRivera, seedQueued, staffWith, WORKER } from "../helpers/roster-writes";
@@ -594,7 +595,7 @@ describe("Reconciliation and a family's page (item 7, and the second read's item
       expect(html, email).toContain("Send Ana Rivera's phone to their record under Rivera Family");
       expect(html, email).toContain(DIDNT_KNOW);
       for (const value of ["555-0101", NEW_PHONE]) expect(html, `${email} ${value}`).not.toContain(value);
-      expect(html, email).not.toContain("Send the portal's value");
+      expect(menuIn(html), email).not.toContain("Send the portal's value");
       // Only a reader who may see a person's details is offered the compare view.
       expect(html.includes(`?compare=${row!.id}`), email).toBe(patterns.includes("Parents.ReadWrite"));
     }

@@ -8,6 +8,7 @@ import { Notice } from "@/app/components/notice";
 import { closeBuyoutAction } from "./buyout-actions";
 import { CloseBuyout } from "./close-buyout";
 import { familyBuyoutsPage, familyPage, familyProgressPage } from "@/app/staff/(app)/family-pages";
+import { LinkButton } from "@/app/components/ui";
 
 /**
  * The volunteer buy-outs staff must look at (v1 spec §8.4, §11.5): one QuickBooks no longer shows, one whose student
@@ -28,7 +29,7 @@ export async function BuyoutsToLook({ showAmounts, canChange = false }: { showAm
           columns={[
             { key: "family", header: "Family", rowHeader: true, cell: (b) => (b.familyQboId === null ? <>{b.familyName ?? "A family no longer on the roster"}</> : (
               <><Link href={familyPage(b.familyId)}>{b.familyName ?? "A family no longer on the roster"}</Link>
-                <span className="when"><Link href={familyBuyoutsPage(b.familyId)}>Its buy-outs</Link></span></>)) },
+                <span className="when"><LinkButton variant="outlined" size="sm" href={familyBuyoutsPage(b.familyId)}>Its buy-outs</LinkButton></span></>)) },
             { key: "requirement", header: "Requirement", cell: (b) => <>{b.requirement}{b.subjectName ? `, for ${b.subjectName}` : ""}</> },
             ...(showAmounts ? [{ key: "amount", header: "Amount", numeric: true, cell: (b: (typeof items)[number]) => formatMoney(b.amountCents) }] : []),
             { key: "what", header: "What happened", cell: (b) => <>{b.words}{b.code ? ` (${b.code})` : ""}</> },
@@ -69,7 +70,7 @@ export async function EarlierCompanyBuyouts({ showAmounts, canChange = false }: 
       <DataTable caption={anyHere ? "Volunteer buy-outs ended by a change of QuickBooks company" : "Volunteer buy-outs from the earlier QuickBooks company"} captionHidden rowKey={(b) => b.id} rows={items}
         columns={[
           { key: "family", header: "Family", rowHeader: true, cell: (b) => <>{b.familyPageStands ? <Link href={familyPage(b.familyId)}>{b.familyName}</Link> : b.familyName}
-            <span className="when"><Link href={familyBuyoutsPage(b.familyId)}>Its buy-outs</Link></span></> },
+            <span className="when"><LinkButton variant="outlined" size="sm" href={familyBuyoutsPage(b.familyId)}>Its buy-outs</LinkButton></span></> },
           { key: "requirement", header: "Requirement", cell: (b) => <>{b.requirement}{b.subjectName ? `, for ${b.subjectName}` : ""}</> },
           ...(showAmounts ? [{ key: "amount", header: "Amount", numeric: true, cell: (b: (typeof items)[number]) => formatMoney(b.amountCents) }] : []),
           { key: "books", header: anyHere ? "In QuickBooks" : "In the earlier company", cell: (b) => <>{b.invoiceQboId ? `Invoice ${b.invoiceQboId}` : `Note: ${b.note ?? ""}`}<span className="when">{b.here ? "The company connected now: the club switched away and back" : `Company ${b.realmId}`}</span></> },
@@ -78,7 +79,7 @@ export async function EarlierCompanyBuyouts({ showAmounts, canChange = false }: 
           { key: "do", header: "What you can do", cell: (b) => (b.close ? (b.close.may && canChange
             ? <CloseBuyout what={b.close.words} act={closeBuyoutAction.bind(null, b.id, b.tag, rosterTag)} />
             : b.close.may ? <>{b.close.words} Staff who may change the roster can close it.</> : b.close.words)
-            : <Link href={familyProgressPage(b.familyId, b.seasonId)}>Open the family&apos;s season page<span className="visually-hidden">: {b.familyName}, {b.requirement}</span></Link>) },
+            : <LinkButton variant="outlined" size="sm" href={familyProgressPage(b.familyId, b.seasonId)}>Open the family&apos;s season page<span className="visually-hidden">: {b.familyName}, {b.requirement}</span></LinkButton>) },
         ]} />
     </section>
   );

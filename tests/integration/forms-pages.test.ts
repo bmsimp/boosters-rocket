@@ -40,8 +40,8 @@ describe("the Forms page, from what the portal has stored (forms not set up)", (
     asParent(a.identity);
     const html = await renderPage(FormsPage);
     const text = textOf(html);
-    expect(text).toContain("Autumn Field Season: the forms for Alderquist Family");
-    expect(text).toContain("Some forms aren't ready to sign yet. You can sign them here once they are.");
+    expect(text).toContain("Forms Autumn Field Season ");
+    expect(text).toContain("Some forms aren't ready to sign yet.");
     // The family's own forms, then each student's, with the step each belongs to.
     expect(text).toMatch(/Your family Signed once for Alderquist Family Travel consent \(optional\) Not signed yet · Sign-up/);
     expect(text).toMatch(/Bus waiver QA74 \(optional\) Not ready yet · Sign-up/);
@@ -62,7 +62,7 @@ describe("the Forms page, from what the portal has stored (forms not set up)", (
     asParent(a.identity);
     const done = await formPage(a.forms!.ids.complete);
     expect("html" in done && textOf(done.html)).toContain("Uniform agreement For Azalea Alderquist · Uniforms");
-    expect("html" in done && textOf(done.html)).toContain("This form Signed Thank you! There's nothing more to do for this form.");
+    expect("html" in done && textOf(done.html)).toContain("This form Signed Thank you!");
     // "Signed" once, as the state: not again as the heading or in the thanks (docs/walkthrough.md).
     expect("html" in done && textOf(done.html).match(/\bSigned\b/g)).toEqual(["Signed"]);
     expect("html" in done && textOf(done.html)).toContain("Ansgar Alderquist (you) Has signed");
@@ -91,7 +91,7 @@ describe("the Forms page, from what the portal has stored (forms not set up)", (
     expect(other.text).toContain("Ansgar Alderquist (you) Has signed");
     expect(other.text).toContain("Ottoline Alderquist-Voss Hasn't signed yet");
     const declined = await page(a.forms!.ids.declined);
-    expect(declined.text).toContain("This form was declined, so it isn't signed. If that wasn't meant, ask the club and they'll help.");
+    expect(declined.text).toContain("Declined If that wasn't meant, ask the club.");
     expect(declined.html).not.toContain("Start this form again");
     const unopened = await page(a.forms!.ids.not_opened);
     expect(unopened.text).toContain("Bus waiver QA74");
@@ -233,7 +233,7 @@ describe("signing a form on its page", () => {
     for (const text of await everywhere()) expect(text).toMatch(/Medical release (Forms )?Signed, being finished/);
     expect((await everywhere())[0]).toContain("Aurelio Alderquist 1 thing left to do in Forms 0 of 1 done Medical release Signed, being finished"); // signed by everyone is not yet done
     const sealing = textOf(await renderPage(FormPage, { params: { id } }));
-    expect(sealing).toContain("Everyone has signed. The signed copy will be ready in a few seconds");
+    expect(sealing).toContain("Everyone has signed. The copy will be ready in a few seconds.");
 
     stub.seal(document.id);
     expect(await checkFormAction(id)).toEqual({ ok: true, message: "Signed", settled: true });
@@ -242,7 +242,7 @@ describe("signing a form on its page", () => {
     expect(home).toContain("Azalea Alderquist 1 thing left to do in Forms 0 of 1 done Medical release Not signed yet"); // her own form is another request
     expect(season).toMatch(/Medical release Signed/);
     expect(forms).toMatch(/Medical release Signed · Forms Open/);
-    expect(textOf(await renderPage(FormPage, { params: { id } }))).toContain("Signed Thank you! There's nothing more to do for this form.");
+    expect(textOf(await renderPage(FormPage, { params: { id } }))).toContain("Signed Thank you!");
   });
 
   it("offers to start a declined form again, and says calmly when Documenso can't be reached", async () => {
@@ -258,7 +258,7 @@ describe("signing a form on its page", () => {
     stub.reject(stub.documentFor(id)!.id, FAMILY_A.parent.email);
     await checkFormAction(id);
     const declined = await renderPage(FormPage, { params: { id } });
-    expect(textOf(declined)).toContain("This form was declined, so it isn't signed. If that wasn't meant, you can start it again and sign it.");
+    expect(textOf(declined)).toContain("Declined If that wasn't meant, you can start it again.");
     expect(declined).toContain("Start this form again");
     expect(textOf(await renderPage(FormsPage))).toMatch(/Medical release Declined · Forms Open/);
   });

@@ -21,6 +21,7 @@ vi.mock("next/navigation", () => ({
   // A Drawer (src/app/components/ui/sheet.tsx) reads the page's address: drawn closed here.
   usePathname: () => "/staff/roster",
   useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ refresh: () => undefined, push: () => undefined }),
 }));
 
 import type { ReactNode } from "react";
@@ -51,7 +52,7 @@ const worker = { startedBy: "worker", actor: { door: "system" as const, id: null
 const audits = async (action: string) => (await db.select().from(auditLog)).filter((r) => r.action === action);
 /** Drawn as the server draws it, a component that waits for a read (the line about health details) included. */
 const drawn = async (page: ReactNode) => (await new Response((await prerender(page)).prelude).text()).replaceAll("<!-- -->", "");
-const list = async (q?: string) => renderToStaticMarkup(await RosterPage({ searchParams: Promise.resolve(q ? { q } : {}) }));
+const list = async (q?: string, show?: string) => renderToStaticMarkup(await RosterPage({ searchParams: Promise.resolve({ ...(q && { q }), ...(show && { show }) }) }));
 /** A family's page is addressed by its app family record: the one this customer's family link names. */
 const idOf = async (customer: string) => String(await recordOfCustomer(customer, "family"));
 const entry = async (customer: string) => drawn(await RosterEntryPage({ params: Promise.resolve({ id: await idOf(customer) }) }));
@@ -105,7 +106,7 @@ describe("the roster pages", () => {
     expect(html).not.toContain('href="/staff/roster/10"'); // never by its customer
     // A row each: the family, its students and parents, and whether it is linked to QuickBooks and active there (stage 3's slice 9d).
     expect(rowNamed(html, "Rivera Family")).toEqual(["Rivera Family", "1", "1", "Linked: active"]);
-    expect(rowNamed(html, "Old Family")).toEqual(["Old Family", "0", "0", "Linked: inactive"]);
+    expect(rowNamed(await list("", "all"), "Old Family")).toEqual(["Old Family", "0", "0", "Linked: inactive"]);
     expect(html).not.toContain("Lincoln High");
     expect(html).not.toContain("ana@example.com"); // contact details are on the family's own page
     expect(html).toContain("3 families, 1 student, 2 parents; 2 customers outside the portal");
@@ -183,7 +184,7 @@ describe("the roster pages", () => {
     // has her name, so nothing is coming (tests/integration/guardians-in-quickbooks.test.ts holds the other words).
     const row = [...html.matchAll(/<tr role="row">([\s\S]*?)<\/tr>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim())
       .find((r) => r.includes("ana.portal@example.com"));
-    expect(row).toMatch(/^Ana R\. Email ana\.portal@example\.com Sign-in Hasn&#x27;t chosen a password yet In QuickBooks No Parent customer in QuickBooks is linked to them, and none is being made: one under this family in QuickBooks that no guardian is linked to can be linked to them on Accounting links, in the opening of the family&#x27;s row\. Remove Ana R\. /);
+    expect(row).toMatch(/^Ana R\. Email ana\.portal@example\.com Sign-in Hasn&#x27;t chosen a password yet In QuickBooks No Parent customer in QuickBooks is linked to them, and none is being made: one under this family in QuickBooks that no guardian is linked to can be linked to them on Accounting links, in the opening of the family&#x27;s row\. Change this guardian ?: Ana R\. Reinstate Remove from this family Remove Ana R\. /);
     expect((await audits("roster.family.read"))).toHaveLength(1);
     expect((await audits("roster.family.read"))[0]).toMatchObject({ actorId: reader.id, actorLabel: "registrar@club.org", permission: "Roster.Read",
       targetType: "family", targetId: await idOf("10"), ip: "203.0.113.40" });
@@ -343,11 +344,11 @@ describe("the roster pages", () => {
     expect(await list("zzz")).toContain("No family matches &quot;zzz&quot;.");
   });
 
-  it("only promises the daily read while connected", async () => {
+  it("says when it was last read, connected or not", async () => {
     await ready();
-    for (const html of [await list(), await entry("10")]) expect(html).toContain("The worker reads it again every day.");
+    for (const html of [await list(), await entry("10")]) expect(html).toContain("Last read from QuickBooks ");
     await disconnect({ actor: worker.actor, ip: null });
-    for (const html of [await list(), await entry("10")]) expect(html).not.toContain("The worker reads it again every day.");
+    for (const html of [await list(), await entry("10")]) expect(html).toContain("Last read from QuickBooks ");
   });
 
   it("after a disconnect, tells an Admin where to reconnect and anyone else who can, on both pages", async () => {

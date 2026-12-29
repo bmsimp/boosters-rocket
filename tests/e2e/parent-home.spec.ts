@@ -3,21 +3,22 @@ import { existsSync } from "node:fs";
 import { E2E_DETAILS } from "./details-seed";
 import { parentSessionCookie } from "./parent-session";
 import { PARENT_DIR } from "./parent-routes";
-import { parentNav, phoneTabs, withStore } from "../../src/app/components/parent-nav";
+import { MORE, parentNav } from "../../src/app/components/parent-nav";
+import { isPhone, mainNav } from "./parent-bar";
 
 // Signed in as the seeded parent (scripts/seed-e2e.ts): Zelda, with the Quetzalcoatl family chosen and a second family
 // she could switch to. Nothing here changes the session or the roster, so both passes of the run find them as seeded.
 // The run has a phone pass and a desktop pass (playwright.config.ts): the tabs lead on a phone, the top nav at 840px and wider.
-// The seeded club keeps its books in QuickBooks, so its parents have the core's tabs and QuickBooks' Payments after Forms
+// The seeded club keeps its books in QuickBooks, so its parents have the core's tabs and QuickBooks' Payments after Calendar
 // (its manifest's slot `parent.tabs`, stage 5's slice P4; tests/unit/parent-nav.test.ts holds the manifest to it).
-// The seeded club has a store (tests/e2e/store-seed.ts), so the top nav has Store before Family; the phone's bar doesn't.
-const PARENT_NAV = withStore(parentNav([{ href: "/payments", label: "Payments", after: "/forms" }]), true);
-/** The phone's bar: every tab but Family, which is on the initials' page there (the calendar spec's answer 2). */
-const PHONE_TABS = phoneTabs(PARENT_NAV);
+// The same areas at every width; the rest are in More (issue #511; tests/e2e/parent-more.spec.ts).
+const PARENT_NAV = parentNav([{ href: "/payments", label: "Payments", after: "/calendar" }]);
+/** The phone's bar: the areas, then More, which is a menu's button in the top nav. */
+const PHONE_TABS = [...PARENT_NAV, MORE];
+/** More's words go on with what it counts, so a link is matched by how its words start. */
+const starts = (all: { label: string }[]) => all.map((n) => new RegExp(`^${n.label}`));
 const STUDENTS = ["Xochitl Quetzalcoatl", "Yaretzi Quetzalcoatl"];
 const NOT_FOUND = "We can't find that page";
-const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 840;
-const mainNav = (page: Page) => page.locator(isPhone(page) ? "nav.tabs" : "nav.top-nav");
 const navOf = (page: Page) => (isPhone(page) ? PHONE_TABS : PARENT_NAV);
 const noSidewaysScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), `${page.url()} scrolls sideways`).toBe(false);
@@ -40,11 +41,10 @@ test("Home is headed with the family's name and shows what is to do, its student
   expect((await pay.boundingBox())!.height).toBeGreaterThanOrEqual(48);
   await expect(todo).not.toContainText("QZ-1017"); // what was paid is on the Payments page
 
-  // The total is said once, with where and when it is from, and the way to the Payments page.
+  // The total is said once, with the way to the Payments page, which says where and when it is from.
   const money = page.getByRole("region", { name: "Total owed" });
   await expect(money.locator(".amt")).toHaveText("$185.00");
   await expect(page.getByRole("main").getByText("$185.00", { exact: true })).toHaveCount(1);
-  await expect(money.locator(".asof")).toContainText("Owed now. From QuickBooks, as of ");
   await expect(money.getByRole("link", { name: "See your payments" })).toHaveAttribute("href", "/payments");
 
   // Each student by name; where each stands in the season is tests/e2e/season.spec.ts.
@@ -53,8 +53,6 @@ test("Home is headed with the family's name and shows what is to do, its student
   const details = page.getByRole("region", { name: "Your details" });
   // Her phone is the portal's own (stage 3's slice 11a), and nothing says it came from QuickBooks.
   await expect(details.locator("dd")).toHaveText(["Zelda Quetzalcoatl", "zelda@example.com", E2E_DETAILS.phone]);
-  // Her sign-in email is hers to change too, from Family, though she is in two families (stage 3's slice 11d).
-  await expect(details).toContainText("You can change your phone, mailing address and sign-in email on your Family page. To change your name, ask the club.");
   await expect(details.getByRole("link", { name: "Update my details" })).toHaveAttribute("href", "/family/details");
   await expect(page.locator(".roster-asof")).toHaveCount(0);
 
@@ -105,7 +103,7 @@ test("Family shows the same students and details, the account, and the way to sw
 
   // She is in two families: the page names the one she is looking at and her other one, by name alone (issue #216).
   const families = page.getByRole("region", { name: "Your families" });
-  await expect(families).toContainText("You're looking at Quetzalcoatl Family now. You're also a guardian in Second Family.");
+  await expect(families).toContainText("You're also a guardian in Second Family.");
   await expect(page.getByRole("main")).not.toContainText(/Wolfgang/);
   await expect(families.getByRole("link", { name: "Switch family" })).toHaveAttribute("href", "/choose-family");
   await noSidewaysScroll(page);
@@ -124,10 +122,10 @@ test("every tab and top-nav link leads to a real page", async ({ page }) => {
   await expect(nav).toBeVisible();
   await expect(page.locator(isPhone(page) ? "nav.top-nav" : "nav.tabs")).toBeHidden();
   const links = nav.getByRole("link");
-  await expect(links).toHaveText(navOf(page).map((n) => n.label));
+  await expect(links).toHaveText(starts(navOf(page)));
   expect(await links.evaluateAll((all) => all.map((a) => a.getAttribute("href")))).toEqual(navOf(page).map((n) => n.href));
 
-  for (const { href, label } of navOf(page)) {
+  for (const { href, label } of PARENT_NAV) {
     // Asked for directly: a page, not the not-ready page.
     const res = await page.goto(href);
     expect(res?.status(), href).toBe(200);
@@ -162,7 +160,7 @@ test("five tabs fit a 360px-wide phone: every label inside its own column, nothi
   await page.goto("/");
   const tabs = await page.locator("nav.tabs a").evaluateAll((all) => all.map((a) => {
     const box = a.getBoundingClientRect();
-    const range = document.createRange(); range.selectNodeContents(a);
+    const range = document.createRange(); range.selectNodeContents([...a.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)!);
     const text = range.getBoundingClientRect();
     return { box: { left: box.left, right: box.right, height: box.height }, text: { left: text.left, right: text.right } };
   }));
@@ -185,7 +183,7 @@ test("a signed-in parent who asks for a page that doesn't exist keeps the club b
     await expect(page.locator("header.bar .club")).toHaveText("E2E Boosters");
     await expect(page.getByRole("link", { name: "Your account and display settings, Zelda Quetzalcoatl" })).toBeVisible();
     await expect(page.getByText("Viewing Quetzalcoatl Family.")).toBeVisible();
-    await expect(mainNav(page).getByRole("link")).toHaveText(navOf(page).map((n) => n.label));
+    await expect(mainNav(page).getByRole("link")).toHaveText(starts(navOf(page)));
     await expect(page.locator("body")).not.toContainText(/Second Family|Wolfgang/);
     await noSidewaysScroll(page);
   }

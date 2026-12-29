@@ -42,7 +42,7 @@ export default async function NewFamiliesPage() {
   const missing = r.missing.length > 0 && <MissingRows missing={r.missing} books={nouns.books.charAt(0).toUpperCase() + nouns.books.slice(1)} />;
   return (
     <main className="wrap single">
-      <PageAnswer head={<SettingsHeader effective={ctx.effective} title="New families" lede="Share a link so new families can register. Staff check each one before it's added." />}>
+      <PageAnswer head={<SettingsHeader effective={ctx.effective} title="New families" lede="Staff check each family before it's added." />}>
         {missing && <Card title={r.on ? "Why the link isn't working" : "Before you turn it on"} titleId="missing-h">{missing}</Card>}
         {!r.on && !missing && (
           <Card title="Registration" titleId="registration-h">

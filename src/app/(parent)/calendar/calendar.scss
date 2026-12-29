@@ -73,9 +73,6 @@
 .calendar-meta { color: var(--on-surface-variant); font: var(--body-m); }
 .calendar-cancelled b { text-decoration: line-through; text-decoration-thickness: 1px; }
 
-// Agenda and Month, the connected group under the page's head.
-.calendar-switch { margin-top: var(--s4); }
-
 // The Month (FullCalendar's dayGrid). Its toolbar wraps on a phone, so Previous and Next never run off the card.
 .calendar-frame .calendar-toolbar, .calendar-frame .calendar-toolbar > *, .calendar-frame .calendar-toolbar > * > * { flex-wrap: wrap; row-gap: var(--s2); min-width: 0; }
 .calendar-frame .calendar-toolbar > * { flex-shrink: 1; max-width: 100%; }

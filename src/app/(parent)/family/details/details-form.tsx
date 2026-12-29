@@ -2,7 +2,7 @@
 import { useActionState, useEffect, useRef } from "react";
 import { ACTION_FAILED, safely } from "@/app/components/action-error";
 import { CONTACT_FIELDS, type ContactField, type ContactForm, type ContactValues } from "@/lib/parents/contact-fields";
-import { ActionOutcome, Button, LinkButton, TextInput } from "@/app/components/ui";
+import { ActionOutcome, Button, TextInput } from "@/app/components/ui";
 import { saveDetailsAction } from "./actions";
 
 type Result = { ok: true; message: string } | { ok: false; errors: string[] };
@@ -55,7 +55,6 @@ export function DetailsEditor({ initial }: { initial: ContactForm }) {
       {/* Busy is aria-disabled, not disabled: a disabled button drops the focus, and the keyboard's place with it. */}
       <div className="row-actions">
         <Button type="submit" busy={pending}>{pending ? "Saving…" : "Save my details"}</Button>
-        <LinkButton plain variant="outlined" href="/family">Back to Family</LinkButton>
       </div>
     </form>
   );

@@ -4,8 +4,8 @@ import type { AppFamilyId } from "@/lib/families/ids";
 import { can } from "@/lib/permissions/effective";
 import { lentToFamily, type FamilyLentRow } from "@/lib/lent/on-records";
 import { partInUse } from "@/lib/settings/parts";
-import { BackBy } from "../../lent/where-it-is";
-import { Card, DataTable } from "@/app/components/ui";
+import { LateOrNot } from "../../lent/where-it-is";
+import { CalendarDate, Card, DataTable } from "@/app/components/ui";
 
 /**
  * What a family's active students have from the club, on its staff page, with or without the books: each piece, its
@@ -23,7 +23,8 @@ export async function familyLent({ ctx, familyId }: { ctx: StaffCtx; familyId: A
         { key: "piece", header: "Piece", rowHeader: true, cell: (r) => <Link href={`/staff/lent/pieces/${r.pieceId}`}>{r.item} {r.number}</Link> },
         { key: "student", header: "Student", cell: (r) => r.student },
         ...(rows.some((r) => r.size !== null) ? [{ key: "size", header: "Size", cell: (r: FamilyLentRow) => r.size }] : []),
-        ...(rows.some((r) => r.backBy !== null) ? [{ key: "back", header: "Back by", cell: (r: FamilyLentRow) => <BackBy backBy={r.backBy} late={r.late} /> }] : []),
+        ...(rows.some((r) => r.backBy !== null) ? [{ key: "back", header: "Back by", cell: (r: FamilyLentRow) => r.backBy && <CalendarDate iso={r.backBy} /> }] : []),
+        ...(rows.some((r) => r.late) ? [{ key: "late", header: "Status", cell: (r: FamilyLentRow) => <LateOrNot backBy={r.backBy} late={r.late} /> }] : []),
       ]} />
     </Card>
   );

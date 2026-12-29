@@ -25,12 +25,13 @@ import { CreateInQuickBooks, FamilyChanges, MemberChanges, MoveStudents, PortalC
 import { activateStudentAction, moveAction } from "@/app/staff/(app)/roster/write-actions";
 import { MakeFamilyActive } from "@/app/staff/(app)/roster/portal-changes";
 import { ActivateStudentButton } from "@/app/staff/(app)/roster/write-forms";
+import { StudentMenu } from "@/app/staff/(app)/roster/[id]/student-menu";
 import { saveFamilyDetailsAction } from "@/plugins/quickbooks/families/write-actions";
 import { offers } from "@/plugins/quickbooks/books/operations";
 import { booksKeepNoStudents } from "@/plugins/quickbooks/writes/writes";
 import { placeWords } from "@/plugins/quickbooks/books/place";
 import type { Cust, Family } from "@/plugins/quickbooks/books/model";
-import { Card, DataTable, EmptyState, KeyValue, LocalTime, Notice, PageHeader, StatusBadge, type Column, type Tone } from "@/app/components/ui";
+import { Card, type Column, DataTable, EmptyState, KeyValue, LinkButton, LocalTime, Notice, PageHeader, StatusBadge, type Tone } from "@/app/components/ui";
 import { Elsewhere, SignIns } from "@/app/staff/(app)/roster/[id]/family-parts";
 import { familyLent } from "@/app/staff/(app)/roster/[id]/family-lent";
 import { familyStoreOrders } from "@/app/staff/(app)/roster/[id]/family-store";
@@ -128,7 +129,7 @@ function FamilyDetails({ familyId, details, editable }: { familyId: AppFamilyId;
   const address = [v.line1, v.line2, v.city, [v.region, v.postalCode].filter(Boolean).join(" "), v.country].filter(Boolean).join(", ");
   return (
     <Card title="Phone and mailing address" titleId="entry-details-h">
-      <p>The family&apos;s own, shared by its guardians, since the books have no parents. Guardians change them on their Family page{editable ? ", and you can here" : ""}. Each change is saved here first, then sent to the family&apos;s customer in QuickBooks. If QuickBooks has details the portal didn&apos;t know of, nothing is sent over them: Reconciliation lists those.</p>
+      <p>Shared by its guardians.{editable && " A change here is also sent to QuickBooks."}</p>
       {editable ? <DetailsForm initial={details} sentTo="QuickBooks" act={saveFamilyDetailsAction.bind(null, String(familyId))} />
         : <KeyValue items={[{ key: "phone", label: "Phone", value: v.phone || "None" }, { key: "address", label: "Mailing address", value: address || "None" }]} />}
     </Card>
@@ -202,6 +203,19 @@ export async function quickbooksFamilyPage({ ctx, familyId }: { ctx: StaffCtx; f
   const heldFamily = held.families.get(familyId) ?? null;
   const heldOffered = heldFamily !== null && (await heldCustomerOffered(heldFamily.customerId));
   const linker = can(ctx.effective, "Accounting.Link.ReadWrite");
+  const relink = linker && heldOffered ? <LinkButton variant="outlined" href="/staff/links">Link it again on Accounting links</LinkButton> : null;
+  const message = messageFamily({ ctx, familyId, active: fam.active });
+  // A student's row: Choose groups, or Make active again for one kept in the portal alone. Where the page's rows hold
+  // both, every row that has either gets the one menu; where they hold one of them, that button stays as it is.
+  const choosing = fam.students.some((s) => groups.choose({ id: String(s.id), name: s.name, active: s.active }) !== null);
+  const comesBack = (active: boolean, linked: boolean) => Boolean(returning && fam.active && !active && !linked);
+  const back = fam.students.some((s) => comesBack(s.active, Boolean(s.linked)));
+  const studentPress = (s: { id: string; name: string; active: boolean }, linked: boolean) => {
+    const activate = comesBack(s.active, linked) ? { opens: returning!.student, act: activateStudentAction.bind(null, rosterTag, s.id) } : null;
+    if (!activate && groups.choose(s) === null) return undefined;
+    return choosing && back ? <StudentMenu student={s} groups={groups} choosing back activate={activate} />
+      : activate ? <ActivateStudentButton name={s.name} {...activate} /> : groups.choose(s);
+  };
   // "Create in QuickBooks and link": for an active family with no link, or with active students with none (where the
   // books have a student type) under a customer QuickBooks holds as an active family, to staff who may change families
   // and link them to accounting (createInQuickBooksAndLink() refuses one under an inactive customer). Never for a family
@@ -245,7 +259,7 @@ export async function quickbooksFamilyPage({ ctx, familyId }: { ctx: StaffCtx; f
         ? `A change to ${s.name} is still on its way to QuickBooks. They can be moved once it goes through or is given up on Reconciliation.` : null })) : [];
   return (
     <main className="wrap single">
-      <PageAnswer head={<PageHeader title={fam.name} back={{ href: "/staff/roster", label: "Back to the roster" }} actions={messageFamily({ ctx, familyId, active: fam.active })} lede={<>{entry.kind === "family" ? "A family" : "A member"}{customer ? <> linked to its QuickBooks customer{customer.active ? "" : ", which is inactive there"}</>
+      <PageAnswer head={<PageHeader title={fam.name} back={{ href: "/staff/roster", label: "Back to the roster" }} actions={relink ? <>{relink}{message}</> : message} lede={<>{entry.kind === "family" ? "A family" : "A member"}{customer ? <> linked to its QuickBooks customer{customer.active ? "" : ", which is inactive there"}</>
         : !fam.linked && !fam.active ? " that is inactive in the portal, not linked to QuickBooks"
         : fam.linked ? ` the portal keeps, linked to a customer QuickBooks doesn't list as a ${entry.kind} now`
         : making ? " the portal keeps, not linked to QuickBooks yet: its customer is being made there"
@@ -255,7 +269,7 @@ export async function quickbooksFamilyPage({ ctx, familyId }: { ctx: StaffCtx; f
           // type: the pool's rule, as the refusal says it, ENDED_HELD()), it is sorted out in QuickBooks first.
           : !heldOffered ? <> Accounting links can&apos;t offer &ldquo;{heldFamily.customerName}&rdquo; for it until it is sorted out in QuickBooks, where it may be inactive, under another customer or of another type. Then {linker
             ? <><Link href="/staff/links">link it again on Accounting links</Link>.</> : "someone who can link families links it again there."}</>
-          : linker ? <> <Link href="/staff/links">Link it again on Accounting links</Link>.</>
+          : linker ? null
           : " Someone who can link families links it again on Accounting links."}</>} />}>
       {returning && familyReturns && <MakeFamilyActive familyId={String(familyId)} name={fam.name} noun={entry.kind} students={gone.map((s) => ({ id: String(s.id), name: s.name }))}
         linked={fam.students.filter((s) => !s.active && s.linked).map((s) => s.name)} signins={returning.family} rosterTag={rosterTag} />}
@@ -264,7 +278,7 @@ export async function quickbooksFamilyPage({ ctx, familyId }: { ctx: StaffCtx; f
         <>
           <People id="entry-students-h" title="Students" noun="Student" people={fam.students.map((s) => ({ key: String(s.id), name: s.name, customer: s.customer, standing: studentStanding(s, held.students),
             groups: groups.names({ id: String(s.id), name: s.name, active: s.active }),
-            change: s.active ? groups.choose({ id: String(s.id), name: s.name, active: true }) : returning && fam.active && !s.active && !s.linked ? <ActivateStudentButton name={s.name} opens={returning.student} act={activateStudentAction.bind(null, rosterTag, String(s.id))} /> : undefined }))} contact={false} empty="The portal holds no students for this family." />
+            change: studentPress({ id: String(s.id), name: s.name, active: s.active }, Boolean(s.linked)) }))} contact={false} empty="The portal holds no students for this family." />
           <People id="entry-parents-h" title="Parents in QuickBooks" noun="Parent" contact empty="QuickBooks lists no parents under this family."
             people={fam.parents.map((c) => ({ ...ofCustomer(c), standing: { tone: standingTone(c), words: standing(c), detail: <>{ofGuardians.get(c.qboId) === "own" ? "A portal guardian's own, changed through them"
               // Stage 4's slice M3c: a shared customer, or one only another family's guardian is linked to, is sorted out on

@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { safely } from "@/app/components/action-error";
-import { ActionOutcome, Button, TextInput } from "@/app/components/ui";
+import { ActionOutcome, BackButton, Button, TextInput } from "@/app/components/ui";
 import { StaffSetUp } from "@/app/staff/sign-in/set-up-form";
 import { STAFF_SIGNIN_COPY as COPY } from "@/lib/staff/signin/copy";
 import { addBackInPasskeyAction, chooseBackInPasswordAction, finishBackInPasswordAction, startBackInAction } from "./actions";
@@ -31,6 +31,7 @@ export function BackIn() {
   };
   return (
     <>
+      <BackButton plain href="/setup" label={COPY.backToSetup} />
       <h1 className="page-title">{COPY.backInTitle}</h1>
       <p className="lede">{COPY.backInLede}</p>
       <form className="stack" onSubmit={(e) => { e.preventDefault(); void start(); }}>
@@ -38,7 +39,6 @@ export function BackIn() {
         <ActionOutcome state={problem} />
         <Button type="submit" size="lg" busy={busy}>{busy ? COPY.checking : COPY.backInNext}</Button>
       </form>
-      <p><a className="link-line" href="/setup">{COPY.backToSetup}</a></p>
     </>
   );
 }

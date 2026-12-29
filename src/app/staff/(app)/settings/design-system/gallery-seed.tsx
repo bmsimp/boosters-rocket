@@ -35,7 +35,7 @@ export function SeedSample() {
       <div className="toolbar">
         <div className="field"><label className="field-label" htmlFor="ds-seed-color">Club color</label>
           <input id="ds-seed-color" type="color" value={hex} onChange={(e) => setSeed(e.target.value)} /></div>
-        <fieldset className="connected">
+        <fieldset className="connected connected-wrap">
           <legend>Try a color</legend>
           <div className="connected-options">
             {PRESETS.map((p) => (

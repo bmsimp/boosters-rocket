@@ -102,6 +102,7 @@ const PARAMS: Record<string, (family: SeededParent) => Record<string, string | s
 /** Pages that show nothing about the family, and why. Everything else must show at least one of its own family's markers. */
 const NO_FAMILY_DATA: Record<string, string> = {
   "/display": "Display settings kept on the device, and the sign-out button.",
+  "/more": "Where each area is, with counts alone and no name. That another family's never count: tests/integration/parent-more.test.ts.",
   "/calendar/outside/[key]": "An event of a calendar outside the portal, the same for every family.",
 };
 
@@ -132,8 +133,8 @@ const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   "/messages/from/[staffId]": (family) => [family.groupMessage!.poster, family.groupMessage!.title],
   // The file for everyone and the one for the family's own group, which it names, each with the way to open it.
   "/files": (family) => [family.clubFile!.name, `href="/files/${family.clubFile!.id}"`, family.groupFile!.name, `href="/files/${family.groupFile!.id}"`, `For ${family.groupFile!.group}`],
-  // The Everyone event and the family's own group's event, each a link to its page, and the family's name.
-  "/calendar": (family) => [family.spec.family.name, ...family.calendar!.page, `href="/calendar/${family.calendar!.groupEventId}"`],
+  // The Everyone event and the family's own group's event, each a link to its page.
+  "/calendar": (family) => [...family.calendar!.page, `href="/calendar/${family.calendar!.groupEventId}"`],
   // The family's own group's event: its title and its group, by name.
   "/calendar/[id]": (family) => [...family.calendar!.markers],
   // And the parent's own requests for another guardian: the waiting one and how the declined one was answered.
@@ -145,14 +146,14 @@ const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   // The family's name, every invoice's number and amount, the total, and the address behind the Pay button.
   "/payments": (family) => [family.spec.family.name, ...moneyMarkers(family.spec)],
   // Every step of the current season, the family's own requirements among them, and its students by name.
-  "/season": (family) => [family.spec.family.name, ...family.spec.students.map((s) => s.name), ...family.season!.page],
+  "/season": (family) => [...family.spec.students.map((s) => s.name), ...family.season!.page],
   // What is left on the family's own fee, by name; and what its own payment was for, with what is left after it.
   "/season/pay": (family) => family.dues!.payPage,
   "/season/pay/[paymentId]": (family) => family.dues!.paymentPage,
   // The question asked of the family's own student alone, with its answer.
   "/season/questions": (family) => family.season!.questions,
   // The event both families signed up for, the one count every family sees, and the family's own sign-up.
-  "/volunteer": (family) => [family.spec.family.name, ...family.volunteer!.page, ...family.buyout!.page],
+  "/volunteer": (family) => [...family.volunteer!.page, ...family.buyout!.page],
   // The family's own buy-out: the requirement and where it stands, A's invoiced and B's paid.
   "/volunteer/pay-instead/[requirementId]/[choice]": (family) => family.buyout!.page,
   // The shift, the one count every family sees, and who from the family is on it (found by the app's own records).
@@ -173,7 +174,7 @@ const MUST_SHOW: Record<string, (family: SeededParent) => string[]> = {
   "/store/orders/[orderId]": (family) => ["Shipping to", "$5.00", ...family.store!.markers.filter((m) => m.includes("Shipping Way") || m.startsWith("Parcel for"))],
   "/family/email": (family) => [family.spec.parent.email, "Email me a link to choose a password"],
   "/forms/[id]/record": (family) => ["Band room rules", "We will leave the band room as we found it.", family.spec.parent.name, family.forms!.portal.typedName, "Print the signed form"],
-  "/forms/[id]": (family) => ["Uniform agreement", family.spec.students[1]!.name, "nothing more to do for this form", `${family.spec.parent.name} (you)`],
+  "/forms/[id]": (family) => ["Uniform agreement", family.spec.students[1]!.name, "Thank you!", `${family.spec.parent.name} (you)`],
 };
 /** The family as the roster cache has it: its name, its students, and the parent's own name, address and number. */
 function rosterOf(family: SeededParent): string[] {
@@ -481,7 +482,7 @@ describe("one family never sees another's data on a parent page", () => {
           const outcome = await pageOutcome(page, { searchParams });
           if (!("html" in outcome)) expect.fail(`/calendar?view=month ${describeOutcome(outcome)} for ${viewer.spec.family.name}; it must render.`);
           expect(markersIn(outcome.html, other.markers), `/calendar?view=month for ${viewer.spec.family.name}`).toEqual([]);
-          expect(outcome.html).toMatch(/<a(?=[^>]*aria-current="page")(?=[^>]*href="\/calendar\?view=month")[^>]*>Month<\/a>/);
+          expect(outcome.html).toMatch(/<a(?=[^>]*aria-current="page")(?=[^>]*href="\/calendar\?view=month")[^>]*><span>Month<\/span><\/a>/);
           for (const words of [...viewer.calendar!.page, `href="/calendar/${viewer.calendar!.groupEventId}"`]) expect(outcome.html).toContain(words);
           for (const words of [...viewer.season!.staffOnly, ...a.calendar!.staffOnly, ...b.calendar!.staffOnly]) expect(outcome.html).not.toContain(words);
         }
@@ -624,7 +625,7 @@ describe("an unlinked family's pages read as a family whose payments aren't conn
     const season = await render("/season");
     expect(season).toContain("No invoice yet");
     expect(season).not.toContain("Not paid yet");
-    expect(markersIn(season, [b.spec.family.name, ...b.spec.students.map((s) => s.name)])).toHaveLength(1 + b.spec.students.length);
+    expect(markersIn(season, b.spec.students.map((s) => s.name))).toHaveLength(b.spec.students.length);
     const volunteer = await render("/volunteer");
     expect(markersIn(volunteer, b.buyout!.page)).toEqual(b.buyout!.page);
     expect(volunteer).not.toMatch(/\/volunteer\/pay-instead\//);
@@ -684,7 +685,7 @@ describe("with no accounting system on, a parent sees no money and nothing of an
       return outcome.html;
     };
     const off = await render();
-    expect(off).toContain('href="/forms"');
+    expect(off).toContain('href="/more"');
     expect(off).not.toContain('href="/payments"');
     expect(off).not.toContain("Questions about a charge");
     // With QuickBooks on, both are there, so the checks above can fail.

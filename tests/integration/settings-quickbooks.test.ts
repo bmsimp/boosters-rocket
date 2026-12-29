@@ -399,7 +399,7 @@ describe("QuickBooks settings", () => {
 
   it("the view shows what is set and holds no token, secret or company ID", async () => {
     // Not set up: the head says so, and the page offers the steps, with no Connection card restating it.
-    expect(renderToStaticMarkup(await QuickBooksSettingsPage())).toContain("Not connected yet. Configure how the portal reaches your books.");
+    expect(renderToStaticMarkup(await QuickBooksSettingsPage())).toContain("<p>Not connected.</p>");
     expect(renderToStaticMarkup(await QuickBooksSettingsPage())).not.toContain('id="qbo-conn-h"');
     await seedConnected(stub);
     await refreshRoster(worker);
@@ -428,8 +428,8 @@ describe("QuickBooks settings", () => {
     expect(own).toContain(move);
     expect(own).toContain("the club needs no Intuit app of its own");
     expect(own).toContain(link);
-    // Step 1 is a plain link in setup's step list from any step, so a keyboard reaches it.
-    expect((await setupHtml("shape")).match(/<ol class="setup-progress">(.*?)<\/ol>/)![1]).toContain('<a href="/staff/settings/quickbooks/setup?step=app">1. How to connect</a>');
+    // Step 1 is a button in setup's step list from any step, so a keyboard reaches it.
+    expect((await setupHtml("shape")).match(/<ol class="setup-progress">(.*?)<\/ol>/)![1]).toContain('href="/staff/settings/quickbooks/setup?step=app">1. How to connect</a>');
     // Connected through Boosters Rocket: nothing to move to.
     await db.update(qboConnection).set({ connectMode: "relay", tokenMode: "relay", relayEnvironment: "sandbox" });
     const relay = renderToStaticMarkup(await QuickBooksSettingsPage());

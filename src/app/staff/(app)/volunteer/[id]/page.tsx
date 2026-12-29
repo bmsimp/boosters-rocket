@@ -1,4 +1,6 @@
-import { ConfirmDialog, Drawer, LinkButton } from "@/app/components/ui";
+import { Card, ConfirmDialog, Drawer, LinkButton, PageHeader } from "@/app/components/ui";
+import { PageAnswer } from "@/app/components/page-answer";
+import { RowMenu } from "@/app/components/row-menu";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaffPage } from "@/lib/guards";
@@ -37,32 +39,43 @@ export default async function VolunteerEventPage({ params }: { params: Promise<{
   const labelOf = (rid: string) => choices.find((c) => c.id === rid)?.label ?? "A requirement that is gone";
   const options = choices.map((c) => ({ id: c.id, label: `${c.label} (${c.unit}, ${c.appliesTo === "family" ? "each family" : "each student"})${c.current ? "" : " · not the current season"}` }));
   return (
-    <main className="wrap single">
-      <h1 className="page-title">{event.name}</h1>
-      <p className="lede">{event.cancelled ? "Cancelled. Parents don't see it. " : ""}{dateWords(event.onDate)} · {event.location}. <Link href="/staff/volunteer">Back to Volunteer</Link>
-        {event.copiedFrom && <> · Copied from <Link href={`/staff/volunteer/${event.copiedFrom.id}`}>{event.copiedFrom.name}, {dateWords(event.copiedFrom.onDate)}</Link></>}</p>
+    <main className="wrap single"><PageAnswer head={
+      <PageHeader title={event.name} back={{ href: "/staff/volunteer", label: "Back to Volunteer" }}
+        lede={<>{event.cancelled ? "Cancelled. Parents don't see it. " : ""}{dateWords(event.onDate)} · {event.location}.
+          {event.copiedFrom && <> Copied from <Link href={`/staff/volunteer/${event.copiedFrom.id}`}>{event.copiedFrom.name}, {dateWords(event.copiedFrom.onDate)}</Link></>}</>}
+        actions={canChange && (
+          <Drawer param="event" label="Change the event">
+            <EventForm initial={{ name: event.name, onDate: event.onDate, location: event.location, description: event.description, contactName: event.contactName, contactEmail: event.contactEmail ?? "" }}
+              save={updateEventAction.bind(null, event.id)} label="Save event" />
+          </Drawer>
+        )} />}>
 
       <section className="box" aria-labelledby="about-h"><h2 id="about-h">The event</h2>
         <dl className="details">
           <dt>Contact</dt><dd>{event.contactName}{event.contactEmail ? ` (${event.contactEmail})` : ""}</dd>
           {event.description && <><dt>About</dt><dd className="volunteer-about">{event.description}</dd></>}
         </dl>
-        {canChange && (
-          <div className="row-actions"><Drawer param="event" label="Change the event">
-            <EventForm initial={{ name: event.name, onDate: event.onDate, location: event.location, description: event.description, contactName: event.contactName, contactEmail: event.contactEmail ?? "" }}
-              save={updateEventAction.bind(null, event.id)} label="Save event" />
-          </Drawer></div>
-        )}
       </section>
 
       {event.shifts.length === 0 && <section className="box" aria-labelledby="none-h"><h2 id="none-h">No shifts yet</h2><p>{canChange ? "Add the first shift below." : "Nobody can sign up until it has a shift."}</p></section>}
 
       {event.shifts.map((s) => (
-        <section className="box" key={s.id} aria-labelledby={`shift-${s.id}`}>
-          <h2 id={`shift-${s.id}`}>{shiftTimeWords(s.startsAt, s.endsAt)}{s.role ? `, ${s.role}` : ""}</h2>
+        <Card key={s.id} title={<>{shiftTimeWords(s.startsAt, s.endsAt)}{s.role ? `, ${s.role}` : ""}</>} titleId={`shift-${s.id}`} headActions={canPrint && !s.cancelled && (
+          <>
+            <LinkButton variant="tonal" size="sm" href={`/staff/volunteer/check-in/${s.id}`}>Check-in code to print</LinkButton>
+            {canChange && (
+              <Drawer param="shift" value={s.id} label="Change or cancel this shift" size="sm">
+                <ShiftForm initial={{ startsAt: s.startsAt, endsAt: s.endsAt, places: s.places, role: s.role ?? "", requirementIds: s.requirementIds }} requirements={options}
+                  save={updateShiftAction.bind(null, s.id)} label="Save shift" />
+                <ConfirmDialog label="Cancel this shift" busyLabel="Cancelling…"
+                  consequence="Everyone signed up for it is emailed, and its places are no longer offered. Anyone waiting is emailed too, and loses their place in line. This can't be undone."
+                  act={cancelShiftAction.bind(null, s.id)} />
+              </Drawer>
+            )}
+          </>
+        )}>
           <p>{s.cancelled ? "Cancelled. " : ""}{s.signups.length} of {s.places} {s.places === 1 ? "place" : "places"} filled{s.waiting.length > 0 ? ` · ${s.waiting.length} waiting` : ""} · {hoursWords(s.minutes)} {s.minutes === 60 ? "hour" : "hours"}</p>
           <p className="hint">{s.requirementIds.length === 0 ? "Counts toward no requirement." : `Counts toward: ${s.requirementIds.map(labelOf).join("; ")}.`}</p>
-          {canPrint && !s.cancelled && <p><LinkButton variant="tonal" size="sm" href={`/staff/volunteer/check-in/${s.id}`}>Check-in code to print</LinkButton></p>}
           {s.signups.length === 0 ? <p>Nobody has signed up yet.</p> : (
             <DataTable caption="Who has signed up for this shift" captionHidden rows={s.signups} rowKey={(x) => x.id} columns={[
               { key: "who", header: "Who", rowHeader: true, cell: (x) => x.fillerName },
@@ -73,22 +86,21 @@ export default async function VolunteerEventPage({ params }: { params: Promise<{
                 <><b>{x.checkIn ? (x.checkIn.byStaff ? `Checked in (added by ${x.checkIn.byStaff})` : "Checked in") : s.started ? "Not checked in" : "Signed up"}</b>
                   {x.checkIn && <span className="when">Checked in <LocalTime iso={x.checkIn.at} /></span>}</>) },
               ...(canCredit || canPrint ? [{ key: "do", header: "What you can do", quiet: true, cell: (x: StaffSignup) => (
-                <>
-                  {canCredit && x.checkIn && (
-                    <ConfirmDialog label="Remove this check-in" size="sm" title={`Remove the check-in of ${x.fillerName}?`} confirmLabel="Remove the check-in" busyLabel="Removing…"
-                      consequence="The credit it earned stops counting. Only staff see your reason."
-                      reason={{ label: "Why it's being removed (only staff see this)", maxLength: 500 }}
-                      act={removeCreditAction.bind(null, x.checkIn.creditId, rosterTag)} />
-                  )}
+                // Check in keeps the one place on every row, in reach at the event itself; everything else is in the row's menu.
+                <div className="row-press">
                   {canCredit && !x.checkIn && s.started && !s.cancelled && !event.cancelled && (
-                    <OneButton label={`Check in ${x.fillerName}`} pendingLabel="Checking in…" act={addCheckInAction.bind(null, x.id, rosterTag)} />
+                    <OneButton label="Check in" context={x.fillerName} pendingLabel="Checking in…" act={addCheckInAction.bind(null, x.id, rosterTag)} />
                   )}
-                  {canPrint && !x.checkIn && (
-                    <ConfirmDialog label={`Take ${x.fillerName} off this shift`} size="sm" busyLabel="Removing…"
-                      consequence={`The place ${s.nextGets ? "goes to the next person waiting" : "is freed"}${s.ended ? "" : ", and the guardian who signed up is emailed"}.`}
-                      act={removeSignupAction.bind(null, x.id)} />
-                  )}
-                </>) }] : []),
+                  <RowMenu label="Change this sign-up" context={x.fillerName} entries={[
+                    ...(canCredit ? [x.checkIn ? { key: "uncheck", label: "Remove this check-in", act: removeCreditAction.bind(null, x.checkIn.creditId, rosterTag),
+                      ask: { title: `Remove the check-in of ${x.fillerName}?`, confirmLabel: "Remove the check-in", busyLabel: "Removing…",
+                        consequence: "The credit it earned stops counting. Only staff see your reason.", reason: { label: "Why it's being removed (only staff see this)", maxLength: 500 } } }
+                      : { key: "uncheck", label: "Remove this check-in", off: true as const }] : []),
+                    ...(canPrint ? [{ key: "off", label: "Take off this shift", danger: true, off: x.checkIn !== null, onPage: true, act: removeSignupAction.bind(null, x.id),
+                      ask: { title: `Take ${x.fillerName} off this shift?`, busyLabel: "Removing…",
+                        consequence: `The place ${s.nextGets ? "goes to the next person waiting" : "is freed"}${s.ended ? "" : ", and the guardian who signed up is emailed"}.` } }] : []),
+                  ]} />
+                </div>) }] : []),
             ]} />
           )}
           {s.waiting.length > 0 && (
@@ -98,16 +110,7 @@ export default async function VolunteerEventPage({ params }: { params: Promise<{
               { key: "when", header: "Joined", cell: (x) => <LocalTime iso={x.joinedAt} /> },
             ]} />
           )}
-          {canChange && !s.cancelled && (
-            <div className="row-actions"><Drawer param="shift" value={s.id} label="Change or cancel this shift">
-              <ShiftForm initial={{ startsAt: s.startsAt, endsAt: s.endsAt, places: s.places, role: s.role ?? "", requirementIds: s.requirementIds }} requirements={options}
-                save={updateShiftAction.bind(null, s.id)} label="Save shift" />
-              <ConfirmDialog label="Cancel this shift" busyLabel="Cancelling…"
-                consequence="Everyone signed up for it is emailed, and its places are no longer offered. Anyone waiting is emailed too, and loses their place in line. This can't be undone."
-                act={cancelShiftAction.bind(null, s.id)} />
-            </Drawer></div>
-          )}
-        </section>
+        </Card>
       ))}
 
       {canChange && (
@@ -116,19 +119,19 @@ export default async function VolunteerEventPage({ params }: { params: Promise<{
             <ShiftForm requirements={options} save={addShiftAction.bind(null, event.id)} label="Add shift" />
           </section>
           <section className="box" aria-labelledby="cancel-h"><h2 id="cancel-h">Cancel the event</h2>
-            <p>Everyone signed up for its shifts is emailed. Anyone waiting is emailed too, and loses their place in line. The event stays here, marked cancelled.</p>
+            <p>Everyone signed up or waiting is emailed.</p>
             <ConfirmDialog label="Cancel this event" busyLabel="Cancelling…"
-              consequence="Everyone signed up for any of its shifts is emailed. Anyone waiting is emailed too, and loses their place in line. This can't be undone."
+              consequence="Everyone signed up or waiting is emailed. This can't be undone."
               act={cancelEventAction.bind(null, event.id)} />
           </section>
         </>
       )}
       {can(ctx.effective, "Volunteer.Event.ReadWrite") && (
         <section className="box" aria-labelledby="copy-h"><h2 id="copy-h">Copy</h2>
-          <p>Make the same event on another day, such as every home game, with its shifts. Nobody is signed up for the copy.</p>
+          <p>Nobody is signed up for the copy.</p>
           <CopyForm copy={copyEventAction.bind(null, event.id)} />
         </section>
       )}
-    </main>
+    </PageAnswer></main>
   );
 }

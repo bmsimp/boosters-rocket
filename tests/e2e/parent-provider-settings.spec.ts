@@ -72,7 +72,7 @@ test("saved: Off, with a certificate running out, and removed", async ({ page },
   await sql`INSERT INTO auth_provider (key, config) VALUES ('parent-microsoft', ${sql.json({ tenantId: TENANT, clientId: APP })})`;
 
   await page.goto("/staff/settings/parent-google");
-  await expect(page.getByText("Parents don't see a Google button on the sign-in page.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Turn on Google for parents" })).toBeVisible();
   await look(page, "google-saved", info.project.name);
   if (info.project.name === "desktop") {
     const size = page.viewportSize()!;
@@ -83,7 +83,7 @@ test("saved: Off, with a certificate running out, and removed", async ({ page },
   // Turned on, it can't be removed; turned off again, its confirm says what that means (issue #423).
   await page.getByRole("button", { name: "Turn on Google for parents" }).click();
   await expect(page.getByText("Google for parents is on.")).toBeVisible();
-  await expect(page.getByText("Parents see a Google button on the sign-in page.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Turn off Google for parents" })).toBeVisible();
   await look(page, "google-on", info.project.name);
   await page.goto("/staff/settings/parent-google/setup");
   await expect(page.getByText("To remove it, turn off Google for parents first.")).toBeVisible();

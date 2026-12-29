@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { E2E_DETAILS } from "./details-seed";
+import { moreControl } from "./parent-bar";
 import { PARENT_SESSION_FAMILY, parentSessionCookie } from "./parent-session";
 
 const sql = postgres(process.env.DATABASE_URL!);
@@ -10,8 +11,6 @@ const sql = postgres(process.env.DATABASE_URL!);
 // and a save changes the portal alone, sending nothing to QuickBooks (tests/integration/contact-edits.test.ts proves
 // that against a stub). The save here changes her details, so each test that saves puts the seeded ones back after
 // it, and both passes of the run find the seed as it was.
-const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 840;
-const mainNav = (page: Page) => page.locator(isPhone(page) ? "nav.tabs" : "nav.top-nav");
 const noSidewaysScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), `${page.url()} scrolls sideways`).toBe(false);
 /** Her details as the seed stores them, and the version nobody has changed. */
@@ -54,7 +53,7 @@ test.describe("signed in", () => {
   test("Update my details leads from Family to the edit page, whose form holds the portal's own details", async ({ page }) => {
     await page.goto("/family");
     const details = page.getByRole("region", { name: "Your details" });
-    await expect(details).toContainText("You can change your phone, mailing address and sign-in email below. To change your name, ask the club.");
+    await expect(details).not.toContainText("You can change");
     await expect(details.locator("dd")).toHaveText(["Zelda Quetzalcoatl", E2E_DETAILS.phone]);
     const link = details.getByRole("link", { name: "Update my details" });
     expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(48);
@@ -63,13 +62,12 @@ test.describe("signed in", () => {
     await expect(page).toHaveURL(/\/family\/details$/);
     await expect(page).toHaveTitle(/^Update your details · /);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Update your details");
-    await expect(page.locator("main .lede")).toHaveText("These are the details the club uses to reach you.");
     // Nothing on the page speaks of the club's books.
     await expect(page.getByRole("main")).not.toContainText(/club's books|QuickBooks/);
     const who = page.getByRole("region", { name: "You", exact: true });
     await expect(who.locator("dd")).toHaveText(["Zelda Quetzalcoatl", "zelda@example.com"]);
     // Her sign-in email is hers to change, though she is in two families (stage 3's slice 11d).
-    await expect(who).toContainText("You can change your sign-in email below. To change your name, ask the club.");
+    await expect(who).toContainText("To change your name, ask the club.");
 
     const edit = page.getByRole("region", { name: "Phone and mailing address" });
     await expect(edit.getByLabel("Phone")).toHaveValue(E2E_DETAILS.phone);
@@ -78,13 +76,12 @@ test.describe("signed in", () => {
     await expect(edit.getByLabel("State or region")).toHaveValue(E2E_DETAILS.region);
     await expect(edit.getByLabel("ZIP or postal code")).toHaveValue(E2E_DETAILS.postalCode);
     await expect(edit.getByRole("button", { name: "Save my details" })).toBeVisible();
-    // The page belongs to Family: its link stays marked in the top links (a phone has no Family tab: it is on the
-    // initials' page there), and nothing of her second family is here.
-    if (!isPhone(page)) await expect(mainNav(page).getByRole("link", { name: "Family", exact: true })).toHaveAttribute("aria-current", "page");
+    // The page belongs to Family, which is in More: More stays marked, and nothing of her second family is here.
+    await expect(moreControl(page)).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("main")).not.toContainText(/Second Family|Wolfgang/);
     await noSidewaysScroll(page);
 
-    const back = edit.getByRole("link", { name: "Back to Family" });
+    const back = page.getByRole("main").getByRole("link", { name: "Back to Family" });
     expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(48);
     await back.click();
     await expect(page).toHaveURL(/\/family$/);
@@ -99,7 +96,7 @@ test.describe("signed in", () => {
     await edit.getByRole("button", { name: "Save my details" }).click();
     // The answer speaks of the portal only.
     const saved = edit.getByRole("status");
-    await expect(saved).toHaveText("Done Saved. These are your details now.");
+    await expect(saved).toHaveText("Done Saved.");
     await expect(edit.getByLabel("Phone")).toHaveValue("505-555-0199");
     const [row] = await sql`SELECT phone, address_city, contact_version FROM parent WHERE email = 'zelda@example.com'`;
     expect(row).toEqual({ phone: "505-555-0199", address_city: "Santa Fe", contact_version: 1 });

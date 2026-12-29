@@ -44,7 +44,7 @@ export default async function StaffStoreOrderPage({ params }: { params: Promise<
         : sent?.canUndo ? <UndoSent familyName={order.familyName} what={`${order.items}.`} emailed={sent.emailed} act={undoSentAction.bind(null, order.id)} />
         : order.state === "paid" && !sent ? <LinkButton href="/staff/store/orders?show=ship">See orders to ship</LinkButton> : undefined}>
         <KeyValue items={[
-          { key: "family", label: "Family", value: order.familyId !== null && can(ctx.effective, "Roster.Read") ? <Link className="link-line" href={familyPage(order.familyId)}>{order.familyName}</Link> : order.familyName },
+          { key: "family", label: "Family", value: order.familyId !== null && can(ctx.effective, "Roster.Read") ? <Link href={familyPage(order.familyId)}>{order.familyName}</Link> : order.familyName },
           { key: "items", label: "Items", value: order.items },
           { key: "for", label: "For", value: order.forNames },
           order.discount && { key: "discount", label: "Discount", value: `${order.discount.words}, −${formatMoney(order.discount.cents)}` },
@@ -52,7 +52,7 @@ export default async function StaffStoreOrderPage({ params }: { params: Promise<
           order.tax && order.tax.taxCents > 0 && { key: "tax", label: "Sales tax", value: formatMoney(order.tax.taxCents) },
           { key: "total", label: "Total", value: formatMoney(order.tax ? order.tax.takenCents : order.totalCents) },
           ...(sent ? [{ key: "sent", label: "Sent", value: <><LocalTime iso={sent.at.toISOString()} dateOnly />{sent.carrier && ` by ${sent.carrier}`}</> }] : []),
-          ...(sent?.tracking ? [{ key: "tracking", label: "Tracking number", value: sent.link ? <a className="link-line" href={sent.link} rel="noreferrer">{sent.tracking}</a> : sent.tracking }] : []),
+          ...(sent?.tracking ? [{ key: "tracking", label: "Tracking number", value: sent.link ? <a href={sent.link} rel="noreferrer">{sent.tracking}</a> : sent.tracking }] : []),
         ]} />
       </Card>
     </PageAnswer></main>

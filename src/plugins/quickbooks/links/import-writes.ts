@@ -20,7 +20,7 @@ import type { AppFamilyId } from "@/lib/families/ids";
 import { importRecordsFromRoster } from "@/plugins/quickbooks/links/roster-import";
 import { importGuardian, type ImportGuardianResult, type Waits } from "@/lib/parents/guardians";
 import { isQboId } from "@/plugins/quickbooks/connection/client";
-import { handful, isSecondFamilyLink, NO_FAMILY_COPY } from "@/plugins/quickbooks/books/no-family";
+import { isSecondFamilyLink, NO_FAMILY_COPY } from "@/plugins/quickbooks/books/no-family";
 import { madeAfterGivingUp } from "@/plugins/quickbooks/writes/writes";
 import { ROSTER_MOVED } from "@/lib/seasons/roster-lock";
 import { lockBooksAs } from "@/plugins/quickbooks/books/lock";
@@ -56,24 +56,16 @@ export const GUARDIAN_NOT_ADDED: Record<NotAdded, string> = {
 export const IMPORT_COPY = {
   notFromPage: "That didn't go through, and nothing was made. Reload the page and try again.",
   changed: "The families proposed changed since the list was shown. Nothing was made. The list is shown again as it is now: look it over, then press again.",
-  families: (names: readonly string[]) => (names.length === 1 ? `1 family made in the portal and linked to its customer: ${handful(names)}.`
-    : `${names.length} families made in the portal, each linked to its customer: ${handful(names)}.`),
-  students: (made: number, leftAlone: number) => [made === 0 ? "No student was made." : `${plural(made, "student", "students")} made, each linked to their own customer.`,
-    ...(leftAlone === 0 ? [] : [`${plural(leftAlone, "student under them already had a record in the portal and was", "students under them already had a record in the portal and were")} left as ${leftAlone === 1 ? "it was" : "they were"}.`])].join(" "),
-  guardians: (added: number, fresh: number, reused: number) => (added === 0 ? "No guardian was added."
-    : `${plural(added, "guardian", "guardians")} added, as on a family's page, for ${[fresh === 0 ? null : plural(fresh, "new person", "new people"),
-      reused === 0 ? null : `${plural(reused, "person", "people")} the portal had already, their names as they were`].filter((x) => x !== null).join(" and ")}.`),
-  linked: (linked: number, notLinked: number) => [linked === 0 ? null : `${plural(linked, "guardian was", "guardians were")} linked to their own Parent customer in the books.`,
-    notLinked === 0 ? null : `${plural(notLinked, "guardian wasn't", "guardians weren't")} linked to the Parent customer the list showed, as it is linked to someone or a change waits for it now: link them in their family's row on this page.`].filter((x) => x !== null).join(" "),
-  notAdded: (who: string, email: string, family: string, why: string) => `${who} (${email}) wasn't added to ${family}: ${why}. Add them on the family's page, under Families.`,
-  /** Each sentence counts people, each once however many families they were added to, by where their welcome stands once added (ImportGuardianResult's `welcome`). */
-  welcomes: (w: { owed: number; welcomedBefore: number; whileOff: number }) => [
-    w.owed === 0 ? null : `${plural(w.owed, "person added is", "people added are")} owed an email with a link to set up their sign-in (a welcome, for anyone never welcomed): the portal sends a few at a time, so it can take a little while for everyone.`,
-    w.whileOff === 0 ? null : `Welcome emails were off as they were added, so nobody was mailed: ${w.whileOff === 1 ? "the 1 person added who was never welcomed is" : `the ${w.whileOff} people added who were never welcomed are`} welcomed, with a link to set up their sign-in, once an Admin switches welcome emails on.`,
-    w.welcomedBefore === 0 ? null : `${plural(w.welcomedBefore, "person added was", "people added were")} welcomed before: this owes them no new welcome.`,
-  ].filter((x) => x !== null).join(" "),
+  made: (families: number, students: number, guardians: number) => {
+    const parts = [plural(families, "family", "families"), students > 0 ? plural(students, "student", "students") : null, guardians > 0 ? plural(guardians, "guardian", "guardians") : null].filter((x) => x !== null);
+    return `Made ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0]}.`;
+  },
   nothingSent: "Nothing was sent to QuickBooks.",
-  money: "Each family's money is read from the books the next time a parent opens Home or Payments, when someone presses “Read every family now” on Balances, or at the daily read of every family's invoices, while the books are connected.",
+  notLinked: (n: number) => `${plural(n, "guardian wasn't", "guardians weren't")} linked to their customer. Link them in their family's row here.`,
+  notAdded: (who: string, email: string, family: string, why: string) => `${who} (${email}) wasn't added to ${family}: ${why}. Add them on the family's page.`,
+  /** Each counts people, each once however many families they were added to, by where their welcome stands once added (ImportGuardianResult's `welcome`). */
+  owed: (n: number) => `${plural(n, "person", "people")} will be emailed a link to set up their sign-in, a few at a time.`,
+  whileOff: (n: number) => `${plural(n, "person", "people")} will be welcomed once an Admin switches welcome emails on.`,
 } as const;
 
 /** A refusal of the families' half: thrown, so its transaction keeps nothing. */
@@ -189,29 +181,26 @@ export async function saveImport(raw: { customerIds: unknown; count: unknown; st
     }
   }
   return { ok: true, pressId, familyIds: made.map((m) => m.familyId), guardians: ends,
-    message: importedWords({ families: made.map((m) => m.f.name), ...counts, ends }) };
+    message: importedWords({ families: made.length, studentsMade: counts.studentsMade, ends }) };
 }
 
 /**
- * What staff read after the press, each sentence true by the code: the families made and linked (named up to a
- * handful), the students made and left alone, the guardians added (new people and people reused), the Parent customers
- * linked and those that couldn't be now, each guardian not added with why and that they are added on the family's page,
- * whether welcomes go now or once an Admin switches them on (by where each person's welcome stands once added, never by
- * a read of the switch after), that nothing was sent, and when the money is read.
+ * What staff read after the press, each sentence true by the code: how many families, students and guardians were made,
+ * a kind with none left out; that nothing was sent; each guardian not added, with why, and that they are added on the
+ * family's page; how many couldn't be linked to their Parent customer now; and whether welcomes go now or once an Admin
+ * switches them on (by where each person's welcome stands once added, never by a read of the switch after). The rest is
+ * in the audit rows and what saveImport() answers.
  */
-export function importedWords(s: { families: string[]; studentsMade: number; studentsLeftAlone: number; ends: readonly ImportGuardianEnd[] }): string {
+export function importedWords(s: { families: number; studentsMade: number; ends: readonly ImportGuardianEnd[] }): string {
   const added = s.ends.flatMap((e) => (e.result.ok ? [e.result] : []));
-  const parts = [IMPORT_COPY.families(s.families), IMPORT_COPY.students(s.studentsMade, s.studentsLeftAlone),
-    IMPORT_COPY.guardians(added.length, added.filter((a) => a.person === "new").length, added.filter((a) => a.person === "existing").length)];
-  const linked = IMPORT_COPY.linked(added.filter((a) => a.link === "linked").length, added.filter((a) => a.link === "not_linked").length);
-  if (linked !== "") parts.push(linked);
+  const parts = [IMPORT_COPY.made(s.families, s.studentsMade, added.length), IMPORT_COPY.nothingSent];
   for (const e of s.ends) if (!e.result.ok) parts.push(IMPORT_COPY.notAdded(e.guardian.name, e.guardian.email, e.family, GUARDIAN_NOT_ADDED[e.result.reason]));
-  if (added.length > 0) {
-    // Each person once, as they stand after their last add (a person in two families is one welcome).
-    const stands = new Map(added.map((a) => [a.parentId, a.welcome]));
-    const count = (w: string) => [...stands.values()].filter((x) => x === w).length;
-    parts.push(IMPORT_COPY.welcomes({ owed: count("owed"), welcomedBefore: count("welcomed_before"), whileOff: count("while_off") }));
-  }
-  parts.push(IMPORT_COPY.nothingSent, IMPORT_COPY.money);
+  const notLinked = added.filter((a) => a.link === "not_linked").length;
+  if (notLinked > 0) parts.push(IMPORT_COPY.notLinked(notLinked));
+  // Each person once, as they stand after their last add (a person in two families is one welcome).
+  const stands = [...new Map(added.map((a) => [a.parentId, a.welcome])).values()];
+  const owed = stands.filter((w) => w === "owed").length, whileOff = stands.filter((w) => w === "while_off").length;
+  if (owed > 0) parts.push(IMPORT_COPY.owed(owed));
+  if (whileOff > 0) parts.push(IMPORT_COPY.whileOff(whileOff));
   return parts.join(" ");
 }

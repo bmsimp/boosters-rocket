@@ -39,12 +39,12 @@ export function Said({ message, children }: { message: string; children?: ReactN
 /** Where a signed-out parent goes to sign in again, and its words; none when only the club can help. */
 export type SignInAgain = { href: string; label: string } | null;
 /** What a press that signed the parent out everywhere answers: what happened, what next, and the way back in. */
-type Out = { message: string; next: string; signIn: SignInAgain };
+type Out = { message: string; next?: string; signIn: SignInAgain };
 
 /** Signed out everywhere: what happens next, and the way to sign in again. */
 const SignedOut = ({ message, next, signIn }: Out) => (
   <Said message={message}>
-    <p className="help">{next}</p>
+    {next && <p className="help">{next}</p>}
     {signIn && <div className="box-foot"><LinkButton plain href={signIn.href}>{signIn.label}</LinkButton></div>}
   </Said>
 );
@@ -217,21 +217,19 @@ export function AskAgain({ email, proved, lede, section, children, passkey = fal
 /**
  * The new password, twice. Shown only once the session has proved itself: the current password is not asked again. A
  * change that was made signs the parent out everywhere, this device too, so the answer brings the way to sign in again.
- * `app`: whether the parent has an authenticator app (slice SI-6b), for the words of how they sign in again.
  */
-export function ChangePasswordForm({ email, app, passkey = false, strict }: { email: string; app: boolean; passkey?: boolean; strict: boolean }) {
-  const words = howYouSignIn({ app, passkey, strict });
+export function ChangePasswordForm({ email }: { email: string }) {
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const signedOut = useContext(SignedOutContext);
-  if (result?.ok) return <SignedOut message={result.message} next={words.changedNext} signIn={{ href: "/sign-in", label: COPY.signIn }} />;
+  if (result?.ok) return <SignedOut message={result.message} signIn={{ href: "/sign-in", label: COPY.signIn }} />;
   const change = async () => {
     setBusy(true); setResult(null);
     const r = await safely(() => changePasswordAction(password, again), FAILED);
     setBusy(false);
-    if (r.ok && signedOut) { signedOut({ message: r.message, next: words.changedNext, signIn: { href: "/sign-in", label: COPY.signIn } }); return; }
+    if (r.ok && signedOut) { signedOut({ message: r.message, signIn: { href: "/sign-in", label: COPY.signIn } }); return; }
     setResult(r);
   };
   return (
@@ -242,7 +240,7 @@ export function ChangePasswordForm({ email, app, passkey = false, strict }: { em
         value={password} onChange={(e) => setPassword(e.target.value)} />
       <TextInput id="new-password-again" label={COPY.newPasswordAgain} name="new-password-again" type="password" required autoComplete="new-password" maxLength={1024}
         value={again} onChange={(e) => setAgain(e.target.value)} />
-      <p>{words.signsOutEverywhere}</p>
+      <p>{COPY.signsOutEverywhere}</p>
       {result && !result.ok && <Errors errors={result.errors} />}
       <Button type="submit" busy={busy}>{busy ? COPY.changeBusy : COPY.changeButton}</Button>
     </form>
@@ -253,7 +251,7 @@ export function ChangePasswordForm({ email, app, passkey = false, strict }: { em
  * "Sign out everywhere": the words before it say what it does, the answer what happens next. Given only the words the
  * page chose for this parent (with a password, with none yet, or with none under Strict) and where they sign in again.
  */
-export function SignOutEverywhereForm({ then, next, signIn }: { then: string; next: string; signIn: SignInAgain }) {
+export function SignOutEverywhereForm({ then, next, signIn }: { then?: string; next?: string; signIn: SignInAgain }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const signedOut = useContext(SignedOutContext);
@@ -268,7 +266,7 @@ export function SignOutEverywhereForm({ then, next, signIn }: { then: string; ne
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!busy) void press(); }}>
       <p>{COPY.everywhereLede}</p>
-      <p>{then}</p>
+      {then && <p>{then}</p>}
       {result && !result.ok && <Errors errors={result.errors} />}
       <Button type="submit" variant="outlined" busy={busy}>{busy ? COPY.everywhereBusy : COPY.everywhereButton}</Button>
     </form>
@@ -364,10 +362,9 @@ export function RememberedDevices({ devices, proved, canAsk, cantAsk, email, app
   return (
     <div className="stack">
       <p>{words.devicesLede}</p>
-      <p className="help">{COPY.devicesNoNames}</p>
       {provedHere && <Said message={COPY.proved} />}
       <ActionOutcome ref={said} state={result} />
-      {listed.length === 0 ? <p>{words.devicesNone}</p> : (
+      {listed.length === 0 ? <p>{COPY.devicesNone}</p> : (
         <>
           {!knowsThisOne && <p>{COPY.devicesWhichUnknown}</p>}
           {/* A row each: when it was last used and first remembered, the session's own marked, and its forget press. */}
@@ -390,7 +387,7 @@ export function RememberedDevices({ devices, proved, canAsk, cantAsk, email, app
           </List>
         </>
       )}
-      {listed.some((d) => d.thisOne) && <p className="help">{words.forgetHere}</p>}
+      {listed.some((d) => d.thisOne) && <p className="help">{COPY.forgetHere}</p>}
       {canForget && others.length > 0 && listed.length > 1 && (
         <Button variant="outlined" busy={busy === "others"} aria-disabled={busy !== null || undefined}
           onClick={() => void forget("others")}>{busy === "others" ? COPY.forgetBusy : knowsThisOne ? COPY.forgetOthers : COPY.forgetAll}</Button>

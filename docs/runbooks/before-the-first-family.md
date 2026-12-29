@@ -828,7 +828,7 @@ assessment, and that can take weeks. Start it as early as you like; it doesn't w
    presses for someone who may change families (it stays on Reconciliation too; a guardian's, one held for a balance,
    one refused as a taken name, and one with no difference whose value QuickBooks doesn't hold either show only
    there). Under the status filter, Carried over and Linked, with differences can
-   count the same family, and the page says so. **If not:** note the family, the status it read and
+   count the same family. **If not:** note the family, the status it read and
    what you expected; a suggestion that names the wrong customer is the most important to report, then a difference
    that isn't one (both values the same) or one the page misses.
 

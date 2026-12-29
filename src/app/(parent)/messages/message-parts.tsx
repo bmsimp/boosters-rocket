@@ -53,12 +53,12 @@ export function ParentVersionView({ version, filesLabel }: { version: ParentVers
  */
 export function HomeMessages({ summary }: { summary: { total: number; fresh: number; newest: { id: string; title: string } | null } }) {
   if (summary.total === 0) return null;
-  if (summary.fresh === 0 || !summary.newest) return <p className="home-messages"><Link className="link-line" href="/messages">Messages</Link></p>;
+  if (summary.fresh === 0 || !summary.newest) return <p className="home-messages"><LinkButton variant="outlined" href="/messages">Messages</LinkButton></p>;
   const heading = summary.fresh === 1 ? "1 new message from the club" : `${summary.fresh} new messages from the club`;
   return (
     <Card tonal className="home-messages" title={heading} titleId="home-messages-h"
       actions={<LinkButton href="/messages">{summary.fresh === 1 ? "Read it in Messages" : "Read them in Messages"}</LinkButton>}>
-      <p><Link className="link-line" href={`/messages/${summary.newest.id}`}>{summary.newest.title}</Link></p>
+      <List><ListRow href={`/messages/${summary.newest.id}`} title={summary.newest.title} /></List>
     </Card>
   );
 }

@@ -423,8 +423,8 @@ describe("changing who a requirement is asked of", () => {
     await join(brass, BARNABY.qboId);
     asStaff(admin);
     const page = await renderPage(() => RequirementPage({ params: Promise.resolve({ id: seasonId, requirementId: id }) }));
-    for (const words of ["Everyone", "Every student in the club.", "Chosen groups", "Students in a group you tick. It follows the group as students join and leave.",
-      "Only the students I choose", "A list you tick by name.", "Brass (2 students)", "Brass: 2 students.", "Save who it is asked of"]) expect(page).toContain(words);
+    for (const words of ["Everyone", "Chosen groups", "Students in a group you tick. It follows the group as students join and leave.",
+      "Only the students I choose", "Brass (2 students)", "Brass: 2 students.", "Save who it is asked of"]) expect(page).toContain(words);
     expect(page.replace(/<!-- -->/g, "")).toContain("Asks 2 students.");
     expect(page).not.toContain("Asked of no one yet");
     // Asked of each family, it counts families.

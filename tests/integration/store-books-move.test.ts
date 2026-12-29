@@ -1267,7 +1267,7 @@ describe("the page that moves the store", () => {
     await change();
     const html = await renderPage(MoveStorePage);
     expect(html).toContain(words);
-    expect(html).toContain('<a href="/staff/store/items">Back to Store items</a>');
+    expect(html).toMatch(/<p class="page-back"><a class="btn btn-text" href="\/staff\/store\/items"><svg.*?<\/svg>Back to Store items<\/a><\/p>/);
     expect(html).not.toMatch(PRESS);
     expect(html).not.toContain("will move</span>");
     expect(html).not.toContain("will be hidden");

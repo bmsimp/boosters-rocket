@@ -27,10 +27,10 @@ export function SignIns({ familyId, signins, links, changes, addable, inQuickBoo
     { key: "words", header: "Sign-in", cell: (s) => <StatusBadge tone={accessTone(s.kind, s.wayIn)}>{s.words}</StatusBadge> },
     // Where QuickBooks stands for the guardian's own Parent customer (stage 3's slice 9h), in words.
     ...(inQuickBooks ? [{ key: "quickbooks", header: "In QuickBooks", cell: (s: FamilySignin) => inQuickBooks.get(s.guardianId) ?? "Nothing in QuickBooks for this membership." }] : []),
-    ...(changes ? [{ key: "change", header: "Change", quiet: true, cell: (s: FamilySignin) => <GuardianChange name={s.name} removeLabel={`Remove ${s.name} from this family`} guardianId={s.guardianId} open={s.open} reinstatable={s.reinstatable} /> }] : []),
+    ...(changes ? [{ key: "change", header: "Change", quiet: true, cell: (s: FamilySignin) => <GuardianChange label="Change this guardian" name={s.name} removeLabel={`Remove ${s.name} from this family`} guardianId={s.guardianId} open={s.open} reinstatable={s.reinstatable} /> }] : []),
   ];
   return (
-    <Card title="Portal sign-ins" titleId="entry-signins-h" description={<>The family&apos;s guardians in the portal, and whether each can sign in.</>}>
+    <Card title="Portal sign-ins" titleId="entry-signins-h">
       {signins.length === 0 ? <EmptyState title="Nobody can sign in for it yet." /> : (
         <DataTable caption="Each person, and whether they can sign in" captionHidden rows={signins} rowKey={(s) => s.guardianId} columns={columns} />
       )}
@@ -58,10 +58,10 @@ export function Elsewhere({ familyId, money, season, credit, buyouts }: { family
   return (
     <Card title="More about this family" titleId="entry-elsewhere-h">
       <List>
-        {money && <ListRow title={<Link className="link-line" href={familyBalancePage(familyId)}>What it owes</Link>} />}
-        {season && <ListRow title={<Link className="link-line" href={familyProgressPage(familyId)}>Where it stands this season</Link>} />}
-        {credit && <ListRow title={<Link className="link-line" href={familyCreditPage(familyId)}>Its volunteering credit</Link>} />}
-        {buyouts && <ListRow title={<Link className="link-line" href={familyBuyoutsPage(familyId)}>Its volunteer buy-outs</Link>} />}
+        {money && <ListRow href={familyBalancePage(familyId)} title="What it owes" />}
+        {season && <ListRow href={familyProgressPage(familyId)} title="Where it stands this season" />}
+        {credit && <ListRow href={familyCreditPage(familyId)} title="Its volunteering credit" />}
+        {buyouts && <ListRow href={familyBuyoutsPage(familyId)} title="Its volunteer buy-outs" />}
       </List>
     </Card>
   );

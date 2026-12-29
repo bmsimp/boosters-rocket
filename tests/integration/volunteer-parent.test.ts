@@ -108,7 +108,7 @@ describe("signing up", () => {
     const { event, shifts: [shift] } = await seedEvent({ name: "Fish fry", shifts: [{ places: 3, role: "Fryer" }] });
     asParent(a.identity);
     const r = await signUpAction(shift!.id, "me");
-    expect(r).toEqual({ ok: true, message: "You're signed up. Thank you! We've emailed you the details, with a calendar file." });
+    expect(r).toEqual({ ok: true, message: "You're signed up. Thank you! We've emailed you the details." });
     const [row] = await signups();
     expect(row).toMatchObject({ shiftId: shift!.id, familyId: await familyId(FAMILY_A.family.qboId), signedUpBy: a.identity.parentId, fillerKind: "guardian", fillerParentId: a.identity.parentId,
       studentId: null, fillerName: FAMILY_A.parent.name, cancelledAt: null });
@@ -350,7 +350,7 @@ describe("cancelling", () => {
       errors: ["It's too late to cancel here: cancelling closes 48 hours before the shift. Please contact Pat Organizer (pat@club.example)."] });
     expect((await live()).map((s) => s.id)).toContain(mine.id);
     expect(await cancelMySignup(ctxOf(a.identity), mine.id, new Date(cutoff.getTime() - 1000))).toEqual({ ok: true,
-      message: `Cancelled, so ${AURELIO!.name}'s place is free for someone else. Thanks for letting us know! If it's in your calendar, you can delete it there.` });
+      message: "Cancelled. Thanks for letting us know!" });
     const [row] = await db.select().from(volunteerSignup).where(eq(volunteerSignup.id, mine.id));
     expect(row).toMatchObject({ cancelledByDoor: "parent", cancelledBy: a.identity.parentId });
     expect((await audits("volunteer.signup.cancel"))[0]).toMatchObject({ door: "parent", actorId: a.identity.parentId, targetId: mine.id, after: { cancelled: true } });

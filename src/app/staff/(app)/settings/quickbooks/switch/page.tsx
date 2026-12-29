@@ -1,4 +1,4 @@
-import { Button, LinkButton } from "@/app/components/ui";
+import { BackButton, Button, LinkButton } from "@/app/components/ui";
 import { redirect } from "next/navigation";
 import { Notice } from "@/app/components/notice";
 import { requirePluginPage } from "@/lib/guards";
@@ -30,7 +30,7 @@ export default async function SwitchCompanyPage({ searchParams }: { searchParams
   const relay = p.connectMode === "relay";
   return (
     <main className="wrap single">
-      <p className="back-to-settings"><a href="/staff/settings/quickbooks">Back to QuickBooks settings</a></p>
+      <BackButton plain href="/staff/settings/quickbooks" label="Back to QuickBooks settings" />
       <h1 className="page-title">{SWITCH_WORDS.title}</h1>
       <p className="lede">{SWITCH_WORDS.lede}</p>
 

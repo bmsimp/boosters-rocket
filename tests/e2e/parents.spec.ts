@@ -25,7 +25,7 @@ test("an Admin switches parent sign-ins on (and finds them on the second time)",
   await expect(page.getByText("Clean-up preview")).toHaveCount(0);
   const on = page.getByRole("button", { name: "Switch parent sign-ins on" });
   if (await on.count()) {
-    await expect(page.getByText("Switching on lets 2 people sign in, to 3 families: the guardians the portal holds for each family.")).toBeVisible();
+    await expect(page.getByText("Lets 2 people sign in, in 3 families. No email is sent.")).toBeVisible();
     await on.click();
     // The page says so in words once it is on: the pressed button is gone by then, and its message with it.
     await expect(page.getByText("Parent sign-ins are on. 2 people can sign in, to 3 families.")).toBeVisible();

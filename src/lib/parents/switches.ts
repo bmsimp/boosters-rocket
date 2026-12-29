@@ -180,7 +180,7 @@ export async function signinCounts(): Promise<SigninCounts> {
 
 /**
  * Who can sign in by a second step of their own (the sign-in release, slice SI-10b; section 9 of the app-owned
- * families spec: staff see on Parents how many guardians have a passkey): over the people signinCounts() counts (not
+ * families spec), for step 3 of Parent sign-ins: over the people signinCounts() counts (not
  * blocked, a row that counts by the students rule in force), how many have a passkey (hasPasskey()'s condition: a
  * `parent_auth_passkey` row of their sign-in account, readable or not), how many an authenticator app in force
  * (hasAuthenticator()'s: `confirmed_at` set), and how many neither. Someone with both is counted in `passkey` and in

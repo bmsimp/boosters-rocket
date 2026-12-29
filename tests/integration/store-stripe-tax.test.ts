@@ -249,7 +249,7 @@ describe("checking out", () => {
     await addToBag(who(a), teeId, [{ optionId: sizeId, quantity: 1 }], "family");
     asParent(a.identity);
     const bag = await renderPage(BagPage as Page);
-    for (const w of ["Total before tax", ">Pay on Stripe<", "which adds any sales tax before you pay."]) expect(bag).toContain(w);
+    for (const w of ["Total before tax", ">Pay on Stripe<", "Stripe adds any sales tax before you pay."]) expect(bag).toContain(w);
     expect(await mayAddTax(installedPlugin("stripe"))).toBe(true);
     expect(stub.calls).toEqual([]);
     await waiting();

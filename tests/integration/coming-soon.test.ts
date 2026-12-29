@@ -39,9 +39,9 @@ import { seedSeason } from "../helpers/season";
  */
 const audits = () => db.select().from(auditLog).where(eq(auditLog.action, "settings.parts.change")).orderBy(asc(auditLog.id));
 const FORMS_SOON = "Forms are coming soon";
-const FORMS_BODY = "Soon you&#x27;ll be able to read and sign your club&#x27;s forms right here. Until then, the club will share them the way it always has.";
+const FORMS_BODY = "Until then, the club will share them the way it always has.";
 const VOLUNTEER_SOON = "Volunteer sign-ups are coming soon";
-const VOLUNTEER_BODY = "Soon you&#x27;ll be able to find shifts and sign up right here. Until then, the club will share volunteer sign-ups the way it always has.";
+const VOLUNTEER_BODY = "Until then, the club will share volunteer sign-ups the way it always has.";
 const FIELDS = { title: "Medical release", required: true, amount: null, amountUnit: null, dueOn: null };
 
 async function staffWith(email: string, ...patterns: string[]) {

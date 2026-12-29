@@ -62,12 +62,12 @@ export function EmailForm({ emailKey, initial, brand, testTo, canChange }: {
   };
 
   const fieldsCard = (
-    <Card title="Fields" titleId="fields-h" description="Filled in for each email. The preview uses these samples.">
+    <Card title="Fields" titleId="fields-h" description="Filled in for each email.">
       <KeyValue items={fields.map((f) => ({ key: f.id, label: f.label, value: f.sample }))} />
     </Card>
   );
   const previewCard = (
-    <Card title="Preview" titleId="preview-h" description={canChange ? "As it arrives, with sample values. It follows what you type." : "As it arrives, with sample values."}>
+    <Card title="Preview" titleId="preview-h" description="With sample values.">
       <EmailPreview subject={preview.subject} html={preview.html} />
     </Card>
   );
@@ -97,7 +97,7 @@ export function EmailForm({ emailKey, initial, brand, testTo, canChange }: {
             <Button type="submit" busy={saving}>Save the email</Button>
             <Button variant="tonal" busy={testing} onClick={test}>Send me a test</Button>
           </div>
-          <p className="hint">{testTo ? `The test goes to ${testTo}, with the sample values. ` : ""}Saving changes the next &quot;{e.title}&quot; email.</p>
+          {testTo && <p className="hint">The test goes to {testTo}.</p>}
         </form>
       </Card>
       <div className="stack">
