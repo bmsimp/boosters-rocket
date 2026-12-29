@@ -200,7 +200,7 @@ export default async function RequirementProgressPage({ params, searchParams }: 
   return (
     <main className="wrap single"><Wrapped bulk={byHand}>
       <PageAnswer head={<PageHeader title={r.title} back={{ href: `/staff/seasons/progress?season=${season.id}`, label: `Back to ${season.name}` }}
-        actions={can(ctx.effective, "Season.Steps.Read") ? <LinkButton variant="outlined" href={`/staff/seasons/${season.id}/requirements/${r.id}`}>Settings</LinkButton> : undefined}
+        actions={can(ctx.effective, "Season.Steps.Read") ? <LinkButton variant="outlined" href={`/staff/seasons/${season.id}/requirements/${r.id}`}>Open this requirement’s settings</LinkButton> : undefined}
         lede={<>In {step.name}, {season.name}. {describeRequirement(r)}{r.dueOn ? <> · Due <CalendarDate iso={r.dueOn} /></> : null}.</>} />}>
 
       {answers && counts.asked > 0 && (
