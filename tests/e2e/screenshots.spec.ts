@@ -993,11 +993,11 @@ test("billing families for a payment, for the owner to look at", async ({ page }
         SELECT ${realm}, jsonb_build_object('op', 'bill_create', 'billId', id, 'customerQboId', customer_qbo_id, 'itemQboId', item_qbo_id, 'amountCents', amount_cents, 'dueOn', due_on, 'billedOn', '2030-09-01'),
           family_id, 'stuck', true, 8, 'timeout', 'e2e-admin@example.org' FROM qbo_bill WHERE requirement_id = ${feeId} AND state = 'stuck'`;
       await page.reload();
-      await expect(page.getByRole("link", { name: "Open Reconciliation: Lee Family" })).toBeVisible();
+      await expect(page.getByRole("link", { name: /^Open Reconciliation\s*: Lee Family$/ })).toBeVisible();
       await settle(page);
       await page.screenshot(shot(`bill-families-6-stuck-${scheme}`, info.project.name));
       await page.goto("/staff/reconciliation");
-      await expect(page.getByRole("button", { name: /^Settle this change: / }).first()).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Settle this change\s*: / }).first()).toBeVisible();
       await settle(page);
       await page.screenshot(shot(`bill-families-7-reconciliation-${scheme}`, info.project.name));
       await sql`DELETE FROM write_queue WHERE request->>'op' = 'bill_create'`;
