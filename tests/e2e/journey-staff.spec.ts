@@ -84,7 +84,7 @@ test("a staff member's session: the roster, a season, volunteering, forms, money
     // The seed's guardians: Zelda in her two families, Ana in the Rivera family. Nothing is held for review any more.
     const zelda = page.getByRole("row").filter({ hasText: "zelda@example.com" });
     await expect(zelda).toContainText("Quetzalcoatl Family");
-    await expect(zelda).toContainText("Second Family");
+    await expect(zelda.locator("xpath=following-sibling::tr[1]")).toContainText("Second Family"); // a line of its own, under her first
     await expect(page.locator("main")).not.toContainText("To review");
     await noSidewaysScroll(page);
     await shot(page, "s04-parents");

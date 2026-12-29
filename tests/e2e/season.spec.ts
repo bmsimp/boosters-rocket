@@ -219,9 +219,10 @@ test("staff delete a season nothing is recorded in, and land on Seasons, which s
     await expect(answer).toBeFocused();
     await expect(page.getByRole("link", { name })).toHaveCount(0);
     expect(await sql`SELECT 1 FROM season WHERE id = ${made!.id}`).toHaveLength(0);
-    // The current season has history: its page says why it stays, and offers no button.
+    // The current season has history: its side sheet says why it stays, and offers no button.
     await page.getByRole("link", { name: "Fall 2026" }).click();
-    await expect(page.getByRole("region", { name: "Delete", exact: true })).toContainText("Fall 2026 can't be deleted because it has");
+    await page.getByRole("link", { name: "Change this season" }).click();
+    await expect(page.getByRole("dialog", { name: "Change this season" })).toContainText("Fall 2026 can't be deleted because it has");
     await expect(page.getByRole("button", { name: "Delete this season" })).toHaveCount(0);
     await noSidewaysScroll(page);
   } finally {

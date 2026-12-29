@@ -1648,7 +1648,7 @@ ul.links-acts li { display: flex; flex-wrap: wrap; align-items: center; justify-
 .settings-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-parts); align-items: start; }
 @media (min-width: 1600px) {
   .settings-columns { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-  .staff-pane main.wrap.single:has(.settings-columns) > :not(p, dialog) { max-width: 1920px; } /* the cards under the columns end where they do */
+  .staff-pane main.wrap.single:has(.settings-columns, .overview-cards) > :not(p, dialog) { max-width: 1920px; } /* the cards over and under the columns end where they do */
 }
 .integration-kind + .integration-kind { padding-top: var(--s5); border-top: 1px solid var(--outline-variant); }
 .integration-kind h2 { font-size: var(--text-lg); line-height: 1.35; }
