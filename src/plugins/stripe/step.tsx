@@ -82,7 +82,7 @@ export async function stripeStep({ canChange }: { canChange: boolean }) {
       <div className="row-actions">
         <Drawer param="stripe" value="own-key" label="Use the club's own Stripe key" variant="filled"
           description={`The portal keeps the key sealed and uses it only to ${use.store ? "read products and the club's tax setup, and to open payment pages" : "open payment pages and check payments"}.`}>
-          <OwnKeyForm save={connectOwnKeyAction} />
+          <OwnKeyForm codes={use.store} save={connectOwnKeyAction} />
         </Drawer>
       </div>
     </div>

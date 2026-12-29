@@ -9,10 +9,10 @@ type Done = { ok: true; message: string } | { ok: false; errors: string[] };
 
 /**
  * The club's own key: one field, never filled back in, kept by the browser only while it is typed (no autofill, no
- * spelling check). A refusal is said in the Drawer, taking the focus; once connected, the Drawer closes (its address
+ * spelling check). `codes`: whether the store's discount codes go through this key. A refusal is said in the Drawer, taking the focus; once connected, the Drawer closes (its address
  * part taken off) and the step says so with the connection drawn (JustConnected).
  */
-export function OwnKeyForm({ save }: { save: (key: string) => Promise<Done> }) {
+export function OwnKeyForm({ codes, save }: { codes: boolean; save: (key: string) => Promise<Done> }) {
   const router = useRouter();
   const pathname = usePathname();
   const [key, setKey] = useState("");
@@ -31,7 +31,7 @@ export function OwnKeyForm({ save }: { save: (key: string) => Promise<Done> }) {
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!pending) startTransition(() => run()); }}>
       <TextInput id="stripe-key" label="Secret key" type="password" autoComplete="off" spellCheck={false} maxLength={300} value={key} onChange={(e) => setKey(e.target.value)}
-        hint="In Stripe, Developers, API keys; it starts with sk_ or rk_. For discount codes, a restricted key needs write access to Coupons." required />
+        hint={`In Stripe, Developers, API keys; it starts with sk_ or rk_.${codes ? " For discount codes, a restricted key needs write access to Coupons." : ""}`} required />
       {state && <ActionOutcome state={state} ref={answer} />}
       <p><Button type="submit" size="lg" busy={pending} aria-disabled={key.trim() === "" || undefined}>{pending ? "Connecting…" : "Connect with this key"}</Button></p>
     </form>

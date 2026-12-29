@@ -39,6 +39,7 @@ import { stripeStates } from "@/plugins/stripe/orders";
 import { cancelDuesAction, checkDuesAction, startDuesAction } from "@/app/(parent)/season/pay/actions";
 import Home from "@/app/(parent)/page";
 import PayPage from "@/app/(parent)/season/pay/page";
+import { formatMoney } from "@/lib/cents";
 import PaymentPage from "@/app/(parent)/season/pay/[paymentId]/page";
 import { saveHowFamiliesPayAction } from "@/app/staff/(app)/settings/integrations/actions";
 import IntegrationsPage from "@/app/staff/(app)/settings/integrations/page";
@@ -361,7 +362,8 @@ describe("what Stripe says", () => {
     stub.debit(p.ref, "processing");
     await notice("checkout.session.completed", { id: p.ref });
     expect(await now(p.id)).toMatchObject({ state: "clearing", takenCents: null });
-    expect(await page(a, p.id)).toContain("Your bank payment is on its way.");
+    const onItsWay = await page(a, p.id);
+    for (const w of ["Your bank payment is on its way.", ">Total<", formatMoney(p.totalCents)]) expect(onItsWay).toContain(w);
     expect(await cancelStripeDues(p.ref)).toBe(false);
     expect((await now(p.id)).state).toBe("clearing");
     expect(await mails()).toEqual([]);

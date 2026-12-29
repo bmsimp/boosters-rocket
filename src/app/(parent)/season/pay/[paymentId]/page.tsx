@@ -6,7 +6,7 @@ import { duesTakenOn } from "@/lib/dues/service";
 import { requireParentPage } from "@/lib/guards";
 import { paymentTracking } from "@/lib/settings/payments";
 import { installedPlugin } from "@/plugins/index";
-import { Card, LinkButton, List, ListRow, PageHeader } from "../../../../components/ui";
+import { Card, LinkButton, List, ListRow, ListTotal, PageHeader } from "../../../../components/ui";
 import { PaymentButtons } from "./payment-buttons";
 import { StateNotice } from "./state-notice";
 
@@ -50,6 +50,7 @@ export default async function DuesPaymentPage({ params }: { params: Promise<{ pa
           ))}
           {payment.feeCents > 0 && <ListRow title={FEE_WORDS} amount={formatMoney(payment.feeCents)} />}
         </List>
+        <ListTotal label="Total" amount={formatMoney(payment.totalCents)} />
       </Card>
     </main>
   );

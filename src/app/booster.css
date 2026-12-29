@@ -340,6 +340,7 @@ footer a { color: var(--primary); }
 .box > h2 + p:not(.card-lede), .box > p + p:not(:first-child) { margin-top: var(--s2); }
 .box h3 { font: var(--title-m); }
 .box-foot { margin-top: var(--gap-things); display: flex; flex-wrap: wrap; gap: var(--gap-buttons); }
+.stack > .box-foot { margin-top: 0; } /* the stack's own gap */
 .card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s2) var(--s4); }
 .card-head > div { min-width: 0; flex: 1 1 14rem; }
 .card-head h2, .card-head h3 { font: var(--title-l); letter-spacing: -0.01em; }
