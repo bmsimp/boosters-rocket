@@ -25,7 +25,7 @@ services:
     # Postgres 16 kept it: mounted read only, so ../scripts/postgres-guard.sh refuses to start an empty database while
     # data there hasn't been moved, and says to follow docs/runbooks/updates.md, "Moving to a new major version of
     # Postgres". It stays until a person removes it.
-    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    image: postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
     restart: unless-stopped
     entrypoint: ["bash", "/opt/booster-rocket/postgres-guard.sh"]
     command: ["postgres"]
@@ -114,7 +114,7 @@ services:
     # service whose profile is off, and a club without forms leaves them empty. The Postgres image, already here, for
     # its shell.
     profiles: ["documenso"]
-    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    image: postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
     restart: "no"
     entrypoint: ["sh", "/opt/booster-rocket/documenso-check.sh"]
     command: []
@@ -210,7 +210,7 @@ services:
     # one), into BACKUP_DIR, and what that page asks for: back up now, a download, a restore, an off-site copy. Its
     # lines are in: docker compose logs backup. It tells the portal, so the Health page's backup lines stay current.
     # One now: docker compose run --rm backup --now
-    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    image: postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
     restart: unless-stopped
     # Without DOCUMENSO_DB_PASSWORD, BR_DOCUMENSO_DB_NAME is unset, not empty: empty would leave Documenso's database
     # out even when the server has one. Unset, it is backed up when it is there, and the output says when it isn't.
