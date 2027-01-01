@@ -179,8 +179,8 @@ importers:
         specifier: 7.1.5
         version: 7.1.5(@full-ui/headless-calendar@7.1.5(temporal-polyfill@1.0.9))(temporal-polyfill@1.0.9)
       '@fullcalendar/react':
-        specifier: 7.1.5
-        version: 7.1.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(temporal-polyfill@1.0.9)
+        specifier: 7.2.0
+        version: 7.2.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(temporal-polyfill@1.0.9)
       '@material/material-color-utilities':
         specifier: 0.4.0
         version: 0.4.0
@@ -1071,14 +1071,26 @@ packages:
     peerDependencies:
       temporal-polyfill: ^1.0.7
 
+  '@full-ui/headless-calendar@7.2.0':
+    resolution: {integrity: sha512-BL74QrAYpxuTceH2/EilmpPcLbdjsyQuDqE8ZgiZw3y8xd/odAfp6ElJn5PrRPX8/GjuekKyl1B62J5vDN9kEg==}
+    peerDependencies:
+      temporal-polyfill: ^1.0.7
+
   '@fullcalendar/core@7.1.5':
     resolution: {integrity: sha512-adUp5YFeQmEJ5MAF0Qs3U0cNNvxQQ+dmAXiG5FFzrHULMkdB0ktnyTkcGcfM9ZlDlO4cxrRLXFiBwALJ13+Utg==}
     peerDependencies:
       '@full-ui/headless-calendar': 7.1.5
       temporal-polyfill: ^1.0.7
 
-  '@fullcalendar/react@7.1.5':
-    resolution: {integrity: sha512-us8Hggc1g6vxK3jQvIAtJOcGltSh/Y7wiqB5hT3+S5XkELHS5vFMfecayxprlLcCtV/BzK+Ot2VgeFUmA62JXg==}
+  '@fullcalendar/core@7.2.0':
+    resolution: {integrity: sha512-vJthiKOACvFEPNCGXt67wcsbp6IhXXJf6D2GshBLX5kkWN+fwrh+x6bbt6dvv8mlqE+fh7TfiGXZB2b7KTtFVw==}
+    peerDependencies:
+      '@full-ui/headless-calendar': 7.2.0
+      temporal-polyfill: ^1.0.7
+
+  '@fullcalendar/react@7.2.0':
+    resolution: {integrity: sha512-u8z6XV4ZP75AUgidU+O107iY/1pg/WrTTihxEA49Iby0fxfNeYQZAJae5fXlyUBt+VlH5afzbh97XrACs1bVtA==}
+    hasBin: true
     peerDependencies:
       react: ^17 || ^18 || ^19
       react-dom: ^17 || ^18 || ^19
@@ -4880,15 +4892,24 @@ snapshots:
     dependencies:
       temporal-polyfill: 1.0.9
 
+  '@full-ui/headless-calendar@7.2.0(temporal-polyfill@1.0.9)':
+    dependencies:
+      temporal-polyfill: 1.0.9
+
   '@fullcalendar/core@7.1.5(@full-ui/headless-calendar@7.1.5(temporal-polyfill@1.0.9))(temporal-polyfill@1.0.9)':
     dependencies:
       '@full-ui/headless-calendar': 7.1.5(temporal-polyfill@1.0.9)
       temporal-polyfill: 1.0.9
 
-  '@fullcalendar/react@7.1.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(temporal-polyfill@1.0.9)':
+  '@fullcalendar/core@7.2.0(@full-ui/headless-calendar@7.2.0(temporal-polyfill@1.0.9))(temporal-polyfill@1.0.9)':
     dependencies:
-      '@full-ui/headless-calendar': 7.1.5(temporal-polyfill@1.0.9)
-      '@fullcalendar/core': 7.1.5(@full-ui/headless-calendar@7.1.5(temporal-polyfill@1.0.9))(temporal-polyfill@1.0.9)
+      '@full-ui/headless-calendar': 7.2.0(temporal-polyfill@1.0.9)
+      temporal-polyfill: 1.0.9
+
+  '@fullcalendar/react@7.2.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(temporal-polyfill@1.0.9)':
+    dependencies:
+      '@full-ui/headless-calendar': 7.2.0(temporal-polyfill@1.0.9)
+      '@fullcalendar/core': 7.2.0(@full-ui/headless-calendar@7.2.0(temporal-polyfill@1.0.9))(temporal-polyfill@1.0.9)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       temporal-polyfill: 1.0.9
